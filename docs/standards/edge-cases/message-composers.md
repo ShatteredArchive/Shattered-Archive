@@ -33,3 +33,10 @@ applies-when: "message composer, chat input, send box, destination or channel pi
 - Required behaviour: choose the form by the field's measured width (or the text's measured width), or keep one form short enough everywhere.
 - Verify: a test lays the field out narrower than the long text and asserts the short form; a wide field shows the long form.
 - Origin: 2026-11-28_responsive-channel-chat-redesign (user sign-off pass, finding F10)
+
+### COMPOSE-05 A message field lets the Android keyboard open its landscape full-screen editor
+- Applies when: a text field that sends (chat, commands) is used on Android in landscape.
+- Edge case: without `disableFullscreenUI` the keyboard (SwiftKey, Gboard on small screens) opens its full-screen extract editor over the app, hiding the app's field, Send and context; depending on the keyboard nothing sends at all.
+- Required behaviour: send fields set `disableFullscreenUI`, so the field stays visible above the keyboard (lifted by the keyboard-overlap padding), and both Send and the keyboard's send key work in landscape.
+- Verify: a test asserts the prop on the field and that the field's submit sends; a landscape device check with SwiftKey.
+- Origin: 2026-11-28_responsive-channel-chat-redesign (user device pass, finding F34)

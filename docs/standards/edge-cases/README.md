@@ -64,7 +64,7 @@ Skills read this table to choose files; keep it current whenever a file is added
 | [mobile-screen-insets.md](mobile-screen-insets.md) | INSET | React Native modals and pages that draw a header or footer action at a screen edge: status bar, cutout, navigation bar, edge-to-edge, keyboard |
 | [web-to-app-port.md](web-to-app-port.md) | PORT | porting a web-client feature to the mobile app: events and helper modules the web produces in plugins, the script runtime or other folders |
 | [test-environments.md](test-environments.md) | TESTENV | tests that drive a client (browser, emulator, device) against an environment: production defaults, dev settings, sign-in and cloud writes during a test, test accounts |
-| [message-composers.md](message-composers.md) | COMPOSE | message composers sending to a selectable destination: chat channels, recipients, drafts, views that also set where a message goes |
+| [message-composers.md](message-composers.md) | COMPOSE | message composers sending to a selectable destination: chat channels, recipients, drafts, views that also set where a message goes; send fields on Android in landscape |
 | [unread-indicators.md](unread-indicators.md) | UNREAD | unread dots, counts and badges derived from a message list: chat panes, tab badges, last-seen markers, frozen or hidden views |
 
 ## How the skills use it

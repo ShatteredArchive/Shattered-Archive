@@ -721,6 +721,7 @@ Work
 - [x] 10.21 F29 again (A16): the history swipe is a react-native-gesture-handler Pan in a `GestureDetector`, inside the history's own `GestureHandlerRootView` (`hooks/useChannelSwipe.ts`, `app/(tabs)/chat.tsx`); `jest.config.js` loads gesture handler's jestSetup; tests in `useChannelSwipe-test.ts` and `ChatScreen-test.tsx`.
 - [x] 10.22 F32 (A17): All remembers the destination chosen on All (`chat-view-store.ts` `allDestination`); test in `chat-view-store-test.ts`.
 - [x] 10.23 F33 (A17): the history follows the finger and slides between views (`hooks/useChannelSwipe.ts` `channelSwipeMotion`, `app/(tabs)/chat.tsx` `Animated.View`), instant with reduced motion (`hooks/useChatLayout.ts` `useReduceMotion`); tests in `useChannelSwipe-test.ts`, `useChatLayout-test.ts`, `ChatScreen-test.tsx`.
+- [x] 10.24 F34 (A17): the chat field sets `disableFullscreenUI` (`ChatComposer.tsx`), so landscape keyboards do not open their extract editor; test in `ChatComposer-test.tsx`.
 
 Sign-off
 - [ ] 10.S Exit gate verified and recorded in test-results.md (<date>): typecheck · lint · all tests of `dsl-client` · coverage of new code · the
@@ -862,7 +863,7 @@ State on exit: the second pass's findings fixed; the user retests. Tab reorderin
 - 2026-11-28: Chaos APK with the Phase 9 fixes built (17:18, 100.9 MB; bundle checked for the new texts). Not installed: waiting for the user.
 - 2026-11-28: the user installed it and did a second pass: F11-F23 recorded and decided; Phase 10 added (A13); F22 captured as a new proposal.
 - 2026-11-28: Phase 10 built: 10.1-10.11 and 10.13-10.16 done and tested (A14). Full suite green. Waiting on 10.12 (Chaos build) and the user's retest for 10.S.
-- 2026-11-28: third pass on the Phase 10 build: F28 fixed (10.17); the Say pin was an old pin (not a bug); F29 swipe fixed (10.18); F30 composer colour built (10.19); F31 chip border fixed (10.20); the swipe rebuilt on gesture handler (10.21, A16). F32 All remembers its channel (10.22) and F33 sliding swipe (10.23), A17.
+- 2026-11-28: third pass on the Phase 10 build: F28 fixed (10.17); the Say pin was an old pin (not a bug); F29 swipe fixed (10.18); F30 composer colour built (10.19); F31 chip border fixed (10.20); the swipe rebuilt on gesture handler (10.21, A16). F32 All remembers its channel (10.22) and F33 sliding swipe (10.23), A17. 2026-11-29: F34 landscape SwiftKey could not send: the field now disables the keyboard's full-screen editor (10.24). Classifier COMPOSE-05 proposed and approved.
 
 ## Plan sign-off
 - [ ] Every phase above is ticked (work, sign-off and heading boxes)
