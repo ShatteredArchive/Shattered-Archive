@@ -51,6 +51,11 @@ storage helpers in `plugin-config-storage.ts` also `try`/`catch` and fall back. 
 
 Formatting and lint: the app's own `lint` script and ESLint config are the rule.
 
+Naming and layout (decided 2026-11-28, `2026-11-28_responsive-channel-chat-redesign`): React components are PascalCase files under
+`dsl-client/components/<area>/` (`components/chat/ChatSettingsSheet.tsx`, `components/hud/EdgeDock.tsx`); hooks are camelCase `useX.ts` in
+`dsl-client/hooks/` (`hooks/useKeyboardOverlap.ts`); pure logic and stores stay kebab-case in `dsl-client/features/<area>/`
+(`features/chat/chat-store.ts`). Screens stay in `dsl-client/app/` as expo-router requires. Enforced by review.
+
 Async and state (decided 2026-11-26, `2026-11-26_mobile-crafting-helper-port-and-hud-docks`): the "Async and state" decision above applies, plus one
 requirement in the user's words: timers and loops of autopilot, crafting, user scripts and other plugins "need to continue running for the play
 terminal while [it] isn't the active window. While the game is loaded and connected, once initiated, we want to maintain the running state regardless

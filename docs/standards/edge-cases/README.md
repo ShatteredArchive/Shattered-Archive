@@ -53,7 +53,7 @@ Skills read this table to choose files; keep it current whenever a file is added
 | [world-map-identity.md](world-map-identity.md) | MAPID | building a room/area/world map from observations: identity, fixtures, transient contents, baselines |
 | [admin-tooling.md](admin-tooling.md) | ADMIN | admin or operator tools that issue privileged commands: command catalogs, destructive and bulk commands, confirmation, showing results |
 | [shared-event-bus.md](shared-event-bus.md) | EVENTBUS | subscribing to events on the shared dispatcher (`ListenEvent`, `DispatchEvent`, `game:remote-server:*`): listener keys, replaced listeners, hot reload |
-| [pointer-interaction.md](pointer-interaction.md) | POINTER | a surface that pans, zooms or drags (map, canvas, floating window) with clickable children: pointer capture, drag deltas, the wheel |
+| [pointer-interaction.md](pointer-interaction.md) | POINTER | a surface that pans, zooms or drags (map, canvas, floating window) with clickable children: pointer capture, drag deltas, the wheel; a swipe between views over a scrolling list |
 | [live-stream-views.md](live-stream-views.md) | LIVESTRM | views that capture a live stream (GMCP, socket output, tailed logs) in memory: buffers, caps, listeners |
 | [work-item-folders.md](work-item-folders.md) | WORKITEM | moving, renaming, closing or signing off plans and work-item folders; closed-incomplete; marking a plan COMPLETE |
 | [public-page-seo.md](public-page-seo.md) | SEO | public Razor views and search engines: titles, meta descriptions, generated page text, sitemaps, per-entity pages |
@@ -64,6 +64,7 @@ Skills read this table to choose files; keep it current whenever a file is added
 | [mobile-screen-insets.md](mobile-screen-insets.md) | INSET | React Native modals and pages that draw a header or footer action at a screen edge: status bar, cutout, navigation bar, edge-to-edge, keyboard |
 | [web-to-app-port.md](web-to-app-port.md) | PORT | porting a web-client feature to the mobile app: events and helper modules the web produces in plugins, the script runtime or other folders |
 | [test-environments.md](test-environments.md) | TESTENV | tests that drive a client (browser, emulator, device) against an environment: production defaults, dev settings, sign-in and cloud writes during a test, test accounts |
+| [message-composers.md](message-composers.md) | COMPOSE | message composers sending to a selectable destination: chat channels, recipients, drafts, views that also set where a message goes |
 | [unread-indicators.md](unread-indicators.md) | UNREAD | unread dots, counts and badges derived from a message list: chat panes, tab badges, last-seen markers, frozen or hidden views |
 
 ## How the skills use it

@@ -1,7 +1,7 @@
 ---
 topic: "Pointer interaction on a draggable, zoomable surface: pan, zoom, drag, click targets inside it"
 prefix: POINTER
-applies-when: "pan, zoom, drag, drag to move, resize handle, pointer events, setPointerCapture, wheel, canvas or SVG viewer, map viewer, clickable elements inside a draggable surface, floating window"
+applies-when: "pan, zoom, drag, drag to move, resize handle, pointer events, setPointerCapture, wheel, canvas or SVG viewer, map viewer, clickable elements inside a draggable surface, floating window, swipe between views over a scrolling list, PanResponder"
 ---
 
 ### POINTER-01 Capturing the pointer on press makes the click go to the surface instead of the element that was clicked
@@ -24,3 +24,17 @@ applies-when: "pan, zoom, drag, drag to move, resize handle, pointer events, set
 - Required behaviour: the wheel listener is added with `addEventListener('wheel', handler, { passive: false })` on the surface and removed on unmount; it zooms around the pointer, so the point under the pointer stays under it. Overlay controls that sit outside the surface do not receive the wheel and need no handling.
 - Verify: a test that dispatches a wheel event on the surface and asserts the zoom changed and the point under the pointer did not move; in a real browser, a wheel over the surface does not scroll the page.
 - Origin: 2026-11-05_copilot-ai-training-sibling-to-autopilot (the map window, Phase 28).
+
+### POINTER-04 A swipe that switches views steals the scrolling list's own gestures
+- Applies when: a horizontal swipe switches between views (tabs, channels, pages) over a list that scrolls vertically or holds selectable text or links.
+- Edge case: the swipe responder claims the touch too early or on any movement, so vertical scrolls and flings stall, text selection and long-press stop working, and the system's edge-back gesture switches the view instead of going back.
+- Required behaviour: the swipe claims a touch only after a clearly horizontal move past a threshold (horizontal distance well above vertical), leaves every other move to the list, and ignores touches that start in the system edge zone; the visible navigation stays available.
+- Verify: a test feeds pan moves to the responder and asserts a mostly vertical move does not switch, a horizontal one past the threshold does, and one that starts in the edge zone does not.
+- Origin: 2026-11-28_responsive-channel-chat-redesign
+
+### POINTER-05 Scrolling a selected item to the edge on every selection moves its neighbours out from under the finger
+- Applies when: a horizontally (or vertically) scrolling row of tappable items scrolls itself when an item is selected (tab strips, chip rows, segmented lists).
+- Edge case: every selection scrolls the chosen item to the start edge, even when it was already fully visible, so the item the user was about to tap next slides off screen or becomes a sliver too small to hit.
+- Required behaviour: scroll only when the selected item is partly or fully out of view, and only as far as needed to show it with part of its neighbour on that side; an item already in view never moves the row.
+- Verify: a test with the item already in view asserts no scroll call; one with it out of view asserts the minimal offset (item plus part of the neighbour).
+- Origin: 2026-11-28_responsive-channel-chat-redesign (user sign-off pass, finding F9)

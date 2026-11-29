@@ -109,16 +109,19 @@ The rule is pure (`features/chat/chat-unread.ts`), and what the user has seen is
 
 ## The mobile app (`shatteredarchive-mobile`, `dsl-client`)
 
-The mobile Chat screen is one list with a channel badge on each row, not a set of tabs, so the unread dot goes on the **Chat tab of the bottom
-bar** instead. It keeps its own copies of the pieces above (as it does for the classifier): `features/chat/chat-store.ts`,
-`chat-classifier.ts`, `chat-settings-storage.ts`, `chat-display-text.ts` and a new `chat-unread-store.ts`.
+Since 2026-11 (work item `2026-11-28_responsive-channel-chat-redesign`, mobile only) the mobile Chat screen has channel tabs (or a sidebar on
+wide windows), per-channel unread markers, swipe between channels and a composer that sends to a chosen channel without the channel command.
+That is documented in the mobile repo, `docs/features/chat.md`; the web Chat panel is unchanged. The **Chat tab of the bottom bar** keeps the
+one unread dot described below. Mobile keeps its own copies of the pieces above (as it does for the classifier): `features/chat/chat-store.ts`,
+`chat-classifier.ts` (it also classifies `shout`, ported from the web rule), `chat-settings-storage.ts` (also `hiddenChannels` / `pinnedChannels`),
+`chat-display-text.ts` and `chat-unread-store.ts`.
 
 | Step | Web | Mobile |
 |---|---|---|
 | Where a chat line enters | `shatteredarchive:chat-line` listener in `features/userScripts/runtimeSingleton.ts`, calling `appendChatLine` | `ScriptEngine.processIncomingLine` (`features/scripts/script-engine.ts`), calling `appendChatMessage` |
 | Strict chat format | applied in that listener | applied in `processIncomingLine` (a line with no channel is dropped when it is on) |
 | Display text | `stripChatDisplayText` builds the bubble html | `stripChatDisplayText` for the row (the raw line is kept) |
-| "Unread" state | derived in `ChatPane` from the message list, with a baseline and seen ids | a boolean store, set from `appendChatMessage` |
+| "Unread" state | derived in `ChatPane` from the message list, with a baseline and seen ids | a boolean store for the bottom-tab dot, set from `appendChatMessage`; per-channel tab markers in `chat-view-store.ts` (newest line from another player vs newest seen, with a baseline) |
 | Setting | `unreadDots` in `shatteredArchive.chatSettings.v1` (localStorage), under the chat gear menu | `unreadDot` in `chat:settings` (AsyncStorage), under a chat gear on the Chat screen |
 
 - **The flag is a store, not screen state.** The tab navigator freezes a blurred tab (`freezeOnBlur`), so the Chat screen does not update while
@@ -139,7 +142,7 @@ bar** instead. It keeps its own copies of the pieces above (as it does for the c
   A `Modal` does not inherit the screen's insets, so the sheet reads them inside its own tree and pads every side by them. The switch is greyed out with a
   hint ("Needs Strict Chat Format (Settings, then Chat)") while strict format is off; strict format itself is still switched on the Settings screen.
 - **The BEL:** `ChatRow` in `app/(tabs)/chat.tsx` parses `stripChatDisplayText(rawText)`, so the BEL before a tell is not drawn; the stored line keeps it.
-- **For players:** the Help screen (`app/(tabs)/explore.tsx`) has a "Chat" section explaining the dot and where its setting is.
+- **For players:** the Help screen (`app/(tabs)/explore.tsx`) has a "Chat" section explaining channels, sending, the dot and where its setting is.
 - **Two copies to keep in step:** `chat-display-text.ts` here and in `apps/game-client/src/features/chat/`, the same way the two classifiers are.
 
 ## Where the tests are
