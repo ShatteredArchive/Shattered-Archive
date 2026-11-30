@@ -40,3 +40,10 @@ applies-when: "message composer, chat input, send box, destination or channel pi
 - Required behaviour: send fields set `disableFullscreenUI`, so the field stays visible above the keyboard (lifted by the keyboard-overlap padding), and both Send and the keyboard's send key work in landscape.
 - Verify: a test asserts the prop on the field and that the field's submit sends; a landscape device check with SwiftKey.
 - Origin: 2026-11-28_responsive-channel-chat-redesign (user device pass, finding F34)
+
+### COMPOSE-06 Leading-word command recognition redirects a message the user cannot see coming
+- Applies when: a composer treats a message's first word as a channel or command (`cg hi`, `/gos hi`).
+- Edge case: prose that starts with a recognised word goes somewhere else, and the user only learns after sending.
+- Required behaviour: show the recognised target before Send (on the destination control, updated as the word is typed); offer a literal mode that sends text exactly as typed; block Send on an unrecognised command form (`/word`) instead of guessing.
+- Verify: tests that a recognised first word changes the preview before sending, that literal mode sends the text unchanged, and that an unknown `/word` disables Send with a reason.
+- Origin: 2026-11-29_chat-composer-lock-and-language

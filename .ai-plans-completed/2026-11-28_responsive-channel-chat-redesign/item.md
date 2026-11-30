@@ -3,7 +3,7 @@ type: proposal
 title: Responsive channel-based chat redesign
 slug: 2026-11-28_responsive-channel-chat-redesign
 created: 2026-11-28
-state: active
+state: completed
 data-classification: personal
 ---
 

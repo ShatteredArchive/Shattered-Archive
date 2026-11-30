@@ -24,3 +24,10 @@ applies-when: "WebSocket, TCP socket, connect, disconnect, reconnect, replaced s
 - Required behaviour: the listener captures what it needs while it is certainly the session’s own (at the drop), or acts after the switch announces itself.
 - Verify: a test that changes the per-connection store between the drop and the reconnect and asserts the message or action follows the session that dropped.
 - Origin: 2026-11-26_mobile-crafting-helper-port-and-hud-docks
+
+### CONNLIFE-04 "Connected" is taken for "a character is in the game"
+- Applies when: a feature sends game commands on the user's behalf (chat, scripts, buttons) and the game has a login menu before play.
+- Edge case: the feature checks only that the socket is open, so at the main menu its line is read as menu input: a menu choice, a new character's name, a password.
+- Required behaviour: send only while a character is known to be in the game, from a signal only a character in the game receives (GMCP `login_data`, `char_data`, `room_data`), cleared on a drop and on the game's quit-to-menu line; otherwise disabled with a reason.
+- Verify: tests that a connected session without that signal cannot send, that the signal enables it, and that the quit line and a drop disable it again.
+- Origin: 2026-11-29_chat-composer-lock-and-language (owner device pass: a tell sent at the main menu)

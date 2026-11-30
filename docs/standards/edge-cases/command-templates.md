@@ -17,3 +17,10 @@ applies-when: "command template, placeholder, {name}, <potion>, kill {name}, cas
 - Required behaviour: the built command is sent as exactly one line, past aliases, triggers and prefixes; separator characters inside the text stay text; a line break is refused with a visible error and the text is kept.
 - Verify: a test sends a message containing `;` and starting with `~` and asserts exactly one socket line equal to the built command, byte for byte, and no alias or trigger call.
 - Origin: 2026-11-28_responsive-channel-chat-redesign
+
+### CMDTPL-03 Hiding the reply to an app-sent command also hides the same reply to the user's own command
+- Applies when: the app sends a game command for the user (a language change, a status query) and hides the game's echo or reply to keep the terminal clean.
+- Edge case: a global rule hides that reply text every time, so when the user types the same command themselves they see nothing.
+- Required behaviour: hide only replies tied to a command the app sent and is still waiting on, within a short time window and up to the expected number of lines; never a reply to a command the user typed.
+- Verify: tests that the reply to an app-sent command is hidden, the same reply to a typed command is shown, and a late reply after the window is shown.
+- Origin: 2026-11-29_chat-composer-lock-and-language

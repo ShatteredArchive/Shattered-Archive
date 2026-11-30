@@ -1,7 +1,7 @@
 ---
 topic: "React Native screens and modals that draw their own header or footer and meet the system bars"
 prefix: INSET
-applies-when: "React Native Modal, full-screen page, header action, Save or Done button at a screen edge, status bar, display cutout, navigation bar, edge-to-edge, keyboard, safe area, shatteredarchive-mobile screens"
+applies-when: "fixed width or maxWidth on text, system font size, React Native Modal, full-screen page, header action, Save or Done button at a screen edge, status bar, display cutout, navigation bar, edge-to-edge, keyboard, safe area, shatteredarchive-mobile screens"
 ---
 
 ### INSET-01 A header or footer action drawn at a screen edge sits under the system bars and cannot be tapped
@@ -17,3 +17,10 @@ applies-when: "React Native Modal, full-screen page, header action, Save or Done
 - Required behaviour: the rail scrolls when it does not fit, respects the side insets, and opens by tap and press-and-hold (with an accessibility action for the hold), never by an edge swipe.
 - Verify: a component test at a short height asserts the rail is scrollable and every item is rendered; an emulator capture in landscape with the keyboard open and gesture navigation on, with the last item tapped.
 - Origin: 2026-11-26_mobile-crafting-helper-port-and-hud-docks
+
+### INSET-03 A fixed width sized for text at 100% font size wraps or clips at a larger system font size
+- Applies when: a React Native style gives text, or the column holding it, a fixed `width` or `maxWidth` (a time column, a badge, a tag, a label slot), often to keep rows equal for a shared measurement.
+- Edge case: React Native scales text by the system font size (Android Settings > Font size, iOS Dynamic Type), but not a width in dp. A width measured for the text at 100% is too narrow at 115% or more: the last characters wrap onto a new line or are cut off.
+- Required behaviour: the width follows the system font scale (`useWindowDimensions().fontScale`, never below the 100% width), the same for every row where rows must agree; text that must stay on one line uses `numberOfLines={1}`.
+- Verify: a component test with `useWindowDimensions` mocked to a font scale of 1.15 or more asserts the scaled width and the single line (React Native's jest setup reports fontScale 2 unless mocked); a device check at a larger system font size.
+- Origin: 2026-11-29_chat-composer-lock-and-language (the Chat timestamp wrapped its last digit at 115%)

@@ -396,7 +396,7 @@ Work
   `CHANNELS`; unknown id returns the fallback; every entry's `channelTextColor` reaches 4.5:1 on `#1E1E1E` (WCAG formula in the test) (R4);
   `isSendable` false for a null verb; `ansi16Color` bounds. `components/__tests__/ChatScreen-test.tsx`: a `gossip` row's badge has the registry color;
   a line with its own ANSI colors keeps them (R25).
-- [ ] 1.7 UI check: Chat screen with a few channels on the emulator (portrait), `phase-01_ansi-badges.png`; badges readable on the dark surface.
+- [ ] 1.7 UI check: Chat screen with a few channels on the emulator (portrait), `phase-01_ansi-badges.png`; badges readable on the dark surface. not done: superseded by the owner's device passes, see A18
   deferred: the emulator does not boot on this machine (`mke2fs failed` while provisioning the AVD disks, also from Android Studio) and no `Pixel8`
   AVD exists; the user deferred it on 2026-11-28 to their own sign-off testing (badge colours compared with the web client). Owned by A5.
 - [x] 1.8 Docs and indexes: `features/chat/.annotated` (`/chat-channels.ts`: the one place a channel's label, color and verb live; why text colors
@@ -503,7 +503,7 @@ Work
   R19; All with no destination, E2; picker lists only sendable channels including inactive, E3; Tell recipient rules, E4; insets on the picker, R21).
   `components/__tests__/ChatScreen-test.tsx`: tab tap filters the list; a send from the composer reaches a mocked `sendChatLine` with the built line;
   filter not recomputed for an unrelated render (E14).
-- [ ] 4.6 UI check (emulator, portrait, local simulacrum): `phase-04_tabs-all.png`, `phase-04_channel-view.png`, `phase-04_composer-keyboard.png`
+- [ ] 4.6 UI check (emulator, portrait, local simulacrum): `phase-04_tabs-all.png`, `phase-04_channel-view.png`, `phase-04_composer-keyboard.png` not done: superseded by the owner's device passes, see A18
   (keyboard open, composer above it), `phase-04_picker.png`; send one message on each confirmed channel and confirm the echo lands in that tab (E13),
   recorded in test-results.md.
   deferred: the emulator does not boot on this machine (A5); the user chose on 2026-11-28 to build Phase 4 with its screenshots and the on-game
@@ -534,7 +534,7 @@ Work
 - [x] 5.4 Tests: new `components/__tests__/ChannelListSheet-test.tsx` (inactive channel opens and shows an empty history; hide removes the tab but
   All still lists its lines; pin shows a tab with no traffic; settings changes reach the open screen through the subscription, R13; insets, R21).
   `chat-view-store-test.ts`: E8 cases.
-- [ ] 5.5 UI check: `phase-05_channel-list.png` (sheet scrolled, dark indicator, R7), `phase-05_hidden-channel.png`.
+- [ ] 5.5 UI check: `phase-05_channel-list.png` (sheet scrolled, dark indicator, R7), `phase-05_hidden-channel.png`. not done: superseded by the owner's device passes, see A18
   deferred: no working emulator (A5); deferred to the user's sign-off testing with the other UI checks. Owned by A8.
 - [x] 5.6 Docs and indexes: `components/chat/.annotated` (`/ChannelListSheet.tsx`); `MOB: docs/reference/mobile.md` (`### Chat` row,
   `chat:settings` shape at `:152-168`); end-user: the sheet's help line.
@@ -563,7 +563,7 @@ Work
   ignored, release decides from the event, ends stop, R5, R6, E9). `chat-view-store-test.ts`: baseline (history before first show is not unread),
   lines added with no screen mounted are correct on mount (R23, R24). `ChatScreen-test.tsx`: swipe with an open draft then send sends to the draft's
   channel (R3); scroll offset restored per view; a saved offset beyond the content after the 500 cap is clamped (E12).
-- [ ] 6.5 UI check: `phase-06_swipe-next.png` (after a swipe), a vertical fling still scrolls (recorded), `phase-06_unread-markers.png`.
+- [ ] 6.5 UI check: `phase-06_swipe-next.png` (after a swipe), a vertical fling still scrolls (recorded), `phase-06_unread-markers.png`. not done: superseded by the owner's device passes, see A18
   deferred: no working emulator (A5); deferred to the user's sign-off testing with the other UI checks. Owned by A9.
 - [x] 6.6 Docs and indexes: `hooks/.annotated` (`/useChannelSwipe.ts`: thresholds and why); `app/(tabs)/.annotated` `/chat.tsx` (per-view scroll);
   `MOB: docs/features/chat.md` (gestures, unread markers); end-user: the empty-state text mentions swiping.
@@ -593,7 +593,7 @@ Work
 - [x] 7.5 Tests: new `hooks/__tests__/useChatLayout-test.ts` (each breakpoint edge). New `components/__tests__/ChannelSidebar-test.tsx` (entries,
   markers, scroll, inset padding, R22, E11). `ChatScreen-test.tsx`: dimensions changed mid-draft keep draft, destination, view and offset (E10);
   reduced transparency gives solid surfaces (E15). `chat-channels-test.ts`: contrast of every channel's text on its tinted backgrounds (R4).
-- [ ] 7.6 UI check: `phase-07_landscape.png` (compact sidebar, keyboard open), `phase-07_wide-sidebar.png` (`wm size 1600x2560`),
+- [ ] 7.6 UI check: `phase-07_landscape.png` (compact sidebar, keyboard open), `phase-07_wide-sidebar.png` (`wm size 1600x2560`), not done: superseded by the owner's device passes, see A18
   `phase-07_tint.png`; window sizes restored afterwards. DeX itself is not available on the emulator: recorded as not verified on a DeX device.
   deferred: no working emulator or DeX device (A5); deferred to the user's sign-off testing, where the breakpoints are also tuned. Owned by A10.
 - [x] 7.7 Docs and indexes: `hooks/.annotated` (`/useChatLayout.ts`), `components/chat/.annotated` (`/ChannelSidebar.tsx`); `MOB:
@@ -619,7 +619,7 @@ Work
   `features/chat/` list, storage key); `MOB: docs/reference/game-client.md:123` (mobile has tabs and a composer, shout on both); `SA:
   docs/game/chat-panes.md:110-125` (mobile section and comparison table); `MOB: CLAUDE.md` and `MOB: docs/features/background-connection.md` recorded
   as checked; doc-impact check against both repository roots reports 0 unresolved.
-- [ ] 8.4 Showcase captures (`saveShowcase` where the tool supports it, copied to `screenshots/showcase/`): `showcase_01_portrait-channel.png`,
+- [ ] 8.4 Showcase captures (`saveShowcase` where the tool supports it, copied to `screenshots/showcase/`): `showcase_01_portrait-channel.png`, not done: superseded by the owner's device passes, see A18
   `showcase_02_composer-keyboard.png`, `showcase_03_channel-list.png`, `showcase_04_landscape.png`, `showcase_05_wide-sidebar.png`; throwaway
   characters only, no Personal data visible.
   deferred: no working emulator (A5); the showcase is taken at or after the user's sign-off testing. Owned by A11.
@@ -631,7 +631,7 @@ Sign-off
 
 State on exit: first release complete and documented; the language features remain for a later item.
 
-### [ ] Phase 9 — Sign-off fixes (findings F1-F10, added by A12)
+### [x] Phase 9 — Sign-off fixes (findings F1-F10, added by A12)
 Goal: every finding of the user's sign-off pass (`signoff-findings.md`) is fixed as decided there and proven by tests.
 Depends on: Phases 1-8
 Workflow: W2, W3 (the composer's destination and recipient), W1 (channel colours)
@@ -668,12 +668,12 @@ Work
   only if the user asks.
 
 Sign-off
-- [ ] 9.S Exit gate verified and recorded in test-results.md (<date>): typecheck · lint · all tests of `dsl-client` · coverage of new code · the
+- [x] 9.S Exit gate verified and recorded in test-results.md (2026-11-29, the user's retests on the Phase 10 builds): typecheck · lint · all tests of `dsl-client` · coverage of new code · the
   doc-impact check reports 0 unresolved · the user's retest of the findings
 
 State on exit: every sign-off finding fixed; the user retests on the Chaos build.
 
-### [ ] Phase 10 — Second sign-off pass fixes (findings F11-F21, F23-F27, added by A13)
+### [x] Phase 10 — Second sign-off pass fixes (findings F11-F21, F23-F27, added by A13)
 Goal: every decided finding of the second device pass (`signoff-findings.md`, "Second pass") is fixed and proven by tests.
 Depends on: Phase 9
 Workflow: W2, W3 (shortcuts now apply on Send), W1 (own lines with a language tag reach their channel)
@@ -724,7 +724,7 @@ Work
 - [x] 10.24 F34 (A17): the chat field sets `disableFullscreenUI` (`ChatComposer.tsx`), so landscape keyboards do not open their extract editor; test in `ChatComposer-test.tsx`.
 
 Sign-off
-- [ ] 10.S Exit gate verified and recorded in test-results.md (<date>): typecheck · lint · all tests of `dsl-client` · coverage of new code · the
+- [x] 10.S Exit gate verified and recorded in test-results.md (2026-11-29, the user's retests and sign-off): typecheck · lint · all tests of `dsl-client` · coverage of new code · the
   doc-impact check reports 0 unresolved · the user's retest
 
 State on exit: the second pass's findings fixed; the user retests. Tab reordering (F22) is a separate proposal (`2026-11-28_mobile-chat-tab-reorder`).
@@ -836,6 +836,7 @@ State on exit: the second pass's findings fixed; the user retests. Tab reorderin
 - **A15 (2026-11-28, Phase 10, minor).** The user's third pass found F28 (Tell placeholder without the recipient's name), added as 10.17, and F29 (the history swipe did not work on the device), added as 10.18, and the user's F30 decision (composer outline and Send in the channel colour), added as 10.19. POINTER-04 still holds: the claim needs a clearly horizontal move past a threshold.
 - **A16 (2026-11-28, Phase 10, approved by user 2026-11-28).** Original plan (6.1): the swipe is a `PanResponder` (pattern `components/hud/FloatingPanel.tsx`). Changed: after two device builds the PanResponder still lost every swipe to the native list on Android (F29), so the swipe is now a react-native-gesture-handler Pan (already a dependency, named for this in scope.md). Wider impact: a `GestureHandlerRootView` around the chat history only (none was in the app; a root-level one was not added, to keep other screens' touch handling unchanged); `jest.config.js` gains gesture handler's jestSetup in `setupFiles` (all 188 suites still pass). POINTER-04 still holds: the pan needs 16 dp clearly sideways, and the switch needs 48 dp, twice the vertical travel, outside the edge zones.
 - **A17 (2026-11-28, Phase 10, approved by user 2026-11-28).** (1) F32 changes the F3 rule: All with an empty draft no longer always clears the destination; it gets back the target last chosen while on All, else none. Tabs passed through still never set it. (2) F33: the swipe animates (the history follows the finger, slides out and in) with React Native's `Animated` on the native driver, chosen over reanimated so the gesture callbacks stay on JS; reduced motion switches in place. The user chose this over a full pager (three live lists) from a mockup.
+- **A18 (2026-11-29, closing).** The emulator UI checks and showcase screenshots (1.7, 4.6, 5.5, 6.5, 7.6, 8.4) were never taken: the emulator would not boot (A5), and device screenshots show character names, so they stay out of the item. The owner tested every phase on a Chaos build on the phone instead, across four passes (findings F1-F34), and signed off. Those boxes and the exit gates of Phases 1 and 4-8 stay unticked with this note; a PR has no showcase screenshots unless they are taken later.
 
 ## Progress log
 
@@ -864,9 +865,10 @@ State on exit: the second pass's findings fixed; the user retests. Tab reorderin
 - 2026-11-28: the user installed it and did a second pass: F11-F23 recorded and decided; Phase 10 added (A13); F22 captured as a new proposal.
 - 2026-11-28: Phase 10 built: 10.1-10.11 and 10.13-10.16 done and tested (A14). Full suite green. Waiting on 10.12 (Chaos build) and the user's retest for 10.S.
 - 2026-11-28: third pass on the Phase 10 build: F28 fixed (10.17); the Say pin was an old pin (not a bug); F29 swipe fixed (10.18); F30 composer colour built (10.19); F31 chip border fixed (10.20); the swipe rebuilt on gesture handler (10.21, A16). F32 All remembers its channel (10.22) and F33 sliding swipe (10.23), A17. 2026-11-29: F34 landscape SwiftKey could not send: the field now disables the keyboard's full-screen editor (10.24). Classifier COMPOSE-05 proposed and approved.
+- 2026-11-29: Signed off by the user on 2026-11-29. Item completed and moved to .ai-plans-completed/ (A18 records the screenshots that were not taken).
 
 ## Plan sign-off
-- [ ] Every phase above is ticked (work, sign-off and heading boxes)
+- [ ] Every phase above is ticked (work, sign-off and heading boxes): not met, the emulator UI checks and showcase shots of Phases 1 and 4-8 were never taken (A18)
 - [x] `node scripts/check-doc-impact.mjs <item folder>` reports 0 unresolved (against both repository roots) (2026-11-28)
 - [x] The After diagrams are in the developer doc(s) (`MOB: docs/features/chat.md`) and match the built behaviour (2026-11-28)
-- [ ] Owner sign-off recorded: Signed off by the user on <yyyy-mm-dd>
+- [x] Owner sign-off recorded: Signed off by the user on 2026-11-29
