@@ -621,37 +621,66 @@ const HOME_PATHS: Record<HomeKey, CharacterPaths> = {
   },
   verm: {
     quest_master: ['n', 'nw'],
-    to_quest_master: ['stand', 'c fly', 'c pass', 'c sanc', 's', 'e', 'pq request find'],
-    to_resting_room: ['se', 's', 's', 'w', 'w', 'n', 'e', 'n', 'n', 'w', 'w', 'w', 'n', 'n', 'n', 'n', 'n', 'w', 'w'],
+    to_quest_master: [
+      'stand',
+      'c fly',
+      'c pass',
+      'c sanc',
+      'e',
+      'e',
+      's',
+      's',
+      's',
+      's',
+      's',
+      'e',
+      'e',
+      'e',
+      's',
+      's',
+      'w',
+      's',
+      'e',
+      'e',
+      'n',
+      'n',
+      'nw',
+      'pq request find',
+    ],
+    to_resting_room: ['s', 'w', 'w', 'n', 'e', 'n', 'n', 'w', 'w', 'w', 'n', 'n', 'n', 'n', 'n', 'w', 'w'],
     rest_command: ['land', 'wear helm', 'rest cot'],
     justice_bind: [
       'se',
       's',
       's',
+      's',
+      's',
+      's',
+      's',
+      's',
+      's',
+      's',
+      's',
+      'open south',
+      's',
+      's',
+      's',
+      's',
+      'w',
+      's',
+      's',
+      's',
+      's',
+      's',
+      's',
+      's',
+      'sw',
       'w',
       'w',
-      'n',
-      'e',
-      'n',
-      'n',
+      'sw',
+      's',
+      'sw',
       'w',
-      'w',
-      'w',
-      'n',
-      'n',
-      'n',
-      'n',
-      'n',
-      'w',
-      'w',
-      'w',
-      'd',
-      'enter ark',
-      'e',
-      'e',
-      'e',
-      'e',
-      'e',
     ],
     icewall_port: [
       'se',
@@ -1154,6 +1183,9 @@ export function createQuestBotPlugin(): IPluginModule {
   let combStepsRemaining: string[] = [];
   let currentSession: SessionRecord | null = null;
   let questStartTime = 0;
+  // Where the character was last left. Auto-restart walks from here, so changing the setting between
+  // resting and the next quest cannot send it from the wrong room.
+  let leftAtQuestMaster = false;
 
   function walk(api: PluginRuntimeApi, cmds: string[]): void {
     for (const cmd of cmds) api.sendCommand(cmd);
@@ -1219,6 +1251,22 @@ export function createQuestBotPlugin(): IPluginModule {
     return HOME_PATHS[loc] ?? null;
   }
 
+  function restsAtQuestMaster(api: PluginRuntimeApi): boolean {
+    return api.getConfig().restAtQuestMaster === true;
+  }
+
+  // Walk from recall to wherever the character rests.
+  function restRoute(api: PluginRuntimeApi, paths: CharacterPaths): string[] {
+    leftAtQuestMaster = restsAtQuestMaster(api);
+    return leftAtQuestMaster ? paths.quest_master : paths.to_resting_room;
+  }
+
+  // The furniture named by a rest command is in the resting room, not with the quest master.
+  function restCommands(api: PluginRuntimeApi, paths: CharacterPaths): string[] {
+    if (!restsAtQuestMaster(api)) return paths.rest_command;
+    return paths.rest_command.map((cmd) => (cmd.startsWith('rest ') ? 'rest' : cmd));
+  }
+
   function debug(api: PluginRuntimeApi, msg: string): void {
     if (api.getConfig().debug) api.writeTerminal?.(`{D[QuestBot] ${msg}{x\n`);
   }
@@ -1248,8 +1296,8 @@ export function createQuestBotPlugin(): IPluginModule {
     if (!paths) return;
     api.sendCommand('recall');
     refreshMovement(api);
-    walk(api, paths.to_resting_room);
-    walk(api, paths.rest_command);
+    walk(api, restRoute(api, paths));
+    walk(api, restCommands(api, paths));
     state = 'idle';
   }
 
@@ -1267,8 +1315,8 @@ export function createQuestBotPlugin(): IPluginModule {
       questAttemptCount = 0;
       api.sendCommand('recall');
       refreshMovement(api);
-      walk(api, paths.to_resting_room);
-      walk(api, paths.rest_command);
+      walk(api, restRoute(api, paths));
+      walk(api, restCommands(api, paths));
       return;
     }
 
@@ -1291,6 +1339,7 @@ export function createQuestBotPlugin(): IPluginModule {
       api.sendCommand('recall');
       refreshMovement(api);
       walk(api, paths.quest_master);
+      leftAtQuestMaster = restsAtQuestMaster(api);
     } else {
       const beeContainer = String(api.getConfig().beeContainer ?? '').trim();
       if (beeContainer) {
@@ -1299,7 +1348,8 @@ export function createQuestBotPlugin(): IPluginModule {
       }
       const qmCmds = [...paths.to_quest_master];
       qmCmds.pop(); // remove trailing 'pq request find', sent explicitly below
-      walk(api, qmCmds);
+      // Already with the quest master: keep 'stand' and the 'c ...' buffs, drop the movement.
+      walk(api, leftAtQuestMaster ? qmCmds.filter((cmd) => cmd === 'stand' || cmd.startsWith('c ')) : qmCmds);
     }
 
     if (pendingEggBuy && Number(api.getConfig().eggQpThreshold ?? '0') > 0) {
@@ -1418,10 +1468,14 @@ export function createQuestBotPlugin(): IPluginModule {
       debug(api, `Gold: ${latestGold} < ${gemThreshold} — skipping gem merchant`);
     }
 
-    api.sendCommand('recall');
-    refreshMovement(api);
-    walk(api, paths.to_resting_room);
-    walk(api, paths.rest_command);
+    // Resting at the quest master, only the gem merchant trip leaves the character somewhere else.
+    if (tookGemStep || !restsAtQuestMaster(api)) {
+      api.sendCommand('recall');
+      refreshMovement(api);
+      walk(api, restRoute(api, paths));
+    }
+    leftAtQuestMaster = restsAtQuestMaster(api);
+    walk(api, restCommands(api, paths));
 
     const beeContainer = String(api.getConfig().beeContainer ?? '').trim();
     if (beeContainer) {
@@ -1622,6 +1676,7 @@ export function createQuestBotPlugin(): IPluginModule {
         gemPouch: 'gem pouch',
         gemGoldThreshold: '600',
         autoRestart: true,
+        restAtQuestMaster: false,
         debug: false,
         customAreas: '[]',
         refreshCommand: 'cast refresh',
@@ -1679,6 +1734,13 @@ export function createQuestBotPlugin(): IPluginModule {
           type: 'boolean',
           label: 'Auto-restart',
           description: 'Automatically request the next quest when the cooldown expires ("You can now quest again.").',
+        },
+        {
+          key: 'restAtQuestMaster',
+          type: 'boolean',
+          label: 'Rest at quest master',
+          description:
+            'Rest with the quest master instead of returning to your resting room. Skips the second recall after turning in a quest.',
         },
         {
           key: 'debug',
