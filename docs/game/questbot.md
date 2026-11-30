@@ -164,6 +164,7 @@ QP, gold, and duration are recorded for every completed quest and persisted in I
 | `gemPouch` | `gem pouch` | Gem pouch to put blue gems into after buying. Leave blank to skip the put step |
 | `gemGoldThreshold` | `600` | Minimum gold required to trigger the gem merchant step. Set to `0` to always visit when the path is configured |
 | `autoRestart` | `true` | Auto-loop on `You can now quest again.` |
+| `restAtQuestMaster` | `false` | **Rest at quest master** checkbox. After a turn-in, rest in place with no second `recall` (after a gem merchant visit, `recall` and walk back first). Auto-restart sends only `stand`, the buffs and `pq request find`. After failed quests, `recall` and walk to the quest master. Rest commands naming furniture become `rest`. Auto-restart assumes you have not moved |
 | `debug` | `false` | Log each navigation step and state transition |
 | `refreshCommand` | `cast refresh` | Command sent twice after recalling when movement is at or below one third of maximum. Set to `quaff potion` or any alternative |
 | `eggQpThreshold` | `0` | Run `pq buy egg` at the start of the next cycle when QP reaches this value. `0` disables |
@@ -179,7 +180,7 @@ QP, gold, and duration are recorded for every completed quest and persisted in I
 | `to_resting_room` | Walk from recall point back to the resting room |
 | `rest_command` | Commands to enter rest state (e.g. `rest pew`) |
 | `gem_merchant` | Walk from quest master to gem merchant + buy command. Empty = skip step |
-| `justice_bind` | Walk to Arkane justice bind point |
+| `justice_bind` | Walk to the Arkane justice bind point. Verminasia is on the Arkania continent, so its path goes overland from the quest master instead of using `enter ark` |
 | `icewall_port` | Walk to Icewall ship portal |
 | `alth_port` | Walk to Althainia ship portal |
 | `alth_arena` | Walk to Althainia via gaming portal |

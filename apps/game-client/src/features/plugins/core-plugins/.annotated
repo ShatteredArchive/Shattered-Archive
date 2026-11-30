@@ -85,6 +85,7 @@ Purpose: IndexedDB storage for QuestBot statistics with running aggregates and s
 
 /questbot.plugin.ts
 Purpose: Automates DSL questing cycles with stats tracking and command interfaces.
+Gotcha: HOME_PATHS start rooms differ: justice_bind and the ports are walked from the quest master (verm's begin 'se','s' back to recall); to_resting_room is walked from recall. Verminasia is on Arkania, so verm justice_bind goes overland (no 'enter ark') and must end where the other homes' 'enter ark' + e x5 does. restAtQuestMaster derives its commands from the same arrays: auto-restart keeps only 'stand' and 'c ...' entries of to_quest_master, so a new buff there must start with 'c ' or it is dropped; 'rest <furniture>' becomes 'rest'. Auto-restart reads leftAtQuestMaster (set where the bot leaves the character), not the live setting. Verm routes are pinned in questbot.plugin.test.ts.
 
 /respell.plugin.ts
 Purpose: Automatically recasts spells when they drop based on user-defined mappings.
