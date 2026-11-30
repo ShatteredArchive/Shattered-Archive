@@ -2,7 +2,7 @@
 
 Found by the owner on the Chaos build of 2026-11-29. Placeholders only; no character names or screenshots with names.
 
-## F1 — The last digit of the timestamp wraps onto a new line (fixed 2026-11-29)
+## F1 — The last digit of the timestamp wraps onto a new line (fixed 2026-11-29, confirmed by the owner on the phone 2026-11-30)
 
 - **Seen:** on the Chat screen with timestamps on, the last digit of the seconds sat on a second line.
 - **Cause:** amendment A4 gave the time a fixed width, `TIME_WIDTH` 46 px, sized for "HH:MM:SS" at 9 px monospace at 100% font size
@@ -13,10 +13,10 @@ Found by the owner on the Chaos build of 2026-11-29. Placeholders only; no chara
   `numberOfLines={1}`, so at worst it is clipped, never wrapped.
 - **Tests:** `components/__tests__/ChatRow-test.tsx` (+2): the widths at 100%, below 100% and at 115% (the time width holds 8 glyphs of
   0.6 em at 9 px), the time on one line in the scaled width, the side column and the tag maxWidth in both layouts, and `tagExtraWidth`
-  at 115%. Full suite 197/197 suites, 3325 passed, 3 skipped. Not yet re-checked on the phone (needs a new build).
+  at 115%. Full suite 197/197 suites, 3325 passed, 3 skipped.
 - **Edge case:** classifier INSET-03 added to `docs/standards/edge-cases/mobile-screen-insets.md` (approved by the owner 2026-11-29).
 
-## F2-F9 — Second round on the phone (fixed 2026-11-29)
+## F2-F9 — Second round on the phone (fixed 2026-11-29, confirmed by the owner on the phone 2026-11-30)
 
 | Id | Seen | Fix | Proof |
 |----|------|-----|-------|
@@ -30,10 +30,10 @@ Found by the owner on the Chaos build of 2026-11-29. Placeholders only; no chara
 | F9 | Already on Clan, typing `clan` says "Send switches to Clan" although nothing would change. | Send stays off: "Already sending to Clan. Type a message after clan to send it."; another channel, or Tell with another recipient, still switches. | `ChatComposer-test.tsx` (3 cases) |
 
 Checks: typecheck OK · lint clean on the changed files · full suite 197/197 suites, 3335 passed, 3 skipped · coverage 100% statements and
-branches for `ChatComposer.tsx`, `LanguageSelector.tsx`, `ChatSettingsSheet.tsx`, `chat-membership.ts`. Not yet on the phone (needs a new build).
+branches for `ChatComposer.tsx`, `LanguageSelector.tsx`, `ChatSettingsSheet.tsx`, `chat-membership.ts`.
 The tech plan's W1 After diagram still says "e.g. Needs a clan" (kept as planned); the doc's copy reads "For clan members".
 
-## F10 — The message box placeholder was unclear (fixed 2026-11-29)
+## F10 — The message box placeholder was unclear (fixed 2026-11-29, confirmed by the owner on the phone 2026-11-30)
 
 - **Seen:** "Message or channel command": jargon, and the short form drops the channel.
 - **Fix (owner's wording):** Unlocked "Message <name> or type a channel first", Locked "Message <name>, sent as typed", both "Message <name>"
@@ -41,7 +41,7 @@ The tech plan's W1 After diagram still says "e.g. Needs a clan" (kept as planned
   scale (INSET-03): it estimated at 100%, so at 115% the long form could be chosen and clipped.
 - **Tests:** `ChatComposer-test.tsx`: both modes, long and short, not measured yet, Tell with and without a name, and 115% font size.
 
-Second build (F1-F10) installed on the owner's phone 2026-11-29 (`adb install -r`, Success); re-check by the owner pending.
+Second build (F1-F10) installed on the owner's phone 2026-11-29 (`adb install -r`, Success); confirmed by the owner on 2026-11-30.
 Report: in Unlocked mode the owner could not send a tell to a recipient; not reproduced in code or tests. Closed 2026-11-29: the owner cannot reproduce it either; no cause found, no change made.
 
 ## F11 — Chat settings jumps up and down every other frame (fixed 2026-11-29, confirmed by the owner on the phone)
@@ -69,7 +69,7 @@ Third build (F1-F11) sent to the owner's phone 2026-11-29 (adb install -r); F11 
 
 Fourth build (F1-F12) installed on the owner's phone 2026-11-29 (adb install -r, Success); F12 check by the owner pending.
 
-## F13 — Partial channel words without a slash are not recognised (changed 2026-11-29, not checked on the phone)
+## F13 — Partial channel words without a slash are not recognised (fixed 2026-11-29, confirmed by the owner on the phone 2026-11-30)
 
 - **Seen:** `cg` and `cgossip` work, the words in between do not; the same for other channels. The game matches the start of a command, but
   wants at least `gos` for Gossip and `new` for Newbie.
@@ -101,7 +101,7 @@ Fifth build (F1-F14) installed on the owner's phone 2026-11-29 (adb install -r, 
 
 Sixth build (F1-F15) installed on the owner's phone 2026-11-29 (adb install -r, Success); F12-F15 check by the owner pending.
 
-## F16 — The preview of a channel word comes and goes while it is typed (changed 2026-11-29, not checked on the phone)
+## F16 — The preview of a channel word comes and goes while it is typed (fixed 2026-11-29, confirmed by the owner on the phone 2026-11-30)
 
 - **Seen:** on Say, `cg` and `cgossip` preview, `cgo` to `cgossi` do not; `new` does, `newb` does not.
 - **Cause:** F13 previewed a partial word only once a space followed.
@@ -112,3 +112,10 @@ Sixth build (F1-F15) installed on the owner's phone 2026-11-29 (adb install -r, 
 Seventh build (F1-F16) installed on the owner's phone 2026-11-29 (adb install -r, Success); F12 and F14 confirmed by the owner; F13 needs more work (Kingdom, OOC Kingdom); F16 check pending.
 
 Eighth build (F1-F16, with kingdom and okingdom) installed on the owner's phone 2026-11-29 (adb install -r, Success); F13 and F16 check by the owner pending.
+
+## F17 — The disabled language button is cut off ("Speaking langua...") (fixed 2026-11-29, confirmed by the owner on the phone 2026-11-30)
+
+- **Fix:** it says "Language" while the language is not known; the screen-reader label says "Speaking language: unknown".
+- **Tests:** `ChatComposer-language-test.tsx` (+1, 3 updated). Widths are not measured in tests.
+
+Ninth build (F1-F17, Alt+L, Conclave) installed on the owner's phone 2026-11-30 (adb install -r, Success); F13 and F16 confirmed by the owner; F17 and Alt+L confirmed by the owner, Conclave needs a member.

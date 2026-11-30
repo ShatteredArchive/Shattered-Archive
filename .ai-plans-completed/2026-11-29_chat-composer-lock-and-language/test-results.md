@@ -284,3 +284,14 @@ coverage 100/100/100/100 for every file this plan added (per-phase records above
 11.2: W1-W4 After diagrams copied to `MOB: docs/features/chat.md` ("Workflows"), W1 and W3 corrected for `/speak` (A11); every backticked
 `.ts`/`.tsx`/`.kt` name in the doc exists (the one `apps/game-client/...` path is in the ShatteredArchive repo and exists there).
 11.3: Chaos release APK built (`pnpm build:apk:chaos:release`, BUILD SUCCESSFUL); installed on the owner's phone (2026-11-29, adb install -r, Success); owner testing pending.
+
+## Phase 12, extended: Alt+L for the lock (2026-11-30, A12)
+Results: typecheck OK, lint 0 errors, Kotlin `:system-ui:compileReleaseKotlin` BUILD SUCCESSFUL, full suite 197/197 suites, 3372 passed, 3 skipped,
+coverage `chat-key-shortcuts.ts` 100/100/100/100. Tests: `chat-key-shortcuts-test.ts` (+1): toggles each way and leaves the view, the destination and
+the draft alone. The native rules (first press only, no Shift, not the right Alt) have no automated test: device check 12.6, with the next build.
+
+## Conclave (2026-11-30, A13)
+Results: typecheck OK, lint 0 errors, full suite 197/197 suites, 3383 passed, 3 skipped. Coverage of the changed code: `chat-membership.ts`,
+`chat-display-text.ts`, `ChatComposer.tsx` 100/100/100/100; `chat-channels.ts` line 159 and `chat-classifier.ts` lines 38, 78 and 93 are older.
+Tests: `chat-channels-test.ts`, `chat-classifier-test.ts`, `chat-display-text-test.ts`, `chat-language-test.ts`, `chat-membership-test.ts`,
+`chat-send-test.ts`, `ChatComposer-test.tsx`. Not verified on a Conclave character.

@@ -3,7 +3,7 @@ type: proposal
 title: Chat composer destination lock and spoken-language support
 slug: 2026-11-29_chat-composer-lock-and-language
 created: 2026-11-29
-state: active
+state: completed
 data-classification: personal
 ---
 
@@ -395,8 +395,22 @@ From the original chat proposal (language):
 - 2026-11-29, `pq buy language` (owner): the languages a character can buy with quest points: Minotaur, Gnomish, Yinnish, Leonine,
   Althainian, Arkanian, New Thalosian, Verminasian. With the six above, 14 language names are known so far (the web schema also lists
   Dragon, and notes `elven`, `dwarven`, `giant` as the engine's own words).
-- 2026-11-29, decided (owner): no immortal or Conclave channels in this item (no character to test them). Their lines stay in All with the
+- 2026-11-29, decided (owner): no immortal or Conclave channels in this item (no character to test them). Conclave superseded 2026-11-30 (A13). Their lines stay in All with the
   CHAT badge while Strict Chat Format is off.
+- 2026-11-30, Conclave (owner, given after a question about membership): `red_robes`, `white_robes`, `black_robes`. These are the words `who` takes
+  (`who red_robes`); `who` prints the clans as `[ Red Robes ]`, `[ White Robes ]`, `[ Black Robes ]`, and `who conclave` lists all three. First
+  recorded here as `login_data` values, which was an assumption. Still unknown: the send command and its shortest form, the
+  line format (others' and your own), whether lines carry a language tag. Until then `conclave hello` in Unlocked goes to the chosen channel as
+  text.
+- 2026-11-30, Conclave lines (owner, from a Conclave member's screenshot; names replaced, colours read from the picture, not from raw text):
+  - Someone else, Common: `(Conclave) <Name>: 'message'`.
+  - Your own, Common: `(Conclave) 'message'` (no name). Your own, another language: `(Conclave) (Elvish) 'message'`.
+  - Sent with `conclave <message>`. The message is bright green, the rest and the quotes white.
+  - `speak com` is accepted: "You are now speaking Common." (the game takes a shortened language name).
+  - Not captured: someone else in another language. The owner expects the same as Shalonesti and Thaxanos.
+  - The shortest form the game takes is `conc` (owner).
+  - `login_data`: no sample. The owner sees no reason for a Conclave tag there; a member should show one of the three Robe clans. Whether the value
+    has an underscore or a space is not known, so a rule must accept both, in any case.
 - 2026-11-29, more from the owner:
   - A two-word language appears in the bare `speak` list as two words: `You can speak: common elvish dwarvish goblin ogre kender new thalosian`.
     Spaces do not separate names, so the list is read against the known language names, longest first (`new thalosian` before

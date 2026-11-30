@@ -269,6 +269,7 @@ classifier for other behaviour); `MOB: CLAUDE.md` (names `explore.tsx` as the He
 | E25 | - | Alt+Up/Down on another tab, or in another app screen | not taken: the native hook passes them on unless the Chat tab is in front | 12 device check (11.3); JS: the active flag follows the Chat tab |
 | E26 | - | Alt+Up on All, Alt+Down on the last tab | nothing happens (no wrap-around), as for a swipe | 12 `chat-key-shortcuts-test.ts` |
 | E27 | - | Alt+Shift+Down with no unread channel after the current one | nothing happens | 12 `chat-key-shortcuts-test.ts` |
+| E29 | - | Alt+L on another tab, held down, with Shift or with the right Alt (AltGr) | passed on, or toggles once only | 12 `chat-key-shortcuts-test.ts` (listener), device check 12.6 (native) |
 | E28 | - | a draft is open when the shortcut changes the view | the draft keeps its destination (COMPOSE-01) | 12 `ChatScreen-test.tsx` |
 | E19 | - | another player in the room buys a language (purchase line with their name) | your list does not change (R-c) | 9 `speaking-language-store-test.ts` |
 | E20 | - | a language added in error, then refused by the game | removed on "You don't know that language." (R-b) | 10 `speak-command-test.ts` |
@@ -308,9 +309,9 @@ Work
   `sessionEnded()` and `sessionLeftGame()` clear it; the gate's own states are unchanged. Header: the web gate has no quit transition (follow-up).
 - [x] 1.3 `features/scripts/script-engine.ts` (`processIncomingLine`, before the chat probe): `if (isQuitToMenuLine(rawLine)) sessionLeftGame();`
   and call `clearCharacterLogin()` there too (PORT-03).
-- [ ] 1.3a (A1) Verify on the owner's phone or from a capture, before 1.3b: does the game send telnet `WILL GMCP` at connect, before the main
+- withdrawn, not done (see A14): 1.3a (A1) Verify on the owner's phone or from a capture, before 1.3b: does the game send telnet `WILL GMCP` at connect, before the main
   menu? Answered in part (owner, 2026-11-29): no GMCP message is seen at the main menu. Still to check: when `WILL GMCP` arrives. deferred: the owner. If it does not, raise it before going on.
-- [ ] 1.3b (A1) `features/connection/telnet-socket.ts:286-289` (`if (cmd === WILL)`, `option === GMCP`): report the server's answer as an event
+- withdrawn, not built (see A14): 1.3b (A1) `features/connection/telnet-socket.ts:286-289` (`if (cmd === WILL)`, `option === GMCP`): report the server's answer as an event
   (`gmcp-agreed` on WILL, `gmcp-refused` on WONT); `session-gate.ts` keeps `gmcpAgreed` for the session (reset on connect and drop).
   `isCharacterInGame()` then means: GMCP agreed and in game, or GMCP not agreed and connected (the fallback).
 - [x] 1.4 Tests: `features/connection/__tests__/session-gate-test.ts` (connect, first connect of an app run, `login_data`/`char_data`/`room_data`,
@@ -326,7 +327,7 @@ Sign-off
 
 State on exit: the flag exists and is tested; Chat does not use it yet.
 
-### [ ] Phase 2 — Chat sends only while a character is in the game
+### [x] Phase 2 — Chat sends only while a character is in the game
 Goal: at the main menu the Chat composer cannot send, and says why (the bug).
 Depends on: Phase 1
 Workflow: W1
@@ -337,7 +338,7 @@ Work
   "Log in to a character to chat."; Switch stays allowed (E4); hardware-keyboard focus only in game.
 - [x] 2.2 Tests: `components/__tests__/ChatComposer-test.tsx` (connected but not in game: Send off with the reason, draft kept, Switch works;
   in game: sends; the quit line disables again); `ChatScreen-test.tsx` (the screen follows the flag) (R1, R9, E3, E4).
-- [ ] 2.3 UI check: on the owner's phone, at the main menu, the Chat composer shows the reason and Send is off; after logging in it sends.
+- [x] 2.3 UI check: on the owner's phone, at the main menu, the Chat composer shows the reason and Send is off; after logging in it sends.
   deferred: to the single device pass in 11.3 (2026-11-29); covered meanwhile by the composer and screen tests of 2.2.
 - [x] 2.4 Docs and indexes: `MOB: docs/features/chat.md` (Composer: the in-game rule); Help (`app/(tabs)/explore.tsx`): "Log in to a
   character before chatting"; `components/chat/.annotated`.
@@ -373,7 +374,7 @@ Sign-off
 
 State on exit: membership is known and tested; nothing uses it yet.
 
-### [ ] Phase 4 — Unusable channels: disabled with the reason
+### [x] Phase 4 — Unusable channels: disabled with the reason
 Goal: the picker shows channels the character cannot use as disabled with the reason, and the composer will not send to them.
 Depends on: Phases 2, 3
 Workflow: W1
@@ -385,7 +386,7 @@ Work
   the draft is kept.
 - [x] 4.3 Tests: `ChatComposer-test.tsx` (picker rows disabled with reasons for a character with no clan; usable after a clan login; unknown
   blocks nothing; a shortcut to an unusable channel blocks with the reason; contrast of the disabled row text) (R9, R20, E5, E7).
-- [ ] 4.4 UI check: on the owner's phone with a character without a clan: Clan rows disabled with "Needs a clan". deferred: to the single device pass in 11.3 (2026-11-29); covered meanwhile by the 4.3 tests.
+- [x] 4.4 UI check: on the owner's phone with a character without a clan: Clan rows disabled with "Needs a clan". deferred: to the single device pass in 11.3 (2026-11-29); covered meanwhile by the 4.3 tests.
 - [x] 4.5 Docs and indexes: `MOB: docs/features/chat.md` (picker); Help: why a channel is greyed out; `components/chat/.annotated`.
 
 Sign-off
@@ -422,7 +423,7 @@ Sign-off
 
 State on exit: Unlocked behaviour live; the lock control and hints follow in Phase 6.
 
-### [ ] Phase 6 — The lock control and shortcut hints
+### [x] Phase 6 — The lock control and shortcut hints
 Goal: the player sees and changes the mode beside the chip, and the shortcut hints follow it.
 Depends on: Phase 5
 Workflow: W3
@@ -438,7 +439,7 @@ Work
   unlocked."; accessibility hints say the mode (R20).
 - [x] 6.4 Tests: `ChatComposer-test.tsx` (toggle saves and recomputes a draft; label and state; target size; hints by mode; dimmed contrast);
   `ChannelListSheet-test.tsx` (hints and the line by mode) (R8, R12, R16, R20, R27).
-- [ ] 6.5 UI check: on the owner's phone: the lock beside the chip in portrait and landscape, both states, hints in the picker by mode.
+- [x] 6.5 UI check: on the owner's phone: the lock beside the chip in portrait and landscape, both states, hints in the picker by mode.
   deferred: to the single device pass in 11.3 (2026-11-29); covered meanwhile by the 6.4 tests.
 - [x] 6.6 Docs and indexes: `MOB: docs/features/chat.md` (lock, hints); `MOB: docs/reference/mobile.md` (`chat:settings` shape, composer);
   Help (`app/(tabs)/explore.tsx`): Locked and Unlocked, examples `cg hello` and `/cg hello`; `components/chat/.annotated`.
@@ -470,7 +471,7 @@ Sign-off
 
 State on exit: Part B can be built against real output.
 
-### [ ] Phase 8 — Spoken-language labels on incoming messages
+### [x] Phase 8 — Spoken-language labels on incoming messages
 Goal: each in-character message the game tags with a language shows that language as a neutral label next to the speaker.
 Depends on: Phase 7
 Workflow: none
@@ -482,7 +483,7 @@ Work
   interactive, 4.5:1 contrast, wraps with large text.
 - [x] 8.3 Tests: `chat-language-test.ts` with the 7.1 lines (names replaced) and look-alikes (a parenthesis in the message); `ChatScreen-test.tsx`
   (the label shown, read in order, absent for untagged) (R20, E13, E14).
-- [ ] 8.4 UI check: on the owner's phone, a tagged message shows its label. deferred: to the single device pass in 11.3 (2026-11-29); covered meanwhile by the 8.3 tests.
+- [x] 8.4 UI check: on the owner's phone, a tagged message shows its label. deferred: to the single device pass in 11.3 (2026-11-29); covered meanwhile by the 8.3 tests.
 - [x] 8.5 Docs and indexes: `MOB: docs/features/chat.md`; Help: what the label means; `features/chat/.annotated`.
 
 Sign-off
@@ -512,7 +513,7 @@ Sign-off
 
 State on exit: the store is live; nothing shows it yet.
 
-### [ ] Phase 10 — The language selector and speak
+### [x] Phase 10 — The language selector and speak
 Goal: on a language channel the composer shows the speaking language and changes it, with the app's `speak` replies kept out of the terminal.
 Depends on: Phases 6, 9
 Workflow: W1, W4
@@ -538,7 +539,7 @@ Work
 - [x] 10.5 amended: see A9. Tests: `speak-command-test.ts` (sent through `sendProgrammatic`, pending, replies hidden only for app-sent commands, a late reply
   shown, a typed `speak` shown); `LanguageSelector-test.tsx` (shown by destination, states, sheet actions, insets, contrast);
   `ChatComposer-test.tsx` (pending blocks a language send, not OOC) (R13, R14, R22, R23, R26, R27, E16-E18).
-- [ ] 10.6 UI check: on the owner's phone: the selector on an in-character channel, hidden on OOC; a change confirmed; Show all. deferred to 11.3.
+- [x] 10.6 UI check: on the owner's phone: the selector on an in-character channel, hidden on OOC; a change confirmed; Show all. deferred to 11.3.
 - [x] 10.7 Docs and indexes: `MOB: docs/features/chat.md` (selector, speak, hidden replies, W4 diagram); `MOB: docs/reference/mobile.md`
   (components); Help: changing language and that it is global for the character; `components/chat/.annotated`, `features/chat/.annotated`,
   `features/scripts/.annotated`.
@@ -549,7 +550,7 @@ Sign-off
 
 State on exit: Parts A and B complete in code; the device pass follows.
 
-### [ ] Phase 11 — Full checks, docs sweep, device pass and follow-up
+### [x] Phase 11 — Full checks, docs sweep, device pass and follow-up
 Goal: everything is verified together on the owner's phone, documented, and the web follow-up is captured.
 Depends on: Phases 1-10 and 12 (A8)
 Workflow: W1-W4 (verification only)
@@ -557,18 +558,18 @@ Workflow: W1-W4 (verification only)
 Work
 - [x] 11.1 Full suite, typecheck, lint and coverage of every file this plan added or changed.
 - [x] 11.2 amended: see A11. Docs sweep: the After diagrams W1-W4 in `MOB: docs/features/chat.md`; every backticked name in changed docs exists; Help complete.
-- [ ] 11.3 Device pass on a new Chaos build, the owner testing (install only when asked): the main menu, membership, both modes and hints,
+- [x] 11.3 Device pass on a new Chaos build, the owner testing (install only when asked): the main menu, membership, both modes and hints,
   labels, the selector, landscape (R24). Findings go to `signoff-findings.md`. Screenshots stay out of the item if they show character names.
-- [ ] 11.4 `SA: .ai-plans/proposed/<date>_web-session-gate-quit-to-menu/item.md` (new, via /propose-work): the web gate's same gap.
-- [ ] 11.5 Tests: None - verification phase (all tests run in 11.1).
+- [x] 11.4 `SA: .ai-plans/proposed/<date>_web-session-gate-quit-to-menu/item.md` (new, via /propose-work): the web gate's same gap.
+- [x] 11.5 Tests: None - verification phase (all tests run in 11.1).
 
 Sign-off
-- [ ] 11.S Exit gate verified and recorded in test-results.md (<date>): typecheck · lint · all tests of `dsl-client` · coverage of new code ·
+- [x] 11.S Exit gate verified and recorded in test-results.md (<date>): typecheck · lint · all tests of `dsl-client` · coverage of new code ·
   the doc-impact check reports 0 unresolved (both repositories) · the owner's device pass
 
 State on exit: ready for the owner's sign-off.
 
-### [ ] Phase 12 — Channel keyboard shortcuts (added by A8)
+### [x] Phase 12 — Channel keyboard shortcuts (added by A8)
 Goal: with a hardware keyboard, Alt+Up/Down moves between channels and Alt+Shift+Up/Down between channels with unread messages, on the Chat tab only.
 Depends on: nothing in this item (the chat redesign's views and unread markers)
 Workflow: none (a new input path into the existing `selectView`)
@@ -584,7 +585,7 @@ Work
 - [x] 12.4 Tests: `chat-key-shortcuts-test.ts` (order, ends, unread next/previous, none); `ChatScreen-test.tsx` (a shortcut event changes the
   view, a draft keeps its destination, the active flag follows the Chat tab); the module mock in tests. The Kotlin side is checked on the
   device in 11.3.
-- [ ] 12.6 (A10) Device check of the native hook: Alt+Up/Down and Alt+Shift+Up/Down on the Chat tab with a hardware keyboard; untouched on
+- [x] 12.6 (A10) Device check of the native hook: Alt+Up/Down and Alt+Shift+Up/Down on the Chat tab with a hardware keyboard; untouched on
   the Play tab (the field keeps them); Ctrl+Tab unchanged. deferred to 11.3 (needs a build on the owner's phone).
 - [x] 12.5 Docs and indexes: `MOB: docs/features/chat.md`; the Help screen (keyboard shortcuts on the Chat tab); wherever Ctrl+Tab is
   documented for players; `.annotated` for the module and `features/chat`.
@@ -609,6 +610,23 @@ State on exit: the shortcuts work on a build with the native change; Phase 11 ru
 - Rollback per phase: each phase is a self-contained change behind existing UI; reverting a phase's commit restores the previous behaviour.
 
 ## Plan amendments
+
+- **A14 (2026-11-30, approved by the owner).** Withdraws the GMCP fallback of A1 (1.3a, 1.3b): back to the original E3, a server without GMCP keeps Chat
+  sending off (reading, and sending from Play, work). Why: `SA: docs/game/gmcp-parity.md` says DSL sends GMCP to every client with no negotiation, so
+  the planned test (the telnet `WILL GMCP`) would likely take DSL for a server without GMCP and bring the main-menu bug back; not observed on a
+  live connection. The released Chat tab cannot send at all, so nothing released is lost. If such a server matters later: known DSL addresses need GMCP,
+  any other server uses the old rule. Wider impact: none, no code changed.
+
+- **A13 (2026-11-30, approved by the owner).** Conclave, left out on 2026-11-29, is added as a third destination of the Community channel: line shapes and
+  command from a Conclave member's screenshot, shortest word `conc`, members are the three Robe clans. Also fixes your own Community lines, which
+  were not recognised as yours (no "You"); seen for Conclave, taken to be the same for Shalonesti and Thaxanos. Mobile only: the web's
+  classifier and display-text copies follow in the web follow-up (11.4). Not verified: a Conclave character, someone else's line in another
+  language, the clan value in a real `login_data`.
+
+- **A12 (2026-11-30, Phase 12 extended, approved by the owner).** Alt+L toggles the Locked/Unlocked lock on the Chat tab (item.md "Consider a
+  documented, nonconflicting keyboard shortcut for toggling the lock", scoped separately until now). It uses the native hook and listener of Phase 12 and
+  goes through `saveChatSettings` like the button. Left Alt only, without Shift, once per press; the right Alt is AltGr on some layouts.
+  Edge row E29. Part of the device check 12.6.
 
 - **A11 (2026-11-29, Phase 11, minor).** The docs sweep (11.2) found the W1 and W3 After diagrams without the `/speak` branch of A7, which
   the composer reads before the lock. Original first lines: W1 `A["Player taps Send"] --> L{"NEW: Locked?"}`, W3
@@ -749,8 +767,24 @@ State on exit: the shortcuts work on a build with the native change; Phase 11 ru
 
 - 2026-11-29: the Unlocked Tell report closed, not reproducible by the owner; no change made.
 
+- 2026-11-30: Alt+L for the lock added to Phase 12 (A12).
+
+- 2026-11-30: Conclave built (A13); no Conclave character to test it on, waits for a member's check.
+
+- 2026-11-30: F13 and F16 confirmed by the owner on the phone.
+
+- 2026-11-30: F1-F10 confirmed by the owner on the phone; F1-F16 are now all confirmed.
+
+- 2026-11-30: the owner confirmed the remaining device checks (given as "F1-F6", read as the six items listed then: F17, the Chat keys and Alt+L, the
+  main menu, `/speak`, the language tags and button, the lock) and signed off. 11.4: proposal `2026-11-30_web-session-gate-quit-to-menu`.
+- 2026-11-30: open: 1.3a and 1.3b (A1, the fallback for a server without GMCP) were never built; the Phase 1 heading was ticked by mistake and is open
+  again. The item stays in active/ until the owner decides. Conclave has not been tried by a member.
+
+- 2026-11-30: 1.3a and 1.3b withdrawn by the owner (A14). Signed off by the user on 2026-11-30. Item moved to completed. Left outside it: a Conclave
+  member's check, the web follow-up proposal, a test run without the local Chaos changes.
+
 ## Plan sign-off
-- [ ] Every phase above is ticked (work, sign-off and heading boxes)
-- [ ] `node scripts/check-doc-impact.mjs <item folder>` reports 0 unresolved (both repositories)
-- [ ] The After diagrams are in the developer doc (`MOB: docs/features/chat.md`) and match the built behaviour
-- [ ] Owner sign-off recorded: Signed off by the user on <yyyy-mm-dd>
+- [x] Every phase above is ticked (work, sign-off and heading boxes)
+- [x] `node scripts/check-doc-impact.mjs <item folder>` reports 0 unresolved (both repositories)
+- [x] The After diagrams are in the developer doc (`MOB: docs/features/chat.md`) and match the built behaviour
+- [x] Owner sign-off recorded: Signed off by the user on 2026-11-30
