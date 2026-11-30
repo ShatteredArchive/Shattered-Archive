@@ -735,6 +735,20 @@ State on exit: the shortcuts work on a build with the native change; Phase 11 ru
 
 - 2026-11-29: Device pass F11 (Chat settings layout loop, from the Phase 8 scroll height and the F5 cue) changed; waits for a check on the phone.
 
+- 2026-11-29: Device pass F12 (help text moves the box): floating strip and placeholder reasons, owner's choice after a mockup; waits for a check on the phone.
+
+- 2026-11-29: F11 (Chat settings jumping) confirmed fixed by the owner on the phone.
+
+- 2026-11-29: Device pass F13 (partial bare channel words, 3+ letters and a space) and F14 (one Send width) built; wait for a check on the phone.
+
+- 2026-11-29: Device pass F15 (SwiftKey send of a partial word said it) changed; waits for a check on the phone.
+
+- 2026-11-29: F15 confirmed by the owner. F16 (steady preview of partial channel words) changed; waits for a check on the phone.
+
+- 2026-11-29: F12 and F14 confirmed by the owner. F13 second round: `kingdom` and `okingdom` added, every channel word walked by a test.
+
+- 2026-11-29: the Unlocked Tell report closed, not reproducible by the owner; no change made.
+
 ## Plan sign-off
 - [ ] Every phase above is ticked (work, sign-off and heading boxes)
 - [ ] `node scripts/check-doc-impact.mjs <item folder>` reports 0 unresolved (both repositories)
