@@ -1,7 +1,7 @@
 ---
 topic: "Persisted settings merged with defaults: saving, equality, live state, write routes, migrations"
 prefix: SETTINGS
-applies-when: "saved settings, user config, defaults merged with stored values, localStorage, AsyncStorage, cloud-synced settings, import/export of settings, data migrations, plugin configuration"
+applies-when: "saved settings, user config, defaults merged with stored values, localStorage, AsyncStorage, cloud-synced settings, import/export of settings, data migrations, plugin configuration, editors over a normalized stored list, editable lists of rows"
 ---
 
 ### SETTINGS-01 Persisting a defaults-merged object freezes the defaults
@@ -59,3 +59,23 @@ applies-when: "saved settings, user config, defaults merged with stored values, 
 - Required behaviour: rebuild by spreading the existing row and removing only the fields that belong to the old mode alone; a new field is carried by default.
 - Verify: a test per row field that switches every mode (and back) and asserts the field survives; adding a field to the row type makes the test list fail until the field is listed.
 - Origin: 2026-11-18_autopilot-live-test-findings
+
+### SETTINGS-08 An editor that shows storage's normalized order moves the row being edited
+- Applies when: a list is stored in a shape that does not keep the user's order (items split into named slots, grouped by kind, sorted) and an
+  editor renders it from storage.
+- Edge case: changing one item changes which slot it is stored in, so it jumps to another position while the user is editing it, and the control
+  they were using now shows a different item.
+- Required behaviour: while the editor is open it shows the order the user built, for as long as the stored content is the same set of items; the
+  stored shape and what is sent from it do not change.
+- Verify: a component test with a live row that changes a field which moves the item to another slot and asserts the on-screen order is unchanged,
+  and one that loads different content and asserts the stored order is shown.
+- Origin: 2026-11-27_autopilot-buff-duration-and-chained-conditions
+
+### SETTINGS-09 A list row keyed by a value the user edits in it is rebuilt on every keystroke
+- Applies when: an editor renders a list of editable rows and builds each row's key (React `key`, or the equivalent identity) from its content.
+- Edge case: the first keystroke changes the key, the row is rebuilt, the box loses focus and only one letter lands; anything the row's own
+  controls were holding is reset. A test that writes the whole value in one go passes.
+- Required behaviour: key rows by a stable id, or by position where there is none; never by an editable value.
+- Verify: a test with a live (stateful) row that types more than one character and asserts the row was not rebuilt (something the row holds
+  survives); on a device or browser, type a word one key at a time.
+- Origin: 2026-11-27_autopilot-buff-duration-and-chained-conditions

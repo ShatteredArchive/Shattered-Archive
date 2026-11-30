@@ -179,6 +179,9 @@ flowchart TD
 - **Closing the window stops it.** Its signal is aborted, and anything not yet sent is not sent. Auto-approval does not run with the
   window closed; the owner can see everything that runs.
 - A command run by a rule leaves the list at once (the card is dismissed), so it cannot be approved a second time by hand.
+- **The player's emergency stop holds it** (typed `~~`, `docs/game/emergency-stop.md`). `held` is read after the server's answers, where
+  the focus is read: a suggestion that would have run is left on the card (`ask`, reason `emergency-stop`) until the player resumes, and
+  that one is not retried. The owner's own Approve still sends.
 
 ## The settings panel (`components/CopilotSettings.tsx`)
 

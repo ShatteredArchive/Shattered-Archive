@@ -24,6 +24,20 @@ repo has no prettier config; do not add one inside an unrelated change.
   native files; a unit test alone does not prove the plugin is wired into `app.json`.
 - Scripts and build config files are verified by running them; they are not unit-tested.
 
+## DSL website page scripts (`DSL/Server/Server.Web.Public/wwwroot/js/maps`)
+Decided 2026-11-27 for work item `2026-11-18_world-map-extensions-round-2` (owner's choices).
+- **Formatting and lint:** none enforced; none added. Match `worldmap2-page.js`.
+- **Naming and layout:** old-style browser JavaScript (an IIFE with `'use strict'`, `var`, no modules, no build). A new feature goes in its own file beside
+  `worldmap2-page.js` rather than into it. `worldmap2.js` is generated from `shattered-maps-core` and is never edited by hand.
+- **Errors:** failures are shown in the page's status line with `textContent`; a cancelled request is not an error.
+- **Testing:** both. Pure logic in a new file is tested with `node:test` beside the DSL `Server/scripts/*.test.mjs` pattern; what is on screen is checked with
+  Playwright against the local site, with screenshots.
+
+## ShatteredArchive `services/shattered-maps-core/scripts` (ES module command lines)
+Decided 2026-11-27 for work item `2026-11-18_world-map-extensions-round-2` (owner's choice).
+- **Naming and layout:** new logic is TypeScript in `src/` and is tested there with jest (co-located `*.test.ts`); the `.mjs` file in `scripts/` only reads
+  arguments, reads and writes files, and calls the built code. Existing `.mjs` scripts and their `.test.mjs` files are left as they are.
+
 ## Shattered-AI `tools/archive-mcp` (ES modules)
 Decided 2026-11-06 for work item `2026-11-05_copilot-ai-training-sibling-to-autopilot`. Applies to `C:\Projects\Shattered-AI\tools\archive-mcp`.
 - **Naming and layout:** ES modules, `.mjs`, logic in `src/` (feature folders such as `src/rooms/`), expert definitions as JSON in `experts/`.

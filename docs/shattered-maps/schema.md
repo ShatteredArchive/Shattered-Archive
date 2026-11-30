@@ -43,6 +43,9 @@ flowchart TD
 - **Off-page links.** A link's `offPage` is true when its target lies outside the area the exit starts in. A slice recomputes it
   against the slice itself (a link is off the page when its target room is not in the slice), so the same link can be on the page in
   an area view and off the page in a room view. It is drawn as a stub ending in an arrow.
+- **Doors.** A link may carry `door`: `door` (the exit has one) or `locked` (a door recorded as locked). Whether it stands open or closed is not
+  recorded, and a link without the field has no door known. Fog of war drops it from an exit the player has not taken. A reader from before the field
+  rejects a file that carries it (the strict reader refuses unknown fields), so data with doors is published only after the readers are built.
 - **The vnum rule.** `vnum` is the game's room number. It is optional, a whole number from 0 to 2147483647, and unique among *live*
   rooms of one file. It is never an identity: two imports can disagree about a vnum, and a room can exist before anyone knows it.
   A merged-away room keeps its vnum (so the merge can be undone) and is exempt from the uniqueness check.
@@ -156,11 +159,21 @@ same object handed back, typed.
 - `exportNeutral(slice, 'grid' | 'hex')` is a flat JSON for other tools. Cells sort by floor, row, column, id; exits follow the
   direction order; the text is stable. In `hex`, `x`/`y` are read as axial `q`/`r` (flat-top, N straight up), and east and west
   exits, which that layout cannot show, are listed in `unsupportedExits`. History, sources and undo images are not exported.
-- `renderSvg(slice, {layout, tile?, z?, labels?})` draws one floor. Octagons for the grid, hexagons for the hex layout, derived from
+- `renderSvg(slice, {layout, tile?, z?, labels?, ...})` draws one floor (further options below). Octagons for the grid, hexagons for the hex layout, derived from
   the DSL Mapper's `octMath.ts`, `hexMath.ts` and `svgExport.ts` (MIT, same author). Unlike the Mapper's export every text is
   escaped (`& < > " '`) in content and in attributes, and the output contains no script, style, link or event handler.
   Link look: confirmed solid, candidate dashed, conflict red with short dashes, unknown target a stub ending `?`, off-page a stub
-  ending in an arrow, up/down a mark on the tile. A floor with more than 5,000 rooms is not drawn (a message instead).
+  ending in an arrow (turned the way the exit goes), up/down a mark on the tile. A floor with more than 5,000 rooms is not drawn (a message instead).
+- Options of `renderSvg` that change nothing unless given:
+
+  | Option | Draws |
+  |---|---|
+  | `theme: 'dark'` | names, lines, chips and plain tiles for a dark surface (the surface itself is the page's); `light` is the default and unchanged |
+  | `certainty` (room id to 0..1) | a fainter tile for a room below 1 (opacity `0.3 + 0.7 x c`, `data-certainty`), on an underlay so link lines do not show through |
+  | `beyond` (rooms past off-area exits) | `data-beyond` tiles one cell out with the room, its area written apart and its continent when given, up to two rooms further on; a taken cell keeps the arrow only |
+  | `trace` (existing) | an exit back into its own room is a loop about two tiles out |
+
+  Doors (`data-door`) are drawn at the middle of a join, or beside the chip or stub when there is no join; never for stairs.
 
 ## Tests
 

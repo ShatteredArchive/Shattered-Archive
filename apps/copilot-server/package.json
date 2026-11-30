@@ -11,6 +11,7 @@
     "dev": "tsx src/index.ts",
     "start": "node dist/index.js",
     "replay:world": "tsx src/world/replayMain.ts",
+    "audit:rooms": "tsx src/world/auditMain.ts",
     "replay:trace": "tsx src/world/traceMain.ts",
     "export:bundle": "cross-env NODE_USE_SYSTEM_CA=1 tsx src/teacher/main.ts export",
     "import:finding": "cross-env NODE_USE_SYSTEM_CA=1 tsx src/teacher/main.ts import",

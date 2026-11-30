@@ -6,6 +6,13 @@ import type { CommandGate, GateResult } from '../features/copilot/gate';
 import { createFocusStore, type Focus } from '../features/copilot/focus';
 import { createSettingsStore } from '../features/copilot/settings';
 import CopilotReview from './CopilotReview';
+import {
+  engageEmergencyStop,
+  holdEmergencyStopForTests,
+  isEmergencyStopHeld,
+  releaseEmergencyStop,
+  resetEmergencyStopForTests,
+} from '../features/emergencyStop/emergencyStop';
 
 const make = (id: string, command: string, extra: Partial<Suggestion> = {}): Suggestion => ({
   id,
@@ -361,5 +368,50 @@ describe('CopilotReview: auto-approval', () => {
     await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 80))));
     expect(h.sent).toEqual([]);
     expect(h.posted).toEqual([]);
+  });
+});
+
+describe('CopilotReview and the emergency stop', () => {
+  afterEach(() => resetEmergencyStopForTests());
+  const on = { 'world:move': { enabled: true, threshold: 0.8 } };
+  const answeredFifty: BucketTable = { 'world:move': { approved: 50, total: 50 } };
+  const sure = () => [make('s1', 'north', { confidence: 0.99 })];
+
+  it('does not run a suggestion its rule allows while the stop holds, and leaves the card for the owner', async () => {
+    holdEmergencyStopForTests();
+    const h = setup({ rules: on, buckets: answeredFifty, server: sure() });
+
+    await screen.findByLabelText('Suggestion north');
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 80))));
+
+    expect(h.sent).toEqual([]);
+    expect(h.posted).toEqual([]);
+    expect(screen.getByLabelText('Suggestion north')).toBeInTheDocument();
+  });
+
+  it('runs the same suggestion when nothing holds', async () => {
+    const h = setup({ rules: on, buckets: answeredFifty, server: sure() });
+
+    await waitFor(() => expect(h.sent).toEqual(['north']));
+  });
+
+  it('counts as running while a rule could run a command by itself, and not once the window is closed', async () => {
+    const h = setup({ rules: on });
+
+    expect(engageEmergencyStop()).toEqual(['Copilot']);
+
+    h.unmount();
+    releaseEmergencyStop();
+    expect(engageEmergencyStop()).toEqual([]);
+  });
+
+  it.each([
+    ['in Training', { rules: on, focus: 'training' as const }],
+    ['with no rule switched on', { rules: { 'world:move': { enabled: false, threshold: 0.8 } } }],
+  ])('does not count %s: nothing would run by itself', async (_label, over) => {
+    setup(over);
+
+    expect(engageEmergencyStop()).toEqual([]);
+    expect(isEmergencyStopHeld()).toBe(false);
   });
 });

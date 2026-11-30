@@ -11,11 +11,12 @@ documented there. This page is the server side: `apps/copilot-server/src/world/`
 | File | Holds |
 |---|---|
 | `direction.ts` | `commandDirection`: the exit a bare movement command takes (`n`, `north`, ...) |
-| `parseRoom.ts` | `parseRoomView(events, labeler)`: the feed around a `room` event becomes title, sector, exits, description and contents |
+| `parseRoom.ts` | `parseRoomView(events, labeler)`: the feed around a `room` event becomes title, sector, exits, description and contents. The title, description and exits line are read by shattered-maps-core `locate/roomText.ts` (shared with the game client) |
 | `lookup.ts` | `createNameLabeler`: says mob or item by matching a line against the Archive's creature and item names |
 | `memory.ts` | `WorldMemory`: identity, evidence, baseline, the file, and the read side (`room`, `candidates`, `edgeEvidence`) |
 | `feed.ts` | `createWorldFeed`: turns the pipeline's feed batches into views and gives them to a `ViewSink` (the memory, or in a replay the Azah tracer) |
 | `replay.ts`, `replayCli.ts`, `replayMain.ts` | `Replay`: game-server jsonl through the same path as live play, one target only; `pnpm replay:world` writes a walked layer from years of logs |
+| `auditCli.ts`, `auditMain.ts` | `pnpm audit:rooms`: what the logs last showed of each published room (the Shattered Maps log audit, [log-audit.md](../shattered-maps/log-audit.md)); not part of the world memory |
 | `traceCli.ts`, `traceMain.ts` | `pnpm replay:trace`: walks the community map (Azah) with the logs and writes a verdict per room and link |
 
 ## How a view gets in (diagram D14)

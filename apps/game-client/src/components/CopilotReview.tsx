@@ -4,6 +4,7 @@ import type { Suggestion } from '@shatteredarchive/copilot-core';
 import styles from '../styles/CopilotWindow.module.scss';
 import type { CopilotApi } from '../features/copilot/api';
 import { createAutoApprover, type AutoApprover, type AutoResult } from '../features/copilot/autoApprove';
+import { isEmergencyStopHeld, onEmergencyStop } from '../features/emergencyStop/emergencyStop';
 import type { FocusStore } from '../features/copilot/focus';
 import type { CommandGate } from '../features/copilot/gate';
 import { REFUSAL_TEXT, WHY_MAX, checkWhy, createReviewer, type ReviewLogEntry, type ReviewResult } from '../features/copilot/review';
@@ -56,8 +57,14 @@ const CopilotReview: React.FC<CopilotReviewProps> = ({ api, gate, settings, focu
     abort.current = new AbortController(); // a fresh one per mount: the previous is aborted by its cleanup
     const controller = abort.current;
     // closing the window aborts the signal, so nothing it had not yet sent is sent afterwards
-    approver.current = createAutoApprover({ api, gate, settings: settings.get, focus: focus.get, signal: () => controller.signal });
+    approver.current = createAutoApprover({ api, gate, settings: settings.get, focus: focus.get, held: isEmergencyStopHeld, signal: () => controller.signal });
+    // While a rule could run a command by itself, Copilot counts as running automation for the emergency stop. There is nothing to
+    // cancel: the hold (`held` above) is what stops it.
+    const offStop = onEmergencyStop('copilot', () =>
+      focus.get() !== 'training' && Object.values(settings.get().rules).some((rule) => rule.enabled) ? 'Copilot' : undefined,
+    );
     return () => {
+      offStop();
       controller.abort();
       approver.current = undefined;
     };

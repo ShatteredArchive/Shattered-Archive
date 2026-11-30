@@ -26,7 +26,11 @@ import {
 } from './autoleveling-step-prefs';
 import {
   ENEMY_BAND_FLOORS,
+  MAX_MORE_CONDITIONS,
+  MAX_RECAST_TICKS,
   type AutoLevelCombatState,
+  type AutoLevelRidingState,
+  type AutoLevelCondition,
   type AutoLevelEnemyBand,
   type AutoLevelEnemyGate,
   type AutoLevelOnceKey,
@@ -124,13 +128,21 @@ export interface BuffRow {
   combatState?: AutoLevelCombatState;
   /** Optional enemy-condition precondition — see AutoLevelEnemyGate. */
   enemyGate?: AutoLevelEnemyGate;
+  /** Further conditions after `vitalsGate` and `enemyGate` — see AutoLevelExtraGates. */
+  moreConditions?: AutoLevelCondition[];
+  /** `'any'` = one true condition is enough. Absent = all must hold. */
+  conditionMatch?: 'any';
   /**
    * Re-arm until the affect shows. Only ever stored as `false` (switched off): absent means on for an affect-gated row, so a
    * later change of that default reaches every row the player left alone (SETTINGS-01).
    */
   retryUntilSet?: false;
+  /** Recast while the affect is up once this many ticks or fewer remain. Affect-gated rows only; absent = when it drops. */
+  recastAtTicks?: number;
 }
 export interface FightRow {
+  /** Only while mounted (`riding`) or only on foot (`walking`). Absent = all. See AutoLevelRidingState. */
+  ridingState?: AutoLevelRidingState;
   cmd: string;
   cooldownSec: number;
   /** Paused: the row stays (cooldown, gates, order) but the engine does not send it. Absent = active. */
@@ -143,6 +155,10 @@ export interface FightRow {
   combatState?: AutoLevelCombatState;
   /** Optional enemy-condition precondition — see AutoLevelEnemyGate. */
   enemyGate?: AutoLevelEnemyGate;
+  /** Further conditions after `vitalsGate` and `enemyGate` — see AutoLevelExtraGates. */
+  moreConditions?: AutoLevelCondition[];
+  /** `'any'` = one true condition is enough. Absent = all must hold. */
+  conditionMatch?: 'any';
 }
 /** The global preference record: the remembered class and alignment, plus the Rest, Weight and lap-wait values (only those that differ from the default). */
 export interface AutoLevelPrefs extends StepPrefs {
@@ -241,19 +257,52 @@ export function normalizeRecord(rec: unknown): UserRecord | null {
 }
 
 /**
- * The options added to buff and fight rows on 2026-11-18 (combat state, enemy gate, retry switch), checked on the way in from
- * the cloud or a file: a value that is not one of the known ones is dropped from the ROW (the row and its other fields stay).
- * Returns a new object and never touches its input.
+ * The optional fields of buff and fight rows (combat state, riding state, enemy gate, retry switch, condition chain, recast duration), checked
+ * on the way in from the cloud or a file: a value that is not one of the known ones is dropped from the ROW (the row and its
+ * other fields stay). Returns a new object and never touches its input.
  */
 export function normalizeRowOptions(row: unknown): unknown {
   if (!row || typeof row !== 'object' || Array.isArray(row)) return row;
-  const { combatState, enemyGate, retryUntilSet, ...rest } = row as Record<string, unknown>;
+  const { combatState, ridingState, enemyGate, retryUntilSet, moreConditions, conditionMatch, recastAtTicks, ...rest } = row as Record<string, unknown>;
   const out: Record<string, unknown> = { ...rest };
   if (combatState === 'in' || combatState === 'out') out.combatState = combatState;
+  if (ridingState === 'riding' || ridingState === 'walking') out.ridingState = ridingState;
   const gate = cleanEnemyGate(enemyGate);
   if (gate) out.enemyGate = gate;
   if (retryUntilSet === false) out.retryUntilSet = false;
+  const more = cleanConditions(moreConditions);
+  if (more.length > 0) out.moreConditions = more;
+  if (conditionMatch === 'any') out.conditionMatch = 'any';
+  if (typeof recastAtTicks === 'number' && Number.isInteger(recastAtTicks) && recastAtTicks >= 0 && recastAtTicks <= MAX_RECAST_TICKS) {
+    out.recastAtTicks = recastAtTicks;
+  }
   return out;
+}
+
+/** The readable entries of a stored condition chain, in order, at most MAX_MORE_CONDITIONS of them. */
+function cleanConditions(v: unknown): AutoLevelCondition[] {
+  if (!Array.isArray(v)) return [];
+  const out: AutoLevelCondition[] = [];
+  for (const item of v) {
+    const c = cleanCondition(item);
+    if (c) out.push(c);
+    if (out.length === MAX_MORE_CONDITIONS) break;
+  }
+  return out;
+}
+
+function cleanCondition(v: unknown): AutoLevelCondition | null {
+  if (!v || typeof v !== 'object') return null;
+  const c = v as { kind?: unknown; stat?: unknown; op?: unknown; pct?: unknown };
+  if (c.kind === 'enemy') {
+    const gate = cleanEnemyGate(v);
+    return gate ? { kind: 'enemy', ...gate } : null;
+  }
+  if (c.kind !== 'vitals') return null;
+  if (c.stat !== 'hp' && c.stat !== 'mp' && c.stat !== 'mv') return null;
+  if (c.op !== 'above' && c.op !== 'below') return null;
+  if (typeof c.pct !== 'number' || !Number.isFinite(c.pct) || c.pct < 0 || c.pct > 100) return null;
+  return { kind: 'vitals', stat: c.stat, op: c.op, pct: c.pct };
 }
 
 function cleanEnemyGate(v: unknown): AutoLevelEnemyGate | null {

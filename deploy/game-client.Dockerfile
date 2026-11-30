@@ -51,6 +51,8 @@ ARG COPILOT_LOCAL
 # Local-only Simulacrum Admin switch (edge cases LOCAL-01, LOCAL-04). Same rules: unset in every production build, passed only by the
 # experimental compose, read by vite.config.ts from the process environment.
 ARG SIMULACRUM_ADMIN_LOCAL
+# Local-only map description history switch (edge cases LOCAL-01, LOCAL-04). Same rules.
+ARG MAP_HISTORY_LOCAL
 
 ENV VITE_PORT=$VITE_PORT
 ENV VITE_SITE_API=$VITE_SITE_API
@@ -60,6 +62,7 @@ ENV VITE_WEB_SECURE=$VITE_WEB_SECURE
 ENV VITE_ENV=$VITE_ENV
 ENV COPILOT_LOCAL=$COPILOT_LOCAL
 ENV SIMULACRUM_ADMIN_LOCAL=$SIMULACRUM_ADMIN_LOCAL
+ENV MAP_HISTORY_LOCAL=$MAP_HISTORY_LOCAL
 
 RUN pnpm --filter @shatteredarchive/game-client... build
 

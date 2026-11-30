@@ -26,6 +26,8 @@ describe('parseSettings', () => {
       labels: false,
       fog: 'off',
       here: true,
+      tutorialSeen: false,
+      browse: 'list',
     });
     expect(parseSettings(JSON.stringify({ fog: 'user' })).fog).toBe('user');
     expect(parseSettings(JSON.stringify({ here: false })).here).toBe(false);
@@ -44,9 +46,9 @@ describe('parseSettings', () => {
     expect(parseSettings('null')).toBe(DEFAULT_SETTINGS);
   });
 
-  it('starts with the nearby floors shown, squares and labels on', () => {
+  it('starts with the nearby floors shown, labels on and the area list', () => {
     // fog of war is off until the player turns it on; the red "you are here" dot is on
-    expect(DEFAULT_SETTINGS).toEqual({ floors: 'near', labels: true, fog: 'off', here: true });
+    expect(DEFAULT_SETTINGS).toEqual({ floors: 'near', labels: true, fog: 'off', here: true, tutorialSeen: false, browse: 'list' });
     expect(GHOSTS_BY_MODE).toEqual({ this: 0, near: 2, all: 8 });
   });
 });
@@ -71,8 +73,10 @@ describe('createSettingsStore', () => {
     const listener = jest.fn();
     const stop = store.subscribe(listener);
     store.set({ labels: false });
-    expect(store.get()).toEqual({ floors: 'this', labels: false, fog: 'off', here: true });
-    expect(JSON.parse(storage.getItem(SETTINGS_KEY)!)).toEqual(store.get());
+    expect(store.get()).toEqual({ floors: 'this', labels: false, fog: 'off', here: true, tutorialSeen: false, browse: 'list' });
+    // the unread tip is not written down by another setting's change
+    expect({ ...JSON.parse(storage.getItem(SETTINGS_KEY)!), tutorialSeen: false, browse: 'list' }).toEqual(store.get());
+    expect(JSON.parse(storage.getItem(SETTINGS_KEY)!)).not.toHaveProperty('tutorialSeen');
     expect(listener).toHaveBeenCalledTimes(1);
     stop();
     store.set({ labels: false });
@@ -142,5 +146,50 @@ describe('sharedSettings', () => {
     if (original) Object.defineProperty(window, 'localStorage', original);
     else delete (window as unknown as Record<string, unknown>).localStorage;
     __resetSharedSettingsForTests();
+  });
+});
+
+describe('the tip about tangled exits', () => {
+  it('counts as read only for a real yes, from whatever is stored', () => {
+    for (const value of ['yes', 1, 'true', null]) expect(parseSettings(JSON.stringify({ tutorialSeen: value })).tutorialSeen).toBe(false);
+    expect(parseSettings(JSON.stringify({ tutorialSeen: true })).tutorialSeen).toBe(true);
+    expect(parseSettings(null).tutorialSeen).toBe(false);
+  });
+
+  it('is stored once read, stays through other changes, and a reset writes it as unread', () => {
+    const storage = new MemoryStorage();
+    const store = createSettingsStore(storage);
+    const stored = () => JSON.parse(storage.getItem(SETTINGS_KEY)!);
+    store.set({ tutorialSeen: true });
+    expect(stored().tutorialSeen).toBe(true);
+    store.set({ labels: false });
+    expect(stored().tutorialSeen).toBe(true);
+    expect(createSettingsStore(storage).get().tutorialSeen).toBe(true);
+    store.set({ tutorialSeen: false, browse: 'list' });
+    expect(stored().tutorialSeen).toBe(false);
+  });
+});
+
+describe('the browse view (list or continent picture)', () => {
+  const stored = (storage: MemoryStorage) => JSON.parse(storage.getItem(SETTINGS_KEY)!);
+
+  it('is the list, which another setting never writes down', () => {
+    const storage = new MemoryStorage();
+    const store = createSettingsStore(storage);
+    expect(store.get().browse).toBe('list');
+    store.set({ labels: false });
+    expect(stored(storage)).not.toHaveProperty('browse');
+  });
+
+  it('keeps a chosen view over later changes and a reload', () => {
+    const storage = new MemoryStorage();
+    createSettingsStore(storage).set({ browse: 'map' });
+    const again = createSettingsStore(storage);
+    expect(again.get().browse).toBe('map');
+    again.set({ floors: 'all' });
+    expect(stored(storage).browse).toBe('map');
+    again.set({ browse: 'list' });
+    expect(stored(storage).browse).toBe('list');
+    expect(parseSettings(JSON.stringify({ browse: 'grid' })).browse).toBe('list');
   });
 });

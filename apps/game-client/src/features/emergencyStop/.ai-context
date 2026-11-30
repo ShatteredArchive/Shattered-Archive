@@ -1,0 +1,12 @@
+The player's emergency stop ("~~" by default): one registry of stoppers plus a hold that lasts until Resume. The hold is
+memory only on purpose: a reload clears it, a disconnect and reconnect does not. It is left behind only when a stopper had
+something to stop (or threw), by the owner's choice: an idle "~~" is just a clear of the stack. So a stopper returns a name
+only for something really running.
+
+- emergencyStop.ts imports nothing, so plugins, hooks and Copilot can use it without pulling anything in. Keep it that way.
+- A stopper must send nothing: it runs just before the outbound queue is flushed and the clear-stack command is sent.
+- The stop is for typed input only. Never call the match from a path that scripts, macros or buttons also use
+  (docs/standards/edge-cases/automation-run-loops.md, RUNLOOP-06 to 08: every new sender of game commands declares how it
+  treats the stop).
+- runAsScript marks synchronous calls only: a job start awaited past a script callback is not marked.
+- typedInputOnly.test.ts fails when any source file other than hooks/useGameCommand.ts uses the match or engageEmergencyStop.

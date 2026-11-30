@@ -37,6 +37,9 @@
  *   - each XP gain writes a bright [auto-level] terminal line: xp gained + ~kills-to-level from that estimate
  *   - a criticalBuff affect dropping mid-fight fires its inCombatCmd (item action); the recast is left to recheckBuffs
  *   - a holdNearLevel buff is not re-cast while tnl <= the kill-XP estimate
+ *   - an if_affect_missing row with `atTicks` is also recast while up, once that few ticks are left: checked before each
+ *     movement step, on a tick / removal / resume while fighting or waiting, and at the two checks above; never while
+ *     resting or paused; mid-fight too when its combat state allows (dueSpec)
  *
  * Encounter injection (async between any two actions/segments):
  * - on terminal-data: if lookName matches and not locked => inject __engage_target at front of queue, lock encounters
@@ -53,15 +56,15 @@ import type {
   AutoLevelConfig,
   AutoLevelCriticalBuff,
   AutoLevelEnemyBand,
-  AutoLevelEnemyGate,
   AutoLevelExtraGates,
   AutoLevelOnceKey,
   AutoLevelRestDuringRoundRule,
   AutoLevelRunState,
   AutoLevelTarget,
-  AutoLevelVitalsGate,
   AutoLevelXpProgress,
 } from './autoleveling-types';
+import { conditionsHold, conditionsOf, type ConditionSource } from './autoleveling-conditions';
+import { AffectTicks, affectKey } from './autoleveling-affect-ticks';
 import { alignmentXpModifier } from './autoleveling-alignment';
 import { expandCommand, findUnresolvedPlaceholder, isItemAction } from './autoleveling-command-text';
 import { parseEnemyCondition } from './autoleveling-enemy-condition';
@@ -102,6 +105,9 @@ type EngineDeps = {
    */
   sendThroughCommandProcessor?: (cmd: string) => void;
 };
+
+/** The gate fields any action may carry. The `if_*_pct_below` and wait kinds carry none, so reading them is harmless. */
+type GatedFields = AutoLevelExtraGates & ConditionSource;
 
 type MovementResult =
   | { result: 'succeeded'; cmd: string; room?: RoomSnapshot }
@@ -257,7 +263,14 @@ interface CastSpec {
   retry: boolean;
   /** False when the cast is no longer wanted: affect present, a gate no longer holds, wrong combat state. Read before every attempt. */
   wanted: () => boolean;
+  /** A row with a recast duration: the affect may still be up, so the answer is read even with retry off. */
+  early?: boolean;
+  /** Told how the attempt ended. */
+  onOutcome?: (outcome: CastOutcome | 'skipped') => void;
 }
+
+/** A buff row's action: the only kind that carries a recast duration. */
+type AffectAction = Extract<AutoLevelAction, { kind: 'if_affect_missing' }>;
 
 /** Cooldown bump applied each time a fight-command re-fires within the same round. */
 const COOLDOWN_LEARN_BUMP_SEC = 0.5;
@@ -366,6 +379,8 @@ export class AutoLevelingEngine {
   private paused = false;
   /** True between start() entering its loop and the loop exiting. Gates the XP-progress terminal line. */
   private running = false;
+  /** True from start() until the run begins: the cooldown seeding is awaited, so a stop can arrive in between. */
+  private starting = false;
 
   private injectedQueue: InjectedEngineAction[] = [];
 
@@ -478,6 +493,8 @@ export class AutoLevelingEngine {
 
   // GMCP vitals — updated by game:char-data events
   private charVitals = { hp: 0, hpMax: 0, mp: 0, mpMax: 0, mv: 0, mvMax: 0, carryWeight: 0, carryWeightMax: 0 };
+  /** The game's own `is_riding`, kept whether or not a run is going. null = not reported on this connection. */
+  private isRiding: boolean | null = null;
 
   // Edge-triggered latch for the weight gate — fires once per threshold crossing, not on every
   // check while still overweight. Reset once weight% drops back below the threshold.
@@ -531,8 +548,16 @@ export class AutoLevelingEngine {
    */
   private currentTargetAlignment: AutoLevelAlignment | null = null;
 
-  // GMCP affects — normalized lowercase names of currently-active affects
-  private activeAffects = new Set<string>();
+  // GMCP affects — the active ones and their ticks left
+  private affects = new AffectTicks();
+  /** Affects a duration row has already tried to recast since the last tick. */
+  private dueTried = new Set<string>();
+  /** Affects whose early recast was refused or ran out of retries: left alone until the game removes them. */
+  private dueSuppressed = new Set<string>();
+  /** The character was told to rest and has not been woken yet: nothing is cast. */
+  private resting = false;
+  /** Between laps, waiting for the next one. */
+  private lapWaiting = false;
 
   private boundOnTerminalData = (ev: EngineEvent) => {
     if (this.stopping || this.paused) {
@@ -718,21 +743,9 @@ export class AutoLevelingEngine {
     const carryWeight = Number(d.carry_weight ?? 0);
     const carryWeightMax = Number(d.can_carry_weight ?? 0);
     this.charVitals = { hp, hpMax, mp, mpMax, mv, mvMax, carryWeight, carryWeightMax };
+    if (typeof d.is_riding === 'boolean') this.isRiding = d.is_riding;
     dbg('charVitals updated', this.charVitals);
     this.trackToNextLevel(d);
-  }
-
-  /**
-   * A buff/fight-command action's optional AutoLevelVitalsGate — an "and" condition on
-   * top of whatever else gates it (cooldown, every-N-ticks, affect-missing). Missing or
-   * zero max-vitals data (no char_data seen yet) never blocks: an "above" gate is treated
-   * as satisfied and a "below" gate as not-yet-known-to-be-unsatisfied, both falling out
-   * of the same 100-fallback the pre-existing if_hp_pct_below-style kinds already use.
-   */
-  private vitalsGateSatisfied(gate?: AutoLevelVitalsGate): boolean {
-    if (!gate) return true;
-    const pct = this.vitalsPct(gate.stat);
-    return gate.op === 'below' ? pct < gate.pct : pct > gate.pct;
   }
 
   /** Current hp/mp/mv as a 0-100 percentage. No max data yet (0) falls back to 100 — never blocks. */
@@ -814,10 +827,15 @@ export class AutoLevelingEngine {
       if (!this.restRuleTriggered(rule)) continue;
       dbg('during-round rest triggered', { rule, vitals: this.charVitals });
       this.deps.setRunState({ status: 'resting' });
-      await this.runActions(cfg.rest.endOfRound, 'rest.endOfRound', round);
-      await this.waitForRecovery(rule.recoverTo, Math.max(5 * 60_000, cfg.idleTimeoutMs || 0));
-      if (this.stopping) return;
-      await this.runActions(cfg.rest.startOfRound, 'rest.startOfRound', round);
+      this.resting = true;
+      try {
+        await this.runActions(cfg.rest.endOfRound, 'rest.endOfRound', round);
+        await this.waitForRecovery(rule.recoverTo, Math.max(5 * 60_000, cfg.idleTimeoutMs || 0));
+        if (this.stopping) return;
+        await this.runActions(cfg.rest.startOfRound, 'rest.startOfRound', round);
+      } finally {
+        this.resting = false;
+      }
       return;
     }
   }
@@ -894,10 +912,19 @@ export class AutoLevelingEngine {
     return true;
   }
 
-  /** The action's enemy-condition gate: bands compared by their floor; no condition seen yet this fight never blocks (L9). */
-  private enemyGateSatisfied(gate?: AutoLevelEnemyGate): boolean {
-    if (!gate || this.enemyBand === null) return true;
-    return gate.op === 'below' ? this.enemyBand < gate.band : this.enemyBand > gate.band;
+  /** The action's riding gate, from the live `is_riding`; never blocks before the game has reported it. */
+  private ridingStateAllows(a: AutoLevelExtraGates): boolean {
+    if (!a.ridingState || this.isRiding === null) return true;
+    return this.isRiding === (a.ridingState === 'riding');
+  }
+
+  /**
+   * The action's condition chain (vitals, enemy and further conditions, all of or any of), on top of whatever else gates it
+   * (cooldown, every-N-ticks, affect-missing). Missing max-vitals data reads as 100%; an enemy condition with nothing seen yet
+   * this fight is unknown and never blocks on its own (L9).
+   */
+  private conditionsAllow(a: ConditionSource): boolean {
+    return conditionsHold(a, { vitalsPct: (stat) => this.vitalsPct(stat), enemyBand: this.enemyBand });
   }
 
   private resetEncounterTracking() {
@@ -1163,20 +1190,20 @@ export class AutoLevelingEngine {
           { key: 'AutoLevelingEngine:event:creature-death' },
         ),
 
-        // GMCP affects — track active affect names for if_affect_missing
+        // GMCP affects — active affects and ticks left, for if_affect_missing
         ListenEvent<AffectsTrueup>(
           'game:affects-trueup',
           (payload) => {
-            this.activeAffects.clear();
             const list: AffectDetail[] = Array.isArray(payload)
               ? payload
               : Array.isArray(payload?.affects)
                 ? payload.affects
                 : [];
-            for (const a of list) {
-              if (a?.n) this.activeAffects.add(String(a.n).trim().toLowerCase());
-            }
-            dbg('affects-trueup', { count: this.activeAffects.size });
+            // one that was left alone while up and is gone from the new list was removed without a message
+            const heldUp = [...this.dueSuppressed].filter((k) => this.affects.has(k));
+            this.affects.trueup(list);
+            for (const k of heldUp) if (!this.affects.has(k)) this.dueSuppressed.delete(k);
+            dbg('affects-trueup', { count: this.affects.size });
           },
           { key: 'AutoLevelingEngine:game:affects-trueup' },
         ),
@@ -1184,12 +1211,10 @@ export class AutoLevelingEngine {
         ListenEvent<AffectDetail>(
           'game:affect-added',
           (payload) => {
-            if (payload?.n) {
-              const added = String(payload.n).trim().toLowerCase();
-              this.activeAffects.add(added);
-              if (this.castWatch?.affect === added) this.castWatch.resolve('set');
-              dbg('affect-added', { n: payload.n });
-            }
+            const added = this.affects.add(payload);
+            if (!added) return;
+            if (this.castWatch?.affect === added) this.castWatch.resolve('set');
+            dbg('affect-added', { n: added });
           },
           { key: 'AutoLevelingEngine:game:affect-added' },
         ),
@@ -1197,12 +1222,14 @@ export class AutoLevelingEngine {
         ListenEvent<AffectDetail>(
           'game:affect-removed',
           (payload) => {
-            if (payload?.n) {
-              const n = String(payload.n).trim().toLowerCase();
-              this.activeAffects.delete(n);
-              dbg('affect-removed', { n: payload.n });
-              this.onCriticalBuffDropped(n);
-            }
+            const n = affectKey(payload?.n);
+            if (!n) return;
+            this.affects.remove(n);
+            this.dueSuppressed.delete(n);
+            // a real drop is a fresh start; the removal that is part of our own recast (a cast in flight) is not
+            if (!this.rearmPending.has(n)) this.dueTried.delete(n);
+            dbg('affect-removed', { n });
+            this.onCriticalBuffDropped(n);
           },
           { key: 'AutoLevelingEngine:game:affect-removed' },
         ),
@@ -1212,7 +1239,10 @@ export class AutoLevelingEngine {
           'game:tick',
           () => {
             this.tickCount += 1;
+            this.affects.tick();
+            this.dueTried.clear();
             dbg('tick', { tickCount: this.tickCount });
+            this.checkDueNow();
           },
           { key: 'AutoLevelingEngine:game:tick' },
         ),
@@ -1287,10 +1317,28 @@ export class AutoLevelingEngine {
   }
 
   /**
+   * The player's emergency stop. Ends a run; with no run it says nothing, but a start still seeding its cooldowns never begins.
+   * Returns true when there was a run or a start to end.
+   */
+  emergencyStop(): boolean {
+    if (this.running) {
+      this.stop();
+      return true;
+    }
+    this.stopping = true;
+    return this.starting;
+  }
+
+  /**
    * The connection dropped. A run that was going stops at once and says why; it is never resumed by itself, because a reconnect is a
    * fresh login and a run that started again on its own would walk a character nobody is watching. The mobile engine does the same.
    */
   private onDisconnected() {
+    // nothing known about the character survives the connection, whether or not a run is going
+    this.isRiding = null;
+    this.affects.clear();
+    this.dueTried.clear();
+    this.dueSuppressed.clear();
     if (!this.running || this.stopping) return;
     dbg('connection lost: stopping the run');
     this.writeAutoLevelLine('connection lost: the run was stopped. Start it again once you are back in the game.');
@@ -1325,6 +1373,7 @@ export class AutoLevelingEngine {
     dbg('resume()');
     this.paused = false;
     this.writeAutoLevelLine('resumed');
+    this.checkDueNow(); // anything that came due while paused
   }
 
   /**
@@ -1459,6 +1508,10 @@ export class AutoLevelingEngine {
     this.refusedCommands.clear();
     this.rearmQueue = [];
     this.rearmPending.clear();
+    this.dueTried.clear();
+    this.dueSuppressed.clear();
+    this.resting = false;
+    this.lapWaiting = false;
     this.stepWatch = null;
     this.ownSends = [];
     this.manualBusy = null;
@@ -1479,7 +1532,13 @@ export class AutoLevelingEngine {
     this.currentTargetAlignment = null;
     this.criticalBuffReactionAt.clear();
     this.learnedCooldownSec.clear();
-    await this.seedLearnedCooldowns();
+    this.starting = true;
+    try {
+      await this.seedLearnedCooldowns();
+    } finally {
+      this.starting = false;
+    }
+    if (this.stopping) return; // stopped while seeding: the run never begins
 
     // normalize targets for detection
     this.refreshTargets(this.cfg);
@@ -1494,6 +1553,7 @@ export class AutoLevelingEngine {
         // Rest step: wake/stand at the very top of the round, before any pre-round buffs.
         this.deps.setRunState({ status: 'running', round, step: 'rest.startOfRound', actionIndex: 0 });
         await this.runActions(this.cfg.rest?.startOfRound ?? [], 'rest.startOfRound', round);
+        this.resting = false;
 
         // Pre-round setup / buffs (steps.start). Runs at the top of every round;
         // `if_affect_missing` / `send_every_ticks` gates keep it from re-spamming.
@@ -1558,6 +1618,9 @@ export class AutoLevelingEngine {
           }
 
           if (mv.isMove) {
+            // a buff about to run out is refreshed before walking on
+            await this.castDueBeforeStep();
+            if (this.stopping) break;
             this.deps.setRunState({ status: 'running', round, step: 'move', actionIndex: 0 });
             await this.runActions(this.cfg.steps.move.pre, 'move.pre', round);
           }
@@ -1614,6 +1677,9 @@ export class AutoLevelingEngine {
           if (mv.isMove && !this.stopping) {
             const moveSettle = this.cfg.moveSettleMs ?? 600;
             if (moveSettle > 0) await this.delayMs(moveSettle);
+            // The move can be reported just before the room's text is read (the simulacrum's order, and 6% of DSL's moves): a creature
+            // seen during the pause is fought here, not from the next room.
+            await this.flushInjected(round);
           }
         }
 
@@ -1624,6 +1690,8 @@ export class AutoLevelingEngine {
         // Rest step: rest/sleep/camp at the same point as steps.reset.endRound.
         this.deps.setRunState({ status: 'running', round, step: 'rest.endOfRound', actionIndex: 0 });
         await this.runActions(this.cfg.rest?.endOfRound ?? [], 'rest.endOfRound', round);
+        // with rest commands the wait is spent resting (until the next lap's start commands); without, the character is awake
+        this.resting = (this.cfg.rest?.endOfRound?.length ?? 0) > 0;
 
         if (!this.cfg.loopRounds) {
           this.stopping = true;
@@ -1635,10 +1703,15 @@ export class AutoLevelingEngine {
         // otherwise fall back to roundLoopTimeMs.
         this.deps.setRunState({ status: 'waiting' });
         dbg('engine waiting for next round', { roundDelay: this.cfg.roundLoopTimeMs });
-        if ((this.cfg.steps.reset.wait ?? []).length > 0) {
-          await this.runActions(this.cfg.steps.reset.wait, 'reset.wait', round);
-        } else {
-          await this.waitBetweenLaps(this.cfg.roundLoopTimeMs);
+        this.lapWaiting = true;
+        try {
+          if ((this.cfg.steps.reset.wait ?? []).length > 0) {
+            await this.runActions(this.cfg.steps.reset.wait, 'reset.wait', round);
+          } else {
+            await this.waitBetweenLaps(this.cfg.roundLoopTimeMs);
+          }
+        } finally {
+          this.lapWaiting = false;
         }
 
         this.trainingPathSteps = this.cfg.init.trainingPath.split(';').filter((x) => x?.trim()?.length > 0);
@@ -1754,18 +1827,17 @@ export class AutoLevelingEngine {
       return;
     }
 
-    const gate = 'vitalsGate' in a ? a.vitalsGate : undefined;
-    if (gate && !this.vitalsGateSatisfied(gate)) {
-      dbg('action skipped (vitals gate)', { gate, kind: a.kind });
+    const gates = a as GatedFields;
+    if (!this.combatStateAllows(gates)) {
+      dbg('action skipped (combat state)', { want: gates.combatState, fighting: this.isFighting, kind: a.kind });
       return;
     }
-    const extra: AutoLevelExtraGates = 'combatState' in a || 'enemyGate' in a ? (a as AutoLevelExtraGates) : {};
-    if (!this.combatStateAllows(extra)) {
-      dbg('action skipped (combat state)', { want: extra.combatState, fighting: this.isFighting, kind: a.kind });
+    if (!this.ridingStateAllows(gates)) {
+      dbg('action skipped (riding state)', { want: gates.ridingState, riding: this.isRiding, kind: a.kind });
       return;
     }
-    if (!this.enemyGateSatisfied(extra.enemyGate)) {
-      dbg('action skipped (enemy condition)', { gate: extra.enemyGate, band: this.enemyBand, kind: a.kind });
+    if (!this.conditionsAllow(gates)) {
+      dbg('action skipped (conditions)', { match: gates.conditionMatch ?? 'all', band: this.enemyBand, kind: a.kind });
       return;
     }
 
@@ -1892,10 +1964,14 @@ export class AutoLevelingEngine {
       }
 
       case 'if_affect_missing': {
-        const key = String(a.affectName ?? '')
-          .trim()
-          .toLowerCase();
-        const active = key ? this.activeAffects.has(key) : false;
+        if (a.atTicks != null) {
+          // the lap-start and after-fight check of a row with a recast duration
+          const spec = this.dueSpec(a, true);
+          if (spec) await this.castDue(spec);
+          return;
+        }
+        const key = affectKey(a.affectName);
+        const active = key ? this.affects.has(key) : false;
         dbg('if_affect_missing', { affectName: key, active });
         if (!active) {
           if (!this.onceGateAllows(a.onceKey, a.cmd)) {
@@ -1913,7 +1989,7 @@ export class AutoLevelingEngine {
               affect: key,
               successLine: this.catalogEntryFor(a.cmd)?.successLine,
               retry: a.retry !== false,
-              wanted: () => !this.activeAffects.has(key) && this.gatesHold(a),
+              wanted: () => !this.affects.has(key) && this.gatesHold(a),
             });
           } finally {
             this.rearmPending.delete(key);
@@ -2339,6 +2415,13 @@ export class AutoLevelingEngine {
    */
   private onCriticalBuffDropped(affectLower: string) {
     if (this.stopping) return;
+    // a cast in flight owns this affect: its removal is the game replacing it, not a drop (RUNLOOP-09)
+    if (this.rearmPending.has(affectLower)) return;
+    // a row with a recast duration follows its own combat setting, with or without an in-combat command
+    if (this.running && this.durationRows(affectLower).length > 0) {
+      this.checkDueNow(affectLower);
+      return;
+    }
 
     const buff = (this.deps.getConfig().criticalBuffs ?? []).find(
       (c) => c && String(c.affect ?? '').trim().toLowerCase() === affectLower,
@@ -2373,8 +2456,99 @@ export class AutoLevelingEngine {
       affect: affectLower,
       successLine: this.catalogEntryFor(buff.cmd)?.successLine,
       retry: buff.retry !== false,
-      wanted: () => !this.activeAffects.has(affectLower),
+      wanted: () => !this.affects.has(affectLower),
     });
+  }
+
+  /* ----------------------------- recast before a buff runs out --------------------------- */
+
+  /** The buff rows with a recast duration, from the live config (as the after-fight recheck reads them). */
+  private durationRows(only?: string): AffectAction[] {
+    return (this.deps.getConfig().steps.start.pre ?? []).filter(
+      (a): a is AffectAction => a.kind === 'if_affect_missing' && a.atTicks != null && (only === undefined || affectKey(a.affectName) === only),
+    );
+  }
+
+  /** In a fight the row's in-combat item action is used when it has one. */
+  private dueCommand(a: AffectAction, key: string): string {
+    if (!this.isFighting) return a.cmd;
+    const buff = (this.deps.getConfig().criticalBuffs ?? []).find((c) => affectKey(c?.affect) === key);
+    return String(buff?.inCombatCmd ?? '').trim() || a.cmd;
+  }
+
+  /**
+   * The cast a duration row wants right now, or null. `regular` is the lap-start and after-fight check, which still casts a
+   * MISSING buff after the others have given up on it, as for a row without a duration. A buff that is still up is tried once
+   * per tick at most, and not at all once refused or out of retries.
+   */
+  private dueSpec(a: AffectAction, regular: boolean): CastSpec | null {
+    const key = affectKey(a.affectName);
+    if (!key || this.rearmPending.has(key) || !this.affects.isDue(key, a.atTicks)) return null;
+    if ((this.affects.has(key) || !regular) && (this.dueTried.has(key) || this.dueSuppressed.has(key))) return null;
+    if (this.isHeldBuffAction(a) || !this.gatesHold(a)) return null;
+    const cmd = this.dueCommand(a, key);
+    if (!this.onceGateAllows(a.onceKey, a.cmd)) return null;
+    this.dueTried.add(key);
+    const retry = a.retry !== false;
+    return {
+      key,
+      label: key,
+      cmd,
+      affect: key,
+      successLine: this.catalogEntryFor(a.cmd)?.successLine,
+      retry,
+      early: true,
+      wanted: () => !this.resting && this.affects.isDue(key, a.atTicks) && this.gatesHold(a) && this.dueCommand(a, key) === cmd,
+      onOutcome: (outcome) => this.noteDueOutcome(key, cmd, retry, outcome),
+    };
+  }
+
+  /** A refusal, or no more retries: leave the affect alone until the game removes it, and say why once. */
+  private noteDueOutcome(key: string, cmd: string, retry: boolean, outcome: CastOutcome | 'skipped') {
+    const gaveUp = retry && (outcome === 'timeout' || outcome === 'failed');
+    if (outcome !== 'already-up' && !gaveUp) return;
+    this.dueSuppressed.add(key);
+    if (outcome === 'already-up') {
+      this.castNoticeOnce(`early:${key}`, `${key} is still up and the game will not recast it yet; waiting for it to drop`);
+    } else if (isItemAction(cmd) && this.affects.has(key)) {
+      // a spell that ran out of retries has already said so; silence after an item has not
+      this.castNoticeOnce(`early:${key}`, `no answer to "${cmd}"; not using it again until ${key} drops`);
+    }
+  }
+
+  private async castDue(spec: CastSpec): Promise<void> {
+    this.rearmPending.add(spec.key);
+    try {
+      spec.onOutcome?.(await this.castUntilSet(spec));
+    } finally {
+      this.rearmPending.delete(spec.key);
+    }
+  }
+
+  /** Whether a check outside lap start and fight end may cast at all: a run that is going, not paused, not resting. */
+  private canCheckDue(): boolean {
+    return this.running && !this.stopping && !this.paused && !this.resting;
+  }
+
+  /** Before a movement step: each due row in turn, confirmed before the character walks on. */
+  private async castDueBeforeStep(): Promise<void> {
+    for (const row of this.durationRows()) {
+      if (!this.canCheckDue()) return;
+      const spec = this.dueSpec(row, false);
+      if (spec) await this.castDue(spec);
+    }
+  }
+
+  /**
+   * On a tick, a removal or a resume: only while fighting or waiting (between laps, in sightsee), where no movement step is
+   * about to ask. Queued, so casts stay one at a time.
+   */
+  private checkDueNow(only?: string) {
+    if (!this.canCheckDue() || !(this.isFighting || this.lapWaiting || this.sightseeWait !== null)) return;
+    for (const row of this.durationRows(only)) {
+      const spec = this.dueSpec(row, false);
+      if (spec) this.enqueueRearm(spec);
+    }
   }
 
   /* ----------------------------- re-arming casts (RUNLOOP-03) --------------------------- */
@@ -2384,10 +2558,10 @@ export class AutoLevelingEngine {
     return BUFF_CATALOG.find((c) => normCmd(c.cmd).toLowerCase() === key);
   }
 
-  /** Every gate an action carries: own vitals, combat state, enemy condition. */
+  /** Every gate an action carries: combat state, riding state and the condition chain. */
   private gatesHold(a: AutoLevelAction): boolean {
-    const g = a as AutoLevelExtraGates & { vitalsGate?: AutoLevelVitalsGate };
-    return this.vitalsGateSatisfied(g.vitalsGate) && this.combatStateAllows(g) && this.enemyGateSatisfied(g.enemyGate);
+    const g = a as GatedFields;
+    return this.combatStateAllows(g) && this.ridingStateAllows(g) && this.conditionsAllow(g);
   }
 
   private castNoticeOnce(key: string, text: string) {
@@ -2579,7 +2753,7 @@ export class AutoLevelingEngine {
       if (!spec.wanted()) return 'skipped';
       if (this.outgoingText(spec.cmd) === null) return 'skipped'; // an unresolved placeholder: refused once, never retried
 
-      if ((!confirmable || !spec.retry) && !item) {
+      if ((!confirmable || (!spec.retry && !spec.early)) && !item) {
         // nothing to read the answer from, or retry switched off: send it once and go on (the next checkpoint asks again)
         await this.sendCommand(spec.cmd);
         return 'set';
@@ -2589,7 +2763,7 @@ export class AutoLevelingEngine {
       const outcome = await answer;
       last = outcome;
 
-      if (outcome === 'set' || outcome === 'stopped' || outcome === 'not-fighting') return outcome;
+      if (outcome === 'set' || outcome === 'stopped' || outcome === 'not-fighting' || outcome === 'already-up') return outcome;
       if (outcome === 'no-mana') {
         this.castNoticeOnce(`mana:${cmdKey}`, `not enough mana for ${spec.label}`);
         return outcome;
@@ -2645,7 +2819,10 @@ export class AutoLevelingEngine {
       while (this.rearmQueue.length > 0 && !this.stopping) {
         const spec = this.rearmQueue.shift()!;
         try {
-          if (spec.wanted()) await this.castUntilSet(spec);
+          if (spec.wanted()) {
+            const outcome = await this.castUntilSet(spec);
+            spec.onOutcome?.(outcome);
+          }
         } finally {
           this.rearmPending.delete(spec.key);
         }
@@ -2672,7 +2849,7 @@ export class AutoLevelingEngine {
       (a) =>
         a.kind === 'if_affect_missing' ||
         a.kind === 'send_every_ticks' ||
-        (a.kind === 'send' && (!!a.vitalsGate || !!a.combatState || !!a.enemyGate)),
+        (a.kind === 'send' && (!!a.combatState || conditionsOf(a).length > 0)),
     );
     // A plain send of a buff the game reports as an affect (cast 'shield') has no affect check of its own, so asking again after every
     // fight cast it again each time while it was up (2026-11-24/25: 61 recasts of shield with 54 ticks left). Skip it while the affect shows;
@@ -2687,7 +2864,7 @@ export class AutoLevelingEngine {
     if (a.kind !== 'send') return false;
     const entry = this.catalogEntryFor(a.cmd);
     const affect = entry?.affect.trim().toLowerCase();
-    if (!entry || !affect || entry.conditionGated || !this.activeAffects.has(affect)) return false;
+    if (!entry || !affect || entry.conditionGated || !this.affects.has(affect)) return false;
     this.castNoticeOnce(`up:${affect}`, `${entry.label} is still up; not casting it again after fights`);
     return true;
   }

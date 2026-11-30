@@ -13,7 +13,7 @@ Purpose: LEGACY and not live: nginx.Dockerfile copies it to conf.d/default.conf,
 Purpose: This script initializes NGINX server with self-signed TLS certificates and configures log rotation for the development environment.
 
 /game-client.conf
-Purpose: This file configures the Nginx server settings for the game client web application.
+Purpose: Static server for the game client. 2026-11-27: /assets/ must 404 on a missing file (the SPA fallback answered a deleted chunk with index.html as 200 text/html, and open tabs white-screened after a deploy), and index.html is sent no-cache so a browser cannot keep naming old chunks. Client half: components/LazyLoadBoundary.tsx.
 
 /logrotate-nginx.conf
 Purpose: Configures daily rotation and compression of nginx log files with 14-day retention.

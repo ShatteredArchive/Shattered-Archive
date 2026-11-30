@@ -1,0 +1,559 @@
+#AREA
+firefield.are~
+Fire Field~
+{ 1 10} Melchaleve  Fire Field~
+20000 20099
+
+#MOBILES
+#20050
+imp fire~
+a fire imp~
+A fire imp darts between the cinders, snapping and hissing.~
+A small, wiry creature of blackened flesh and glowing cracks, its claws smolder
+with heat.~
+goblin~
+AF 0 -300 0
+4 4 3d8+8 0d0+0 1d4+2 claw
+0 0 0 0
+0 0 0 0
+stand stand neutral 0
+0 0 small 0
+#20051
+hound molten~
+a molten hound~
+A molten hound paces here, its fur wreathed in flame.~
+A hound-shaped mass of magma and ash, its eyes burn like twin coals.~
+dog~
+AB 0 -600 0
+6 6 4d8+12 0d0+0 1d6+3 bite
+0 0 0 0
+0 0 0 0
+stand stand neutral 0
+0 0 medium 0
+#20052
+drake ash-scaled~
+an ash-scaled drake~
+An ash-scaled drake coils here, smoke curling from its nostrils.~
+A young drake, its scales the color of cooled ash, wings folded close against
+its flanks.~
+dragon~
+AB 0 -300 0
+8 8 6d8+20 0d0+0 2d6+4 claw
+-5 -5 -5 -5
+0 0 0 0
+stand stand neutral 0
+0 0 large 0
+#20053
+ember sentinel watch~
+Ember, the watch-sentinel~
+Ember stands watch here, scanning the fire fields with a steady gaze.~
+Ember is tall and weathered, clad in scorched leather, a ceremonial blade at
+their hip.~
+human~
+AB 0 800 0
+10 10 8d8+40 0d0+0 2d8+6 slash
+-10 -10 -10 -10
+0 0 0 0
+stand stand neutral 0
+0 0 medium 0
+#20054
+cinderling scavenger~
+a cinderling scavenger~
+A cinderling scavenger picks through the ash here, looking for scraps.~
+A small, hunched creature made of soot and embers, its fingers pick nervously
+at debris.~
+unique~
+A 0 -100 0
+3 2 2d8+6 0d0+0 1d3+1 claw
+0 0 0 0
+0 0 0 0
+stand stand neutral 0
+0 0 small 0
+#20055
+blacksmith weathered~
+a weathered blacksmith~
+A weathered blacksmith tends a roaring forge here, hammer in hand.~
+A broad-shouldered blacksmith, forearms scarred by decades of sparks and
+cinder-burn.~
+human~
+A 0 0 0
+12 5 10d8+50 0d0+0 1d4+2 pound
+0 0 0 0
+0 0 0 0
+stand stand male 0
+0 0 medium 0
+#20056
+merchant road-worn~
+a road-worn merchant~
+A road-worn merchant watches over a cart of goods here.~
+A merchant in dusty travel clothes, ledger tucked under one arm, eyes always
+counting.~
+human~
+A 0 0 0
+10 3 8d8+40 0d0+0 1d3+1 punch
+0 0 0 0
+0 0 0 0
+stand stand female 0
+0 0 medium 0
+#20057
+handler pet wiry~
+a wiry pet handler~
+A wiry pet handler calls softly to something unseen nearby.~
+A wiry, soot-streaked handler, a coil of rope and a handful of dried meat at
+their belt.~
+human~
+A 0 0 0
+10 3 8d8+40 0d0+0 1d3+1 punch
+0 0 0 0
+0 0 0 0
+stand stand male 0
+0 0 medium 0
+#20058
+watchman armored guard~
+an armored watchman~
+An armored watchman stands guard here, weapon ready.~
+A grim watchman in soot-scored plate, eyes tracking every stranger who
+passes.~
+human~
+AB 0 200 0
+14 10 12d8+60 0d0+0 2d6+5 slash
+-8 -8 -8 -8
+0 0 0 0
+stand stand male 0
+0 0 medium 0
+#20059
+kitten soot-furred~
+a soot-furred kitten~
+A soot-furred kitten paws at the ash here.~
+A small kitten, fur the color of soot, eyes glowing faint amber.~
+unique~
+AI 0 0 0
+1 0 1d4+2 0d0+0 1d2+0 claw
+0 0 0 0
+0 0 0 0
+stand stand neutral 0
+0 0 small 0
+#0
+
+#OBJECTS
+#20060
+sword obsidian shortsword~
+an obsidian shortsword~
+An obsidian shortsword lies here, its edge sharp as glass.~
+obsidian~
+weapon U AN
+sword 2 6 slash 0
+4 40 200 P
+#20061
+armor leather ash-scorched~
+a suit of ash-scorched leather armor~
+A suit of ash-scorched leather armor is here, still warm to the touch.~
+leather~
+armor U AD
+5 0 0 0 0
+6 30 300 P
+#20062
+shield bone cracked~
+a cracked bone shield~
+A cracked bone shield, fused from the ribs of some great beast, rests here.~
+bone~
+armor U AJ
+4 0 0 0 0
+5 25 250 P
+#20063
+charm ember smoldering~
+a smoldering ember charm~
+A smoldering ember charm rests here, pulsing faintly with heat.~
+stone~
+treasure U A
+0 0 0 0 0
+1 2 150 P
+#20064
+flask cinder oil~
+a flask of cinder oil~
+A small flask of cinder oil sits here, its contents faintly glowing.~
+glass~
+treasure U A
+0 0 0 0 0
+1 1 75 P
+#20065
+blade ember ceremonial sword~
+Ember's ceremonial blade~
+Ember's ceremonial blade rests here, its hilt wrapped in fireproof leather.~
+steel~
+weapon U AN
+sword 3 6 slash 0
+9 50 500 P
+#0
+
+#ROOMS
+#20000
+{RAshen Trailhead{x~
+The trail from the outer world ends here, swallowed by drifts of {wgrey ash{x.
+Heat shimmers rise from cracked earth, and the sky beyond is stained the
+{ycolor of embers{x.
+~
+0 0 2
+D0
+The trail continues north into a smoldering field.
+~
+~
+0 -1 20001
+D1
+A cracked roadside curves east.
+~
+~
+0 -1 20004
+D6
+The ash thins toward a stretch of open flats to the northeast.
+~
+~
+0 -1 20002
+D7
+A stand of blackened trees marks the way northwest.
+~
+~
+0 -1 20003
+S
+#20001
+{RSmoldering Field{x~
+Low {rfires{x creep across dry grass here, never quite dying, never quite
+spreading. {wAsh{x falls like slow snow.
+~
+0 0 2
+D2
+The trail leads south back to the trailhead.
+~
+~
+0 -1 20000
+D1
+The field opens onto flats of drifting cinder to the east.
+~
+~
+0 -1 20002
+D0
+The ground rises toward a spring to the north.
+~
+~
+0 -1 20007
+D6
+A rocky slope climbs to the northeast.
+~
+~
+0 -1 20006
+S
+#20002
+{RCinder Flats{x~
+A broad, wind-scoured flat of fine {wgrey cinder{x stretches in every
+direction. Small vents hiss in the ground, breathing {yheat{x.
+~
+0 0 10
+D9
+The trailhead lies back to the southwest.
+~
+~
+0 -1 20000
+D3
+The smoldering field lies west.
+~
+~
+0 -1 20001
+D1
+The ground climbs to a ridge in the east.
+~
+~
+0 -1 20005
+D0
+Stone steps climb north into the mountainside.
+~
+~
+0 -1 20006
+D7
+A spring bubbles among the rocks to the northwest.
+~
+~
+0 -1 20007
+D6
+A watchtower rises to the northeast.
+~
+~
+0 -1 20008
+D5
+A narrow crack in the ground leads down into darkness.
+~
+~
+0 -1 20010
+S
+#20003
+{RAshfall Grove{x~
+A grove of trees stands here, blackened and leafless, their bark cracked like
+dried mud. {wAsh{x sifts down from branches that no longer bear leaves.
+~
+0 0 3
+D8
+The trail back to the trailhead lies southeast.
+~
+~
+0 -1 20000
+S
+#20004
+{RCharred Roadside{x~
+The remains of an old road run through here, its stones scorched {rblack{x and
+split by heat.
+~
+0 0 2
+D3
+The trailhead lies back to the west.
+~
+~
+0 -1 20000
+D2
+The road continues south onto cracked flats.
+~
+~
+0 -1 20009
+D1
+The road continues east toward a small watchpost.
+~
+~
+0 -1 20015
+S
+#20005
+{RObsidian Ridge{x~
+A ridge of glassy {mblack obsidian{x rises here, its surface sharp enough to
+cut unwary hands.
+~
+0 0 4
+D3
+The cinder flats lie back to the west.
+~
+~
+0 -1 20002
+D0
+A watchtower stands to the north.
+~
+~
+0 -1 20008
+S
+#20006
+{RThe Burning Steps{x~
+Stone steps, cracked and fused by ancient heat, climb the mountainside here.
+{ySparks{x drift upward on the rising air.
+~
+0 0 5
+D2
+The cinder flats lie south, down the steps.
+~
+~
+0 -1 20002
+D9
+The smoldering field lies to the southwest.
+~
+~
+0 -1 20001
+D3
+A spring bubbles to the west.
+~
+~
+0 -1 20007
+D1
+A watchtower stands to the east.
+~
+~
+0 -1 20008
+S
+#20007
+{CSulfur Springs{x~
+A hot spring bubbles here, its waters {yyellow-stained{x and reeking faintly
+of sulfur. {cSteam{x rises into the ash-grey sky.
+~
+0 0 7
+D2
+The smoldering field lies south.
+~
+~
+0 -1 20001
+D8
+The cinder flats lie to the southeast.
+~
+~
+0 -1 20002
+D1
+Stone steps climb east into the mountainside.
+~
+~
+0 -1 20006
+S
+#20008
+{REmberwatch Tower{x~
+A squat watchtower of {rfire-fused stone{x stands here, overlooking the fire
+fields. A single sentinel keeps watch from its base.
+~
+0 0 1
+D9
+The cinder flats lie to the southwest.
+~
+~
+0 -1 20002
+D2
+The obsidian ridge lies south.
+~
+~
+0 -1 20005
+D3
+Stone steps descend west into the mountainside.
+~
+~
+0 -1 20006
+D0
+A well-trodden path leads north to a trading post.
+~
+~
+0 -1 20011
+S
+#20009
+{RCracked Flats{x~
+The road gives way to a wide flat of sun-baked, {yheat-cracked{x earth here.
+~
+0 0 10
+D0
+The charred roadside lies back to the north.
+~
+~
+0 -1 20004
+S
+#20010
+{RMolten Cavern{x~
+A narrow cavern opens here, its walls glowing faintly {rorange{x with
+trapped heat. The air is thick and difficult to breathe.
+~
+0 0 0
+D4
+A narrow crack overhead leads back up to the flats.
+~
+~
+0 -1 20002
+S
+#20011
+{RAshfield Forge{x~
+The ring of hammer on steel echoes here, sparks scattering from a
+{yroaring forge{x built into the hillside.
+~
+0 0 1
+D2
+A path leads south to Emberwatch Tower.
+~
+~
+0 -1 20008
+D1
+A trading post lies to the east.
+~
+~
+0 -1 20012
+D0
+A fenced kennel gate stands to the north.
+~
+~
+0 -1 20013
+S
+#20012
+{RThe Merchant's Camp{x~
+A weathered cart and awning mark a small trading post here, goods laid out
+on cloth against the {yash-grey{x ground.
+~
+0 0 1
+D3
+The forge lies back to the west.
+~
+~
+0 -1 20011
+S
+#20013
+{RThe Kennel Gate{x~
+A fenced gate opens onto a makeshift kennel here, the air thick with the
+smell of {ysmoke{x and fur.
+~
+0 M 1
+D2
+The forge lies back to the south.
+~
+~
+0 -1 20011
+S
+#20014
+{RThe Kennels{x~
+Rows of makeshift pens line this cramped space, each holding some small
+creature of the fire fields.
+~
+0 0 0
+S
+#20015
+{RThe Watchpost{x~
+A small stone watchpost stands here, overlooking the road into the fire
+fields. {rEmbers{x glow in a brazier by the door.
+~
+0 0 2
+D3
+The road leads back west toward the trailhead.
+~
+~
+0 -1 20004
+S
+#0
+
+#RESETS
+M 0 20050 2 20002 2 * a fire imp
+E 1 20060 -1 16 * an obsidian shortsword
+
+M 0 20051 1 20010 1 * a molten hound
+
+M 0 20052 1 20006 1 * an ash-scaled drake
+
+M 0 20053 1 20008 1 * Ember, the watch-sentinel
+E 1 20065 -1 16 * Ember's ceremonial blade
+E 1 20061 -1 5 * ash-scorched leather armor
+E 1 20062 -1 11 * a cracked bone shield
+
+M 0 20054 2 20003 2 * a cinderling scavenger
+
+M 0 20055 1 20011 1 * a weathered blacksmith
+G 1 20060 2 * an obsidian shortsword
+G 1 20061 2 * ash-scorched leather armor
+G 1 20062 2 * a cracked bone shield
+
+M 0 20056 1 20012 1 * a road-worn merchant
+G 1 20063 3 * a smoldering ember charm
+G 1 20064 3 * a flask of cinder oil
+
+M 0 20057 1 20013 1 * a wiry pet handler
+
+M 0 20058 1 20015 1 * an armored watchman
+
+M 0 20059 1 20014 1 * a soot-furred kitten
+
+O 0 20063 -1 20010 * a smoldering ember charm
+O 0 20064 -1 20002 * a flask of cinder oil
+S
+
+#SCRIPTS
+M 20053 greet
+~
+say Welcome, traveler. The Fire Fields are dangerous beyond this point -- tread carefully.
+emote nods once, resuming their watch.
+~
+M 20053 speech
+help~
+say Need help? Stay near the trail, and mind the molten hound in the caverns below.
+~
+#0
+
+#SHOPS
+20055 5 9 0 0 0 150 50 0 23 * a weathered blacksmith
+20056 8 1 19 17 0 150 50 0 23 * a road-worn merchant
+0
+
+#SPECIALS
+M 20058 spec_guard * an armored watchman
+S
+
+#$

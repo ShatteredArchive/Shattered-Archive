@@ -7,7 +7,9 @@
 // added it: another device learns only that such a room exists (its id), not what it is.
 //
 // The shape is the site's (Server.Dsl/Maps/MapVisitSync.cs):
-//   { version: 1, worlds: { <world>: { visited: { <character>: [roomId...] }, added: [roomId...] } } }
+//   { version: 1, worlds: { <world>: { visited: { <character>: [roomId...] }, added: [roomId...], tentative?: { <character>: { roomId: 0..1 } } } } }
+// `tentative` is the less sure visits (drawn fainter). It is sent only when there are some, and a site from before the field refuses the whole
+// request: the sync then sends the rest and says the faint rooms were not backed up.
 // The account the site files it under is the sign-in token's; this code never names an account.
 
 import { layerRooms } from '@shatteredarchive/shattered-maps-core';
@@ -19,6 +21,7 @@ import type { LayerStore } from '../mine/layerStore';
 export interface MapBackupWorld {
   visited: Record<string, string[]>;
   added: string[];
+  tentative?: Record<string, Record<string, number>>;
 }
 
 export interface MapBackupDocument {
@@ -45,6 +48,8 @@ export type BackupOutcome =
       added: number;
       /** Added rooms the account holds whose content is in another browser (this one cannot show them). */
       addedElsewhere: number;
+      /** The site is older than less sure visits: they were left out and stay in this browser. */
+      faintSkipped: boolean;
     }
   | { kind: 'signed-out' }
   | { kind: 'error'; message: string };
@@ -64,7 +69,12 @@ const unique = (ids: Iterable<string>): string[] => [...new Set(ids)].sort();
 async function localWorld(deps: Pick<BackupDeps, 'world' | 'visits' | 'layers'>, scope: Scope): Promise<MapBackupWorld> {
   await deps.visits.load(scope);
   const layer = await deps.layers.get(deps.world);
-  return { visited: deps.visits.byCharacter(scope), added: unique(layerRooms(layer).map((room) => room.roomId)) };
+  const tentative = deps.visits.tentativeByCharacter(scope);
+  return {
+    visited: deps.visits.byCharacter(scope),
+    added: unique(layerRooms(layer).map((room) => room.roomId)),
+    ...(Object.keys(tentative).length > 0 ? { tentative } : {}),
+  };
 }
 
 /** What this browser holds for the world, as the document the site expects. */
@@ -80,12 +90,18 @@ export async function syncBackup(deps: BackupDeps): Promise<BackupOutcome> {
   const api = deps.api ?? siteBackupApi;
   const scope = deps.scope ?? currentScope(deps.world);
   const local = await localWorld(deps, scope);
-  const answer = await api.sync({ version: 1, worlds: { [deps.world]: local } });
+  let answer = await api.sync({ version: 1, worlds: { [deps.world]: local } });
+  let faintSkipped = false;
+  // a site from before less sure visits refuses the unknown field: send what it knows, and say so
+  if (answer.kind === 'error' && local.tentative && /unknown property/i.test(answer.message)) {
+    answer = await api.sync({ version: 1, worlds: { [deps.world]: { visited: local.visited, added: local.added } } });
+    faintSkipped = answer.kind === 'ok';
+  }
   if (answer.kind !== 'ok') return failure(answer);
 
   const world = answer.data?.worlds?.[deps.world];
   const visited = world?.visited ?? {};
-  const exploredNew = await deps.visits.addMany(scope, visited);
+  const exploredNew = await deps.visits.addMany(scope, visited, world?.tentative);
   const mine = new Set(local.added);
   const added = world?.added ?? [];
   return {
@@ -94,6 +110,7 @@ export async function syncBackup(deps: BackupDeps): Promise<BackupOutcome> {
     exploredNew,
     added: added.length,
     addedElsewhere: added.filter((id) => !mine.has(id)).length,
+    faintSkipped,
   };
 }
 
@@ -117,10 +134,13 @@ export function describeOutcome(outcome: BackupOutcome | 'erased'): string {
       const explored = `Backed up. Your account has ${plural(outcome.explored, 'explored room', 'explored rooms')}${
         outcome.exploredNew > 0 ? ` (${outcome.exploredNew} new here)` : ''
       }.`;
-      if (outcome.added === 0) return explored;
+      const faint = outcome.faintSkipped
+        ? ' The site could not take the faint (less sure) rooms: they stay in this browser.'
+        : '';
+      if (outcome.added === 0) return `${explored}${faint}`;
       const elsewhere =
         outcome.addedElsewhere > 0 ? `, ${outcome.addedElsewhere} on other devices (their details stay there)` : '';
-      return `${explored} ${plural(outcome.added, 'room you added', 'rooms you added')}${elsewhere}.`;
+      return `${explored} ${plural(outcome.added, 'room you added', 'rooms you added')}${elsewhere}.${faint}`;
     }
   }
 }

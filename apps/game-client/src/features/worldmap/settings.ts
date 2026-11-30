@@ -4,6 +4,8 @@
 // Kept in localStorage (one JSON object, every field checked on the way in: a missing or damaged one falls back to its default).
 
 export type FloorsMode = 'this' | 'near' | 'all';
+/** How the browse panel shows the areas: names, or a continent's picture. */
+export type BrowseView = 'list' | 'map';
 /** Fog of war: off shows everything; `user` shows only what any character of the account has explored; `character` only what the one being played has. */
 export type FogMode = 'off' | 'user' | 'character';
 
@@ -14,10 +16,14 @@ export interface MapSettings {
   fog: FogMode;
   /** A red "you are here" dot on the player's room, when the player's place on the map is known. */
   here: boolean;
+  /** The tip about tangled exits has been read: it is not shown again until reset. */
+  tutorialSeen: boolean;
+  /** The browse panel's List / Map switch. */
+  browse: BrowseView;
 }
 
 export const SETTINGS_KEY = 'shatteredarchive:worldmap:settings:v1';
-export const DEFAULT_SETTINGS: MapSettings = { floors: 'near', labels: true, fog: 'off', here: true };
+export const DEFAULT_SETTINGS: MapSettings = { floors: 'near', labels: true, fog: 'off', here: true, tutorialSeen: false, browse: 'list' };
 
 /** How many floors above and below each mode draws (the renderer's `ghosts`). */
 export const GHOSTS_BY_MODE: Readonly<Record<FloorsMode, number>> = { this: 0, near: 2, all: 8 };
@@ -49,6 +55,8 @@ export function parseSettings(text: string | null): MapSettings {
     labels: typeof v.labels === 'boolean' ? v.labels : DEFAULT_SETTINGS.labels,
     fog: v.fog === 'off' || v.fog === 'user' || v.fog === 'character' ? v.fog : DEFAULT_SETTINGS.fog,
     here: typeof v.here === 'boolean' ? v.here : DEFAULT_SETTINGS.here,
+    tutorialSeen: v.tutorialSeen === true,
+    browse: v.browse === 'map' ? 'map' : DEFAULT_SETTINGS.browse,
   };
 }
 
@@ -78,8 +86,13 @@ export function createSettingsStore(storage?: StorageLike | null): SettingsStore
     set(patch) {
       // a patch value is checked like a stored one: nothing but the known choices gets in
       current = parseSettings(JSON.stringify({ ...current, ...patch }));
+      // the tip is stored only once read, or when reset: another setting's change must not freeze "not read"
+      const stored: Partial<MapSettings> = { ...current };
+      if (!current.tutorialSeen && !('tutorialSeen' in patch)) delete stored.tutorialSeen;
+      // the same for the browse view: another setting's change never writes the default list
+      if (current.browse === DEFAULT_SETTINGS.browse && !('browse' in patch)) delete stored.browse;
       try {
-        backing?.setItem(SETTINGS_KEY, JSON.stringify(current));
+        backing?.setItem(SETTINGS_KEY, JSON.stringify(stored));
       } catch {
         // storage refused: the choice lasts until the page closes
       }

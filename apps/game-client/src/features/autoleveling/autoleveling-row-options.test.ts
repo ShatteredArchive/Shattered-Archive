@@ -119,12 +119,15 @@ describe('buffRowForGate keeps every field that is not specific to the old mode 
     combatState: 'out',
     enemyGate: { op: 'below', band: 50 },
     retryUntilSet: false,
+    moreConditions: [{ kind: 'vitals', stat: 'hp', op: 'below', pct: 60 }],
+    conditionMatch: 'any',
+    recastAtTicks: 2,
   };
-  const MODE_FIELDS = ['affect', 'refreshTicks', 'inCombatCmd', 'holdNearLevel'] as const;
+  const MODE_FIELDS = ['affect', 'refreshTicks', 'inCombatCmd', 'holdNearLevel', 'recastAtTicks'] as const;
   const COMMON = (Object.keys(FULL) as (keyof BuffRow)[]).filter((k) => !(MODE_FIELDS as readonly string[]).includes(k));
 
   it('there are common fields to check', () => {
-    expect(COMMON.length).toBe(9);
+    expect(COMMON.length).toBe(11);
   });
 
   it.each([
@@ -150,7 +153,7 @@ describe('buffRowForGate keeps every field that is not specific to the old mode 
     expect(buffRowForGate(FULL, 'affect')).not.toHaveProperty('refreshTicks');
     const ticks = buffRowForGate(FULL, 'ticks');
     expect(ticks.refreshTicks).toBe(7);
-    for (const k of ['affect', 'inCombatCmd', 'holdNearLevel'] as const) expect(ticks).not.toHaveProperty(k);
+    for (const k of ['affect', 'inCombatCmd', 'holdNearLevel', 'recastAtTicks'] as const) expect(ticks).not.toHaveProperty(k);
     const always = buffRowForGate(FULL, 'always');
     for (const k of MODE_FIELDS) expect(always).not.toHaveProperty(k);
   });

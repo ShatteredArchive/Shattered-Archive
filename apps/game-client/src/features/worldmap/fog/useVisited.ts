@@ -1,7 +1,7 @@
 // apps/game-client/src/features/worldmap/fog/useVisited.ts
 //
-// The rooms the map window may show while fog of war is on: the visited rooms of the account (user level) or of the character being played, kept
-// current as visits are recorded and when the game names a different character. Null while fog is off (nothing is hidden then).
+// The rooms the map window may show while fog of war is on, with how sure each visit is: the visited rooms of the account (user level) or of the
+// character being played, kept current as visits are recorded and when the game names a different character. Null while fog is off.
 
 import { useEffect, useId, useMemo, useState } from 'react';
 import { ListenEvent } from '../../event-emitter/event-dispatcher';
@@ -10,7 +10,7 @@ import { sharedVisitStore } from '../mine/shared';
 import { currentScope } from './identity';
 import type { VisitStore } from './visits';
 
-export function useVisited(fog: FogMode, worldId: string, store: VisitStore = sharedVisitStore()): ReadonlySet<string> | null {
+export function useVisited(fog: FogMode, worldId: string, store: VisitStore = sharedVisitStore()): ReadonlyMap<string, number> | null {
   const [tick, setTick] = useState(0);
   const instance = useId();
 

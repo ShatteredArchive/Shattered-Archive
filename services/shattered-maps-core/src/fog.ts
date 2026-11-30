@@ -25,6 +25,7 @@ export function applyFog(map: MapFile, visible: ReadonlySet<string>): MapFile {
       const rest = { ...link };
       delete rest.conflictTo; // it may name rooms the player has not seen
       if (link.to === null || visible.has(link.to)) return rest;
+      delete rest.door; // what is on an exit the player has not taken is not told either
       return { ...rest, to: null, state: 'unknown-target' as const, confidence: 0, offPage: false, reverse: false };
     });
   return out;

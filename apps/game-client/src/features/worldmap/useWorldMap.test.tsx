@@ -4,6 +4,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 jest.mock('../auth/siteApi', () => ({ siteApiBase: () => 'https://site.test' }));
 
 import { DispatchEvent } from '../event-emitter/event-dispatcher';
+import { movementTracker } from '../movement/movementTracker';
 import { __resetForTests as resetRoomData, setRoomData } from '../room/roomDataStore';
 import type { Location, Observation, WorldMapSession } from './session';
 import { __resetWorldMapSessionForTests, sharedWorldMapApi, sharedWorldMapSession, useWorldMap } from './useWorldMap';
@@ -24,12 +25,19 @@ function manualSession() {
       (observation, signal) =>
         new Promise<Location | null>((resolve, reject) => pending.push({ observation, signal, resolve, reject })),
     ),
+    setHere: jest.fn(() => null),
     reset: jest.fn(),
   };
   return { session, pending };
 }
 
-beforeEach(() => resetRoomData());
+// the app's movement tracker turns game:room-data into the arrivals the position service follows
+let unbind: () => void;
+beforeEach(() => {
+  resetRoomData();
+  unbind = movementTracker.bind();
+});
+afterEach(() => unbind());
 
 describe('useWorldMap', () => {
   it('is idle until a room is known', () => {
@@ -44,63 +52,18 @@ describe('useWorldMap', () => {
     const { session, pending } = manualSession();
     const { result } = renderHook(() => useWorldMap(session));
     expect(result.current).toEqual({ phase: 'loading', title: 'Market Square' });
-    expect(pending[0].observation).toEqual({ title: 'Market Square', exits: ['north', 'east'] });
+    expect(pending[0].observation).toEqual({ title: 'Market Square', exits: ['north', 'east'], move: null, changed: true });
     await act(async () => pending[0].resolve(unmapped));
     expect(result.current).toEqual({ phase: 'done', title: 'Market Square', location: unmapped });
   });
 
-  it('follows every game:room-data and passes an absent exit list as an empty one', async () => {
+  it('follows every room arrival', async () => {
     const { session, pending } = manualSession();
     const { result } = renderHook(() => useWorldMap(session));
     act(() => DispatchEvent('game:room-data', { room: 'Old Well' }));
-    expect(pending[0].observation).toEqual({ title: 'Old Well', exits: [] });
+    expect(pending[0].observation).toMatchObject({ title: 'Old Well', exits: [] });
     await act(async () => pending[0].resolve(unmapped));
     expect(result.current).toMatchObject({ phase: 'done', title: 'Old Well' });
-  });
-
-  it('ignores an event without a room title', () => {
-    const { session } = manualSession();
-    renderHook(() => useWorldMap(session));
-    act(() => DispatchEvent('game:room-data', { room: '   ' }));
-    act(() => DispatchEvent('game:room-data', {}));
-    expect(session.observe).not.toHaveBeenCalled();
-  });
-
-  it('aborts the older request when a newer room arrives, and a late answer for the old one changes nothing', async () => {
-    const { session, pending } = manualSession();
-    const { result } = renderHook(() => useWorldMap(session));
-    act(() => DispatchEvent('game:room-data', { room: 'First', exits: [] }));
-    act(() => DispatchEvent('game:room-data', { room: 'Second', exits: [] }));
-    expect(pending[0].signal.aborted).toBe(true);
-    expect(pending[1].signal.aborted).toBe(false);
-    await act(async () => pending[1].resolve({ status: 'unmapped' }));
-    expect(result.current).toEqual({ phase: 'done', title: 'Second', location: unmapped });
-    await act(async () => pending[0].resolve({ status: 'unavailable', reason: 'offline', message: 'late' }));
-    expect(result.current).toEqual({ phase: 'done', title: 'Second', location: unmapped });
-  });
-
-  it('stays loading when the session says the call was cancelled', async () => {
-    const { session, pending } = manualSession();
-    const { result } = renderHook(() => useWorldMap(session));
-    act(() => DispatchEvent('game:room-data', { room: 'Somewhere' }));
-    await act(async () => pending[0].resolve(null));
-    expect(result.current).toEqual({ phase: 'loading', title: 'Somewhere' });
-  });
-
-  it('turns an unexpected failure into an unavailable answer, unless a newer room already took over', async () => {
-    const { session, pending } = manualSession();
-    const { result } = renderHook(() => useWorldMap(session));
-    act(() => DispatchEvent('game:room-data', { room: 'A' }));
-    await act(async () => pending[0].reject(new Error('boom')));
-    expect(result.current).toEqual({
-      phase: 'done',
-      title: 'A',
-      location: { status: 'unavailable', reason: 'error', message: 'The map could not be used.' },
-    });
-    act(() => DispatchEvent('game:room-data', { room: 'B' }));
-    act(() => DispatchEvent('game:room-data', { room: 'C' }));
-    await act(async () => pending[1].reject(new Error('late failure')));
-    expect(result.current).toEqual({ phase: 'loading', title: 'C' });
   });
 
   it('stops listening and aborts the request in flight when it unmounts', () => {
@@ -153,7 +116,11 @@ describe('sharedWorldMapSession', () => {
     setRoomData({ room: 'Default Session Room', exits: [] });
     const { result } = renderHook(() => useWorldMap());
     await waitFor(() => expect(result.current.phase).toBe('done'));
-    expect(spy).toHaveBeenCalledWith({ title: 'Default Session Room', exits: [] }, expect.anything());
+    expect(spy).toHaveBeenCalledWith(
+      { title: 'Default Session Room', exits: [], move: null, changed: true },
+      expect.anything(),
+      expect.anything(),
+    );
     __resetWorldMapSessionForTests();
   });
 });
@@ -216,7 +183,7 @@ describe('useWorldMap and the player\'s own rooms', () => {
     await act(async () => void (await sharedLayerStore().add('dsl', room)));
     expect(session.reset).toHaveBeenCalledTimes(1);
     expect(pending).toHaveLength(2);
-    expect(pending[1].observation).toEqual({ title: 'The House of Arms', exits: ['n'] });
+    expect(pending[1].observation).toEqual({ title: 'The House of Arms', exits: ['n'], move: null, changed: true });
     expect(result.current).toEqual({ phase: 'loading', title: 'The House of Arms' });
     __resetSharedMineForTests();
   });

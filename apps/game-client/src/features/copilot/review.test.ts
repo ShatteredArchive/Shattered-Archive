@@ -2,6 +2,7 @@ import type { Decision, Suggestion } from '@shatteredarchive/copilot-core';
 import type { ApiResult, CopilotApi } from './api';
 import type { CommandGate, GateResult } from './gate';
 import { WHY_MAX, checkWhy, createReviewer } from './review';
+import { holdEmergencyStopForTests, resetEmergencyStopForTests } from '../emergencyStop/emergencyStop';
 
 const suggestion: Suggestion = {
   id: 's1',
@@ -106,5 +107,17 @@ describe('createReviewer', () => {
     await reviewer.approve(suggestion);
     expect(posted[0].id).toMatch(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/);
     expect(posted[1].id).not.toBe(posted[0].id);
+  });
+});
+
+describe('createReviewer under the emergency stop', () => {
+  it("still sends the owner's own approval while the stop holds (E17)", async () => {
+    const { reviewer, sent } = setup();
+    holdEmergencyStopForTests();
+
+    await reviewer.approve(suggestion);
+
+    expect(sent).toEqual(['north']);
+    resetEmergencyStopForTests();
   });
 });

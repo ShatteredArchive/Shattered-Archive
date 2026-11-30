@@ -1,0 +1,138 @@
+/* apps/game-client/src/styles/MapRoomModal.module.scss
+   The room description popup. Its text area looks like the game's terminal (black, the terminal's own monospace stack), so the colours read as
+   they do in play. The text area is the part that scrolls: the header and its close button stay put however small the popup is. */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.6);
+  // drawn on the page body, outside the app's root that sets its font
+  font-family: system-ui, sans-serif;
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  width: 640px;
+  max-width: 92vw;
+  max-height: 80vh;
+  overflow: hidden;
+  color: #d0d0d0;
+  color-scheme: dark;
+  background: #101010;
+  border: 1px solid #333;
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 10px 30px rgba(0, 0, 0, 0.85);
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: #181818;
+  border-bottom: 1px solid #333;
+}
+
+.title {
+  overflow: hidden;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.close {
+  margin-left: auto;
+  padding: 0 4px;
+  font-size: 1rem;
+  color: #ccc;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: 3px;
+
+  &:hover {
+    color: #fff;
+    background: #333;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--sa-accent, #8bc34a);
+  }
+}
+
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  gap: 6px;
+  padding: 8px 10px 14px;
+}
+
+.terminal {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'DejaVu Sans Mono', monospace;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: #e0e0e0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #000;
+  border-radius: 4px;
+  scrollbar-color: #4b515c #1e2126;
+  scrollbar-width: thin;
+
+  ::selection {
+    color: #000;
+    background: var(--sa-accent, #8bc34a);
+  }
+}
+
+.dim {
+  color: #8a8a8a;
+}
+
+.note {
+  flex: none;
+  margin: 0;
+  font-size: 0.74rem;
+  color: #a0a0a0;
+}
+
+/* the local-only history's two tabs */
+.tabs {
+  display: flex;
+  flex: none;
+  gap: 4px;
+
+  button {
+    padding: 2px 10px;
+    color: #ccc;
+    cursor: pointer;
+    background: #1c1f24;
+    border: 1px solid #4a5764;
+    border-radius: 4px;
+
+    &[aria-selected='true'] {
+      color: #101010;
+      background: var(--sa-accent, #8bc34a);
+      border-color: var(--sa-accent, #8bc34a);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--sa-accent, #8bc34a);
+      outline-offset: 1px;
+    }
+  }
+}

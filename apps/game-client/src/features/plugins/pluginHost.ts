@@ -14,6 +14,7 @@ import { startPluginBundledScripts } from './pluginScriptRunner';
 import { normalizePluginModule } from './normalizePluginModule';
 import { ROUTED_WINDOW_EVENTS } from './routed-gmcp-events';
 import { DispatchEvent, ListenEvent } from '../event-emitter/event-dispatcher';
+import { onEmergencyStop } from '../emergencyStop/emergencyStop';
 import { setPluginOmitRules, type PluginOmitRuleInput } from '../userScripts/triggerOmitStore';
 import { renderDslToAnsi } from '../userScripts/dslToAnsi';
 
@@ -432,6 +433,28 @@ export class PluginHost {
   }
 
   /**
+   * The player's emergency stop: every enabled plugin ends the job it is running. Returns the names of those that did, and of any
+   * that failed to: it may still be running, so it is named and counts.
+   */
+  emergencyStop(): string[] {
+    if (!this.state) return [];
+
+    const stopped: string[] = [];
+    for (const [pluginId, cleanup] of this.state.cleanups.entries()) {
+      const mod = cleanup.module; // the running instance, which holds the job's state
+      if (!mod?.onEmergencyStop || !cleanup.api) continue;
+
+      try {
+        if (mod.onEmergencyStop(cleanup.api)) stopped.push(mod.manifest.name || pluginId);
+      } catch (err) {
+        cleanup.api.error('onEmergencyStop error', err);
+        stopped.push(`${mod.manifest.name || pluginId} (could not be stopped)`);
+      }
+    }
+    return stopped;
+  }
+
+  /**
    * Live update config for an enabled plugin (used by config UI).
    */
   updateEnabledPluginConfig(pluginId: PluginId, patch: Record<string, unknown>) {
@@ -479,3 +502,5 @@ export class PluginHost {
 }
 
 export const pluginHost = new PluginHost();
+
+onEmergencyStop('plugins', () => pluginHost.emergencyStop().join(', ') || undefined);

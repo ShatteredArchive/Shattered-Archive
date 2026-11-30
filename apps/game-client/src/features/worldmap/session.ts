@@ -1,29 +1,65 @@
 // apps/game-client/src/features/worldmap/session.ts
 //
-// Where on the published map is the player? The game's room data carries a title and the exit list, no room number, so the answer is a
-// match: a room of the map whose title is the same and whose exits are the same set. The match is made in the area the player was last
-// placed in without any request; only when that fails does the session ask the site (a title search, then the area or areas it names).
-// Several identical-looking rooms are all returned: the pane marks them as "one of these", it never guesses one.
+// Where on the published map is the player? The game's room data carries a title and the exit list, no room number, so one view is rarely
+// enough. The session finds the map rooms with that title (in the area the player was last in without any request, otherwise by asking the
+// site) and gives them to the shared locator (shattered-maps-core locate), which follows the exits taken from the rooms it believed before.
+// The answer is every room it could be, each with a confidence; it never guesses one of several.
+//
+// The session holds the walk's state, so each arrival must reach it exactly once, in order: only the position service calls it.
 
-import type { MapFile, Room } from '@shatteredarchive/shattered-maps-core';
+import {
+  EMPTY_LOCATOR_STATE,
+  locate,
+  type Direction,
+  type LocatedRoom,
+  type LocatorState,
+  type MapFile,
+  type Room,
+} from '@shatteredarchive/shattered-maps-core';
 import { exitsToSet } from '../movement/classifyMovement';
 import type { ApiError, LoadedArea, SearchHit, WorldMapApi } from './api';
+import type { WorldLearnedLinks } from './position/learnedLinks';
 
 export interface Observation {
   title: string;
   exits: string[];
+  /** The description printed for this arrival, when it was read. */
+  description?: string;
+  /** The movement command that led here; absent or null when none is known. */
+  move?: Direction | null;
+  /** The room data differs from the previous one (default: it does). */
+  changed?: boolean;
 }
 
 export type Location =
   | { status: 'unavailable'; reason: 'offline' | 'error' | 'not-published'; message: string }
   | { status: 'unmapped' }
   | { status: 'ambiguous'; areas: { id: string; name: string; count: number }[] }
-  | { status: 'located'; area: LoadedArea; roomIds: string[]; z: number; exact: boolean };
+  | {
+      status: 'located';
+      area: LoadedArea;
+      /** Best first. */
+      roomIds: string[];
+      rooms: LocatedRoom[];
+      /** The floor of the likeliest room. */
+      z: number;
+      /** Every room shown has the same exits as the game showed. */
+      exact: boolean;
+      /** Exactly one room, and confidently so. */
+      sure: boolean;
+    };
+
+export interface ObserveOptions {
+  /** True when a newer arrival is already waiting: the site is then not searched for this one. */
+  skipSearch?: () => boolean;
+}
 
 export interface WorldMapSession {
-  /** Null when the call was cancelled (a newer room arrived): the caller ignores it. */
-  observe(observation: Observation, signal: AbortSignal): Promise<Location | null>;
-  /** Forget the last area (a new character, a reconnect). */
+  /** Null when the call was cancelled or skipped: the caller ignores it. */
+  observe(observation: Observation, signal: AbortSignal, options?: ObserveOptions): Promise<Location | null>;
+  /** The player says they are in this room. Null when the room does not carry the title of the room they are in. */
+  setHere(area: LoadedArea, roomId: string): Location | null;
+  /** Forget the walk and the last area (a new character, a reconnect). */
   reset(): void;
 }
 
@@ -43,23 +79,38 @@ function roomsOf(map: MapFile): Room[] {
     .filter((r) => r.aliasOf === undefined);
 }
 
+interface AreaIndex {
+  rooms: Map<string, Room>;
+  links: Map<string, MapFile['links'][number]>;
+}
+
+const indexes = new WeakMap<LoadedArea, AreaIndex>();
+
+function indexOf(area: LoadedArea): AreaIndex {
+  let index = indexes.get(area);
+  if (!index) {
+    index = {
+      rooms: new Map(roomsOf(area.map).map((r) => [r.id, r])),
+      links: new Map(area.map.links.map((l) => [l.id, l])),
+    };
+    indexes.set(area, index);
+  }
+  return index;
+}
+
+/** The rooms of an area with this title. */
+export function titledRooms(area: LoadedArea, titleKey: string): Room[] {
+  return [...indexOf(area).rooms.values()].filter((r) => normalizeTitle(r.title) === titleKey);
+}
+
+function exitsOf(room: Room): Direction[] {
+  return Object.keys(room.exits) as Direction[];
+}
+
 function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   if (a.size !== b.size) return false;
   for (const x of a) if (!b.has(x)) return false;
   return true;
-}
-
-interface Match {
-  rooms: Room[];
-  exact: boolean;
-}
-
-/** The rooms of an area with this title; the ones whose exits are also the same set when there are any. */
-export function matchInArea(area: LoadedArea, titleKey: string, exits: ReadonlySet<string>): Match | null {
-  const titled = roomsOf(area.map).filter((r) => normalizeTitle(r.title) === titleKey);
-  if (titled.length === 0) return null;
-  const exact = titled.filter((r) => sameSet(new Set(Object.keys(r.exits)), exits));
-  return exact.length > 0 ? { rooms: exact, exact: true } : { rooms: titled, exact: false };
 }
 
 function failure(error: ApiError): Location | null {
@@ -75,70 +126,225 @@ function failure(error: ApiError): Location | null {
   }
 }
 
-export function createWorldMapSession(api: WorldMapApi): WorldMapSession {
-  let last: LoadedArea | null = null;
+interface Pool {
+  area: LoadedArea;
+  rooms: Room[];
+}
 
-  function located(area: LoadedArea, match: Match): Location {
+export function createWorldMapSession(api: WorldMapApi, learned?: WorldLearnedLinks): WorldMapSession {
+  /** The area the player was last placed in. */
+  let last: LoadedArea | null = null;
+  let state: LocatorState = EMPTY_LOCATOR_STATE;
+  /** The areas holding the current candidates: where their links are read from. */
+  let context: LoadedArea[] = [];
+  /** The room the last answer was sure of: the start of a link that can be learned. */
+  let sureRoom: string | null = null;
+  let current: { titleKey: string; exits: ReadonlySet<string> } | null = null;
+  /** Every area seen, by id: a learned link to a room none of them holds is kept but not followed. */
+  const seen = new Map<string, LoadedArea>();
+  /** Title search answers, kept until the published map changes. */
+  const searches = new Map<string, SearchHit[]>();
+  let searchedVersion = '';
+  let generation = 0;
+
+  function lose(): void {
+    state = EMPTY_LOCATOR_STATE;
+    context = [];
+    sureRoom = null;
+  }
+
+  function known(roomId: string): boolean {
+    for (const area of seen.values()) if (indexOf(area).rooms.has(roomId)) return true;
+    return false;
+  }
+
+  function linkOf(areas: readonly LoadedArea[], from: string, dir: Direction) {
+    for (const area of areas) {
+      const index = indexOf(area);
+      const link = index.links.get(index.rooms.get(from)?.exits[dir] ?? '');
+      if (link && link.to !== null) return { to: link.to, state: link.state };
+    }
+    return undefined;
+  }
+
+  /** The move can only have left the area: then its rooms of this title are not the ones to compare. */
+  function leaves(area: LoadedArea, move: Direction | null): boolean {
+    if (move === null) return false;
+    const targets = state.candidates
+      .map((c) => linkOf(context, c.id, move)?.to)
+      .filter((to): to is string => to !== undefined);
+    return targets.length > 0 && !targets.some((to) => indexOf(area).rooms.has(to));
+  }
+
+  /** The areas and rooms with this title, from the site; a Location when that is the answer. */
+  async function ask(
+    title: string,
+    titleKey: string,
+    signal: AbortSignal,
+    options: ObserveOptions,
+  ): Promise<Pool[] | Location | null> {
+    await api.checkFresh(signal);
+    if (signal.aborted) return null;
+    const index = await api.getIndex(signal);
+    if (!index.ok) return failure(index.error);
+    if (!index.value.available || index.value.areas.length === 0) {
+      return { status: 'unavailable', reason: 'not-published', message: 'No map has been published yet.' };
+    }
+    if (index.value.versionId !== searchedVersion) {
+      searches.clear();
+      searchedVersion = index.value.versionId;
+    }
+    let hits = searches.get(titleKey);
+    if (!hits) {
+      if (options.skipSearch?.()) return null;
+      const found = await api.search(title.trim().slice(0, 100), signal);
+      if (!found.ok) return failure(found.error);
+      hits = found.value.results.filter((h) => normalizeTitle(h.title) === titleKey);
+      searches.set(titleKey, hits);
+    }
+    if (hits.length === 0) return { status: 'unmapped' };
+
+    const byArea = new Map<string, { id: string; name: string; count: number }>();
+    for (const hit of hits) {
+      const entry = byArea.get(hit.areaId) ?? { id: hit.areaId, name: hit.areaName, count: 0 };
+      entry.count += 1;
+      byArea.set(hit.areaId, entry);
+    }
+    const named = [...byArea.values()];
+    if (named.length > MAX_AREAS_TO_COMPARE) return { status: 'ambiguous', areas: named };
+
+    const pools: Pool[] = [];
+    for (const candidate of named) {
+      const loaded = await api.getArea(candidate.id, signal);
+      if (!loaded.ok) return failure(loaded.error);
+      const rooms = titledRooms(loaded.value, titleKey);
+      if (rooms.length > 0) pools.push({ area: loaded.value, rooms });
+    }
+    return pools.length > 0 ? pools : { status: 'unmapped' };
+  }
+
+  /** `rooms` are rooms of `area`; `exits` is what the game showed. */
+  function located(area: LoadedArea, rooms: LocatedRoom[], sure: boolean, exits: ReadonlySet<string>): Location {
     last = area;
-    const z = match.rooms[0]?.coords?.z ?? 0;
-    return { status: 'located', area, roomIds: match.rooms.map((r) => r.id), z, exact: match.exact };
+    const index = indexOf(area);
+    const room = (id: string): Room => index.rooms.get(id) as Room;
+    return {
+      status: 'located',
+      area,
+      roomIds: rooms.map((r) => r.id),
+      rooms,
+      z: room(rooms[0].id).coords?.z ?? 0,
+      exact: rooms.every((r) => sameSet(new Set(Object.keys(room(r.id).exits)), exits)),
+      sure,
+    };
+  }
+
+  /** Records what two sure positions and the move between them show, or drops what they disprove. */
+  function learn(from: string | null, move: Direction | null, sure: string | null, rooms: LocatedRoom[]): void {
+    if (!learned || from === null || move === null) return;
+    if (sure !== null) learned.set(from, move, sure);
+    else {
+      const was = learned.get(from, move);
+      if (was !== undefined && !rooms.some((r) => r.id === was)) learned.remove(from, move);
+    }
   }
 
   return {
     reset() {
+      generation += 1;
       last = null;
+      current = null;
+      searches.clear();
+      lose();
     },
 
-    async observe(observation, signal) {
+    setHere(area, roomId) {
+      if (!current || !titledRooms(area, current.titleKey).some((r) => r.id === roomId)) return null;
+      generation += 1;
+      state = { candidates: [{ id: roomId, weight: 1 }], trust: 1 };
+      context = [area];
+      seen.set(area.id, area);
+      sureRoom = roomId;
+      return located(area, [{ id: roomId, confidence: 1 }], true, current.exits);
+    },
+
+    async observe(observation, signal, options = {}) {
+      const mine = generation;
+      const stale = (): boolean => mine !== generation || signal.aborted;
       const titleKey = normalizeTitle(observation.title);
-      if (titleKey.length < 2) return { status: 'unmapped' };
-      const exits = new Set<string>(exitsToSet(observation.exits));
+      const exits = new Set<Direction>(exitsToSet(observation.exits));
+      const move = observation.move ?? null;
+      current = { titleKey, exits };
+      if (titleKey.length < 2) {
+        lose();
+        return { status: 'unmapped' };
+      }
+      await learned?.load();
+      if (stale()) return null;
 
       // 1. the area the player was last in: no request
-      if (last) {
-        const here = matchInArea(last, titleKey, exits);
-        if (here) return located(last, here);
+      let pools: Pool[] | null = null;
+      if (last && !leaves(last, move)) {
+        const rooms = titledRooms(last, titleKey);
+        if (rooms.length > 0) pools = [{ area: last, rooms }];
       }
-
       // 2. ask the site
-      await api.checkFresh(signal);
-      if (signal.aborted) return null;
-      const index = await api.getIndex(signal);
-      if (!index.ok) return failure(index.error);
-      if (!index.value.available || index.value.areas.length === 0) {
-        return { status: 'unavailable', reason: 'not-published', message: 'No map has been published yet.' };
+      if (!pools) {
+        const asked = await ask(observation.title, titleKey, signal, options);
+        if (stale()) return null;
+        if (!Array.isArray(asked)) {
+          lose(); // not placed: the next arrival is matched from what it shows
+          return asked;
+        }
+        pools = asked;
       }
-      const found = await api.search(observation.title.trim().slice(0, 100), signal);
-      if (!found.ok) return failure(found.error);
 
-      const exactTitle = found.value.results.filter((h: SearchHit) => normalizeTitle(h.title) === titleKey);
-      if (exactTitle.length === 0) return { status: 'unmapped' };
-      const byArea = new Map<string, { id: string; name: string; count: number }>();
-      for (const hit of exactTitle) {
-        const entry = byArea.get(hit.areaId) ?? { id: hit.areaId, name: hit.areaName, count: 0 };
-        entry.count += 1;
-        byArea.set(hit.areaId, entry);
+      for (const pool of pools) seen.set(pool.area.id, pool.area);
+      const links = [...context, ...pools.map((p) => p.area)];
+      const out = locate(
+        state,
+        {
+          exits: [...exits],
+          move,
+          changed: observation.changed ?? true,
+          ...(observation.description === undefined ? {} : { description: observation.description }),
+        },
+        pools.flatMap((p) =>
+          p.rooms.map((r) => ({
+            id: r.id,
+            exits: exitsOf(r),
+            ...(r.description === undefined ? {} : { description: r.description }),
+          })),
+        ),
+        {
+          link: (from, dir) => linkOf(links, from, dir),
+          learned: (from, dir) => {
+            const to = learned?.get(from, dir);
+            return to !== undefined && known(to) ? to : undefined;
+          },
+        },
+      );
+
+      const sure = out.result.sure ? out.result.rooms[0].id : null;
+      learn(sureRoom, move, sure, out.result.rooms);
+      state = out.state;
+      sureRoom = sure;
+
+      const candidates = new Set(out.result.rooms.map((r) => r.id));
+      const holding = pools.filter((p) => p.rooms.some((r) => candidates.has(r.id)));
+      context = holding.map((p) => p.area);
+      if (holding.length > 1) {
+        last = null; // the next room is looked for in every area that has it, not only where the player was
+        return {
+          status: 'ambiguous',
+          areas: holding.map((p) => ({
+            id: p.area.id,
+            name: p.area.name,
+            count: p.rooms.filter((r) => candidates.has(r.id)).length,
+          })),
+        };
       }
-      const candidates = [...byArea.values()];
-
-      // (the last area was tried above without a request; a search naming it too means its copy in memory has no such room)
-      if (candidates.length > MAX_AREAS_TO_COMPARE) return { status: 'ambiguous', areas: candidates };
-
-      const matches: { area: LoadedArea; match: Match }[] = [];
-      for (const candidate of candidates) {
-        const loaded = await api.getArea(candidate.id, signal);
-        if (!loaded.ok) return failure(loaded.error);
-        const match = matchInArea(loaded.value, titleKey, exits);
-        if (match) matches.push({ area: loaded.value, match });
-      }
-      if (matches.length === 0) return { status: 'unmapped' };
-      const exact = matches.filter((m) => m.match.exact);
-      const pool = exact.length > 0 ? exact : matches;
-      if (pool.length === 1) return located(pool[0].area, pool[0].match);
-      return {
-        status: 'ambiguous',
-        areas: pool.map((m) => ({ id: m.area.id, name: m.area.name, count: m.match.rooms.length })),
-      };
+      return located(holding[0].area, out.result.rooms, out.result.sure, exits);
     },
   };
 }

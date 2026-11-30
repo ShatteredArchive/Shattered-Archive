@@ -1,7 +1,7 @@
 ---
 topic: "Pointer interaction on a draggable, zoomable surface: pan, zoom, drag, click targets inside it"
 prefix: POINTER
-applies-when: "pan, zoom, drag, drag to move, resize handle, pointer events, setPointerCapture, wheel, canvas or SVG viewer, map viewer, clickable elements inside a draggable surface, floating window"
+applies-when: "pan, zoom, drag, drag to move, resize handle, pointer events, setPointerCapture, wheel, canvas or SVG viewer, map viewer, clickable elements inside a draggable surface, floating window, redraw of a panned or scrolled picture, filter, fog of war, peek"
 ---
 
 ### POINTER-01 Capturing the pointer on press makes the click go to the surface instead of the element that was clicked
@@ -24,3 +24,10 @@ applies-when: "pan, zoom, drag, drag to move, resize handle, pointer events, set
 - Required behaviour: the wheel listener is added with `addEventListener('wheel', handler, { passive: false })` on the surface and removed on unmount; it zooms around the pointer, so the point under the pointer stays under it. Overlay controls that sit outside the surface do not receive the wheel and need no handling.
 - Verify: a test that dispatches a wheel event on the surface and asserts the zoom changed and the point under the pointer did not move; in a real browser, a wheel over the surface does not scroll the page.
 - Origin: 2026-11-05_copilot-ai-training-sibling-to-autopilot (the map window, Phase 28).
+
+### POINTER-04 Redrawing a panned picture from different content moves what the user was looking at
+- Applies when: a picture the user can pan, zoom or scroll is redrawn from a different set of items while it stays open (fog of war, peek, a filter, a newly discovered item, a data refresh), and its origin or size is worked out from the items drawn.
+- Edge case: the new picture has a different origin, so the same scroll position or transform shows a different place. The view jumps although the user did not move it, and what they were looking at can leave the screen. A check in which no item is visible before the change does not show it.
+- Required behaviour: an item present in both pictures stays at the same screen point, at the same zoom. A picture that was empty before is placed as a new one is. A move the user asked for (reset view, follow, picking a result) still moves.
+- Verify: a test that redraws with content that moves the origin and asserts the screen position of an item present in both is unchanged; a real-browser or emulator capture with some items already visible before the change and after it.
+- Origin: 2026-11-18_world-map-extensions-round-2 (turning Peek on in a fogged map, in the game client and the phone app)

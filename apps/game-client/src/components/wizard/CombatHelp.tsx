@@ -53,17 +53,51 @@ const CombatHelp: React.FC<CombatHelpProps> = ({ onBack }) => (
       devices with Save to cloud.
     </p>
 
-    <h4>Only in or out of combat, and the enemy&apos;s condition</h4>
+    <h4>Only in or out of combat</h4>
     <p>
       Each buff and fight command has a <strong>send</strong> choice: <em>any time</em>, <em>only in combat</em> or <em>only out of combat</em>.
       Autopilot keeps to it itself, whatever the game would answer, so a heal you can only cast out of a fight (the shadow knight&apos;s dark
-      heal, for example) is never tried in one. A heal like that is also tried again after every fight while your HP is under its gate.
+      heal, for example) is never tried in one. A heal like that is also tried again after every fight while its conditions are true.
+    </p>
+
+    <h4>Only riding or only walking</h4>
+    <p>
+      Each fight command has a <strong>mount</strong> choice: <em>all</em>, <em>only riding</em> or <em>only walking</em>. Autopilot reads
+      from the game whether you are riding at the moment it is about to send, so <strong>charge</strong> can be kept for when you are mounted
+      and <strong>kick</strong> for when you are on foot. A command skipped this way keeps its cooldown and its once-per-round or once-per-fight
+      turn. The command that starts a fight is not affected.
+    </p>
+
+    <h4>Conditions</h4>
+    <p>
+      <strong>+ add condition</strong> on a buff or fight command makes it wait for something to be true: your HP, MP or stamina below or above
+      a percent, or how the enemy looks. Add as many as you like. With two or more, choose <strong>all of</strong> (every one has to be true,
+      for example HP below 50% <em>and</em> MP above 30%) or <strong>any of</strong> (one is enough). The <em>send</em> choice and the limit
+      apply as well, whichever you pick.
     </p>
     <p>
-      <strong>only when the enemy is</strong> below or above one of the game&apos;s condition phrases (&quot;has quite a few wounds&quot;, &quot;looks pretty
-      hurt&quot;, ...). The game only describes the enemy in words, so the percent after each phrase is <strong>approximate</strong>. It only applies
-      during a fight, and until the game has said how the enemy looks, it does not hold anything back. If you also set your own HP, MP or
-      stamina gate, <strong>both</strong> have to be true.
+      <strong>the enemy</strong> compares against the game&apos;s condition phrases (&quot;has quite a few wounds&quot;, &quot;looks pretty hurt&quot;, ...). The
+      game only describes the enemy in words, so the percent after each phrase is <strong>approximate</strong>. Until the game has said how the
+      enemy looks, such a condition is ignored: it neither holds a command back nor lets it through on its own. A command with only enemy
+      conditions is sent until then.
+    </p>
+    <p>
+      A phone app that has not been updated yet reads only the first HP, MP or stamina condition and the first enemy condition of a list saved
+      here, and treats them as <em>all of</em>.
+    </p>
+
+    <h4>Recasting a buff before it drops</h4>
+    <p>
+      On a buff checked by its affect, put a number in <strong>recast at … ticks left</strong> to cast it again while it is still up (a tick
+      is about 40 seconds). Leave it empty to recast only after it drops. <strong>0</strong> casts during the last tick, which is sometimes
+      short; <strong>1</strong> leaves a full tick to spare. Autopilot looks before each step, on each tick while fighting or waiting, and after
+      each fight, but never while you are resting or it is paused. The <em>send</em> choice decides whether it casts mid-fight; in a fight the
+      <em>In combat</em> item is used if you set one. A permanent affect is never recast. Casting earlier spends mana and lag earlier and more
+      often.
+    </p>
+    <p>
+      If the game answers that you already have it (&quot;You are already protected.&quot;), or the tries run out, autopilot says so once and leaves
+      it alone until it drops.
     </p>
 
     <h4>If a cast fails</h4>

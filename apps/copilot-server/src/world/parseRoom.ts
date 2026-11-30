@@ -1,10 +1,12 @@
-import { stripAnsi, type FeedEvent } from '@shatteredarchive/copilot-core';
+import type { FeedEvent } from '@shatteredarchive/copilot-core';
 import {
   DIRECTIONS,
   isDirection,
-  LIMITS,
+  readRoomText,
+  roomViewLines,
   type ContentKind,
   type Direction,
+  type RoomTextKind,
   type VisitEntry,
 } from '@shatteredarchive/shattered-maps-core';
 
@@ -18,15 +20,8 @@ import {
  * (`text`), so a wrong parse can never put a thing into a room.
  */
 
-export type ViewText =
-  /** The title and the exits line were found; description and contents are read from between and after them. */
-  | 'ok'
-  /** No text came before the event (brief mode, a long run of identical rooms). */
-  | 'absent'
-  /** The text says the room is too dark to see, and has no exits line. */
-  | 'dark'
-  /** There was text, but no title line equal to the GMCP room name, or no exits line: ignored, not guessed. */
-  | 'disagrees';
+/** How the text was read (the shared reader's answer): the description and contents come only from `ok`. */
+export type ViewText = RoomTextKind;
 
 export interface ParsedRoomView {
   at: number;
@@ -51,23 +46,13 @@ export type Placement = 'object' | 'creature';
 /** Says what a label is. The default says nothing: every label is `unknown`. */
 export type Labeler = (label: string, placement: Placement) => ContentKind;
 
-const PROMPT = /^<\s*\d+\/\d+\s*hp\b/;
-const EXITS_LINE = /^\s*\[\s*Exits:/i;
-const DARK = /pitch black|too dark|it is dark|can'?t see|cannot see/i;
 const LEADING_TAGS = /^(?:\([^)]*\)\s*)+/;
 /** Tags only a person can carry. */
 const PLAYER_TAG = /\((?:WANTED|KILLER|THIEF|AFK)\)/i;
 const ARTICLE = /^(?:a|an|the|some|several|many|two|three|four|five|six)\b/i;
 const NAME_SHAPED =
   /^[A-Z][a-z'-]+(?: [A-Z][a-z'-]+){0,2} (?:is|stands|sits|rests|lies|sleeps|floats|hovers|waits|meditates)\b/;
-/** Lines kept from before the event, at most (a very long text is cut at the start). */
-const MAX_VIEW_LINES = 400;
-
-function same(a: string, b: string): boolean {
-  return a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
-}
-
-/** The text lines of the view: after the last prompt, trailing blank lines dropped, ANSI removed. */
+/** The text lines of the view: those since the last command, room or connection change, cleaned by the shared reader. */
 function viewLines(events: readonly FeedEvent[], roomAt: number): string[] {
   const collected: string[][] = [];
   for (let i = roomAt - 1; i >= 0; i -= 1) {
@@ -76,37 +61,12 @@ function viewLines(events: readonly FeedEvent[], roomAt: number): string[] {
     else if (event.type === 'command' || event.type === 'room' || event.type === 'session' || event.type === 'login')
       break;
   }
-  // a line with only blanks is kept as it is (an indented blank line means something); any other line loses its trailing blanks
-  let lines = collected.flat().map((line) => {
-    const text = stripAnsi(line);
-    return text.trim() === '' ? text : text.trimEnd();
-  });
-  if (lines.length > MAX_VIEW_LINES) lines = lines.slice(lines.length - MAX_VIEW_LINES);
-  for (let i = lines.length - 1; i >= 0; i -= 1) {
-    if (PROMPT.test(lines[i].trim())) {
-      lines = lines.slice(i + 1);
-      break;
-    }
-  }
-  while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop(); // an indented blank line at the end still counts
-  return lines;
+  return roomViewLines(collected.flat());
 }
 
-function lastIndexWhere<T>(items: readonly T[], test: (item: T) => boolean, before = items.length): number {
-  for (let i = Math.min(before, items.length) - 1; i >= 0; i -= 1) if (test(items[i])) return i;
+function lastRoomEvent(events: readonly FeedEvent[]): number {
+  for (let i = events.length - 1; i >= 0; i -= 1) if (events[i].type === 'room') return i;
   return -1;
-}
-
-function describe(lines: readonly string[]): string | undefined {
-  const out: string[] = [];
-  for (const line of lines) {
-    const text = line.trim();
-    if (text === '' && (out.length === 0 || out[out.length - 1] === '')) continue;
-    out.push(text);
-  }
-  while (out.length > 0 && out[out.length - 1] === '') out.pop();
-  const joined = out.join('\n');
-  return joined === '' ? undefined : joined.slice(0, LIMITS.description);
 }
 
 function playerLike(raw: string, label: string): boolean {
@@ -118,7 +78,7 @@ export function parseRoomView(
   events: readonly FeedEvent[],
   label: Labeler = () => 'unknown',
 ): ParsedRoomView | undefined {
-  const roomAt = lastIndexWhere(events, (event) => event.type === 'room');
+  const roomAt = lastRoomEvent(events);
   if (roomAt < 0) return undefined;
   const room = events[roomAt] as Extract<FeedEvent, { type: 'room' }>;
 
@@ -141,23 +101,11 @@ export function parseRoomView(
   };
 
   const lines = viewLines(events, roomAt);
-  if (lines.length === 0) return view;
-
-  const exitsAt = lastIndexWhere(lines, (line) => EXITS_LINE.test(line));
-  if (exitsAt < 0) {
-    view.text = lines.some((line) => DARK.test(line)) ? 'dark' : 'disagrees';
-    return view;
-  }
-  const titleAt = lastIndexWhere(lines, (line) => same(line, room.room), exitsAt);
-  if (titleAt < 0) {
-    view.text = 'disagrees';
-    return view;
-  }
-
-  view.text = 'ok';
-  const description = describe(lines.slice(titleAt + 1, exitsAt));
-  if (description !== undefined) view.description = description;
-  for (const raw of lines.slice(exitsAt + 1)) {
+  const read = readRoomText(lines, room.room);
+  view.text = read.text;
+  if (read.exitsAt === undefined) return view;
+  if (read.description !== undefined) view.description = read.description;
+  for (const raw of lines.slice(read.exitsAt + 1)) {
     if (raw.trim() === '') {
       if (raw.length >= 2) view.unlisted = true; // an indented line with nothing on it: an object the game does not name
       continue;

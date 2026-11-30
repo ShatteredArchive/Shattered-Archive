@@ -120,16 +120,20 @@ function buffToStartAction(b: BuffRow): AutoLevelAction {
       onceKey,
       ...extra,
       ...(b.retryUntilSet === false ? { retry: false } : {}),
+      // 0 is a real value ("recast when it reaches 0"), so test for absence, not truth
+      ...(b.recastAtTicks != null ? { atTicks: b.recastAtTicks } : {}),
     };
   }
   return { kind: 'send', cmd, vitalsGate, onceKey, ...extra };
 }
 
-/** The combat-state and enemy-condition gates of a row, only the ones it carries (absent keys stay absent). */
-function extraGates(row: Pick<BuffRow, 'combatState' | 'enemyGate'>): AutoLevelExtraGates {
+/** The combat-state, enemy-condition and condition-chain gates of a row, only the ones it carries (absent keys stay absent). */
+function extraGates(row: Pick<BuffRow, 'combatState' | 'enemyGate' | 'moreConditions' | 'conditionMatch'>): AutoLevelExtraGates {
   return {
     ...(row.combatState ? { combatState: row.combatState } : {}),
     ...(row.enemyGate ? { enemyGate: row.enemyGate } : {}),
+    ...(row.moreConditions?.length ? { moreConditions: row.moreConditions } : {}),
+    ...(row.conditionMatch ? { conditionMatch: row.conditionMatch } : {}),
   };
 }
 
@@ -146,7 +150,8 @@ function fightRowToAction(f: FightRow): AutoLevelAction {
   const cmd = f.cmd.trim();
   const vitalsGate = f.vitalsGate;
   const onceKey = f.onceKey;
-  const extra = extraGates(f);
+  // riding is a setting of attack rows only, so it is not part of extraGates
+  const extra = { ...extraGates(f), ...(f.ridingState ? { ridingState: f.ridingState } : {}) };
   return f.cooldownSec > 0
     ? { kind: 'send_cooldown', cmd, cooldownSec: f.cooldownSec, vitalsGate, onceKey, ...extra }
     : { kind: 'send', cmd, vitalsGate, onceKey, ...extra };

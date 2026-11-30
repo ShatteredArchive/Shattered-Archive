@@ -96,7 +96,7 @@ describe('getIndex', () => {
     const r = await api.getIndex(signal());
     expect(r).toEqual({
       ok: true,
-      value: { available: false, versionId: 'none', publishedAt: undefined, credits: [], continents: [], areas: [] },
+      value: { available: false, versionId: 'none', publishedAt: undefined, credits: [], continents: [], areas: [], areaLinks: [] },
     });
   });
 
@@ -163,7 +163,50 @@ describe('getIndex', () => {
   });
 });
 
+describe('the continent picture’s part of the index', () => {
+  it('keeps a usable placement and the documented exits between areas, and drops the rest without failing', async () => {
+    const area = (id: string, placement: unknown) => ({ id, name: id, continentId: 'c', rooms: 1, placement });
+    const link = { from: 'a', to: 'b', dir: 'N', count: 1 };
+    const { api } = make([
+      {
+        body: {
+          available: true,
+          versionId: 'v1',
+          continents: [],
+          areas: [area('a', { x: 1, y: 2, w: 3, h: 4 }), area('b', { x: 1, y: 2, w: 0 }), area('c', { x: 'one', y: 2 }), area('d', null)],
+          areaLinks: [link, { ...link, dir: 'sideways' }, { ...link, count: '1' }, { from: 'a' }, null],
+        },
+      },
+      { body: { available: true, versionId: 'v2', continents: [], areas: [], areaLinks: 'none' } },
+    ]);
+    const first = await api.getIndex(signal());
+    expect(first.ok && first.value.areas.map((a) => a.placement)).toEqual([{ x: 1, y: 2, w: 3, h: 4 }, { x: 1, y: 2 }, null, null]);
+    expect(first.ok && first.value.areaLinks).toEqual([link]);
+    const second = await api.getIndex(signal());
+    expect(second.ok && second.value.areaLinks).toEqual([]);
+  });
+});
+
 describe('search', () => {
+  it('asks for a later page by its offset and says where the next one starts', async () => {
+    const page = (nextOffset: unknown) => ({ body: { versionId: 'v1', q: 'ro', total: 250, results: [], nextOffset } });
+    const { api, calls } = make([page(200), page(null), page(-1), page('300')]);
+    const next = async (offset: number) => {
+      const r = await api.search('ro', signal(), offset);
+      return r.ok ? r.value.nextOffset : 'failed';
+    };
+    expect(await next(100)).toBe(200);
+    expect(await next(200)).toBeNull();
+    expect(await next(0)).toBeNull();
+    expect(await next(0)).toBeNull();
+    expect(calls.map((c) => c.url.replace(`${BASE}/api/world-map/`, ''))).toEqual([
+      'search?q=ro&limit=100&offset=100',
+      'search?q=ro&limit=100&offset=200',
+      'search?q=ro&limit=100',
+      'search?q=ro&limit=100',
+    ]);
+  });
+
   it('asks for the title, encoded, with the largest page', async () => {
     const { api, calls } = make([
       {
@@ -528,5 +571,72 @@ describe('mapPrefix (the route of another world, given only by a local-only modu
       `${BASE}/api/world-map/other/room/r1`,
       expect.stringMatching(/^https:\/\/site\.test\/api\/world-map\/other\/area\/town\?limit=300&offset=0$/),
     ]);
+  });
+});
+
+describe('getArea: the rooms past the edge', () => {
+  const beyond = (id: string, extra: Record<string, unknown> = {}) => ({ id, title: 'Past', areaName: 'Far Wood', ...extra });
+
+  it('joins them across pages, each room once, leaving out entries that are not as documented', async () => {
+    const { api } = make([
+      {
+        body: {
+          ...page('town', [room('r1', 'A')], 1),
+          beyond: [
+            beyond('x1', { continentName: 'Elsewhere', areaId: 'wood', next: [{ dir: 'N', title: 'On' }, { dir: 'sideways', title: 'No' }, 7] }),
+            { id: 'x2', title: 'No area name' },
+            'nonsense',
+          ],
+        },
+      },
+      { body: { ...page('town', [room('r2', 'B')], null), beyond: [beyond('x1'), beyond('x3', { continentName: 4 })] } },
+    ]);
+    const r = await api.getArea('town', signal());
+    expect(r.ok && r.value.beyond).toEqual([
+      { id: 'x1', title: 'Past', areaName: 'Far Wood', next: [] },
+      { id: 'x3', title: 'Past', areaName: 'Far Wood', next: [] },
+    ]);
+  });
+
+  it('keeps the continent name and the rooms further on, and is empty from a site that sends none', async () => {
+    const { api } = make([
+      { body: { ...page('town', [room('r1', 'A')], null), beyond: [beyond('x1', { continentName: 'Elsewhere', next: [{ dir: 'N', title: 'On' }] })] } },
+      { body: page('hall', [room('h1', 'H')], null) },
+    ]);
+    const first = await api.getArea('town', signal());
+    expect(first.ok && first.value.beyond).toEqual([
+      { id: 'x1', title: 'Past', areaName: 'Far Wood', continentName: 'Elsewhere', next: [{ dir: 'N', title: 'On' }] },
+    ]);
+    const second = await api.getArea('hall', signal());
+    expect(second.ok && second.value.beyond).toEqual([]);
+  });
+});
+
+describe('getLook', () => {
+  const observed = { roomId: 'az1', title: 'Gate', rawTitle: 'T', rawDescription: 'D', exitsLine: 'E', source: 'observed' };
+
+  it('reads a room’s text and asks again the next time', async () => {
+    const { api, calls } = make([{ body: observed }, { body: { roomId: 'az1', title: 'Gate', source: 'map', extra: 1 } }]);
+    expect(await api.getLook('az1', signal())).toEqual({ ok: true, value: observed });
+    expect(calls[0].url).toBe(`${BASE}/api/world-map/room/az1/look`);
+    expect(await api.getLook('az1', signal())).toEqual({ ok: true, value: { roomId: 'az1', title: 'Gate', source: 'map' } });
+    expect(calls).toHaveLength(2);
+  });
+
+  it.each([
+    ['another room', { ...observed, roomId: 'az2' }],
+    ['no title', { ...observed, title: 3 }],
+    ['an unknown source', { ...observed, source: 'mine' }],
+    ['not an object', []],
+  ])('rejects %s', async (_what, body) => {
+    const { api } = make([{ body }]);
+    expect(await api.getLook('az1', signal())).toEqual({ ok: false, error: { kind: 'invalid' } });
+  });
+
+  it('does not send an id that is not a room id, and passes the site’s refusal on', async () => {
+    const { api, calls } = make([{ status: 404, body: { error: 'No such room.' } }]);
+    expect(await api.getLook('../x', signal())).toEqual({ ok: false, error: { kind: 'invalid' } });
+    expect(calls).toHaveLength(0);
+    expect(await api.getLook('az1', signal())).toEqual({ ok: false, error: { kind: 'http', status: 404, message: 'No such room.' } });
   });
 });

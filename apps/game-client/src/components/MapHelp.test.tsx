@@ -10,7 +10,11 @@ describe('MapHelp', () => {
       expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
     }
     expect(screen.getByText(/Fog of war/)).toBeInTheDocument();
+    expect(document.body.textContent).toContain('less sure you were in is drawn fainter');
     expect(screen.getByText(/never changes the published map/)).toBeInTheDocument();
+    for (const text of ['Browse areas', 'Click it again to', 'what the lines, marks, doors and colours mean']) {
+      expect(document.body.textContent).toContain(text);
+    }
   });
 
   it('explains mazes and tangled exits: the chips on the edge, round and square, the line drawn for the selected room, the hexagons and the labels', () => {
@@ -29,10 +33,14 @@ describe('MapHelp', () => {
 
   it('explains the red you-are-here dot and its button', () => {
     render(<MapHelp onBack={() => undefined} />);
-    const item = screen.getByText(/sits on your room/).closest('li');
-    expect(item).toHaveTextContent('fainter when it is only probably this room');
+    const item = screen.getByText(/sits on each of those rooms/).closest('li');
+    expect(item).toHaveTextContent('the smaller and more solid the dot, the surer the map');
     expect(item).toHaveTextContent('turns it off and on');
     expect(item).toHaveTextContent('only shows when the map knows where you are');
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('also while it is closed');
+    expect(text).toContain('It must have the same name as the room you are in');
+    expect(text).toContain('the map shows your floor again');
   });
 
   it('explains the cloud backup: only on Sync now, ids only, and how to erase it', () => {

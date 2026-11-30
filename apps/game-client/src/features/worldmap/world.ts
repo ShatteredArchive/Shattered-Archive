@@ -122,6 +122,9 @@ export function useMapWorldChoice(): MapWorldChoice {
   return { worlds: listMapWorlds(), automatic: active, pickedId: pickedMapWorldId(), shown: shown() };
 }
 
+/** Called when the world shown changes (the connection's choice or a pick). Returns the unsubscribe. */
+export const subscribeMapWorld = (listener: () => void): (() => void) => subscribe(listener);
+
 /** The world being shown, kept current: the component re-renders when it changes. */
 export function useActiveMapWorld(): MapWorld {
   return useSyncExternalStore(subscribe, activeMapWorld, activeMapWorld);

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Guard: Copilot and Simulacrum Admin are local-only. No production file or artifact may carry any trace of either
+ * Guard: Copilot, Simulacrum Admin and the map's description history are local-only. No production file or artifact may carry any trace of either
  * (edge cases LOCAL-01, LOCAL-02, LOCAL-04; docs/standards/edge-cases/local-only-features.md). Each feature has its own name pattern,
  * allowed Dockerfile lines and bundle marker (the FEATURES list below), so a new local-only feature is one more entry, not a new script.
  *
@@ -58,6 +58,15 @@ export const FEATURES = [
     // the dev-only vhost name, and the route of the Simulacrum's map (a second world that exists only on the owner's machine), must not be
     // compiled into a production bundle either
     distNeedles: ['simulacrum-admin.shatteredarchive.dev', 'api/world-map/sandbox'],
+  },
+  {
+    name: 'Map History',
+    pattern: /map[-_ ]?history/i,
+    allowedDockerfileLines: [/^\s*(ARG|ENV)\s+MAP_HISTORY_LOCAL(=\$MAP_HISTORY_LOCAL)?\s*$/, DOCKERFILE_COMMENT],
+    markerFile: 'apps/game-client/src/features/mapHistory/marker.ts',
+    markerConst: 'MAP_HISTORY_BUNDLE_MARKER',
+    // the route of the rooms' earlier descriptions exists only on the owner's machine
+    distNeedles: ['api/world-map/history'],
   },
 ];
 

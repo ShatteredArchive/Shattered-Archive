@@ -239,6 +239,7 @@ and neither does any command the classifier cannot place (group, follow, order, 
 Switching to the AI agent asks first ("Let Copilot run commands by itself?"), once per browser session (`sessionStorage`
 `copilot.focus.confirmed.v1`); Escape answers that question only. Switching back to Training never asks and takes effect at once:
 `createAutoApprover` reads the focus just before it would send, so a command that was about to run is stopped.
+The player's emergency stop (`docs/game/emergency-stop.md`) is read at the same point: while it holds, no suggestion runs by itself.
 
 ## Tests
 

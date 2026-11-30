@@ -2,6 +2,7 @@
 import type { IPluginModule, PluginExportInfo, PluginRuntimeApi } from '@shatteredarchive/types-client';
 
 import { RollStats, formatRollStats } from './roller-stats';
+import { isEmergencyStopHeld } from '../../emergencyStop/emergencyStop';
 
 const HUD_SLOT = 'hud.rightColumn' as const;
 
@@ -287,7 +288,8 @@ export function createRollerPlugin(): IPluginModule {
           }
         }
 
-        api.sendCommand(decision);
+        // Held by the emergency stop: the roll is still shown and counted, the player answers the prompt.
+        if (!isEmergencyStopHeld()) api.sendCommand(decision);
         lastRoll = null;
         lastRollTs = null;
         lastPromptTs = null;

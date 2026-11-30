@@ -35,3 +35,6 @@ Purpose: Bridge user script terminal output to the game client's ANSI-rendered d
 
 /plainData.ts
 Purpose: toPlainData, the filter every cross-language global result passes through (JSON round trip, undefined for anything with no plain form). Mobile twin: features/scripts/plain-data.ts.
+
+/userScriptRuntime.ts
+Purpose: scheduleDoAfter runs its callback inside runAsScript: an alias-type doAfter is the only way a script (or a trigger or timer) reaches a plugin's job start, which the emergency stop refuses while held. A doAfter the player typed is treated the same.

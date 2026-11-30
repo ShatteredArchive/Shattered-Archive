@@ -19,6 +19,25 @@ describe('CombatHelp', () => {
     }
   });
 
+  it('explains conditions (all of / any of) and the recast before a buff drops', () => {
+    render(<CombatHelp onBack={() => undefined} />);
+    for (const name of ['Conditions', 'Recasting a buff before it drops']) {
+      expect(screen.getByRole('heading', { name }).tagName).toBe('H4');
+    }
+    const text = screen.getByLabelText('Combat help').textContent;
+    expect(text).toContain('any of (one is enough)');
+    expect(text).toContain('recast at … ticks left');
+    expect(text).toContain('leaves it alone until it drops');
+  });
+
+  it('explains the riding choice of a fight command', () => {
+    render(<CombatHelp onBack={() => undefined} />);
+    expect(screen.getByRole('heading', { name: 'Only riding or only walking' }).tagName).toBe('H4');
+    const text = screen.getByLabelText('Combat help').textContent;
+    expect(text).toContain('only riding');
+    expect(text).toContain('The command that starts a fight is not affected.');
+  });
+
   it('goes back to the combat step', () => {
     const onBack = jest.fn();
     render(<CombatHelp onBack={onBack} />);

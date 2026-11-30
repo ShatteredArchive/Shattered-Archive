@@ -51,6 +51,7 @@ function makeApi(hits: SearchHit[] = [], subzones: Record<string, { id: string; 
     }),
     search: async (q) => ({ ok: true, value: { versionId: 'v1', q, total: hits.length, results: hits.filter((h) => h.title.toLowerCase().includes(q.toLowerCase())) } }),
     getRoomArea: async () => ({ ok: false, error: { kind: 'offline' } }),
+    getLook: async () => ({ ok: false, error: { kind: 'offline' } }),
   };
 }
 

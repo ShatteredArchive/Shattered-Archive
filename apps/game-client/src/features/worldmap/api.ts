@@ -1,6 +1,6 @@
 // apps/game-client/src/features/worldmap/api.ts
 //
-// Client of the C# site's world-map API (GET /api/world-map/index|area/{id}|search and GET /api/health). Production feature: it reads only the
+// Client of the C# site's world-map API (GET /api/world-map/index|area/{id}|search|room/{id}|room/{id}/look and GET /api/health). Production feature: it reads only the
 // audited layer the site publishes. See docs/shattered-maps/world-map-api.md for the routes and docs/shattered-maps/surfaces.md for the pane.
 //
 // Rules: every call takes an AbortSignal and a cancelled call answers { kind: 'aborted' } (never an error the UI would show); a network
@@ -10,7 +10,7 @@
 // /api/health says whether the site was restarted since it was last asked (at most every `freshnessMs`), and if so the memory is dropped
 // and each URL is fetched once with cache: 'reload', past the browser's five-minute copy.
 
-import type { Link, MapFile, Room } from '@shatteredarchive/shattered-maps-core';
+import { DIRECTIONS, type AreaLink, type BeyondRoom, type Link, type MapFile, type Room } from '@shatteredarchive/shattered-maps-core';
 
 export interface WorldMapIndex {
   available: boolean;
@@ -18,7 +18,17 @@ export interface WorldMapIndex {
   publishedAt?: string;
   credits: string[];
   continents: { id: string; name: string; areas: number; rooms: number }[];
-  areas: { id: string; name: string; continentId: string; rooms: number }[];
+  areas: { id: string; name: string; continentId: string; rooms: number; placement?: Placement | null }[];
+  /** The exits between areas, for the continent picture. */
+  areaLinks?: AreaLink[];
+}
+
+/** Where an area's box sits in its continent's picture, in cells. */
+export interface Placement {
+  x: number;
+  y: number;
+  w?: number;
+  h?: number;
 }
 
 export interface SearchHit {
@@ -36,11 +46,24 @@ export interface RoomArea {
   areaName: string;
 }
 
+/** What a room looks like (GET /api/world-map/room/{id}/look). The raw texts may carry the game's colour codes. */
+export interface RoomLook {
+  roomId: string;
+  title: string;
+  rawTitle?: string;
+  rawDescription?: string;
+  exitsLine?: string;
+  /** `observed`: as the game printed it. `map`: the map's plain text. `mine`: a room the player added themselves (answered on this device). */
+  source: 'observed' | 'map' | 'mine';
+}
+
 export interface SearchResult {
   versionId: string;
   q: string;
   total: number;
   results: SearchHit[];
+  /** The offset of the next page; null (or absent) on the last one. */
+  nextOffset?: number | null;
 }
 
 /** One whole area, its pages joined: a map file the shared slicer understands. */
@@ -51,6 +74,8 @@ export interface LoadedArea {
   versionId: string;
   credits: string[];
   map: MapFile;
+  /** The rooms past the exits that leave the area; absent from a site or a source that does not say. */
+  beyond?: BeyondRoom[];
 }
 
 export type ApiError =
@@ -74,9 +99,12 @@ export interface WorldMapApiOptions {
 export interface WorldMapApi {
   getIndex(signal: AbortSignal): Promise<ApiResult<WorldMapIndex>>;
   getArea(areaId: string, signal: AbortSignal): Promise<ApiResult<LoadedArea>>;
-  search(q: string, signal: AbortSignal): Promise<ApiResult<SearchResult>>;
+  /** One page of at most 100 matches, from `offset`. */
+  search(q: string, signal: AbortSignal, offset?: number): Promise<ApiResult<SearchResult>>;
   /** The area a room belongs to; an http 404 when the map has no such room. */
   getRoomArea(roomId: string, signal: AbortSignal): Promise<ApiResult<RoomArea>>;
+  /** The room's text. Never kept here: what play has seen changes without the map being published again. */
+  getLook(roomId: string, signal: AbortSignal): Promise<ApiResult<RoomLook>>;
   /** Drops cached answers when the site restarted since the last look. Cheap; safe to call before every use. */
   checkFresh(signal: AbortSignal): Promise<void>;
 }
@@ -88,6 +116,22 @@ const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isString = (v: unknown): v is string => typeof v === 'string';
 const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every(isString);
+
+const finiteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** A box the renderer can draw, else null: the area is then named under the picture instead of failing it. */
+function asPlacement(v: unknown): Placement | null {
+  if (!isObject(v) || !finiteNumber(v.x) || !finiteNumber(v.y)) return null;
+  return { x: v.x, y: v.y, ...(finiteNumber(v.w) && v.w > 0 ? { w: v.w } : {}), ...(finiteNumber(v.h) && v.h > 0 ? { h: v.h } : {}) };
+}
+
+/** The exits between areas only decorate the continent picture, so an entry that is not as documented is left out. */
+function asAreaLinks(v: unknown): AreaLink[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter(
+    (l) => isObject(l) && isString(l.from) && isString(l.to) && isDirection(l.dir) && finiteNumber(l.count),
+  ) as AreaLink[];
+}
 
 function asIndex(v: unknown): WorldMapIndex | null {
   if (!isObject(v) || typeof v.available !== 'boolean' || !isString(v.versionId)) return null;
@@ -107,7 +151,8 @@ function asIndex(v: unknown): WorldMapIndex | null {
     publishedAt: isString(v.publishedAt) ? v.publishedAt : undefined,
     credits: isStringArray(v.credits) ? v.credits : [],
     continents: continents as WorldMapIndex['continents'],
-    areas: areas as WorldMapIndex['areas'],
+    areas: (areas as WorldMapIndex['areas']).map((a) => ({ ...a, placement: asPlacement(a.placement) })),
+    areaLinks: asAreaLinks(v.areaLinks),
   };
 }
 
@@ -123,6 +168,40 @@ interface AreaPage {
   links: Link[];
   nextOffset: number | null;
   credits: string[];
+  beyond: BeyondRoom[];
+}
+
+const isDirection = (v: unknown): boolean => (DIRECTIONS as readonly unknown[]).includes(v);
+
+/** The page's rooms past the edge. They only decorate the picture, so an entry that is not as documented is left out, not an error. */
+function asBeyond(v: unknown): BeyondRoom[] {
+  if (!Array.isArray(v)) return [];
+  const rooms: BeyondRoom[] = [];
+  for (const r of v) {
+    if (!isObject(r) || !isString(r.id) || !isString(r.title) || !isString(r.areaName)) continue;
+    const next = Array.isArray(r.next) ? r.next : [];
+    rooms.push({
+      id: r.id,
+      title: r.title,
+      areaName: r.areaName,
+      ...(isString(r.continentName) ? { continentName: r.continentName } : {}),
+      next: next.filter((n) => isObject(n) && isDirection(n.dir) && isString(n.title)) as BeyondRoom['next'],
+    });
+  }
+  return rooms;
+}
+
+function asLook(v: unknown, wanted: string): RoomLook | null {
+  if (!isObject(v) || v.roomId !== wanted || !isString(v.title)) return null;
+  if (v.source !== 'observed' && v.source !== 'map') return null;
+  return {
+    roomId: wanted,
+    title: v.title,
+    ...(isString(v.rawTitle) ? { rawTitle: v.rawTitle } : {}),
+    ...(isString(v.rawDescription) ? { rawDescription: v.rawDescription } : {}),
+    ...(isString(v.exitsLine) ? { exitsLine: v.exitsLine } : {}),
+    source: v.source,
+  };
 }
 
 function asAreaPage(v: unknown): AreaPage | null {
@@ -147,6 +226,7 @@ function asAreaPage(v: unknown): AreaPage | null {
     links: v.links as Link[],
     nextOffset: next,
     credits: isStringArray(v.credits) ? v.credits : [],
+    beyond: asBeyond(v.beyond),
   };
 }
 
@@ -176,7 +256,9 @@ function asSearch(v: unknown): SearchResult | null {
       isString(r.areaName) &&
       isString(r.subzoneId),
   );
-  return ok ? { versionId: v.versionId, q: v.q, total: v.total, results: v.results as SearchHit[] } : null;
+  if (!ok) return null;
+  const next = typeof v.nextOffset === 'number' && Number.isInteger(v.nextOffset) && v.nextOffset > 0 ? v.nextOffset : null;
+  return { versionId: v.versionId, q: v.q, total: v.total, results: v.results as SearchHit[], nextOffset: next };
 }
 
 export function createWorldMapApi(options: WorldMapApiOptions): WorldMapApi {
@@ -267,8 +349,9 @@ export function createWorldMapApi(options: WorldMapApiOptions): WorldMapApi {
       return index ? { ok: true, value: index } : { ok: false, error: { kind: 'invalid' } };
     },
 
-    async search(q, signal) {
-      const r = await get(`${prefix}/search?q=${encodeURIComponent(q)}&limit=100`, signal);
+    async search(q, signal, offset = 0) {
+      const from = offset > 0 ? `&offset=${offset}` : '';
+      const r = await get(`${prefix}/search?q=${encodeURIComponent(q)}&limit=100${from}`, signal);
       if (!r.ok) return r;
       const result = asSearch(r.value);
       return result ? { ok: true, value: result } : { ok: false, error: { kind: 'invalid' } };
@@ -286,6 +369,14 @@ export function createWorldMapApi(options: WorldMapApiOptions): WorldMapApi {
       return { ok: true, value: found };
     },
 
+    async getLook(roomId, signal) {
+      if (!ROOM_ID.test(roomId)) return { ok: false, error: { kind: 'invalid' } };
+      const r = await get(`${prefix}/room/${encodeURIComponent(roomId)}/look`, signal);
+      if (!r.ok) return r;
+      const look = asLook(r.value, roomId);
+      return look ? { ok: true, value: look } : { ok: false, error: { kind: 'invalid' } };
+    },
+
     async getArea(areaId, signal) {
       if (!ID.test(areaId) || areaId.length > 64) return { ok: false, error: { kind: 'invalid' } };
       const known = areas.get(areaId);
@@ -293,6 +384,7 @@ export function createWorldMapApi(options: WorldMapApiOptions): WorldMapApi {
       const subzones: { id: string; name: string; kind: string; rooms: Room[] }[] = [];
       const byId = new Map<string, (typeof subzones)[number]>();
       const links: Link[] = [];
+      const beyond = new Map<string, BeyondRoom>();
       let head: AreaPage | null = null;
       let offset = 0;
       for (let page = 0; page < MAX_PAGES; page += 1) {
@@ -312,6 +404,7 @@ export function createWorldMapApi(options: WorldMapApiOptions): WorldMapApi {
           into.rooms.push(...sz.rooms);
         }
         links.push(...body.links);
+        for (const room of body.beyond) beyond.set(room.id, room);
         if (body.nextOffset === null) {
           const map = {
             version: 1,
@@ -331,6 +424,7 @@ export function createWorldMapApi(options: WorldMapApiOptions): WorldMapApi {
             versionId: head.versionId,
             credits: head.credits,
             map,
+            beyond: [...beyond.values()],
           };
           areas.set(areaId, loaded);
           return { ok: true, value: loaded };

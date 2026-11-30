@@ -27,7 +27,7 @@
 export interface AutoLevelVitalsGate {
   stat: 'hp' | 'mp' | 'mv';
   op: 'above' | 'below';
-  /** 0-100. Missing/zero max vitals data never blocks — see AutoLevelingEngine.vitalsGateSatisfied. */
+  /** 0-100. Missing/zero max vitals data reads as 100% — see AutoLevelingEngine.vitalsPct. */
   pct: number;
 }
 
@@ -48,6 +48,12 @@ export type AutoLevelOnceKey = 'fight' | 'round';
 export type AutoLevelCombatState = 'in' | 'out';
 
 /**
+ * Only while mounted (`riding`) or only on foot (`walking`). Absent = all. Decided from the live GMCP `is_riding` at the moment
+ * the action is about to be sent; before the game has reported it, nothing is blocked.
+ */
+export type AutoLevelRidingState = 'riding' | 'walking';
+
+/**
  * The enemy's condition as the game words it: seven phrases, each a band of the enemy's hit points. A band is named by its
  * lower edge in percent. The bands are the stock base's (100, 90, 75, 50, 30, 15, 0); DSL's are not verified, so the UI
  * says "about".
@@ -65,10 +71,27 @@ export interface AutoLevelEnemyGate {
   band: AutoLevelEnemyBand;
 }
 
-/** The gates that sit beside `vitalsGate` and `onceKey` on every action that carries them (all optional, all "and"). */
+/** One condition of a chain beyond the first of its kind: the same shapes as `vitalsGate` and `enemyGate`, tagged. */
+export type AutoLevelCondition = ({ kind: 'vitals' } & AutoLevelVitalsGate) | ({ kind: 'enemy' } & AutoLevelEnemyGate);
+
+/** How many conditions `moreConditions` holds at most (beyond `vitalsGate` and `enemyGate`). */
+export const MAX_MORE_CONDITIONS = 8;
+
+/** The largest "recast at N ticks left" a row may store. */
+export const MAX_RECAST_TICKS = 999;
+
+/** The gates that sit beside `vitalsGate` and `onceKey` on every action that carries them (all optional). */
 export interface AutoLevelExtraGates {
   combatState?: AutoLevelCombatState;
+  ridingState?: AutoLevelRidingState;
   enemyGate?: AutoLevelEnemyGate;
+  /**
+   * The conditions after `vitalsGate` and `enemyGate`. Those two keep the first condition of their kind, so an app that
+   * does not know this field still enforces them.
+   */
+  moreConditions?: AutoLevelCondition[];
+  /** How the conditions combine. Only ever `'any'`: absent means all of them must hold. Combat state and once-per-X always apply. */
+  conditionMatch?: 'any';
 }
 
 export type AutoLevelAction =
@@ -121,6 +144,11 @@ export type AutoLevelAction =
       onceKey?: AutoLevelOnceKey;
       /** Re-arm until the affect shows. Absent = on; `false` = send once and leave it to the next checkpoint. */
       retry?: boolean;
+      /**
+       * Also recast while the affect is still up, once its remaining duration is this many ticks or fewer. A negative
+       * duration is permanent and never due. Absent = only when the affect is missing.
+       */
+      atTicks?: number;
     } & AutoLevelExtraGates);
 
 export type AutoLevelPhaseTriplet = {

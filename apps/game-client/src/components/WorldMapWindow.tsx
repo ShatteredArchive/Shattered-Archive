@@ -12,7 +12,11 @@
 //   - Floors: a slim strip at the left edge lists the floors of the area; the floors above and below the chosen one are drawn behind it, offset
 //     and more transparent the further away (the renderer's ghost floors); a ghost room can be clicked to go to its floor. The gear sets how
 //     many other floors show (none, nearby, all), and labels.
-//   - An exit that leaves the area is an arrow you can click: the neighbouring area opens at that room, and Reset view comes back.
+//   - Browse areas (☰) as a list or a continent picture. With fog on, Peek shows what fog hides, dimmed, and records nothing.
+//   - Find a room (the magnifier) searches by part of a name (MapRoomSearch); the area chosen opens with its matches ringed.
+//   - An exit that leaves the area is an arrow you can click: the neighbouring area opens at that room, and Reset view comes back. The room it
+//     lands in is drawn faintly past the edge with its name and area, and clicks the same way.
+//   - A selected room has a Description button, which opens its text in a popup (MapRoomModal).
 //
 // The picture is the shared renderer's SVG put in with dangerouslySetInnerHTML ON PURPOSE: renderSvg escapes every string it writes (titles come
 // from game text), writes no script, style sheet or external reference. Nothing else from the map is written as markup. See docs/shattered-maps/surfaces.md.
@@ -45,11 +49,18 @@ import MapWorldPicker from './MapWorldPicker';
 import { getRoomData } from '../features/room/roomDataStore';
 import AddRoomPanel from './AddRoomPanel';
 import HelpInfoButton from './HelpInfoButton';
+import MapAreaPicker from './MapAreaPicker';
 import MapHelp from './MapHelp';
-import { sharedWorldMapApi, useWorldMap, type WorldMapView } from '../features/worldmap/useWorldMap';
+import MapLegend from './MapLegend';
+import MapRoomModal from './MapRoomModal';
+import MapRoomSearch, { type PickedMatches } from './MapRoomSearch';
+import MapTutorialCard from './MapTutorialCard';
+import { sharedWorldMapApi, useWorldMapPosition, type WorldMapView } from '../features/worldmap/useWorldMap';
+import { busiestMatch, marksNote, matchFloors } from '../features/worldmap/search';
 import { useActiveMapWorld, type MapWorld } from '../features/worldmap/world';
 import {
   IDENTITY,
+  OPENING,
   MAX_SCALE,
   centerOn,
   MIN_SCALE,
@@ -60,10 +71,13 @@ import {
   placeView,
   polygonCenter,
   polygonDot,
+  MAX_DOTS,
+  MIN_DOT_CONFIDENCE,
   zoomAt,
   type Point,
   type Rect,
   type Size,
+  type Dot,
   type View,
 } from '../features/worldmap/viewport';
 
@@ -110,6 +124,17 @@ function roomFloor(area: LoadedArea, roomId: string): number | null {
   return null;
 }
 
+/** The rooms of the area with a stair up or down: their tiles carry arrows in the middle. */
+function roomsWithStairs(area: LoadedArea): ReadonlySet<string> {
+  const ids = new Set<string>();
+  for (const continent of area.map.continents)
+    for (const part of continent.areas)
+      for (const subzone of part.subzones)
+        for (const room of subzone.rooms)
+          if (room.exits?.U !== undefined || room.exits?.D !== undefined) ids.add(room.id);
+  return ids;
+}
+
 function roomOf(area: LoadedArea, roomId: string): { title: string; exits: string[] } | null {
   for (const c of area.map.continents as {
     areas: { subzones: { rooms: { id: string; title?: string; exits: Record<string, string> }[] }[] }[];
@@ -136,7 +161,13 @@ function statusText(
   const l = view.location;
   switch (l.status) {
     case 'located':
-      return `${l.roomIds.length > 1 ? `One of ${l.roomIds.length} rooms that look alike` : l.exact ? 'You are here' : 'You are probably here'}${floor}`;
+      return `${
+        l.roomIds.length > 1
+          ? `One of ${l.roomIds.length} rooms (the biggest chance is the tightest dot)`
+          : l.sure
+            ? 'You are here'
+            : 'You are probably here'
+      }${floor}`;
     case 'unmapped':
       return located
         ? `Not on the map yet · last seen in ${located.area.name}`
@@ -188,7 +219,7 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
   const layers = React.useMemo(() => injectedLayers ?? sharedLayerStore(), [injectedLayers]);
   const store = React.useMemo(() => injectedSettings ?? sharedSettings(), [injectedSettings]);
   const prefs: MapSettings = React.useSyncExternalStore(store.subscribe, store.get);
-  const view = useWorldMap(session);
+  const { view, setHere } = useWorldMapPosition(session);
   const initial = React.useMemo(() => defaultGeometry(), []);
   const panel = useFloatingPanel({ storageKey: 'shatteredarchive:worldmap:window:v1', initial, limits: LIMITS });
   const { x, y, width, height } = panel.geometry;
@@ -207,11 +238,20 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
   const [floorPick, setFloorPick] = React.useState<number | null>(null);
   const [following, setFollowing] = React.useState(true);
   const [notice, setNotice] = React.useState<string | null>(null);
-  const [picked, setPicked] = React.useState<{ title: string; exits: string[] } | null>(null);
+  const [picked, setPicked] = React.useState<{ id: string; title: string; exits: string[] } | null>(null);
   const [menuOpen, setMenuOpen] = React.useState(false);
+  // the room whose description is open; it stays open whatever the map moves on to
+  const [reading, setReading] = React.useState<{ id: string; title: string } | null>(null);
   // the add-a-room panel: opened for the room the player stands in (filled from their history) or empty, to type a room in by hand
   const [adding, setAdding] = React.useState<{ observed: Observed | null } | null>(null);
   const [helpOpen, setHelpOpen] = React.useState(false);
+  // the legend, the area list and the room search lie over the picture; one at a time
+  const [panelOpen, setPanelOpen] = React.useState<'legend' | 'areas' | 'rooms' | null>(null);
+  // the rooms a search found in the area it opened, ringed while that area is shown
+  const [marks, setMarks] = React.useState<{ areaId: string; ids: ReadonlySet<string>; q: string } | null>(null);
+  // peeking through the fog: never stored, so closing the map, another world (the window is keyed by it) or Reset view ends it
+  const [peekAsked, setPeek] = React.useState(false);
+  const peeking = peekAsked && prefs.fog !== 'off';
   const openAdd = (forThisRoom: boolean): void => {
     const room = getRoomData();
     const title = String(room?.room ?? '').trim();
@@ -228,6 +268,18 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
       setViewing(null);
       setFloorPick(null);
       setFollowing(true);
+      setMarks(null);
+    }
+  }
+
+  // the player changed floor: show it, whatever floor had been picked to look at
+  const [playerFloor, setPlayerFloor] = React.useState<number | null>(null);
+  const nowFloor = here?.z ?? null;
+  if (nowFloor !== null && nowFloor !== playerFloor) {
+    setPlayerFloor(nowFloor);
+    if (playerFloor !== null && viewing === null) {
+      setFloorPick(null);
+      setFollowing(true);
     }
   }
 
@@ -236,15 +288,30 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
   // other room, its name and where an exit leads are left out (applyFog). Off changes nothing at all.
   const visited = useVisited(prefs.fog, world.id, injectedVisits);
   const rawArea = viewing?.area ?? player?.area ?? null;
-  const area = React.useMemo(
-    () => (rawArea && visited ? { ...rawArea, map: applyFog(rawArea.map, new Set([...visited, ...playerRoomIds])) } : rawArea),
-    [rawArea, visited, playerRoomIds],
-  );
+  const area = React.useMemo(() => {
+    if (!rawArea || !visited || peeking) return rawArea;
+    const known = new Set([...visited.keys(), ...playerRoomIds]);
+    // past the edge too: only a visited room is named, and nothing further on (the site gives those no id to check)
+    const beyond = rawArea.beyond
+      ?.filter((room) => known.has(room.id))
+      .map(({ id, title, areaName, continentName }) => ({ id, title, areaName, continentName }));
+    return { ...rawArea, map: applyFog(rawArea.map, known), beyond };
+  }, [rawArea, visited, playerRoomIds, peeking]);
   const floors = React.useMemo(() => (area ? floorsOf(area) : []), [area]);
   const viewingFloor = viewing ? roomFloor(viewing.area, viewing.roomId) : null;
   // The floor shown: the one picked, else the clicked room's floor, else the player's own; the lowest one when none of those is known.
   const preferred = floorPick ?? viewingFloor ?? (viewing || player === null ? null : player.z);
   const z: number | null = area === null ? null : (preferred ?? floors[floors.length - 1] ?? null);
+  const shownMarks = marks !== null && area !== null && marks.areaId === area.id ? marks : null;
+  const markedFloors = React.useMemo(
+    () => (shownMarks && area ? matchFloors(area, shownMarks.ids) : null),
+    [shownMarks, area],
+  );
+  // what a search may list under fog of war: what is drawn, which includes the room the player is in
+  const searchable = React.useMemo(
+    () => (visited ? new Set([...visited.keys(), ...(player?.roomIds ?? [])]) : null),
+    [visited, player],
+  );
 
   const html = React.useMemo(() => {
     if (area === null || z === null) return null;
@@ -256,9 +323,13 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
       labels: prefs.labels,
       align: 'slice',
       ghosts: GHOSTS_BY_MODE[prefs.floors],
+      theme: 'dark',
+      beyond: area.beyond,
+      ...(picked ? { trace: picked.id } : {}), // the selected room's tangled exits are drawn out
+      ...(visited ? { certainty: visited } : {}), // a less sure visit is drawn fainter
     });
     return { __html: svg };
-  }, [area, z, prefs.labels, prefs.floors]);
+  }, [area, z, prefs.labels, prefs.floors, visited, picked]);
 
   // ---- pan and zoom ----
   const viewportRef = React.useRef<HTMLDivElement>(null);
@@ -299,6 +370,8 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
 
   const pendingFocus = React.useRef<string | null>(null);
   const lastFrame = React.useRef('');
+  // where each room of the picture on screen is: fog and peek change which rooms it holds, and so where its origin is
+  const lastPoints = React.useRef<ReadonlyMap<string, Point>>(new Map());
   const frame = `${area?.id ?? ''}|${prefs.labels}`;
   const targetKey = `${playerRoomIds.join(',')}|${following}|${viewing?.roomId ?? ''}`;
 
@@ -313,11 +386,27 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
     }
     const focusId = pendingFocus.current ?? (following ? (playerRoomIds[0] ?? null) : null);
     const target = focusId ? roomPoint(focusId) : null;
-    const areaChanged = lastFrame.current !== frame;
+    const points = new Map<string, Point>();
+    for (const el of Array.from(stage.querySelectorAll('[data-room]'))) {
+      const centre = polygonCenter(el.getAttribute('points'));
+      if (centre) points.set(String(el.getAttribute('data-room')), centre);
+    }
+    const before = lastPoints.current;
+    lastPoints.current = points;
+    // a picture that had no room (all of it fogged) is placed like a new one
+    const areaChanged = lastFrame.current !== frame || before.size === 0;
     lastFrame.current = frame;
+    // the same room stays at the same spot of the window when the picture's origin moves
+    let current = poseRef.current;
+    const common = areaChanged ? undefined : [...points].find(([id]) => before.has(id));
+    if (common) {
+      const was = before.get(common[0]) as Point;
+      const [dx, dy] = [(was.x - common[1].x) * current.scale, (was.y - common[1].y) * current.scale];
+      if (dx !== 0 || dy !== 0) current = panBy(current, dx, dy);
+    }
     const next = placeView({
       areaChanged,
-      current: poseRef.current,
+      current,
       content: contentRect(),
       box: boxSize(),
       target,
@@ -328,19 +417,29 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the pose is read through its ref; what changes the placing is the picture and who is followed
   }, [html, frame, targetKey]);
 
-  // "You are here": a red dot on the player's room (on every room that looks alike, fainter, when it is not certain which), drawn after the picture is,
-  // like the room mark above. It follows the toggle button; it is not drawn while another area is being looked at (the player's rooms are none then).
+  // "You are here": a red dot on each room the player could be in, tighter and more solid the likelier it is, drawn after the picture is, like the
+  // room mark above. It goes under the labels layer so a tile's stair arrows stay on top. It follows the toggle button; it is not drawn while
+  // another area is being looked at (the player's rooms are none then).
   React.useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!stage || html === null) return;
     stage.querySelectorAll('[data-you-are-here]').forEach((el) => el.remove());
     const svg = stage.querySelector('svg');
-    if (!svg || !prefs.here || playerRoomIds.length === 0) return;
-    const wanted = new Set(playerRoomIds);
-    const sure = playerRoomIds.length === 1 && player?.exact === true;
+    if (!svg || !prefs.here || !player || playerRoomIds.length === 0) return;
+    const chances = new Map(
+      player.rooms
+        .filter((r) => r.confidence >= MIN_DOT_CONFIDENCE)
+        .slice(0, MAX_DOTS)
+        .map((r) => [r.id, r.confidence]),
+    );
+    const stairs = player.sure ? roomsWithStairs(player.area) : null;
+    const labels = svg.querySelector('g[data-layer="labels"]');
     for (const el of Array.from(stage.querySelectorAll('[data-room]'))) {
-      if (!wanted.has(String(el.getAttribute('data-room')))) continue;
-      const dot = polygonDot(el.getAttribute('points')) as NonNullable<ReturnType<typeof polygonDot>>; // the renderer always writes a tile's points
+      const roomId = String(el.getAttribute('data-room'));
+      const chance = chances.get(roomId);
+      if (chance === undefined) continue;
+      // the renderer always writes a tile's points
+      const dot = polygonDot(el.getAttribute('points'), chance, stairs?.has(roomId) ?? false) as Dot;
       const mark = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
       mark.setAttribute('cx', String(dot.x));
       mark.setAttribute('cy', String(dot.y));
@@ -348,12 +447,50 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
       mark.setAttribute('fill', '#e5252a');
       mark.setAttribute('stroke', '#ffffff');
       mark.setAttribute('stroke-width', '2');
-      mark.setAttribute('opacity', sure ? '1' : '0.6');
+      mark.setAttribute('opacity', String(dot.opacity));
       mark.setAttribute('pointer-events', 'none');
-      mark.setAttribute('data-you-are-here', el.getAttribute('data-room') as string);
-      svg.appendChild(mark);
+      mark.setAttribute('data-you-are-here', roomId);
+      svg.insertBefore(mark, labels);
     }
   }, [html, playerRoomIds, player, prefs.here]);
+
+  // The selected room carries a ring, put on after the picture is drawn like the marks above.
+  React.useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || html === null) return;
+    for (const el of Array.from(stage.querySelectorAll('[data-room]'))) {
+      if (picked && el.getAttribute('data-room') === picked.id) el.setAttribute('data-selected', 'true');
+      else el.removeAttribute('data-selected');
+    }
+  }, [html, picked]);
+
+  // The rooms a search found carry a ring too.
+  React.useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || html === null) return;
+    for (const el of Array.from(stage.querySelectorAll('[data-room]'))) {
+      if (shownMarks?.ids.has(String(el.getAttribute('data-room')))) el.setAttribute('data-match', 'true');
+      else el.removeAttribute('data-match');
+    }
+  }, [html, shownMarks]);
+
+  // Peeking: the rooms fog would hide are marked, so they are drawn dimmed and can be told from the visited ones.
+  const unvisited = React.useCallback(
+    (roomId: string): boolean => peeking && visited !== null && !visited.has(roomId) && !player?.roomIds.includes(roomId),
+    [peeking, visited, player],
+  );
+  React.useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || html === null) return;
+    for (const el of Array.from(stage.querySelectorAll('[data-room]'))) {
+      if (unvisited(String(el.getAttribute('data-room')))) el.setAttribute('data-unvisited', 'true');
+      else el.removeAttribute('data-unvisited');
+    }
+  }, [html, unvisited]);
+
+  /** True when the picture on screen has an exit that does not lead straight on. */
+  const tangledHere = html !== null && html.__html.includes('data-tangles=');
+  const showTutorial = tangledHere && !prefs.tutorialSeen && panelOpen === null && !menuOpen && !helpOpen && !adding;
 
   // The wheel zooms around the pointer. It needs a non-passive listener (React's onWheel is passive and cannot stop the page scrolling).
   React.useEffect(() => {
@@ -431,13 +568,18 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
   };
   /** Back to the player: their area, their floor, following again, life-size on their room (or the whole floor when they are not on the map). */
   const resetView = (): void => {
+    setPicked(null);
+    setMarks(null);
+    setPanelOpen(null);
+    setPeek(false);
+    // with no known position there is nowhere to go back to: say so and leave the picture where it is
+    if (!player) return setNotice('Your position is not known yet.');
     setViewing(null);
     setFloorPick(null);
-    setPicked(null);
     setNotice(null);
     setFollowing(true);
     const target = playerRoomIds[0] ? roomPoint(playerRoomIds[0]) : null;
-    setPose(target ? centerOn(IDENTITY, target, boxSize()) : fit(contentRect(), boxSize()));
+    setPose(target ? centerOn(OPENING, target, boxSize()) : fit(contentRect(), boxSize()));
   };
   /** Like Reset view, but keeps the zoom when the player's own area and floor are already shown. */
   const centerMe = (): void => {
@@ -489,6 +631,7 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
     // An exit whose room is in the area already shown is a link of this map, not an exit out of it (the renderer marks those only when the
     // target is outside the area): there is nothing to open.
     if (area !== null && loaded.value.id === area.id) return;
+    setMarks(null);
     pendingFocus.current = roomId;
     setViewing({ area: loaded.value, roomId });
   }
@@ -504,16 +647,52 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
     const ghost = target.closest?.('[data-ghost-floor]');
     if (ghost) return chooseFloor(Number(ghost.getAttribute('data-ghost-floor')));
     const roomEl = target.closest?.('[data-room]');
-    if (roomEl && area) setPicked(roomOf(area, String(roomEl.getAttribute('data-room'))));
-    else setPicked(null);
+    setNotice(null);
+    if (roomEl && area) {
+      const id = String(roomEl.getAttribute('data-room'));
+      const room = roomOf(area, id);
+      // a second click on the selected room lets it go
+      setPicked(picked?.id === id ? null : room && { id, ...room });
+      if (showTutorial) store.set({ tutorialSeen: true }); // the player has done what the tip says
+    } else setPicked(null);
+  };
+
+  /** The player says the selected room is the one they are in. The area given is the whole one, never the fogged copy. */
+  const sayHere = async (roomId: string): Promise<void> => {
+    if (!rawArea) return;
+    const answer = await setHere(rawArea, roomId);
+    if (!answer.ok) return setNotice(answer.message);
+    setNotice(null);
+    setPicked(null);
+    setViewing(null);
+    setFloorPick(null);
+    setFollowing(true);
+  };
+
+  /** An area opened from the room search: looked at like any other, with its matches ringed and, when one room was chosen, that room selected. */
+  const showMatches = ({ area: loaded, ids, roomId, q }: PickedMatches): void => {
+    const wanted = new Set(ids);
+    const target = roomId || (busiestMatch(matchFloors(loaded, wanted)) ?? '');
+    const room = roomId ? roomOf(loaded, roomId) : null;
+    setPanelOpen(null);
+    setPicked(room && { id: roomId, ...room });
+    setNotice(null);
+    setFloorPick(null);
+    setFollowing(false);
+    setMarks({ areaId: loaded.id, ids: wanted, q });
+    pendingFocus.current = target || null;
+    setViewing({ area: loaded, roomId: target });
   };
 
   // Escape closes the innermost thing first (help, the add-room flow, the menu), then the window; the same from the window stack
   // (the focus anywhere on the page) as from inside the window
   const escape = (): void => {
-    if (helpOpen) setHelpOpen(false);
+    if (reading !== null) setReading(null);
+    else if (panelOpen !== null) setPanelOpen(null);
+    else if (helpOpen) setHelpOpen(false);
     else if (adding) setAdding(null);
     else if (menuOpen) setMenuOpen(false);
+    else if (shownMarks) setMarks(null);
     else onClose();
   };
   const layer = useWindowLayer({ open: true, onEscape: escape });
@@ -524,6 +703,7 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
       return;
     }
     if ((event.target as Element).closest?.('select,input,textarea')) return;
+    if (panelOpen !== null) return; // the arrows scroll the list, they do not move the map behind it
     const move = (dx: number, dy: number): void => {
       event.preventDefault();
       setFollowing(false);
@@ -558,10 +738,10 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
     }
   };
 
-  const away = viewing !== null || (!following && player !== null) || floorPick !== null;
+  const away = viewing !== null || (!following && player !== null) || floorPick !== null || peeking || shownMarks !== null;
   const showFloors = floors.length > 1 && html !== null;
 
-  return (
+  const mapWindow = (
     <div
       className={styles.window}
       role="dialog"
@@ -573,6 +753,29 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
       <div className={styles.header} onPointerDown={panel.onHeaderPointerDown}>
         <span className={styles.title}>{world.label === '' ? 'Map' : `Map · ${world.label}`}</span>
         <span className={styles.areaName}>{area ? area.name : ''}</span>
+        <button
+          type="button"
+          className={styles.iconButton}
+          aria-label="Browse areas"
+          title="Browse areas"
+          aria-expanded={panelOpen === 'areas'}
+          onClick={() => setPanelOpen((open) => (open === 'areas' ? null : 'areas'))}
+        >
+          ☰
+        </button>
+        <button
+          type="button"
+          className={styles.iconButton}
+          aria-label="Find a room"
+          title="Find a room by name"
+          aria-expanded={panelOpen === 'rooms'}
+          onClick={() => setPanelOpen((open) => (open === 'rooms' ? null : 'rooms'))}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+            <circle cx="10" cy="10" r="7" />
+            <path d="M15.5 15.5 21 21" />
+          </svg>
+        </button>
         <HelpInfoButton topic="the map" open={helpOpen} onToggle={() => setHelpOpen((o) => !o)} />
         {prefs.fog !== 'off' && (
           <button
@@ -586,6 +789,21 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
               <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
               <circle cx="12" cy="12" r="3" />
             </svg>
+          </button>
+        )}
+        {prefs.fog !== 'off' && (
+          <button
+            type="button"
+            className={`${styles.iconButton} ${styles.peekButton}`}
+            aria-label="Peek through the fog"
+            title="Look at what fog of war hides. Nothing is recorded."
+            aria-pressed={peeking}
+            onClick={() => {
+              setPicked(null);
+              setPeek(!peeking);
+            }}
+          >
+            Peek
           </button>
         )}
         <button
@@ -707,7 +925,44 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
               <circle cx="12" cy="12" r="5" fill="#e5252a" />
             </svg>
           </button>
+          <button
+            type="button"
+            className={styles.control}
+            aria-label="Legend"
+            title="What the marks mean"
+            aria-expanded={panelOpen === 'legend'}
+            onClick={() => setPanelOpen((open) => (open === 'legend' ? null : 'legend'))}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 6h3M10 6h11M3 12h3M10 12h11M3 18h3M10 18h11" stroke="currentColor" strokeWidth="2.5" fill="none" />
+            </svg>
+          </button>
         </div>
+
+        {panelOpen === 'legend' && <MapLegend onClose={() => setPanelOpen(null)} />}
+        {panelOpen === 'areas' && (
+          <MapAreaPicker
+            api={api}
+            currentId={area?.id ?? null}
+            view={prefs.browse}
+            onView={(browse) => store.set({ browse })}
+            onClose={() => setPanelOpen(null)}
+            onPick={(loaded) => {
+              // looked at like an area reached through an exit: Reset view comes back to the player
+              setPanelOpen(null);
+              setPicked(null);
+              setNotice(null);
+              setFloorPick(floorsOf(loaded).includes(0) ? 0 : null);
+              setFollowing(false);
+              setMarks(null);
+              setViewing({ area: loaded, roomId: '' });
+            }}
+          />
+        )}
+        {panelOpen === 'rooms' && (
+          <MapRoomSearch api={api} visible={searchable} onPick={showMatches} onClose={() => setPanelOpen(null)} />
+        )}
+        {showTutorial && <MapTutorialCard onDone={() => store.set({ tutorialSeen: true })} />}
 
         {menuOpen && (
           <div className={styles.menu} data-ui role="group" aria-label="Map settings">
@@ -730,7 +985,15 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
               <legend>Fog of war</legend>
               {(Object.keys(FOG_LABELS) as FogMode[]).map((mode) => (
                 <label key={mode}>
-                  <input type="radio" name="worldmap-fog" checked={prefs.fog === mode} onChange={() => store.set({ fog: mode })} />
+                  <input
+                    type="radio"
+                    name="worldmap-fog"
+                    checked={prefs.fog === mode}
+                    onChange={() => {
+                      setPeek(false);
+                      store.set({ fog: mode });
+                    }}
+                  />
                   {FOG_LABELS[mode]}
                 </label>
               ))}
@@ -739,6 +1002,14 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
               <input type="checkbox" checked={prefs.labels} onChange={(e) => store.set({ labels: e.target.checked })} />
               Room names
             </label>
+            <button
+              type="button"
+              className={styles.menuAction}
+              disabled={!prefs.tutorialSeen}
+              onClick={() => store.set({ tutorialSeen: false })}
+            >
+              Show the tips again
+            </button>
             <button type="button" className={styles.menuAction} onClick={() => openAdd(false)}>
               Add a room by hand…
             </button>
@@ -769,8 +1040,26 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
           {notice ??
             (picked
               ? `${picked.title}${picked.exits.length ? ` · exits ${picked.exits.join(', ')}` : ''}`
-              : statusText(view, player, viewing, z))}
+              : shownMarks && markedFloors
+                ? marksNote(markedFloors, shownMarks.ids.size, z, shownMarks.q)
+                : statusText(view, player, viewing, z))}
         </span>
+        {picked && (
+          <button type="button" className={styles.addButton} onClick={() => setReading({ id: picked.id, title: picked.title })}>
+            Description
+          </button>
+        )}
+        {peeking && (
+          <span className={styles.peekNote} role="note">
+            Peeking: not recorded
+          </span>
+        )}
+        {/* a room only peeked at is not offered: saying so would record it */}
+        {picked && !unvisited(picked.id) && (
+          <button type="button" className={styles.addButton} onClick={() => void sayHere(picked.id)}>
+            I am here
+          </button>
+        )}
         {!adding && view.phase === 'done' && view.location.status === 'unmapped' && viewing === null && (
           <button type="button" className={styles.addButton} onClick={() => openAdd(true)}>
             Add this room…
@@ -787,6 +1076,14 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
         title="Drag to resize"
       />
     </div>
+  );
+  return (
+    <>
+      {mapWindow}
+      {reading && (
+        <MapRoomModal api={api} roomId={reading.id} title={reading.title} history={world.id === 'dsl'} onClose={() => setReading(null)} />
+      )}
+    </>
   );
 };
 

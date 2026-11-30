@@ -2,9 +2,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import { RuntimeSingleton } from '../features/userScripts/runtimeSingleton';
-import { preprocessOutgoingCommand } from '../features/accessibility/accessibility-command';
+import { preprocessOutgoingCommand, type AccessibilityCommandAction } from '../features/accessibility/accessibility-command';
+import { getAccessibilitySettings } from '../features/accessibility/accessibility-settings-store';
 import { OutboundQueue } from '../features/commands/outbound-queue';
 import { DispatchEvent } from '../features/event-emitter/event-dispatcher';
+import { engageEmergencyStop } from '../features/emergencyStop/emergencyStop';
+import { matchEmergencyStop } from '../features/emergencyStop/matchEmergencyStop';
+import { dslToAnsi } from '../features/chat/dsl-to-ansi';
+
+/** One line in the terminal saying what the emergency stop ended and what goes on running. */
+function writeEmergencyStopNotice(stopped: string[]): void {
+  DispatchEvent('shatteredarchive:write-terminal', {
+    rawText: dslToAnsi(
+      `{R[Emergency stop]{x Stopped: ${stopped.join(', ')}. Triggers, timers and defensive plugins keep running. Automation stays held until you resume it.\n`,
+    ),
+    fromUserScript: true,
+  });
+}
 
 interface UseGameCommandOptions {
   sendRaw: (data: string) => void;
@@ -73,7 +87,20 @@ export function useGameCommand(options: UseGameCommandOptions): UseGameCommandRe
     if (!isConnected) return;
 
     const txt = inputValue;
-    const action = preprocessOutgoingCommand(txt, history);
+
+    // The player's emergency stop. It is read before anything else the line could mean, ignores the local-prefix setting, and
+    // lives only here: typed input is the one thing that may set it off. The line itself is never logged.
+    const settings = getAccessibilitySettings();
+    const stopLines = matchEmergencyStop(
+      txt,
+      settings.emergencyStopKey,
+      settings.clearStackCommand,
+      settings.commandSplitChar,
+    );
+    const stopped = stopLines ? engageEmergencyStop() : null; // stoppers run before anything is queued
+    const action: AccessibilityCommandAction = stopLines
+      ? { kind: 'send', lines: stopLines, keepInputAfterSend: !!settings.keepInputAfterSend, flushQueue: true }
+      : preprocessOutgoingCommand(txt, history);
 
     if (action.kind === 'noop') {
       setHistoryIndex(null);
@@ -95,6 +122,9 @@ export function useGameCommand(options: UseGameCommandOptions): UseGameCommandRe
     for (const line of action.lines) {
       queue.enqueue({ kind: 'sendLine', line });
     }
+
+    // With nothing running there is nothing to report: the line was a clear of the stack.
+    if (stopped?.length) writeEmergencyStopNotice(stopped);
 
     // Save the ORIGINAL, UNMODIFIED input as a single history entry
     setHistory((prev) => {

@@ -936,6 +936,13 @@ $accent: #8bc34a;
   flex-wrap: wrap;
 }
 
+/* a row's chain of conditions, one gateBar each */
+.conditionList {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
 .gateLabel {
   font-size: 0.68rem;
   text-transform: uppercase;

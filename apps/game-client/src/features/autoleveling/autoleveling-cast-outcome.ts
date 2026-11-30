@@ -5,7 +5,7 @@
  * day in the work item's scope.md); an ability with no recognisable line is confirmed by its GMCP affect, or not at all.
  */
 
-export type FailureOutcome = 'failed' | 'no-mana' | 'not-fighting' | 'no-item';
+export type FailureOutcome = 'failed' | 'no-mana' | 'not-fighting' | 'no-item' | 'already-up';
 
 /** What a cast turned out to be: `set` (the affect or the success line showed), a failure, no word in the window, or the run stopped. */
 export type CastOutcome = FailureOutcome | 'set' | 'timeout' | 'stopped';
@@ -31,6 +31,11 @@ const FAILURES: readonly (readonly [string, FailureOutcome])[] = [
   ["you aren't fighting anyone", 'not-fighting'],
   // the item is gone from the inventory
   ['you do not have that potion', 'no-item'],
+  // the game refuses to recast what is still up (server logs): trying again at once cannot help
+  ['you are already protected', 'already-up'],
+  ['you are already shifted out of phase', 'already-up'],
+  ['you are already airborne', 'already-up'],
+  ['you are already flying', 'already-up'],
 ];
 
 /** The failure a line reports, or null. Each text chunk can hold several lines; callers split on line breaks first. */

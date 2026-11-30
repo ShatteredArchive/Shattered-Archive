@@ -22,7 +22,7 @@
 
 import { DispatchEvent, ListenEvent } from '../event-emitter/event-dispatcher';
 import { setRoomData } from '../room/roomDataStore';
-import { classifyMovement } from './classifyMovement';
+import { classifyMovement, normalizeExit } from './classifyMovement';
 
 export type RoomSnapshot = { room?: string; sector?: string; exits?: string[] };
 
@@ -88,6 +88,8 @@ class MovementTracker {
   private headSince: number | null = null;
   private timeoutTimer: ReturnType<typeof setInterval> | null = null;
   private bound = false;
+  /** A room was too dark to see since the last one that was seen. */
+  private dark = false;
 
   /** Idempotent; returns an unbind function. Safe to call multiple times (no-op after the first). */
   bind(): () => void {
@@ -127,6 +129,8 @@ class MovementTracker {
       }
       this.queue = [];
       this.headSince = null;
+      this.lastRoom = null;
+      this.dark = false;
       this.bound = false;
     };
   }
@@ -181,10 +185,16 @@ class MovementTracker {
     // The "darkness" sentinel resolves nothing, either way, and must not become the new
     // last-known room — once sight returns, the next real room_data still diffs against
     // whatever the room was before blindness.
-    if (payload.room === 'darkness') return;
+    if (payload.room === 'darkness') {
+      this.dark = true;
+      return;
+    }
 
     const prev = this.lastRoom;
     const changed = !sameRoom(prev, payload);
+    // after darkness the way here is not known: rooms may have been passed unseen
+    const dir = this.dark || this.queue.length === 0 ? null : normalizeExit(this.queue[0].dir ?? '');
+    this.dark = false;
 
     if (this.queue.length > 0) {
       if (changed) {
@@ -203,6 +213,8 @@ class MovementTracker {
     }
 
     this.lastRoom = payload;
+    // one per room the player can see, with the move that led there when one is known: what the map's position service follows
+    DispatchEvent('shatteredarchive:room-arrival', { room: payload, move: dir, changed });
   }
 
   private onRawLine(text: string): void {

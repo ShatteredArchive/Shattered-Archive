@@ -1,7 +1,7 @@
 ---
 topic: "Long-running automation loops (autopilot): backstop timers, waits, retries and what ends a run"
 prefix: RUNLOOP
-applies-when: "autopilot, auto-leveling engine, run loop, round loop, backstop timeout, idleTimeoutMs, pause and resume, stop, retry, re-arm a buff, lap wait, delay between rounds, command queue and lag, disconnect, user script timers, delayed commands, doAfter"
+applies-when: "autopilot, auto-leveling engine, run loop, round loop, backstop timeout, idleTimeoutMs, pause and resume, stop, retry, re-arm a buff, lap wait, delay between rounds, command queue and lag, disconnect, user script timers, delayed commands, doAfter, emergency stop, stop all, a plugin or agent that sends game commands, typed-input commands, acting on events and game text that arrive separately"
 ---
 
 ### RUNLOOP-01 An outer fatal timer is shorter than the inner timeout it backs up, and ignores lag the engine queued itself
@@ -38,3 +38,47 @@ applies-when: "autopilot, auto-leveling engine, run loop, round loop, backstop t
 - Required behaviour: repeating timers pause at the drop and, once the character is back in the game, start again with a full interval; a one-off delayed command is cancelled with one visible line; a run stops or pauses and says so. Delayed commands made while connected but not yet logged in still run, so login scripts keep working.
 - Verify: a fake-timer test per sender: drop, advance past the interval, assert nothing runs, is sent or is echoed; reconnect and assert nothing runs until the character is in the game, then only after a full interval; assert a delayed command from before the drop never fires.
 - Origin: 2026-11-26_mobile-crafting-helper-port-and-hud-docks
+
+### RUNLOOP-06 A new sender of game commands is not wired to the stop-all control
+- Applies when: code adds a plugin, loop, timer or agent that sends game commands without the player typing each one.
+- Edge case: the stop-all control stops the senders that existed when it was built; a later one keeps sending while the player believes everything stopped.
+- Required behaviour: every sender is declared as one of: stops on the control and stays stopped until started by hand; is held until the player resumes; runs only as the player's own typed command; or keeps running as a defensive reaction. The first two are connected to the control.
+- Verify: a test that reads the sending plugins from the source and fails when one has no declaration; per stopping or held sender, a test that engages the control and asserts no further send.
+- Origin: 2026-11-27_automation-emergency-stop
+
+### RUNLOOP-07 A stopped job is brought back by its own late reply, pending timer or restart line
+- Applies when: code stops a running automation that waits on game replies, timers or events.
+- Edge case: the stop flips a flag, then the awaited reply, a "cooldown expired" line, a combat-ended update or a retry timer arrives and the job sends again.
+- Required behaviour: stopping clears the job's timers and waiting state, so nothing that arrives afterwards sends a command.
+- Verify: a test that stops mid-step, then delivers the awaited reply and each restart line or event and advances past every timer, and asserts nothing was sent.
+- Origin: 2026-11-27_automation-emergency-stop
+
+### RUNLOOP-08 A control meant for the player's own typing sits in a function automation also calls
+- Applies when: a client treats typed input specially (a stop, a resume, a local command).
+- Edge case: automation, quick buttons or an alias runner send through the same function as the typed line, so they trigger the control, or a program's command is swallowed by it.
+- Required behaviour: typed-only handling lives at the typed-input entry point; programmatic senders and buttons use a path without it.
+- Verify: a test that passes the control's text through each programmatic path and button handler and asserts the control does not run.
+- Origin: 2026-11-27_automation-emergency-stop
+
+### RUNLOOP-09 A recast of an active effect reads as a drop, or is sent twice
+- Applies when: code reacts to an effect being removed or added, and re-applies effects that may still be active.
+- Edge case: the game reports a recast of an active effect as removed and then added (seen in the game-server logs). A listener on the removal takes it for a drop and sends a second cast or uses up an item.
+- Required behaviour: a recast in flight owns that effect until it is confirmed or gives up; its removal message triggers nothing else.
+- Verify: a test that starts a recast, delivers the removal and then the addition, and asserts exactly one send.
+- Origin: 2026-11-27_autopilot-buff-duration-and-chained-conditions
+
+### RUNLOOP-10 An unknown condition makes a whole "any of" list true
+- Applies when: conditions that treat missing data as "does not block" are combined with "any of".
+- Edge case: "never block on unknown" is right when every condition must hold, but in an "any of" list one unknown condition opens the action whatever the known ones say.
+- Required behaviour: an unknown condition is neutral. "All of" ignores it; "any of" holds only if a known condition holds, or every condition is unknown.
+- Verify: a table test over true, false and unknown for both modes, including a false condition next to an unknown one under "any of".
+- Origin: 2026-11-27_autopilot-buff-duration-and-chained-conditions
+
+### RUNLOOP-11 An automation assumes which of two messages about one event is handled first
+- Applies when: automation acts on a game event that arrives as more than one message, such as the "you moved" data and the room's text.
+- Edge case: the data is handled first, the automation decides before it has read the text, and acts one step late: here the character walked
+  past each creature and sent `kill` from the next room.
+- Required behaviour: decide only after both can have arrived (check again after the settling pause, or wait for both); never rely on an order
+  one server happens to use.
+- Verify: a test that delivers the two messages in the reverse order and asserts the same decision is made, before anything further is sent.
+- Origin: 2026-11-29_simulacrum-mounts-and-riding-skills

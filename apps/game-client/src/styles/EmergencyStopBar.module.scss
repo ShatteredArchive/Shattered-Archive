@@ -1,0 +1,57 @@
+// apps/game-client/src/styles/EmergencyStopBar.module.scss
+$bg: #2a1212;
+$border: #c94a4a;
+$text: #ffd9d9;
+$button-bg: #1a1a1a;
+$button-bg-hover: #2e2e2e;
+$button-bg-active: #101010;
+$button-border: #777;
+$button-text: #f0f0f0;
+$accent: #8bc34a;
+
+/* Its own row in the command input bar (CommandInput.module.scss wraps for it). In flow, never over the terminal. */
+.bar {
+  color-scheme: dark;
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid $border;
+  border-radius: 4px;
+  background: $bg;
+  color: $text;
+  font-size: 0.8rem;
+}
+
+.text {
+  min-width: 0;
+}
+
+.resume {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: 4px;
+  border: 1px solid $button-border;
+  background: $button-bg;
+  color: $button-text;
+  font-size: 0.8rem;
+  cursor: pointer;
+
+  &:hover {
+    background: $button-bg-hover;
+    border-color: $accent;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $accent;
+    outline-offset: 1px;
+  }
+
+  &:active {
+    background: $button-bg-active;
+    border-color: $accent;
+  }
+}

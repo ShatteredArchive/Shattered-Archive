@@ -4,7 +4,7 @@ File Index
 Purpose: The only writer of the walked-evidence layer. A view is applied in three steps and COMMITTED only after the file write succeeds, so a failing disk leaves memory, `last` and the stats as they were (tested). Views are served one at a time through a promise chain that survives a throwing view. A title match is trusted only if the room is not the one just left and its way back does not lead elsewhere (a corridor of look-alike rooms must not collapse onto one room); an ambiguous match picks the room whose way back already leads to where the character came from, else makes a new room. All walked rooms are in ONE unplaced area: the log does not say which area a room is in.
 
 /parseRoom.ts
-Purpose: The GMCP part is exact; the text is trusted only when a line equals the GMCP room name and an exits line follows. Anything else is `disagrees`, `dark` or `absent` and gives no contents, so a wrong parse can never put a thing in a room. The room text comes BEFORE the room event (the game sends GMCP just before the prompt), which is why a view is read backwards from the event to the last command or prompt. An indented blank line is the game's mark for an object it does not name (`unlisted`). People are marked `player` and must never be stored.
+Purpose: The GMCP part is exact; the text is trusted only when a line equals the GMCP room name and an exits line follows. Anything else is `disagrees`, `dark` or `absent` and gives no contents, so a wrong parse can never put a thing in a room. The room text comes BEFORE the room event (the game sends GMCP just before the prompt), which is why a view is read backwards from the event to the last command or prompt. An indented blank line is the game's mark for an object it does not name (`unlisted`). People are marked `player` and must never be stored. The title, description and exits line are read by shattered-maps-core `locate/roomText.ts`, shared with the game client: change reading rules there, and keep only the contents and people logic here.
 
 /feed.ts
 Purpose: An arrival is followed (a link recorded) only when exactly ONE movement command was typed since the previous view AND it was the last command; several mean a move failed or look-alike rooms were passed (the reducer collapses identical room_data), and `recall` after a failed move is not an arrival by that exit. A login or session event ends the memory's session.
@@ -32,3 +32,6 @@ Purpose: The DSL's audited map as live evidence for a movement command. Only DSL
 
 /memory.near.test.ts
 Purpose: WorldMemory.near, the lookup behind GET /world/near (the map window's add-room flow): walked rooms by title with the titles their exits led to, same-exits first, then most visited. The route is in app.ts (the world id picks which memory: dsl or sandbox, anything else is 404).
+
+/auditCli.ts
+Purpose: reads the published slices and the DSL connections only; the audit file holds game text and belongs in the private world-map folder, never the repo.

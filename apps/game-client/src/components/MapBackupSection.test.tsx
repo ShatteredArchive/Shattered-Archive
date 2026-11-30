@@ -24,6 +24,7 @@ describe('describeOutcome', () => {
     explored: 12,
     exploredNew: 0,
     added: 0,
+    faintSkipped: false,
     addedElsewhere: 0,
     ...extra,
   });

@@ -214,6 +214,13 @@ export interface IPluginModule {
   /** Called when plugin is disabled */
   onDisable?: (api: PluginRuntimeApi) => void;
 
+  /**
+   * Called when the player types the emergency stop. A plugin that runs a job of its own ends it here: clear its timers and
+   * waiting state, send nothing, and change no saved setting. Return true when it stopped something.
+   * Defensive reactions leave this out and keep running.
+   */
+  onEmergencyStop?: (api: PluginRuntimeApi) => boolean | void;
+
   /** Called for each routed event (optional “bus” pattern) */
   onEvent?: (api: PluginRuntimeApi, evt: PluginEvent) => void;
 

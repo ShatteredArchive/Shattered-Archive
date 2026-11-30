@@ -44,7 +44,9 @@ import { useAuthCallback } from '../hooks/useAuthCallback';
 import { movementTracker } from '../features/movement/movementTracker';
 import { startTrailRecorder } from '../features/worldmap/mine/trailRecorder';
 import { startVisitRecorder } from '../features/worldmap/fog/visitRecorder';
+import { sharedPositionService } from '../features/worldmap/useWorldMap';
 import { connectionIdForHost } from '../features/connection/connectionId';
+import { LazyLoadBoundary } from '../components/LazyLoadBoundary';
 
 // The world map window: a production feature, loaded only when it is first opened (it brings the map renderer with it).
 const WorldMapWindow = React.lazy(() => import('../components/WorldMapWindow'));
@@ -167,6 +169,8 @@ export const MainContainer: React.FC = () => {
   React.useEffect(() => movementTracker.bind(), []);
   // the rooms this browser sees, kept for the map window's add-room flow (titles and exits only; nothing leaves the browser)
   React.useEffect(() => startTrailRecorder(), []);
+  // where the player is on the map, followed room by room whether or not the map is open (bound before the recorder that reads it)
+  React.useEffect(() => sharedPositionService().bind(), []);
   // the rooms the player has certainly stood in, for the map's fog of war (recorded always; nothing leaves the browser)
   React.useEffect(() => startVisitRecorder(), []);
 
@@ -337,17 +341,20 @@ export const MainContainer: React.FC = () => {
 
       <FocusBarVitals />
 
-      <React.Suspense fallback={null}>
-        <ActiveShell
-          isConnected={gameConn.isConnected}
-          sendRaw={gameConn.sendRaw}
-          onOpenAutoLeveling={handleOpenAutoLeveling}
-          autoLevelMode={auto.config.mode}
-          autoLevelRunState={auto.runState}
-          onSightseeRescan={auto.rescanRoom}
-          terminalSlotRef={terminalSlotRef}
-        />
-      </React.Suspense>
+      {/* Keyed by theme: choosing another theme after a failed load starts clean. */}
+      <LazyLoadBoundary key={activeTheme.id} what="The screen layout">
+        <React.Suspense fallback={null}>
+          <ActiveShell
+            isConnected={gameConn.isConnected}
+            sendRaw={gameConn.sendRaw}
+            onOpenAutoLeveling={handleOpenAutoLeveling}
+            autoLevelMode={auto.config.mode}
+            autoLevelRunState={auto.runState}
+            onSightseeRescan={auto.rescanRoom}
+            terminalSlotRef={terminalSlotRef}
+          />
+        </React.Suspense>
+      </LazyLoadBoundary>
 
       {createPortal(<Terminal />, terminalHost)}
 
@@ -442,9 +449,11 @@ export const MainContainer: React.FC = () => {
 
       {/* The world map: mounted only while open, so nothing is requested from the map API until the player asks for it. */}
       {isMapOpen && (
-        <React.Suspense fallback={null}>
-          <WorldMapWindow isOpen={isMapOpen} onClose={() => setIsMapOpen(false)} />
-        </React.Suspense>
+        <LazyLoadBoundary what="The map" onDismiss={() => setIsMapOpen(false)}>
+          <React.Suspense fallback={null}>
+            <WorldMapWindow isOpen={isMapOpen} onClose={() => setIsMapOpen(false)} />
+          </React.Suspense>
+        </LazyLoadBoundary>
       )}
 
       {/* Local-only Copilot: with the build flag false this branch and the lazy import are removed from the bundle. */}

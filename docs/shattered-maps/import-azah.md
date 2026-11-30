@@ -99,6 +99,10 @@ An exit whose `DirToType` is 11 ("destination unknown"), or with no destination,
 strict reader allows that exactly when the link is marked off-page. An exit out of a room that is not imported is skipped. Where two exits share
 a room and a direction (52 in the real data) the **newer** record is kept (E9, below).
 
+`ExitKindID` 1 is a **door** and 2 a **locked door** (`ExitKindTbl`; 2,991 and 628 rows): the importer writes `door` on the link
+(`doorOfExitKind`). A map imported before that has them added afterwards by `scripts/apply-doors.mjs`, which matches the published link ids
+(`azl<ExitId>`) and changes nothing else (all 3,619 matched on 2026-11-27).
+
 Portals (5 rows: "recall" and similar) are not exits from a room: they are listed in the manifest with the room they lead to.
 
 ## The zone rules

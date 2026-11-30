@@ -19,6 +19,25 @@ Configuration is stored in `localStorage` and persists across sessions.
 
 ---
 
+## Emergency stop
+
+Typing `~~` (see [Command Shortcuts](../command-shortcuts.md)) clears the command stack and, when automation is running, stops it
+until you press **Resume automation**. What each plugin does:
+
+| Plugin | On the emergency stop | While stopped |
+|---|---|---|
+| Quest Bot, Crafting Helper | The run ends at once | Starts only when you type the start command |
+| Enchant Helper | Auto-casting turns off; the active item is kept | Starts only when you type it |
+| Gourd Helper | A scan ends; found gourds are kept | A scan starts only when you type it; quaff, drop, toss and apply work |
+| Roller | | Does not answer the keep-these-stats prompt |
+| Level Progress | | Sends no automatic `worth`; its buttons still work |
+| Brew Helper, Warlock Alphabet | | Work as normal: they only send what your own command asks |
+| Auto Standup, Auto Re-wield, Auto Respell, Auto Group | | Keep running: they are your defences |
+
+No plugin setting is changed by the stop.
+
+---
+
 ## Roller
 
 **Purpose:** Automates character stat rolling at creation. Keeps rejecting rolls until all your configured minimums are met.

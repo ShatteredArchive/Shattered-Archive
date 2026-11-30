@@ -3,6 +3,7 @@ import type { IPluginModule, PluginRuntimeApi } from '@shatteredarchive/types-cl
 import { DispatchEvent } from '../../event-emitter/event-dispatcher';
 import { stripAnsi } from '../../autoleveling/autoleveling-text';
 import { MAX_LEVEL, getLevelProgress, subscribeLevelProgress } from '../../charData/levelProgressStore';
+import { isEmergencyStopHeld } from '../../emergencyStop/emergencyStop';
 
 /**
  * Level Progress — learns how much exp ONE level costs for the connected
@@ -300,6 +301,8 @@ export function createLevelProgressPlugin(): IPluginModule {
 
       const tryAutoFetch = () => {
         if (api.getConfig().autoFetch === false) return;
+        // Held: not marked attempted, so the first char data after Resume fetches.
+        if (isEmergencyStopHeld()) return;
         if (autoAttempted || armed || !canFetch()) return;
         autoAttempted = true;
         startFetch();

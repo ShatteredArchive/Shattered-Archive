@@ -207,6 +207,53 @@ describe('a slow route step is waited for, not a fixed half second', () => {
   });
 });
 
+describe('a creature whose line arrives just after the move is reported is not walked past', () => {
+  // Seen against the simulacrum 2026-11-29: its room_data came 1 ms before the room's text, so the queued fight was looked for before
+  // the line had been read, and the engine walked on and sent `kill` from the next room. DSL sends the data first in 6% of moves.
+  const target = { cleanName: 'drake', name: 'a drake', lookName: 'An ash-scaled drake coils here', keywords: ['drake'] };
+  const huntingConfig = () => {
+    const cfg = routeConfig('n;e');
+    return { ...cfg, moveSettleMs: 600, init: { ...cfg.init, targets: [target] } };
+  };
+
+  it('engages before the next move', async () => {
+    const { sent, off } = captureSends();
+    const { engine } = makeEngine(huntingConfig());
+    const done = engine.start();
+
+    await advance(10);
+    expect(sent).toEqual(['n']);
+    moved();
+    await advance(1); // the move is reported, the room's text is a moment behind
+    rawText('A bay horse stands here.An ash-scaled drake coils here, smoke curling from its nostrils.');
+    await advance(700); // the pause after a move
+    expect(sent).toEqual(['n', 'kill drake']);
+
+    engine.stop();
+    await advance(20_000);
+    await done;
+    off();
+  });
+
+  it('walks on after the same pause when no creature line came', async () => {
+    const { sent, off } = captureSends();
+    const { engine } = makeEngine(huntingConfig());
+    const done = engine.start();
+
+    await advance(10);
+    moved();
+    await advance(1);
+    rawText('Sparks drift upward on the rising air.');
+    await advance(700);
+    expect(sent).toEqual(['n', 'e']);
+
+    engine.stop();
+    await advance(20_000);
+    await done;
+    off();
+  });
+});
+
 describe("the player's own slow commands are not walked over", () => {
   function runningEngine() {
     const { engine } = makeEngine(routeConfig('n'));

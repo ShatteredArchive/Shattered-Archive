@@ -16,6 +16,8 @@ their slices). No client renders the map yet (Phases 27 to 29).
 | `GET /api/world-map/area/{id}?limit=&offset=` | `{ versionId, area: { id, name, continentId, placement, subzones: [{ id, name, kind, rooms }] }, links, offset, shown, total, nextOffset, baseline: { roomsWithBaseline, fixtures }, credits }`: limit 1 to 300 (default 100), rooms in subzone order, only the links that start in the page's rooms | both shapes | same |
 | `GET /api/world-map/neighbours/{id}` | `{ versionId, areaId, neighbours: [{ areaId, name, exits }] }`: the areas this area's off-page exits reach, most exits first | both shapes | same |
 | `GET /api/world-map/room/{id}` | `{ versionId, roomId, areaId, areaName }`: which area a room is in (how a viewer follows an exit that leaves its area); the id is the map's own (letters, digits and `. _ : -`, at most 64); 404 when no room has it | both shapes | same |
+| `GET /api/world-map/room/{id}/look` | `{ versionId, roomId, title, rawTitle?, rawDescription?, exitsLine?, source }`: the room's text for a popup. `source: "observed"` is coloured (ANSI) text play has seen under that name and matching this room; `"map"` is the map's own plain description. 400 a malformed id, 404 an unknown room | both shapes (the Simulacrum's map always answers `"map"`) | `public, max-age=300` + `ETag` |
+| `GET /api/world-map/area-links` | `{ versionId, links: [{ areaId, continent, continentValue, mapAreaId, mapContinentId, mapAreaName }] }`: which Directions page area is which map area, by name; only a name that points at exactly one map area is listed, and a secret area never is. A Directions `areaId` is unique only with its `continent` | the DSL's map only | `public, max-age=300` + `ETag` |
 | `GET /api/world-map/search?q=&limit=&offset=` | `{ versionId, q, offset, shown, total, nextOffset, results: [{ roomId, title, areaId, areaName, subzoneId }] }`: titles containing q (2 to 100 characters, any case), by title then id; limit 1 to 100 (default 25) | both shapes | same, `VaryByQuery` |
 | `GET /api/world-map/candidates/index` | the candidate layer's `manifest.json` (credit, counts, continents) | local shape only | `no-cache` + `ETag` |
 | `GET /api/world-map/candidates/area/{id}` | one area file, gzip as stored (`Content-Encoding: gzip`) | local shape only | `no-cache` + `ETag` |
@@ -31,11 +33,36 @@ their slices). No client renders the map yet (Phases 27 to 29).
   changes every validator at once, and `If-None-Match` answers 304. `/area` and `/search` call `VaryByQuery()` (the site's response cache keys on
   the path only). `max-age=300` is longer than health's 10 s on purpose: the client asks `/api/health` for `startedAt` to learn that the site was
   redeployed, and only then refetches.
+- **CORS and the response cache.** The site's response cache runs AFTER CORS in `Program.cs`. The other way round, every copy served from the cache went
+  out without `Access-Control-Allow-Origin`, and the game client (another origin) showed "The map is offline" for the rest of the five minutes while a
+  single request looked fine (found and fixed 2026-11-27; `PipelineOrderGuardTests`, classifier APICACHE-01). Check by asking for the same URL twice
+  with the client's `Origin`: both answers carry the header.
+- **Past the edge (`beyond`, 2026-11-27).** An area answer also carries `beyond`: one entry per room that an off-area exit of the page lands in,
+  `{ id, title, areaId, areaName, continentName?, next: [{ dir, title }] }`. `continentName` only when it is another continent; `next` is up to two
+  rooms further on (the same way when there is an exit that way, else the first compass exit that does not lead back; never up or down). It is the
+  shape the renderer's `beyond` option takes.
+- **Which sighting `look` shows.** The observed rooms are keyed by name only, so a sighting is used when its description equals the map's (colour
+  codes and spacing ignored), or starts with the same 100 characters, or else it has exactly the room's exits; the most seen wins. Nothing that was
+  IN the room is answered. The ETag covers the answer, because sightings change without a new publish.
+- **Following search pages.** `/search` answers one page; `nextOffset` is the next `offset` to ask for, and `null` on the last page. `total` is the number of
+  matches, so a client that stops early can say how many it left out. Every `q`, `limit` and `offset` has its own cached answer and `ETag`.
 - A missing layer is an empty index, not an error. A **damaged** slice or manifest is `500 { "error" }`, never a partial map; a folder whose
   manifest does not say `"status": "audited"` is refused, so the candidate layer cannot be served through the public routes by pointing
   `WORLD_MAP_DIR` at it. An area missing from the manifest is 404 even if a file of that name exists.
 - Each answer reads the manifest file (tens of KB) and re-parses it only when its validator (length and time) changed. `/area` reads its slice per
   request; the room index behind `/neighbours` and `/search` reads every slice once per published version and is cached.
+
+## From a Directions area to the map
+
+The Directions page and the phone app's saved area card use `area-links` to offer the map only for areas that are on it:
+
+```mermaid
+flowchart TD
+  A["area row"] --> B{"area on the published map"}
+  B -->|"yes"| C["map icon opens the world map page at that area"]
+  B -->|"no"| D["the older Mapper link, when the area has legacy map data"]
+  A2["phone saved area card"] --> E["Map button when the area is listed"]
+```
 
 ## The two layers
 
@@ -81,6 +108,21 @@ node services/shattered-maps-core/scripts/publish-audited.mjs --in <audited-map.
 A republish rewrites the slice files and `manifest.json` (the old files named by the previous manifest are removed). `Server/scripts/verify-prod-output.mjs` now **fails** when the
 production-shaped output has no audited `manifest.json` or lacks an area file it names (`scanPublishedMap`), so a deploy without the map is caught before it ships; the check
 also still fails on anything of the candidate layer or the Simulacrum's map. The local site is not affected: `WORLD_MAP_DIR` points it at the private folder, which wins over `wwwroot`.
+
+#### Changing the published map without a new audit
+
+Doors and an area the map lacks are added to a copy of the published slices, then published again into the **local** audited folder:
+
+```text
+node services/shattered-maps-core/scripts/apply-doors.mjs --published <audited folder> --db <community map .dbm> --out <map.json>
+node services/shattered-maps-core/scripts/add-area.mjs --in <map.json> --walked <walked layer> --title "<a room of the area>" \
+  --area-id <slug> --area-name "<name>" --is "<renamed room>=<published room id>" --out <map.json>
+node services/shattered-maps-core/scripts/publish-audited.mjs --in <map.json> --out <audited folder> --date YYYY-MM-DD
+```
+
+Keep a copy of the folder first; switching back is copying it over. `add-area` prints every room it adds and how many walked records each came
+from: read that list before publishing. It merges records that nothing can tell apart (`src/publish/addArea.ts` has the rule), so two truly
+identical rooms show as one. It adds an exit on a published room only where a walk went **in** through it.
 
 ## The publisher: audited file to slices
 

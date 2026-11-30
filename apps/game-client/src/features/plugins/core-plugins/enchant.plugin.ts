@@ -1,6 +1,7 @@
 // apps\game-client\src\features\plugins\core-plugins\enchant.plugin.ts
 import type { IPluginModule, PluginRuntimeApi } from '@shatteredarchive/types-client';
 import { stripAnsi } from '../../autoleveling/autoleveling-text';
+import { mayStartAutomation } from '../../emergencyStop/emergencyStop';
 
 /**
  * Enchant Helper — automates the enchanting loop.
@@ -211,6 +212,15 @@ export function createEnchantPlugin(): IPluginModule {
     };
   }
 
+  // ── Emergency stop ────────────────────────────────────────────────────────
+
+  /** Auto-casting off; the active item and its level are kept. */
+  function onEmergencyStop(): boolean {
+    if (!enchanting) return false;
+    enchanting = false;
+    return true;
+  }
+
   // ── onAlias ───────────────────────────────────────────────────────────────
 
   function onAlias(api: PluginRuntimeApi, input: string): boolean | undefined {
@@ -220,6 +230,10 @@ export function createEnchantPlugin(): IPluginModule {
     // enchant start [name]
     const startMatch = trimmed.match(/^enchant\s+start(?:\s+(.+))?$/i);
     if (startMatch) {
+      if (!mayStartAutomation()) {
+        api.log('Not started: automation is stopped. Type the start command yourself, or resume.');
+        return true;
+      }
       const cfg = api.getConfig();
       const items = parseItemList(cfg.items);
       const namePart = startMatch[1]?.trim().toLowerCase();
@@ -394,5 +408,6 @@ export function createEnchantPlugin(): IPluginModule {
 
     onEnable,
     onAlias,
+    onEmergencyStop,
   };
 }

@@ -4,7 +4,7 @@ File Index
 Purpose: Deliberately NOT a modal: role="dialog" with no aria-modal, no backdrop, no focus trap, and it never takes focus on open, because the owner types game commands while it is open (the command input behind it must keep working). Only the window itself takes pointer events. z-index 4900, under the Autopilot wizard's 5000. Reached only through a React.lazy import behind __COPILOT_LOCAL__ in pages/MainContainer.tsx. The header is a one-row flex whose status text is the only part that shrinks (ellipsis); the minimum width (360) is what keeps the close button inside, found by a Playwright check at the old 320. Tests: CopilotWindow.test.tsx, CopilotWindow.switch.test.tsx; the real-browser drive is under the plan's screenshots. The on/off switch is read from the shared runtime (a prop in tests); while it is off only the header is mounted, so the polling hooks and auto-approval do not run (that, not a flag inside them, is what stops the requests), and mode and status are hidden so the header still fits at 360.
 
 /CopilotReview.tsx
-Purpose: The window body. Every answer goes through features/copilot/review.ts, so a command reaches the game only through the CommandGate; a refused answer posts NOTHING (the server retires a suggestion on any decision, and a recorded `approved` would claim a command that never ran), so the card stays and shows the reason. Buttons are disabled while the poll fails (the last list stays, marked). The reviewer is built inside the click handlers, not during render, because it reads the abort-controller ref (react-hooks/refs). Counter, placeholder, selection and caret colours for the why box are in CopilotWindow.module.scss and were checked in the browser, not by jest (CSS modules are not applied there). Tests: CopilotReview.test.tsx. The automatic half: an effect hands each new suggestion to features/copilot/autoApprove.ts once (it remembers the ids), a run by a rule dismisses the card at once so it cannot be approved twice by hand, a refusal leaves the card and logs "waiting for you", and unmounting aborts the signal so nothing unsent is sent after the window closes.
+Purpose: The window body. Every answer goes through features/copilot/review.ts, so a command reaches the game only through the CommandGate; a refused answer posts NOTHING (the server retires a suggestion on any decision, and a recorded `approved` would claim a command that never ran), so the card stays and shows the reason. Buttons are disabled while the poll fails (the last list stays, marked). The reviewer is built inside the click handlers, not during render, because it reads the abort-controller ref (react-hooks/refs). Counter, placeholder, selection and caret colours for the why box are in CopilotWindow.module.scss and were checked in the browser, not by jest (CSS modules are not applied there). Tests: CopilotReview.test.tsx. The automatic half: an effect hands each new suggestion to features/copilot/autoApprove.ts once (it remembers the ids), a run by a rule dismisses the card at once so it cannot be approved twice by hand, a refusal leaves the card and logs "waiting for you", and unmounting aborts the signal so nothing unsent is sent after the window closes. The `copilot` emergency stopper is registered here and not in autoApprove.ts because Copilot can only act while this list is mounted; it cancels nothing, the hold is what stops it.
 
 /RightSidebar.tsx
 Purpose: Fixed right-side panel (StatusBlock: tick + vitals + enemy + ancillary, plus room/compass). Custom-HUD-layout branch extracted StatusBlock's enemy-tracking state (enemyUi/damageChunk, the event:fighting:opponent listener and its staleness ticker) into the shared useOpponentStatus hook so both this classic sidebar and the compact layout's CompactVitalsRow consume the same logic instead of duplicating it.
@@ -145,3 +145,37 @@ Purpose: (relation) the import/export dialog is a child drawn inside the sandbox
 Purpose: (gotcha) CSS module class names are not usable in these tests (no class attribute survives), so find a modal overlay by its inline z-index (`[style*="z-index"]`), and a modal root as the resize grip parentElement. jsdom has no PointerEvent: dispatch `new MouseEvent("pointerdown", { clientX, clientY, button: 0, bubbles: true })`, and mock Element.prototype.getBoundingClientRect for resize tests (no layout). Escape through the window stack is a document-level keydown: fire it on document.body.
 
 AutoLevelingWizard.tsx (2026-11-18, live findings): the Rest and Weight values and the lap wait are loaded when the wizard opens and written 400 ms after the last change (flushed on close/unmount), through getStepValues/saveStepValues; the unticked targets are written per area after the area was seeded (selectionSeed: seeding itself never writes). toRunStateText is exported for its test and shows "Paused: <what timed out>" for a timeout pause. Tests: AutoLevelingWizard.remembered.test.tsx, AutoLevelingWizard.status.test.ts.
+
+/LazyLoadBoundary.tsx
+Purpose: (2026-11-27, production white screen) A lazy chunk requested by a tab opened before a deploy is gone, and React unmounts the whole client on the rejected import. Wrap every production React.lazy site in this boundary. It never reloads by itself: a reload drops the live game connection. React.lazy caches the rejection, so closing and reopening cannot retry. Server half of the fix: deploy/nginx/game-client.conf (404 for a missing /assets/ file). Tests: LazyLoadBoundary.test.tsx and pages/MainContainer.chunkFailure.test.tsx.
+
+/WorldMapWindow.tsx (position dots, 2026-11-27)
+Purpose: The dots are inserted BEFORE the renderer's labels layer, never appended: stair arrows live in that layer and must paint over them. A sure dot on a room with stairs is drawn low for the same reason. "I am here" passes rawArea, never the fogged copy, or the walk would continue inside a map with rooms missing. A change of the player's floor clears a hand-picked floor (the owner's item 2: the view must follow upstairs).
+
+/WorldMapWindow.tsx (panels and selection, 2026-11-27)
+Purpose: The legend and the area list share one slot (panelOpen), come first in the Escape order and stop the arrow keys moving the map behind them. The selected room is both the renderer's `trace` (so tangled exits and self loops show) and a ring put on after each redraw. An area chosen from the list is "viewing" with an empty roomId, so fog, floors and Reset view treat it like one reached through an exit.
+/MapLegend.tsx
+Purpose: Draws its keys by hand; they copy shattered-maps-core render.ts in its dark theme, change them together.
+/MapAreaPicker.tsx
+Purpose: Sorted here, not trusted from the manifest, whose order is not alphabetical. Under fog the list still names every area (owner's rule: picker lists areas, opens fogged).
+
+/MapContinentView.tsx
+Purpose: (gotcha) the pointer is captured only once a press turns into a drag: captured on the press, the click is retargeted to the viewport and no box can be chosen (same rule as the main map). jsdom cannot show it; playwright/phase-18-browse.mjs in the round-2 plan folder does.
+
+/WorldMapWindow.tsx (peek and Reset view, 2026-11-28)
+Purpose: (invariant) peek is state only, never a setting, and writes nothing: "I am here" is withheld on an unvisited room while peeking because it would record the room. Reset view with no known position must not clear what is being looked at. Tests: WorldMapWindow.peek.test.tsx.
+
+/WorldMapWindow.tsx (view under fog, 2026-11-28)
+Purpose: (gotcha) the fogged picture holds fewer rooms, so its origin differs from the whole one: the placing effect shifts the pose so that a room in both stays put. Without it peek, or a new visit while looking around, jumps the view.
+
+/MapRoomSearch.tsx
+Purpose: (invariant) the fog-of-war rooms are read through a ref when a search runs, so a visit recorded while the panel is open never starts another search (that would be several requests per step walked); only switching fog on or off does. With fog on, no total is shown: it would tell how many unvisited rooms match. Rules shared with the website and phone: docs/shattered-maps/finding-and-browsing.md. Tests: MapRoomSearch.test.tsx, WorldMapWindow.search.test.tsx.
+
+/MapRoomModal.tsx
+Purpose: (constraint) rendered beside the map window, not inside it, and portaled to body: inside, React would bubble its presses and keys to the window (raising it above the popup); outside the app root it must set its own font. Its HTML is safe only through the escaping converter, so never hand it anything else. WorldMapWindow.tsx keeps the window markup in `mapWindow` for this reason. Tests: MapRoomModal.test.tsx, and WorldMapWindow.test.tsx (past the edge).
+
+/EmergencyStopBar.tsx
+Purpose: Rendered by CommandInput as its own row (CommandInput.module.scss wraps for it); Resume only lifts the hold and keeps the input focus.
+
+/AccessibilitySettingsModal.tsx
+Purpose: The emergency stop binding field is deliberately outside the local-prefix disable, and warns when the binding equals or starts another typed key.

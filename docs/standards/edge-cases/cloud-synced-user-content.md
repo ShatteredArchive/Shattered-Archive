@@ -24,3 +24,10 @@ applies-when: "cloud sync, Save to cloud, Load from cloud, /api/user-content, Us
 - Required behaviour: the unmatched edit is kept, not applied, and shown as unmatched; it re-attaches if the key returns; deleting it is the user's action.
 - Verify: a test with an override whose key is absent from the served list: it is not applied, still stored, still exported, and reapplies when the key reappears.
 - Origin: 2026-11-13_editable-autopilot-targets-synced
+
+### CLOUDSYNC-04 A new field in a shared document is refused by an already-deployed strict reader
+- Applies when: a field is added to a document that another build validates strictly (a published map file, a backup body, an import file).
+- Edge case: the new client or new data reaches an older server or client that rejects unknown fields, so sync or loading fails outright.
+- Required behaviour: readers that accept the field ship before writers send it, and a writer that is refused falls back to the old shape and says what was left out.
+- Verify: a test with an old-shape validator that receives the new document and asserts the fallback request and the message; the plan states the deploy order.
+- Origin: 2026-11-18_world-map-extensions-round-2

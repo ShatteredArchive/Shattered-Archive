@@ -11,7 +11,7 @@ gates, re-arms, pauses and waits, and where the class feed's timing comes from. 
 | Data | Source | Cached in |
 |---|---|---|
 | Areas (route, level range, `recommendedTargets`) | `GET /api/web/maps/autoleveling/areas[/slug]` (web-server proxy of the C# service) | IndexedDB `shatteredarchive-maps`, keys `autolevelingAreaIndex.v2`, `autolevelingArea.v2:<slug>`, 7-day soft TTL |
-| Classes and their abilities (all 48 playable classes) | `GET /api/web/maps/autoleveling/classes` | IndexedDB key `autolevelingClasses.v2` |
+| Classes and their abilities (all 50 playable classes) | `GET /api/web/maps/autoleveling/classes` | IndexedDB key `autolevelingClasses.v2` |
 | The player's own additions and edits | the browser only, plus the account cloud when saved | IndexedDB `shatteredarchive-autoleveling` / `userData` |
 
 The web-server answers from the C# service and falls back to a bundled snapshot only when that call fails. The
@@ -88,7 +88,7 @@ the override rules in `autoleveling-target-overrides.test.ts`.
 
 `components/wizard/CombatStep.tsx`.
 
-- The class picker lists every class in the served catalog (48 playable classes: 5 base, 43 reclasses, base first). If the
+- The class picker lists every class in the served catalog (50 playable classes: 5 base, 45 reclasses, base first). If the
   catalog cannot be loaded the step says so and offers only the five-name `DSL_CLASSES_FALLBACK`; it never shows five
   classes silently.
 - **Pre-fill** (`autoleveling-class-defaults.ts`): choosing a class fills the buffs and fight commands from the DSL data
@@ -165,12 +165,18 @@ Added 2026-11-18 (Phase 13 of the live-test findings; the engine and the control
 | Field | Values | Meaning |
 |---|---|---|
 | `combatState` | `in`, `out`, absent | send only while fighting, only while not fighting, or either (the engine decides from GMCP `is_fighting`, whatever the game would answer) |
+| `ridingState` (fight rows) | `riding`, `walking`, absent | send only while mounted, only on foot, or either (from GMCP `is_riding`) |
 | `enemyGate` | `{ op: 'above' | 'below', band }`, band one of 0, 15, 30, 50, 75, 90, 100 | the enemy's condition phrase compared by the floor of its band; never blocks while no condition line has been seen |
 | `retryUntilSet` (buffs) | `false` or absent | only `false` is stored; absent means "retry until the affect shows" for an affect-gated row |
+| `moreConditions` | up to 8 of `{ kind: 'vitals', stat, op, pct }` or `{ kind: 'enemy', op, band }`, or absent | conditions beyond the row's `vitalsGate` and `enemyGate`, which stay the first of their kind |
+| `conditionMatch` | `any` or absent | `any` = one true condition is enough; absent = all must hold |
+| `recastAtTicks` (affect buffs) | whole number 0..999, or absent | recast while the affect is up once this many ticks or fewer remain; absent = only once it drops |
 
 They are stored inside the existing `buff` and `fight` records, so no server change and no new record kind. A value that is not one of the known
 ones is dropped from the row on import (`normalizeRowOptions`); the row and its other fields stay. Switching a buff's recast mode keeps all of
-them (`buffRowForGate`). Tests: `autoleveling-row-options.test.ts`, `CombatStep.gates.test.tsx`.
+them (`buffRowForGate`) except `recastAtTicks`, which belongs to the affect mode. A build that predates `moreConditions`, `conditionMatch` and
+`recastAtTicks` keeps them when it saves, enforces `vitalsGate` and `enemyGate` only, and recasts only once the affect drops. Tests:
+`autoleveling-row-options.test.ts`, `autoleveling-condition-fields.test.ts`, `CombatStep.gates.test.tsx`.
 
 ## Gates: combat state and enemy condition
 
@@ -180,6 +186,12 @@ Added 2026-11-18 (Phase 14). The controls follow in Phase 18; until then only th
   command is about to be sent (`execAction`), not when it was queued, so a fight that starts while a buff waits out its settle drops an out-of-combat
   command. The engine enforces it whatever the game would answer (owner decision D3): the 2026-11-14 and 2026-11-18 logs hold no refusal line for a
   heal in combat. `send_every_ticks` still never fires in combat.
+- **Riding state** (`ridingState`, added 2026-11-29, attack rows only): `riding` sends only while GMCP `char_data.is_riding` is true,
+  `walking` only while it is false, decided at the moment of sending like the combat state, and on top of it and the condition chain. A skipped
+  row does not use up its cooldown or its once-per-round or once-per-fight turn. Before the game has reported the flag, and after a dropped
+  connection, nothing is blocked. The flag is dependable: in the November logs it was false at 93 of 96 "You can only charge when riding a
+  mount." refusals and changed within a millisecond of the mount, dismount or thrown line. Buff rows and the opening command do not have the
+  setting. Tests: `autoleveling-engine.riding.test.ts`.
 - **Enemy condition** (`enemyGate`): GMCP carries no enemy health, so the engine reads the condition phrase the game prints each round
   (`autoleveling-enemy-condition.ts`: "has quite a few wounds", "looks pretty hurt", ...). The band of the last line is kept for the creature being
   fought only (its name must start the room line the encounter matched, so a pet's line is ignored), cleared when the fight ends and when the next
@@ -187,9 +199,29 @@ Added 2026-11-18 (Phase 14). The controls follow in Phase 18; until then only th
   fight never blocks**, as for the own-vitals gate.
 - The seven bands are the stock base's (100, 90, 75, 50, 30, 15, 0 percent; "bleeding to death" shares the lowest). **DSL's own edges are not
   verified**, so the UI will say "about N%".
-- **Two thresholds on one row** (owner decision): own HP/MP/Stamina (`vitalsGate`) AND the enemy gate must both hold.
-- **Between fights**: the post-fight recheck (`recheckBuffs`) now also runs plain `send` rows that carry a vitals, combat-state or enemy gate, so a
-  heal below some HP is asked again after every fight. An ungated every-round buff still waits for the next lap.
+- **Condition chain** (`autoleveling-conditions.ts`, added 2026-11-29): the list is `vitalsGate`, then `enemyGate`, then `moreConditions`.
+  *All of* (the default): any false condition blocks. *Any of* (`conditionMatch: 'any'`): one true condition is enough. An enemy condition with no
+  condition line seen yet is unknown and neutral in both; a chain with nothing known allows the action. Combat state and once per round / fight are
+  not part of the chain and always apply. `execAction` and the re-arm checks (`gatesHold`) go through the same two tests: combat state, then
+  chain. Tests: `autoleveling-conditions.test.ts` (the true / false / unknown table).
+- **Between fights**: the post-fight recheck (`recheckBuffs`) also runs plain `send` rows that carry a combat state or any condition, so a heal
+  below some HP is asked again after every fight. An ungated every-round buff still waits for the next lap.
+
+Is a row allowed to send:
+
+```mermaid
+flowchart TD
+  A["Row about to send"] --> C{"Combat state allows"}
+  C -->|"no"| S["Skip"]
+  C -->|"yes"| L["List: vitals gate, enemy gate, more conditions"]
+  L --> M{"Match mode"}
+  M -->|"all of"| F{"Any condition false"}
+  F -->|"yes"| S
+  F -->|"no"| G["Send"]
+  M -->|"any of"| T{"One true, or all unknown"}
+  T -->|"yes"| G
+  T -->|"no"| S
+```
 - **Catalog**: Dark Heal (`cast 'dark heal'`, out of combat, hp below 70% to start with, success line "a dark healing fills your body") is in
   `BUFF_CATALOG` but not in `DEFAULT_BUFF_LABELS`: the player adds it from the catalog.
 
@@ -207,14 +239,15 @@ item buff (a potion) was only used when a row had a separate in-combat command.
 - **How the engine learns the result** (`autoleveling-cast-outcome.ts`, only lines seen in the logs): the GMCP `add_affect` for the row's affect, or the
   ability's own success line (catalog `successLine`, Dark Heal: "A dark healing fills your body."), or a failure line: "You lost your concentration."
   (retry), "You can't concentrate enough." (no mana: not retried, one notice), "You aren't fighting anyone." (not retried), "You do not have that potion."
-  (the item is gone: not retried, noted once, not used again this run). A failure line only counts inside the 3 s window after the engine's own send.
+  (the item is gone: not retried, noted once, not used again this run), and the four "You are already ..." refusals of a recast (not retried). A
+  failure line only counts inside the 3 s window after the engine's own send.
 - **Retry** (`retryUntilSet` on the row, absent = on for an affect row; `retry: false` on the action = send once and go on, no waiting): up to
   `MAX_CAST_ATTEMPTS` = 3, `RETRY_GAP_MS` = 3 s apart (longer when the ability's learned cooldown is longer), silence counts as a failure only for a spell
   that has an affect or a success line to wait for, then one line "gave up on X after 3 tries". Before every attempt the cast is checked again: affect
   already back (a true-up), a gate no longer holding or the wrong combat state ends it quietly.
 - **Item buffs** (`quaff`, `brandish`, `zap`, `recite`, `eat`, `drink`) are re-armed whenever the affect drops: in a fight with the row's in-combat command
   or the buff's own item command, out of a fight (only while a run is going) with the item command. A spell is not recast mid-fight and waits for the
-  post-fight recheck as before. Silence is not a failure for an item (potions do not fizzle).
+  post-fight recheck as before (a row with a recast duration is the exception: its combat state decides, see "Recasting a buff before it runs out"). Silence is not a failure for an item (potions do not fizzle).
 - **Heals** with a known success line (`BUFF_CATALOG`: Dark Heal) are confirmed and retried the same way, and cast again (at most `MAX_HEAL_REPEATS` = 5)
   while their HP gate still says the character is hurt.
 - **Pause and stop**: a pause freezes the queue and the gaps (`sleepSliced`: paused time never counts); on resume each entry is checked again before it is
@@ -223,6 +256,53 @@ item buff (a potion) was only used when a row had a separate in-combat command.
   casts to a failure line are 68 of the casts on 2026-11-14 and 32 on 2026-11-18, the game's fight loop is 2.5 s.
 
 Tests: `autoleveling-engine.rearm.test.ts` (fake timers), `autoleveling-cast-outcome.test.ts`.
+
+## Recasting a buff before it runs out
+
+Added 2026-11-29. An affect-gated buff row with `recastAtTicks` becomes an `if_affect_missing` action with `atTicks`, and is cast again while
+the affect is still up.
+
+- **Durations** (`autoleveling-affect-ticks.ts`): the engine keeps each active affect's ticks left. A full list (`game:affects-trueup`) replaces
+  everything and keeps the longest of several entries per name; `add` keeps the longest; `remove` deletes; `game:tick` lowers positive values; a
+  dropped connection clears. A negative or unreadable duration is permanent. *Due* = the affect is absent, or has 0 to `atTicks` left.
+- **When it is checked**: at lap start and after a fight (as every affect row), before each movement step (confirmed before the character walks
+  on), and on a tick, an affect removal or a resume while fighting, waiting between laps or waiting in sightsee mode. Never while paused, and never
+  while resting: during a rest rule, or in a lap wait that follows rest commands.
+- **What is sent**: the row's combat state decides (any time, only in combat, only out of combat), so a spell is cast mid-fight when it allows. In
+  a fight the row's in-combat item action is used when it has one. The condition chain, once per round / fight and the near-level hold apply.
+- **Confirming**: the game reports a recast of a live affect as removed and then added. The addition confirms the cast; while the cast is in
+  flight the removal sets off nothing else.
+- **Failures**: at most one attempt per tick (the 3 spaced tries count as one). A refusal ("You are already protected.", "... shifted out of
+  phase.", "... airborne.", "... flying.") or running out of retries leaves the affect alone until the game removes it, with one terminal line; an
+  item that gets no answer is used once. A buff that is **missing** is still cast at lap start and after fights, as for a row without a duration,
+  but not again per tick or step. No mana is tried again on the next tick. With retry off, silence means one send per tick.
+- "Already" refusals end any cast without a retry, for rows without a duration too.
+- The rows are read from the live config at each check, as the after-fight recheck reads them.
+
+```mermaid
+flowchart TD
+  K["Before a step, on a tick or removal or resume while fighting or waiting, lap start, fight ended"] --> R{"Resting or paused"}
+  R -->|"yes"| N["Nothing"]
+  R -->|"no"| D{"Affect absent or ticks left at or below N"}
+  D -->|"no"| N
+  D -->|"yes"| X{"Tried this tick or suppressed, except a missing buff at lap start or fight end"}
+  X -->|"yes"| N
+  X -->|"no"| G{"Combat state and conditions hold"}
+  G -->|"no"| N
+  G -->|"yes"| F{"Fighting and has an item action"}
+  F -->|"yes"| U["Use item and confirm"]
+  F -->|"no"| C["Cast and confirm"]
+```
+
+Tests: `autoleveling-affect-ticks.test.ts`, `autoleveling-engine.duration.test.ts`, `autoleveling-cast-outcome.test.ts`.
+
+## A move can be reported before the room is read
+
+The engine queues a fight when a creature's line arrives and runs the queue once the move is reported, then again after the pause that follows
+a move (`flushInjected`, twice). The second run is needed because `room_data`, which marks the move as done, can arrive just before the room's
+text: the Simulacrum sent it first until 2026-11-29, and DSL does so in about 6% of moves (131 of 2040 in the November logs). Without it the
+character walked on and sent `kill` from the next room. Test: `autoleveling-engine.steps.test.ts`. The phone engine does not have the second
+run; its own movement tracker reports later and the live run engaged correctly there.
 
 ## Slow route steps, the player's own commands, and a buff that is already up
 
@@ -267,6 +347,9 @@ the run state to `error` and ended the run ("timeouts during levelling are annoy
 - **A dropped connection stops the run** (`onDisconnected`, on `game:remote-server:close`), running or paused: the terminal prints `connection lost: the run was stopped. Start it again once you are back in the game.` It is never resumed by itself, because a reconnect is a fresh login. The mobile engine behaves the same. Test: `autoleveling-engine.disconnect.test.ts`.
 - **Copilot** receives `shatteredarchive:autopilot-need-help` `{ reason: 'timeout', message }` once per timeout pause (`autopilot-signals.ts`), as it does for
   `error`; a user pause or a flee pause is not a call for help. It still cannot send commands while the run is `running`.
+- **The player's emergency stop** (typed `~~`, see `emergency-stop.md`) ends the run through `emergencyStop()`: unlike `stop()` it says
+  nothing when there is no run, and a start still seeding its cooldowns returns without ever running. Autopilot is not started again by
+  Resume automation.
 - `pause(reason)` is `'user'` (the button) or `'flee'`; the paused state no longer claims a round, step or action index it did not have.
 
 Tests: `autoleveling-engine.pause.test.ts`, `autoleveling-lag.test.ts`, `autopilot-signals.test.ts`, `autopilotLink.test.ts`, `AutoLevelingWizard.status.test.ts`, `components/wizard/CombatHelp.test.tsx`.
@@ -299,20 +382,29 @@ Tests: `autoleveling-step-prefs.test.ts`, `AutoLevelingWizard.remembered.test.ts
 
 ## The controls for the row options (Combat step)
 
-Added 2026-11-18 (Phase 18). On every buff card and every fight row, next to the vitals gate and the fire limit (`components/wizard/CombatStep.tsx`):
+Added 2026-11-18 (Phase 18); the condition list and the early recast 2026-11-29. On every buff card and every fight row, next to the fire limit
+(`components/wizard/CombatStep.tsx`):
 
 - **send**: *any time* / *only in combat* / *only out of combat* (`CombatStateControl`, field `combatState`; "any time" removes the field).
-- **only when the enemy is below / above** a condition phrase (`EnemyGateControl`, field `enemyGate`): the seven phrases of `CONDITION_BANDS`, each shown with its
-  percent after it as "about N%" (`bandLabel`). Starts as below "has quite a few wounds". Together with the own-vitals gate both must hold.
+- **mount** (fight rows only): *all* / *only riding* / *only walking* (`RidingStateControl`, field `ridingState`; "all" removes the field).
+- **+ add condition** (`ConditionList.tsx`): each row is a subject (HP, MP, Stamina, the enemy), below / above, and a percent or one of the seven
+  condition phrases of `CONDITION_BANDS`, each shown with its percent as "about N%" (`bandLabel`). A new condition starts as HP below 50%.
+  With two or more, **all of / any of** (`conditionMatch`; "all of" removes it, and so does dropping below two). The editor stores the first
+  condition of each kind in `vitalsGate` / `enemyGate` and the rest in `moreConditions` (`splitConditions`), so removing the first of a kind
+  moves the next one into its slot. It builds at most 9. While the step is open the rows stay in the order they were built; after a reload,
+  and in the Review step, they read in storage order (the order does not change what is sent).
+- **recast at [ ] ticks left** (affect-gated buffs only; `recastAtTicks`): empty = only once it drops, 0 is a real value, clamped to 0..999.
 - **retry until the affect shows** (affect-gated buffs only; `retryUntilSet`): on by default, stored only as `false`. This is the "retry for affect" prompt the owner asked
   for; its wording is the owner's to review.
 - A command that still has a `<placeholder>` or `{word}` to fill in (other than `{name}`) is flagged under its row ("autopilot will not send it until you replace
   that part"); the engine refuses to send it (see "Commands sent to the game").
 - `updateBuff` / `updateFight` drop keys whose value is undefined, so a cleared option is absent from the stored row.
-- The Review step lists the options in words (`describeRowOptions` in `autoleveling-row-text.ts`): "only out of combat", "only when the enemy is above \"...(about 30%)\"", "no retry".
-- End-user text: `CombatHelp.tsx` ("Only in or out of combat, and the enemy's condition", "If a cast fails").
+- The Review step lists the options in words (`describeRowOptions` in `autoleveling-row-text.ts`): "only out of combat", "only when HP is below 50%
+  or MP is above 30%", "recast at 1 tick left", "no retry".
+- End-user text: `CombatHelp.tsx` ("Only in or out of combat", "Only riding or only walking", "Conditions", "Recasting a buff before it drops", "If a cast fails").
 
-Tests: `CombatStep.options.test.tsx`, `autoleveling-row-text.test.ts`, `CombatStep.gates.test.tsx`.
+Tests: `ConditionList.test.tsx`, `CombatStep.editors.test.tsx`, `CombatStep.options.test.tsx`, `autoleveling-row-text.test.ts`,
+`CombatStep.gates.test.tsx`.
 
 ## Duration and lag in the class feed
 
@@ -374,8 +466,8 @@ flowchart TD
 ```mermaid
 flowchart TD
   A["Wizard asks for the class list"] --> B{"C# reachable?"}
-  B -->|"yes"| C["Served list of 48 classes"]
-  B -->|"no"| D["CHANGED: snapshot of 48 classes, no-store, one warning, X-Maps-Source says offline"]
+  B -->|"yes"| C["Served list of 50 classes"]
+  B -->|"no"| D["CHANGED: snapshot of 50 classes, no-store, one warning, X-Maps-Source says offline"]
   C --> E["Player picks any class"]
   D --> E
   E --> F{"Saved set for this area and class?"}
@@ -493,7 +585,10 @@ A real run of the phone's autopilot against the Simulacrum needs characters of t
 | mage | haon-dor | nirvana |
 | cleric | haon-dor | nirvana |
 | thief | smurfville | mega-city-one |
-| warrior | smurfville | mega-city-one |
+| warrior | fire-field | mega-city-one |
+
+The warriors also get `riding`, `charge`, `spear` and `polearm`. Horses, a spear and a lance are in the stable west of Fire Field's Smoldering
+Field (`merc-mud` `2.4/area/stable.are`), which is where the level 8 warrior wakes up.
 
 Each is created through the game's own prompts on the loopback connection, then raised by editing its own player file while it is logged out (level, hit points, mana, movement, armour, the skills and spells its class has at that level from the generated catalog, and the room it wakes up in). The script never uses an immortal's password, writes only the player directory and the git-ignored `scripts/private` file that holds the random passwords, and never touches a player file it holds no password for. Running it again does not duplicate; `--verify-only` logs each character in and checks its level, class, vitals, abilities and room; `--remove --yes` deletes them and their passwords (only with the owner's word).
 
