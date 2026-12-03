@@ -8,7 +8,7 @@ import type {
 } from './autoleveling-types';
 import { createDefaultAutoLevelConfig } from './autoleveling-defaults';
 
-const VALID_MODES: AutoLevelMode[] = ['disabled', 'dry_run', 'auto_level', 'sightsee'];
+const VALID_MODES: AutoLevelMode[] = ['disabled', 'dry_run', 'auto_level', 'sightsee', 'auto_assist'];
 
 function isObj(x: unknown): x is Record<string, unknown> {
   return !!x && typeof x === 'object';

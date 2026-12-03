@@ -95,21 +95,21 @@ export const PATTERNS: LinePattern[] = [
     configKey: 'squelchAvoidDodge',
     categoryLabel: 'Avoidance',
     variantLabel: '"X dodges Y\'s attack." line',
-    pattern: `(You|[\\w\\-,\\s']+) (dodge)s? (your|[\\w\\-,\\s']+) attack\\.$`,
+    pattern: `(You|[\\w\\-,\\s']+) (dodge)s? (your|[\\w\\-,\\s']*'s?) (?:attack|[a-z]+(?: [a-z]+)?)\\.$`,
     defaultSquelch: true,
   },
   {
     configKey: 'squelchAvoidParry',
     categoryLabel: 'Avoidance',
     variantLabel: '"X parries Y\'s attack." line',
-    pattern: `(You|[\\w\\-,\\s']+) (parry|parries) (your|[\\w\\-,\\s']+) attack\\.$`,
+    pattern: `(You|[\\w\\-,\\s']+) (parry|parries) (your|[\\w\\-,\\s']*'s?) (?:attack|[a-z]+(?: [a-z]+)?)\\.$`,
     defaultSquelch: true,
   },
   {
     configKey: 'squelchAvoidBlock',
     categoryLabel: 'Avoidance',
     variantLabel: '"X blocks Y\'s attack ..." line',
-    pattern: `(You|[\\w\\-,\\s']+) (block)[s]? (your|[\\w\\-,\\s']+) attack .*\\.$`,
+    pattern: `(You|[\\w\\-,\\s']+) (block)[s]? (your|[\\w\\-,\\s']*'s?) (?:attack|[a-z]+(?: [a-z]+)?) with (?:your|a) shield\\.$`,
     defaultSquelch: true,
   },
   {
@@ -124,6 +124,30 @@ export const PATTERNS: LinePattern[] = [
     categoryLabel: 'Avoidance',
     variantLabel: '"senses your attack coming and avoids its blow" line',
     pattern: `^[\\w\\-\\s,']+ senses (your|[\\w\\-\\s,']+) attack coming and avoids its blow\\.$`,
+    defaultSquelch: true,
+  },
+  // 2026-12-02 defence set (also tallied by DslLogViewer's damageParser). Self danger sense, slip and
+  // pit guard wording is the owner's; the corpus predates them. The one corpus-confirmed form is the
+  // bystander pit guard line ("Maiko catches a gnome student's blow on her forearms.").
+  {
+    configKey: 'squelchAvoidDangerSenseSelf',
+    categoryLabel: 'Avoidance',
+    variantLabel: '"You sense you\'re about to be hit and deflect the blow." (danger sense, you) line',
+    pattern: `^You sense you.?re about to be hit and deflect the blow\\.$`,
+    defaultSquelch: true,
+  },
+  {
+    configKey: 'squelchAvoidSlip',
+    categoryLabel: 'Avoidance',
+    variantLabel: '"You step clear of X\'s swing." / "X steps clear of your swing." (slip) line',
+    pattern: `^(?:You step clear of [\\w\\-\\s,']+ swing|[\\w\\-\\s,']+ steps clear of your swing)\\.$`,
+    defaultSquelch: true,
+  },
+  {
+    configKey: 'squelchAvoidPitGuard',
+    categoryLabel: 'Avoidance',
+    variantLabel: 'pit guard: "catches a blow on the forearms" / "turns aside another blow with the other forearm" lines',
+    pattern: `^(?:You catch [\\w\\-\\s,']+ blow on your forearms|[\\w\\-\\s,']+ catches [\\w\\-\\s,']+ blow on (?:his|her|its|their) forearms|You turn aside another blow from [\\w\\-\\s,']+ with your other forearm|[\\w\\-\\s,']+ turns aside another of your blows with (?:his|her|its|their) other forearm)\\.$`,
     defaultSquelch: true,
   },
   {

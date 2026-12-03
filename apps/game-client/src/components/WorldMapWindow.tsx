@@ -646,6 +646,15 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
     if (exit) return void openNeighbour(String(exit.getAttribute('data-offpage-to')));
     const ghost = target.closest?.('[data-ghost-floor]');
     if (ghost) return chooseFloor(Number(ghost.getAttribute('data-ghost-floor')));
+    // A tile's stair arrow: go to the room it leads to, on its floor when that is in this area, else the neighbouring area.
+    const stairs = target.closest?.('[data-stairs-to]');
+    if (stairs) {
+      const to = String(stairs.getAttribute('data-stairs-to'));
+      const floor = area ? roomFloor(area, to) : null;
+      if (floor === null) return void openNeighbour(to);
+      pendingFocus.current = to;
+      return chooseFloor(floor);
+    }
     const roomEl = target.closest?.('[data-room]');
     setNotice(null);
     if (roomEl && area) {

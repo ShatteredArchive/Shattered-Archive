@@ -24,3 +24,10 @@ applies-when: "admin panel, operator tool, immortal commands, privileged command
 - Required behaviour: the tool shows the server's own reply for that command and marks the action as accepted only from a recognised success reply; an unrecognised or missing reply is shown as unknown, never as done.
 - Verify: tests feed a refusal reply, a success reply, no reply within the wait, and an interleaved unrelated line, and assert the state shown for each.
 - Origin: 2026-11-07_simulacrum-admin-panel
+
+### ADMIN-04 An interactive prompt loops forever when its input is closed
+- Applies when: an operator tool asks for a decision and repeats the question until it gets a valid answer.
+- Edge case: input is redirected, piped or closed, the read returns nothing every time, and the tool spins printing "invalid input".
+- Required behaviour: end of input ends the run cleanly with nothing decided for the open entry and earlier decisions kept.
+- Verify: a test drives the prompt with an input source that is at its end and asserts the run returns, the open entry is still pending and earlier decisions are saved.
+- Origin: 2026-11-30_dsl-item-search-new-fields-and-keywords

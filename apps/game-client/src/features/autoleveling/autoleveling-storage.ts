@@ -14,29 +14,11 @@ import { canonicalConnectionId } from '../connection/connectionId';
 import type { AutoLevelConfig } from './autoleveling-types';
 import { createDefaultAutoLevelConfig } from './autoleveling-defaults';
 import { migrateAutoLevelConfigV2ToV3 } from './autoleveling-normalize';
+import { isAutoLevelingDebugEnabled } from './autoleveling-debug';
 
 /* ----------------------------- debug helpers ------------------------------ */
 
 const STORAGE_LOG_PREFIX = '[autoleveling][storage]';
-
-function isAutoLevelingDebugEnabled(): boolean {
-  try {
-    if (typeof window !== 'undefined' && (window as any).__AUTOLEVELING_DEBUG__ === true) return true;
-
-    const v = typeof localStorage !== 'undefined' ? localStorage.getItem('autoleveling.debug') : null;
-    if (v === '1' || v === 'true') return true;
-    if (v === '0' || v === 'false') return false;
-
-    try {
-      const dev = typeof import.meta !== 'undefined' && !!(import.meta as any).env?.DEV;
-      return dev;
-    } catch {
-      return false;
-    }
-  } catch {
-    return false;
-  }
-}
 
 function sdbg(...args: any[]) {
   return;

@@ -249,7 +249,12 @@ export type AutoLevelInitConfigV2 = {
   targets: AutoLevelTarget[];
 };
 
-export type AutoLevelMode = 'disabled' | 'dry_run' | 'auto_level' | 'sightsee';
+/**
+ * `auto_assist` is the ride-along: the character is grouped behind someone else's leader, so it walks no route and follows the game's own group
+ * follow. It keeps its buffs up, runs its fight rows while GMCP says it is fighting, engages a selected target it sees, and applies the weight
+ * rule out of combat. Rest rules and the lap wait are not used.
+ */
+export type AutoLevelMode = 'disabled' | 'dry_run' | 'auto_level' | 'sightsee' | 'auto_assist';
 
 /** Alignment for the kill-XP estimate. Absent = neutral (no XP correction applied). */
 export type AutoLevelAlignment = 'good' | 'neutral' | 'evil';
@@ -409,6 +414,13 @@ export interface AutoLevelXpProgress {
   estKillXp: number;
   /** Kills counted so far this run. */
   sessionKills: number;
+  /**
+   * Rolling average ms between kills (paused time excluded), or null until two kills have
+   * been seen this run — the first kill has no earlier kill to measure from.
+   */
+  avgKillMs: number | null;
+  /** killsLeft × avgKillMs: projected ms to the next level, or null when either is unknown. */
+  etaMs: number | null;
   /** Date.now() when this snapshot was taken. */
   ts: number;
 }

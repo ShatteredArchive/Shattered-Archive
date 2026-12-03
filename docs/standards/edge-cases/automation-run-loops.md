@@ -1,7 +1,7 @@
 ---
 topic: "Long-running automation loops (autopilot): backstop timers, waits, retries and what ends a run"
 prefix: RUNLOOP
-applies-when: "autopilot, auto-leveling engine, run loop, round loop, backstop timeout, idleTimeoutMs, pause and resume, stop, retry, re-arm a buff, lap wait, delay between rounds, command queue and lag, disconnect, user script timers, delayed commands, doAfter, emergency stop, stop all, a plugin or agent that sends game commands, typed-input commands, acting on events and game text that arrive separately"
+applies-when: "autopilot, auto-leveling engine, run loop, round loop, backstop timeout, idleTimeoutMs, pause and resume, stop, retry, re-arm a buff, lap wait, delay between rounds, command queue and lag, disconnect, user script timers, delayed commands, doAfter, emergency stop, stop all, a plugin or agent that sends game commands, typed-input commands, acting on events and game text that arrive separately, a new run mode, a fight someone else started"
 ---
 
 ### RUNLOOP-01 An outer fatal timer is shorter than the inner timeout it backs up, and ignores lag the engine queued itself
@@ -82,3 +82,17 @@ applies-when: "autopilot, auto-leveling engine, run loop, round loop, backstop t
   one server happens to use.
 - Verify: a test that delivers the two messages in the reverse order and asserts the same decision is made, before anything further is sent.
 - Origin: 2026-11-29_simulacrum-mounts-and-riding-skills
+
+### RUNLOOP-12 A new run mode is routed through code that assumes the old modes' inputs
+- Applies when: a mode is added to a closed list of run modes (autopilot's `AutoLevelMode`), or a mode's inputs (route, area, round loop) are made optional.
+- Edge case: every place that names a mode value or assumes a route gives the new mode the old behaviour. The stored-value validator resets it to the default, the engine refuses to start without a route, the status text says "round 1", and Start asks for an area the mode never walks.
+- Required behaviour: before the work is called done, list every place that names a mode value, validates one, requires a route, or words a status. Each handles the new mode or says why not, and the stored value survives a save and a load on every client.
+- Verify: a test per place: the validator keeps the value, the engine starts with no route, the status text names the mode, the Start gate allows it; plus a search that lists every file naming an existing mode value, each marked handled or not applicable.
+- Origin: 2026-12-02_autopilot-auto-assist-mode
+
+### RUNLOOP-13 A fight the automation did not start is run through code that assumes it did
+- Applies when: automation reacts to combat that someone else began (a group leader, a pet, a mob), or to a fight state that appears without its own engage command.
+- Edge case: state that is set only when the engine engages (the tracked target, the engaged keyword, the lock against a second engage) is missing or stale. The engine sends `kill` while already fighting, a stale target's death line ends the new fight, or `{name}` in an attack is filled with the previous mob.
+- Required behaviour: a fight with no engage enters through its own path that sets the same state the engage path sets and clears it at the end. The engage path checks the live fighting flag before it sends.
+- Verify: tests where a fight begins from GMCP with no engage (the rows run and no `kill` is sent), where a stale target's death line does not end the new fight, and where `{name}` is dropped from a row.
+- Origin: 2026-12-02_autopilot-auto-assist-mode

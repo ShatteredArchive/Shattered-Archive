@@ -30,6 +30,7 @@ const MODE_LABEL: Record<WizardMode, string> = {
   auto_level: 'Auto-level — fight for XP',
   dry_run: 'Dry run — walk the route, no fighting',
   sightsee: 'Sightsee — pause at each encounter',
+  auto_assist: 'Auto assist — keep buffs up and fight with the group, no walking',
 };
 
 function describeBuffGate(b: BuffRow): string {
@@ -382,7 +383,7 @@ export const ReviewStep: React.FC<Props> = ({ draft, onPatch, onSaveRoute, onRes
           <dt>Mode</dt>
           <dd>
             {MODE_LABEL[mode] ?? mode}
-            {loopRounds ? ' · loops until stopped' : ' · one pass'}
+            {mode === 'auto_assist' ? ' · runs until stopped' : loopRounds ? ' · loops until stopped' : ' · one pass'}
           </dd>
         </div>
       </dl>

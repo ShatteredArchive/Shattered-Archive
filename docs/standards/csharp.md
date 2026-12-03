@@ -19,6 +19,16 @@ did not change. The gate is `dotnet build -c Release` with no new warnings in th
   cached sets `Cache-Control: no-store`; a query-parameter endpoint calls `VaryByQuery()` (the response cache keys on path only).
 - An optional integration that is not configured answers 404, and a non-local target answers 403 (`room-hints/ai` is the precedent).
 
+### Jobs that fetch pages from a website
+Decided 2026-11-30 for `2026-11-30_dsl-item-search-new-fields-and-keywords` (owner's choices).
+- **A fetch that fails** (network error or HTTP 5xx) is retried 3 times with growing waits (about 5 s, 15 s, 45 s). If it still fails the page is
+  recorded as failed, the run continues and saves what was fetched, the failed pages are printed at the end and the process exits non-zero. A failed
+  page is never treated as an empty page.
+- **A page that loads but looks wrong** (a required column missing, an unknown column, or parsed rows that do not match the page's own result
+  count) stops the run and names the page and the difference. A changed site is noticed on the next run, not saved as bad data.
+- The page source is injected (an interface or delegate), so a test supplies saved or fake pages and never contacts the live site.
+- Enforced by the tests above; no analyzer.
+
 ## Testing
 - xunit in `Server.Dsl.Tests`, one `<Feature>Tests.cs` per feature, run with `dotnet test Server/Server.Dsl.Tests`.
 - Tests assert concrete behaviour and every added branch and error path (`.github/copilot-instructions.md`, "Tests and coverage").

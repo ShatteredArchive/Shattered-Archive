@@ -172,7 +172,8 @@ $chrome-border: rgba(255, 255, 255, 0.22);
 
   // exits into another area, and floors drawn behind this one, can be clicked
   :global([data-offpage-to]),
-  :global([data-ghost-floor]) {
+  :global([data-ghost-floor]),
+  :global([data-stairs-to]) {
     cursor: pointer;
   }
 

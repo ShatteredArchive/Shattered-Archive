@@ -31,3 +31,24 @@ applies-when: "crawler, scraper, forum archive, snapshot of a website, Playwrigh
 - Required behaviour: after each board a reconciliation report compares topics listed with topics stored, and posts stored per topic with the site's own reply count; failed, inaccessible and mismatched items are listed by id. A board is only marked complete when it reconciles or every difference is explained.
 - Verify: a test drops one page from a fixture topic and asserts the report names that topic and the board stays incomplete; a clean fixture reconciles with zero differences.
 - Origin: 2026-11-19_dsl-forum-historical-archive
+
+### WEBARCH-05 A record's identity is derived from the whole scraped row
+- Applies when: stored records are identified by a hash or key built from what a page showed, and are re-fetched later.
+- Edge case: the source adds, renames or hides a column, or changes a value, so every record gets a new identity: the store fills with duplicates and links that carry the old id break.
+- Required behaviour: identity is built from named fields that describe the thing and do not depend on which columns were shown; changeable values are attributes, not identity; a record that already has an id keeps it, and a replaced id stays resolvable.
+- Verify: a test feeds the same record with an extra column, a missing column and a changed attribute and asserts one record with the same id; a second run over unchanged data adds nothing.
+- Origin: 2026-11-30_dsl-item-search-new-fields-and-keywords
+
+### WEBARCH-06 A column the page did not show is read as empty
+- Applies when: the columns or fields a source returns depend on the query, the view or the result set.
+- Edge case: a field that was merely not shown is written as empty over a value already stored.
+- Required behaviour: "not shown" is distinct from "shown and empty"; a field that was not shown changes nothing.
+- Verify: a test applies a page without the column to a record that has the value and asserts the value is kept; a page that shows the column empty is handled as its own case.
+- Origin: 2026-11-30_dsl-item-search-new-fields-and-keywords
+
+### WEBARCH-07 The server clamps or ignores a query value and the crawl does not notice
+- Applies when: a crawl asks for a slice of data by parameter (level, page, date, filter).
+- Edge case: an out-of-range or unsupported value is silently replaced or dropped, so the rows are not the slice that was asked for (level 0 returns level 1).
+- Required behaviour: the crawl checks the page's own statement of the applied filter, or the rows themselves, against the request; a mismatch is "not available", never data for the requested slice.
+- Verify: a test serves a page whose filter echo differs from the request and asserts its rows are not stored under the request and the mismatch is reported.
+- Origin: 2026-11-30_dsl-item-search-new-fields-and-keywords

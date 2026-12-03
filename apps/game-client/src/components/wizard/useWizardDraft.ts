@@ -10,7 +10,7 @@ import {
   type UnmatchedOverride,
 } from '../../features/autoleveling/autoleveling-target-overrides';
 
-export type WizardMode = 'auto_level' | 'dry_run' | 'sightsee';
+export type WizardMode = 'auto_level' | 'dry_run' | 'sightsee' | 'auto_assist';
 
 /** A target row as shown in the Targets step. */
 export interface DraftTarget {

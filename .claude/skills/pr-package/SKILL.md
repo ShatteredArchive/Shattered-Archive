@@ -51,7 +51,22 @@ Repo `C:/Projects/ShatteredArchive`, base branch `release/dev` (the template say
    `.ai-plans/{proposed,active}/*/tech-plan.md` or `.ai-plans-completed/**/*.md` matches the branch or the changed areas, take its Goal.
 6. **Screenshots.** With a work item they are the files in `.pr/<slug>/screenshots/showcase/`; use their `summary.md` captions and skip the
    manifest lookup. Without one, the showcase manifests: `node --input-type=module -e "import {recentShowcase} from 'file:///C:/Projects/Shattered-AI/tools/browser-test/lib/showcase.mjs'; console.log(JSON.stringify(recentShowcase(Date.parse(process.argv[1]))))" <ISO date of the first commit>`. Each entry has feature, file, abs path, caption (`description`), date, branch, commit. Prefer features whose slug appears in a changed path; list the rest and ask which to include when there are more than 6. If the change is UI and there are none, say so: the completion gate should have caught it.
-7. **Verification evidence.** Which of `pnpm lint`, `pnpm test`, `pnpm build`, `pnpm typecheck` were run, and with what result? Only count runs you can point to in this conversation or run now. Offer (AskUserQuestion) to run them scoped to the changed packages (`pnpm --filter <pkg> …`, bounded with `| tail`/`grep`, or through `qdigest.sh` for a full workspace run). Never tick without a result.
+7. **Verification evidence.** Which of lint, tests with coverage, build and typecheck were run, and with what result? Only count runs you can point to in this conversation or run now. Offer (AskUserQuestion) to run them as below. Never tick without a result.
+
+   **How to run them: never one mega runner.** One command per package, one at a time (not in parallel, not wrapped in one script), each
+   logged to the scratchpad and bounded with `grep`/`tail`, so a failure names its package and memory stays flat.
+   - Do not verify with the root `pnpm test`, `pnpm test:coverage`, `pnpm build` or `pnpm -r …`: the repository-wide coverage run has run
+     out of its 8 GB heap. Never call jest by hand (`docs/claude/working-posture.md` → Running tests).
+   - Before the first test run, check free memory and leftover `jest-worker` processes of your own. Leave other projects' processes alone.
+   - Packages to run: every one with changed files, plus those that depend on a changed one.
+   - **ShatteredArchive:** `pnpm build:types`, `pnpm typecheck`, `pnpm lint`. Then per package `pnpm --filter <pkg> test --coverage` (the
+     package script carries `--runInBand`; prefix `NODE_OPTIONS=--max-old-space-size=8192` for game-client) and `pnpm --filter <pkg> build`.
+     Then `pnpm test:guards` if `scripts/` changed, `pnpm check:local-only` (after the game-client build), `pnpm check:private-names`,
+     `pnpm check:manifests`.
+   - **shatteredarchive-mobile** (in `dsl-client`; its `test` script is bare `jest`, so always add `--runInBand`): `pnpm exec tsc --noEmit`,
+     `pnpm lint`, `pnpm test --runInBand --coverage`. It has no `typecheck` script. Its `build` is an Android build behind the emulator
+     guard: run it only when the user asks, otherwise leave the box unticked and say so.
+   - In the body, give counts per package and say that tests and builds were run per touched package.
 
 ## 2. Fill the template
 

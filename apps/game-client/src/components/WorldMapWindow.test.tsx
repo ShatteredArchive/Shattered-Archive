@@ -510,6 +510,39 @@ describe('WorldMapWindow: floors', () => {
     expect(tile('u1')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Up 1' })).toHaveAttribute('aria-pressed', 'true');
   });
+
+  it('takes the player to the room a tile\'s stair arrow leads to, up and back down, on that room\'s floor', async () => {
+    const stairs = areaOf(
+      'stairs',
+      'Stair Town',
+      [
+        { id: 's1', title: 'Foot', x: 0, z: 0, exits: { U: 'lu' } },
+        { id: 's2', title: 'Landing', x: 0, z: 1, exits: { D: 'ld' } },
+      ],
+      [lk('lu', 's1', 'U', 's2'), lk('ld', 's2', 'D', 's1')],
+    );
+    await open(here(stairs, ['s1']));
+    expect(tile('s1')).toBeTruthy();
+    fireEvent.click(picture().querySelector('[data-stairs="up"]')!);
+    expect(tile('s2')).toBeTruthy();
+    expect(tile('s1')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Up 1' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(picture().querySelector('[data-stairs="down"]')!);
+    expect(tile('s1')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ground floor' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('opens the neighbouring area when a stair arrow leads out of this one', async () => {
+    const stairs = areaOf(
+      'stairs',
+      'Stair Town',
+      [{ id: 's1', title: 'Foot', x: 0, z: 0, exits: { U: 'lu' } }],
+      [lk('lu', 's1', 'U', 'far1', true)],
+    );
+    const { api } = await open(here(stairs, ['s1']));
+    await act(async () => void fireEvent.click(picture().querySelector('[data-stairs="up"]')!));
+    await waitFor(() => expect(api.getRoomArea).toHaveBeenCalledWith('far1', expect.anything()));
+  });
 });
 
 describe('WorldMapWindow: settings', () => {

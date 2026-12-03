@@ -57,20 +57,23 @@ Skills read this table to choose files; keep it current whenever a file is added
 | [live-stream-views.md](live-stream-views.md) | LIVESTRM | views that capture a live stream (GMCP, socket output, tailed logs) in memory: buffers, caps, listeners |
 | [work-item-folders.md](work-item-folders.md) | WORKITEM | moving, renaming, closing or signing off plans and work-item folders; closed-incomplete; marking a plan COMPLETE |
 | [public-page-seo.md](public-page-seo.md) | SEO | public Razor views and search engines: titles, meta descriptions, generated page text, sitemaps, per-entity pages |
+| [public-page-content.md](public-page-content.md) | PUBPAGE | wording, hints, tooltips, labels and links on public pages, and what of the Archive's own bookkeeping they show |
 | [command-templates.md](command-templates.md) | CMDTPL | stored command templates with placeholders (`{name}`, `<potion>`) filled in when sent to the game: autopilot buff, fight, in-combat and initiation commands, aliases |
 | [web-archive-crawl.md](web-archive-crawl.md) | WEBARCH | crawler, scraper, forum archive, snapshot of a login-protected website, Playwright session, session id in URLs, raw HTML snapshots, browsing archived third-party HTML, resume after interruption |
-| [automation-run-loops.md](automation-run-loops.md) | RUNLOOP | long-running automation loops (autopilot engine): backstop timers, lap waits, retries and re-arming buffs, pause versus stop, command queue and lag, timers across a dropped connection, a stop-all control, any plugin or agent that sends game commands, typed-input commands, events and text that arrive separately |
+| [automation-run-loops.md](automation-run-loops.md) | RUNLOOP | long-running automation loops (autopilot engine): backstop timers, lap waits, retries and re-arming buffs, pause versus stop, command queue and lag, timers across a dropped connection, a stop-all control, any plugin or agent that sends game commands, typed-input commands, events and text that arrive separately, a new run mode, a fight someone else started |
 | [connection-lifecycle.md](connection-lifecycle.md) | CONNLIFE | live connections (WebSocket, TCP): connect, drop, replace, reconnect, state gated on being connected or learned during a session |
 | [mobile-screen-insets.md](mobile-screen-insets.md) | INSET | React Native modals and pages that draw a header or footer action at a screen edge: status bar, cutout, navigation bar, edge-to-edge, keyboard; a text input with results in landscape |
 | [web-to-app-port.md](web-to-app-port.md) | PORT | porting a web-client feature to the mobile app: events and helper modules the web produces in plugins, the script runtime or other folders; web changes carried over as a patch |
 | [test-environments.md](test-environments.md) | TESTENV | tests that drive a client (browser, emulator, device) against an environment: production defaults, dev settings, sign-in and cloud writes during a test, test accounts |
-| [api-response-caching.md](api-response-caching.md) | APICACHE | a server-side or proxy response cache in front of per-request headers (CORS, Vary) or query parameters; public endpoints read cross-origin |
+| [api-response-caching.md](api-response-caching.md) | APICACHE | a server-side or proxy response cache in front of per-request headers (CORS, Vary) or query parameters; public endpoints read cross-origin; server-rendered fragments cached in the browser |
 | [unread-indicators.md](unread-indicators.md) | UNREAD | unread dots, counts and badges derived from a message list: chat panes, tab badges, last-seen markers, frozen or hidden views |
 | [overlay-layout.md](overlay-layout.md) | OVERLAY | menus, popovers, dropdowns and panels inside a window or viewport that clips them; small window sizes |
 | [push-notifications.md](push-notifications.md) | PUSH | push notification sends (FCM, web push), reminder schedulers, delivery metrics, quiet hours and local-time windows |
 | [optional-services.md](optional-services.md) | OPTSVC | a third-party SDK, uncommitted key or config, or hosted address that a build from source may not have; defaults that point at hosted services |
 | [repo-governance.md](repo-governance.md) | GOV | GitHub rulesets, required checks, CI branch filters, promotion branches, merge methods, approvals, publishing a repository |
 | [privacy-compliance.md](privacy-compliance.md) | PRIVACY | privacy notices, store privacy forms, SDK data collection, permissions, consent, age gates and signals, app store submission |
+| [staged-estimates.md](staged-estimates.md) | STAGED | estimates and calculators over more than one stage (a reclass, level bands): per-stage inputs, typed overrides, a missing stage choice |
+| [search-filters.md](search-filters.md) | FILTER | search filter forms: fields on the page against the server rules, minimum and maximum pairs, sort options, numeric binding, suggestion boxes and their limits |
 
 ## How the skills use it
 
