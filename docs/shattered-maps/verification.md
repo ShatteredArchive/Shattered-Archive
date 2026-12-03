@@ -126,6 +126,11 @@ exists. It also means the number of walked rooms is not the number of rooms the 
 10. **Description text drifts.** About 4% of verified rooms matched only on the start of the description or on the title: compare the first
    100 normalized characters before calling a room changed.
 
+## Bringing the published map up to date from the logs
+
+A separate, later step (2026-11-27): `pnpm audit:rooms` then `apply-audit.mjs`, newest entry wins, older descriptions kept locally. See
+[log-audit.md](log-audit.md).
+
 ## Not done in this check
 
 - Rooms the owner has walked that Azah does not have are counted (by title) but not added to the map: the walk gives no coordinates, so

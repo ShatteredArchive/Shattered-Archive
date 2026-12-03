@@ -149,7 +149,7 @@ describe('buff cards', () => {
     expect(lastPatch(onPatch).buffs).toEqual([SANC]);
   });
 
-  it('the fire-limit and vitals gates edit the row: enable, change stat, direction and percentage (clamped), disable', async () => {
+  it('the fire limit and the condition list edit the row: add, chain a second, choose any of, remove', async () => {
     const { onPatch, rerender } = await mount({ buffs: [ARMOR] as never });
     fireEvent.click(within(screen.getByRole('group', { name: 'Fire limit for buff 1' })).getByRole('button', { name: 'once per round' }));
     expect(lastPatch(onPatch).buffs[0].onceKey).toBe('round');
@@ -158,27 +158,54 @@ describe('buff cards', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'Fire limit for buff 1' })).getByRole('button', { name: 'no limit' }));
     expect(lastPatch(onPatch).buffs[0].onceKey).toBeUndefined();
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Enable vitals gate for buff 1' }));
-    expect(lastPatch(onPatch).buffs[0].vitalsGate).toEqual({ stat: 'hp', op: 'below', pct: 50 });
+    fireEvent.click(screen.getByRole('button', { name: 'Add condition for buff 1' }));
+    expect(lastPatch(onPatch).buffs[0]).toEqual({ ...ARMOR, vitalsGate: { stat: 'hp', op: 'below', pct: 50 } });
 
     const gated = { ...ARMOR, vitalsGate: { stat: 'hp', op: 'below', pct: 50 } };
     rerender(<CombatStep {...props({ onPatch, buffs: [gated] as never })} />);
-    fireEvent.change(screen.getByLabelText('Vitals gate stat for buff 1'), { target: { value: 'mp' } });
-    expect(lastPatch(onPatch).buffs[0].vitalsGate).toEqual({ stat: 'mp', op: 'below', pct: 50 });
-    fireEvent.click(within(screen.getByRole('group', { name: 'Vitals gate direction for buff 1' })).getByRole('button', { name: 'above' }));
-    expect(lastPatch(onPatch).buffs[0].vitalsGate.op).toBe('above');
-    fireEvent.click(within(screen.getByRole('group', { name: 'Vitals gate direction for buff 1' })).getByRole('button', { name: 'below' }));
-    expect(lastPatch(onPatch).buffs[0].vitalsGate.op).toBe('below');
-    fireEvent.change(screen.getByLabelText('Vitals gate percentage for buff 1'), { target: { value: '250' } });
-    expect(lastPatch(onPatch).buffs[0].vitalsGate.pct).toBe(100);
-    fireEvent.change(screen.getByLabelText('Vitals gate percentage for buff 1'), { target: { value: '-5' } });
-    expect(lastPatch(onPatch).buffs[0].vitalsGate.pct).toBe(1);
-    fireEvent.change(screen.getByLabelText('Vitals gate percentage for buff 1'), { target: { value: '' } });
-    expect(lastPatch(onPatch).buffs[0].vitalsGate.pct).toBe(1); // empty reads as 0 -> clamped, never NaN
+    fireEvent.click(screen.getByRole('button', { name: 'Add condition for buff 1' }));
+    const chained = { ...gated, moreConditions: [{ kind: 'vitals', stat: 'hp', op: 'below', pct: 50 }] };
+    expect(lastPatch(onPatch).buffs[0]).toEqual(chained);
 
-    rerender(<CombatStep {...props({ onPatch, buffs: [gated] as never })} />);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Enable vitals gate for buff 1' }));
-    expect(lastPatch(onPatch).buffs[0].vitalsGate).toBeUndefined();
+    rerender(<CombatStep {...props({ onPatch, buffs: [chained] as never })} />);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Condition match for buff 1' })).getByRole('button', { name: 'any of' }));
+    expect(lastPatch(onPatch).buffs[0]).toEqual({ ...chained, conditionMatch: 'any' });
+
+    rerender(<CombatStep {...props({ onPatch, buffs: [{ ...chained, conditionMatch: 'any' }] as never })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove condition 2 for buff 1' }));
+    expect(lastPatch(onPatch).buffs[0]).toEqual(gated); // one condition left: no list and no match mode are stored
+  });
+
+  it('"recast at" writes the ticks left, keeps 0, clamps, and an emptied box removes it', async () => {
+    const { onPatch, rerender } = await mount({ buffs: [ARMOR] as never });
+    const box = () => screen.getByLabelText('Recast at ticks left for buff 1');
+    expect(box()).toHaveValue(null);
+    fireEvent.change(box(), { target: { value: '2' } });
+    expect(lastPatch(onPatch).buffs[0]).toEqual({ ...ARMOR, recastAtTicks: 2 });
+    fireEvent.change(box(), { target: { value: '0' } });
+    expect(lastPatch(onPatch).buffs[0].recastAtTicks).toBe(0);
+    fireEvent.change(box(), { target: { value: '5000' } });
+    expect(lastPatch(onPatch).buffs[0].recastAtTicks).toBe(999);
+    fireEvent.change(box(), { target: { value: '-3' } });
+    expect(lastPatch(onPatch).buffs[0].recastAtTicks).toBe(0);
+    fireEvent.change(box(), { target: { value: '2.7' } });
+    expect(lastPatch(onPatch).buffs[0].recastAtTicks).toBe(2);
+
+    rerender(<CombatStep {...props({ onPatch, buffs: [{ ...ARMOR, recastAtTicks: 3 }] as never })} />);
+    expect(box()).toHaveValue(3);
+    fireEvent.change(box(), { target: { value: '' } });
+    expect(lastPatch(onPatch).buffs[0]).toEqual(ARMOR);
+  });
+
+  it('"recast at" is offered only on a buff checked by its affect, and switching mode drops it but keeps the conditions', async () => {
+    const other = await mount({ buffs: [BERSERK, EVERY] as never });
+    expect(screen.queryByLabelText(/Recast at ticks left/)).toBeNull();
+    other.unmount();
+
+    const row = { ...ARMOR, recastAtTicks: 1, vitalsGate: { stat: 'mp', op: 'above', pct: 20 } };
+    const { onPatch } = await mount({ buffs: [row] as never });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Recast gate for buff 1' })).getByRole('button', { name: 'every round' }));
+    expect(lastPatch(onPatch).buffs[0]).toEqual({ label: 'Armor', cmd: "cast 'armor'", vitalsGate: row.vitalsGate });
   });
 });
 
@@ -245,12 +272,13 @@ describe('fight command rows', () => {
     expect(lastPatch(onPatch).fightCommands).toEqual([BASH]);
   });
 
-  it('the fire-limit and vitals gates edit the fight row', async () => {
+  it('the fire limit and the condition list edit the fight row', async () => {
     const { onPatch } = await mount({ fightCommands: [BASH] as never });
     fireEvent.click(within(screen.getByRole('group', { name: 'Fire limit for fight command 1' })).getByRole('button', { name: 'once per fight' }));
     expect(lastPatch(onPatch).fightCommands[0].onceKey).toBe('fight');
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Enable vitals gate for fight command 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add condition for fight command 1' }));
     expect(lastPatch(onPatch).fightCommands[0].vitalsGate).toEqual({ stat: 'hp', op: 'below', pct: 50 });
+    expect(screen.queryByLabelText(/Recast at ticks left/)).toBeNull();
   });
 
   it('says so when there are none, and needs a class before it offers abilities', async () => {

@@ -2,6 +2,7 @@
 import type { IPluginModule, PluginRuntimeApi } from '@shatteredarchive/types-client';
 import { stripAnsi } from '../../autoleveling/autoleveling-text';
 import { DispatchEvent } from '../../event-emitter/event-dispatcher';
+import { mayStartAutomation } from '../../emergencyStop/emergencyStop';
 
 /**
  * Gourd Helper — tracks your potion gourd inventory.
@@ -211,6 +212,15 @@ export function createGourdPlugin(): IPluginModule {
     };
   }
 
+  // ── Emergency stop ────────────────────────────────────────────────
+
+  /** Ends the scan; gourds already found stay in the list. Quaff, drop, toss and apply are the player's own commands. */
+  function onEmergencyStop(): boolean {
+    if (!scanning) return false;
+    scanning = false;
+    return true;
+  }
+
   // ── onAlias ───────────────────────────────────────────────────────
 
   function onAlias(api: PluginRuntimeApi, input: string): boolean | undefined {
@@ -218,6 +228,10 @@ export function createGourdPlugin(): IPluginModule {
 
     // scan gourds
     if (/^scan\s+gourds$/i.test(t)) {
+      if (!mayStartAutomation()) {
+        api.log('Not started: automation is stopped. Type scan gourds yourself, or resume.');
+        return true;
+      }
       startScan(api);
       return true;
     }
@@ -315,5 +329,6 @@ export function createGourdPlugin(): IPluginModule {
 
     onEnable,
     onAlias,
+    onEmergencyStop,
   };
 }

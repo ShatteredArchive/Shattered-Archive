@@ -27,8 +27,9 @@ import {
 import { BUFF_CATALOG } from '../../features/autoleveling/autoleveling-buff-catalog';
 import { cooldownSecFromLag, refreshTicksFromDuration } from '../../features/autoleveling/autoleveling-lag';
 import { expandCommand, findUnresolvedPlaceholder } from '../../features/autoleveling/autoleveling-command-text';
-import { bandLabel } from '../../features/autoleveling/autoleveling-enemy-condition';
-import { COMBAT_STATE_TEXT } from '../../features/autoleveling/autoleveling-row-text';
+import { COMBAT_STATE_TEXT, RIDING_STATE_TEXT } from '../../features/autoleveling/autoleveling-row-text';
+import { MAX_RECAST_TICKS } from '../../features/autoleveling/autoleveling-types';
+import { ConditionList } from './ConditionList';
 import {
   DEFAULT_REFRESH_TICKS,
   buffRowFromCatalog,
@@ -46,10 +47,8 @@ import type { AutoPilotAbility, AutoPilotClass } from '../../features/autoleveli
 import type {
   AutoLevelAlignment,
   AutoLevelCombatState,
-  AutoLevelEnemyBand,
-  AutoLevelEnemyGate,
   AutoLevelOnceKey,
-  AutoLevelVitalsGate,
+  AutoLevelRidingState,
 } from '../../features/autoleveling/autoleveling-types';
 import HelpInfoButton from '../HelpInfoButton';
 import CombatHelp from './CombatHelp';
@@ -147,12 +146,6 @@ const ReorderButtons: React.FC<{
 const gateOf = (b: BuffRow): BuffGate =>
   b.refreshTicks != null ? 'ticks' : b.affect != null ? 'affect' : 'always';
 
-const VITALS_STATS: readonly { value: AutoLevelVitalsGate['stat']; label: string }[] = [
-  { value: 'hp', label: 'HP' },
-  { value: 'mp', label: 'MP' },
-  { value: 'mv', label: 'Stamina' },
-];
-
 /**
  * Fire-limit toggle (off / once per round / once per fight), shared by buff cards and
  * fight-command rows. "Round" and "fight" are the engine's own definitions — see
@@ -239,143 +232,45 @@ const CombatStateControl: React.FC<{
   </div>
 );
 
-/** The enemy's condition bands as menu entries: the phrase with its percent after it, best condition first. */
-const ENEMY_BANDS: readonly AutoLevelEnemyBand[] = [100, 90, 75, 50, 30, 15, 0];
-
-/**
- * Optional enemy-condition precondition: the game only tells you the enemy's health in words, so the gate compares those phrases
- * (each shown with its percent, which is approximate). Fires only during a fight and, like the own-vitals gate, never blocks
- * before the first condition line has been seen. Together with the own-vitals gate below, both must hold.
- */
-const EnemyGateControl: React.FC<{
-  gate: AutoLevelEnemyGate | undefined;
-  onChange: (g: AutoLevelEnemyGate | undefined) => void;
+/** Attack rows only: some skills need a mount (charge), others are for fighting on foot. The engine decides from GMCP is_riding. */
+const RidingStateControl: React.FC<{
+  value: AutoLevelRidingState | undefined;
+  onChange: (v: AutoLevelRidingState | undefined) => void;
   contextLabel: string;
-}> = ({ gate, onChange, contextLabel }) => (
+}> = ({ value, onChange, contextLabel }) => (
   <div className={styles.gateBar}>
-    <label className={styles.checkInline}>
-      <input
-        type="checkbox"
-        checked={!!gate}
-        onChange={(e) => onChange(e.target.checked ? { op: 'below', band: 50 } : undefined)}
-        aria-label={`Enable enemy condition gate for ${contextLabel}`}
-      />
-      only when the enemy is
-    </label>
-    {gate && (
-      <>
-        <div className={styles.gateSeg} role="group" aria-label={`Enemy condition direction for ${contextLabel}`}>
-          <button
-            type="button"
-            className={`${styles.gateOpt} ${gate.op === 'below' ? styles.gateOptOn : ''}`}
-            aria-pressed={gate.op === 'below'}
-            title="Healthier-looking bands do not count: only when the enemy looks worse than the one you pick."
-            onClick={() => onChange({ ...gate, op: 'below' })}
-          >
-            below
-          </button>
-          <button
-            type="button"
-            className={`${styles.gateOpt} ${gate.op === 'above' ? styles.gateOptOn : ''}`}
-            aria-pressed={gate.op === 'above'}
-            title="Only when the enemy looks better than the one you pick (for example a skill that stops working on a badly wounded enemy)."
-            onClick={() => onChange({ ...gate, op: 'above' })}
-          >
-            above
-          </button>
-        </div>
-        <select
-          className={styles.select}
-          value={gate.band}
-          onChange={(e) => onChange({ ...gate, band: Number(e.target.value) as AutoLevelEnemyBand })}
-          aria-label={`Enemy condition for ${contextLabel}`}
-          title="The game words the enemy's health; the percents are approximate."
-        >
-          {ENEMY_BANDS.map((b) => (
-            <option key={b} value={b}>
-              {bandLabel(b)}
-            </option>
-          ))}
-        </select>
-      </>
-    )}
+    <span className={styles.gateLabel}>mount</span>
+    <div className={styles.gateSeg} role="group" aria-label={`Riding state for ${contextLabel}`}>
+      <button
+        type="button"
+        className={`${styles.gateOpt} ${!value ? styles.gateOptOn : ''}`}
+        aria-pressed={!value}
+        title="Send it whether you are riding or on foot."
+        onClick={() => onChange(undefined)}
+      >
+        all
+      </button>
+      <button
+        type="button"
+        className={`${styles.gateOpt} ${value === 'riding' ? styles.gateOptOn : ''}`}
+        aria-pressed={value === 'riding'}
+        title="Only while you are riding a mount, for example charge."
+        onClick={() => onChange('riding')}
+      >
+        {RIDING_STATE_TEXT.riding}
+      </button>
+      <button
+        type="button"
+        className={`${styles.gateOpt} ${value === 'walking' ? styles.gateOptOn : ''}`}
+        aria-pressed={value === 'walking'}
+        title="Only while you are on foot."
+        onClick={() => onChange('walking')}
+      >
+        {RIDING_STATE_TEXT.walking}
+      </button>
+    </div>
   </div>
 );
-
-/**
- * Optional HP/MP/Stamina percentage precondition, shared by buff cards and fight-command
- * rows — "and" condition on top of whatever else gates the row (recast gate, cooldown).
- */
-const VitalsGateControl: React.FC<{
-  gate: AutoLevelVitalsGate | undefined;
-  onChange: (g: AutoLevelVitalsGate | undefined) => void;
-  contextLabel: string;
-}> = ({ gate, onChange, contextLabel }) => {
-  const enabled = !!gate;
-  return (
-    <div className={styles.gateBar}>
-      <label className={styles.checkInline}>
-        <input
-          type="checkbox"
-          checked={enabled}
-          onChange={(e) => onChange(e.target.checked ? { stat: 'hp', op: 'below', pct: 50 } : undefined)}
-          aria-label={`Enable vitals gate for ${contextLabel}`}
-        />
-        only when
-      </label>
-      {gate && (
-        <>
-          <select
-            className={styles.select}
-            value={gate.stat}
-            onChange={(e) => onChange({ ...gate, stat: e.target.value as AutoLevelVitalsGate['stat'] })}
-            aria-label={`Vitals gate stat for ${contextLabel}`}
-          >
-            {VITALS_STATS.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-          <div className={styles.gateSeg} role="group" aria-label={`Vitals gate direction for ${contextLabel}`}>
-            <button
-              type="button"
-              className={`${styles.gateOpt} ${gate.op === 'below' ? styles.gateOptOn : ''}`}
-              aria-pressed={gate.op === 'below'}
-              onClick={() => onChange({ ...gate, op: 'below' })}
-            >
-              below
-            </button>
-            <button
-              type="button"
-              className={`${styles.gateOpt} ${gate.op === 'above' ? styles.gateOptOn : ''}`}
-              aria-pressed={gate.op === 'above'}
-              onClick={() => onChange({ ...gate, op: 'above' })}
-            >
-              above
-            </button>
-          </div>
-          <span className={styles.inlineField}>
-            <input
-              className={styles.levelInput}
-              type="number"
-              min={1}
-              max={100}
-              step={1}
-              value={gate.pct}
-              onChange={(e) => {
-                const n = Number(e.target.value);
-                onChange({ ...gate, pct: Number.isFinite(n) ? Math.max(1, Math.min(100, Math.round(n))) : gate.pct });
-              }}
-              aria-label={`Vitals gate percentage for ${contextLabel}`}
-            />
-            %
-          </span>
-        </>
-      )}
-    </div>
-  );
-};
 
 interface Props {
   areaSlug: string | null;
@@ -815,8 +710,9 @@ export const CombatStep: React.FC<Props> = ({
         </span>
       </div>
       <p className={styles.fieldHint}>
-        A <strong>round</strong> is one full lap of the area route. Buffs are checked at the top of each lap while{' '}
-        <strong>out of combat</strong> — pick how each one decides it needs a recast.
+        A <strong>round</strong> is one full lap of the area route. Buffs are checked at the top of each lap and after each fight
+        — pick how each one decides it needs a recast. A buff set to <strong>recast at</strong> a number of ticks left is also
+        checked before each step and on each tick.
       </p>
       {buffs.length === 0 && <div className={styles.notice}>No buffs — the run starts fighting straight away.</div>}
       {buffs.map((b, i) => {
@@ -926,6 +822,31 @@ export const CombatStep: React.FC<Props> = ({
                 />
               )}
 
+              {gate === 'affect' && (
+                <span
+                  className={styles.inlineField}
+                  title="Recast while it is still up, once this many game ticks (~40s each) or fewer are left. Empty: only after it drops. 0 is the last tick, which can be short; 1 leaves a full tick to spare."
+                >
+                  recast at
+                  <input
+                    className={styles.levelInput}
+                    type="number"
+                    min={0}
+                    max={MAX_RECAST_TICKS}
+                    step={1}
+                    placeholder="—"
+                    value={b.recastAtTicks ?? ''}
+                    onChange={(e) => {
+                      const text = e.target.value.trim();
+                      const n = Math.floor(Number(text));
+                      updateBuff(i, { recastAtTicks: text === '' ? undefined : Math.max(0, Math.min(MAX_RECAST_TICKS, n)) });
+                    }}
+                    aria-label={`Recast at ticks left for buff ${i + 1}`}
+                  />
+                  ticks left
+                </span>
+              )}
+
               {gate === 'ticks' && (
                 <span className={styles.inlineField}>
                   every
@@ -950,7 +871,7 @@ export const CombatStep: React.FC<Props> = ({
               <div className={styles.buffExtras}>
                 <span
                   className={styles.gateLabel}
-                  title="If the affect drops while you're fighting, run this instead — an item action (quaff/brandish/zap); the spell itself usually can't be recast mid-fight."
+                  title="If the affect drops (or, with 'recast at', is about to) while you're fighting, run this instead — an item action (quaff/brandish/zap)."
                 >
                   In combat
                 </span>
@@ -995,16 +916,7 @@ export const CombatStep: React.FC<Props> = ({
               onChange={(v) => updateBuff(i, { combatState: v })}
               contextLabel={`buff ${i + 1}`}
             />
-            <EnemyGateControl
-              gate={b.enemyGate}
-              onChange={(g) => updateBuff(i, { enemyGate: g })}
-              contextLabel={`buff ${i + 1}`}
-            />
-            <VitalsGateControl
-              gate={b.vitalsGate}
-              onChange={(g) => updateBuff(i, { vitalsGate: g })}
-              contextLabel={`buff ${i + 1}`}
-            />
+            <ConditionList row={b} onChange={(patch) => updateBuff(i, patch)} contextLabel={`buff ${i + 1}`} />
             <OnceGateControl
               value={b.onceKey}
               onChange={(v) => updateBuff(i, { onceKey: v })}
@@ -1110,16 +1022,12 @@ export const CombatStep: React.FC<Props> = ({
                 onChange={(v) => updateFight(i, { combatState: v })}
                 contextLabel={`fight command ${i + 1}`}
               />
-              <EnemyGateControl
-                gate={f.enemyGate}
-                onChange={(g) => updateFight(i, { enemyGate: g })}
+              <RidingStateControl
+                value={f.ridingState}
+                onChange={(v) => updateFight(i, { ridingState: v })}
                 contextLabel={`fight command ${i + 1}`}
               />
-              <VitalsGateControl
-                gate={f.vitalsGate}
-                onChange={(g) => updateFight(i, { vitalsGate: g })}
-                contextLabel={`fight command ${i + 1}`}
-              />
+              <ConditionList row={f} onChange={(patch) => updateFight(i, patch)} contextLabel={`fight command ${i + 1}`} />
               <OnceGateControl
                 value={f.onceKey}
                 onChange={(v) => updateFight(i, { onceKey: v })}

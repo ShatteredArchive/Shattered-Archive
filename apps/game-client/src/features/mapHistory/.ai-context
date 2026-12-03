@@ -1,0 +1,1 @@
+Local-only map description history (the features index): a LOCAL-ONLY feature behind __MAP_HISTORY_LOCAL__; import it only through index.ts. check-local-only guards its marker and route. docs/shattered-maps/log-audit.md.

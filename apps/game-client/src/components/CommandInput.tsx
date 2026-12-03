@@ -4,6 +4,7 @@ import styles from '../styles/CommandInput.module.scss';
 import { useGameCommand } from '../hooks/useGameCommand';
 import { CommandInputProps } from '../types/chat-types/command-input-props';
 import { DispatchEvent } from '../features/event-emitter/event-dispatcher';
+import { EmergencyStopBar } from './EmergencyStopBar';
 
 export const CommandInput: React.FC<CommandInputProps> = ({
   sendRaw,
@@ -89,6 +90,7 @@ export const CommandInput: React.FC<CommandInputProps> = ({
 
   return (
     <div className={styles.commandInputBar}>
+      <EmergencyStopBar />
       <input
         ref={inputRef}
         id="game-command-input"

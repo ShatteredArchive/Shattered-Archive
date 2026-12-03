@@ -6,6 +6,11 @@ describe('classifyFailureLine', () => {
     ["You can't concentrate enough.", 'no-mana'],
     ["You aren't fighting anyone.", 'not-fighting'],
     ['You do not have that potion.', 'no-item'],
+    ['You are already protected.', 'already-up'],
+    ['You are already shifted out of phase.', 'already-up'],
+    ['You are already airborne.', 'already-up'],
+    ['You are already flying.', 'already-up'],
+    ['You are already standing.', null],
   ] as const)('%s is %s', (line, outcome) => expect(classifyFailureLine(line)).toBe(outcome));
 
   it('reads through colour codes, case and spacing', () => {

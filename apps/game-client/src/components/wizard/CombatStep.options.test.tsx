@@ -72,30 +72,31 @@ describe('combat state of a buff row (L8)', () => {
   });
 });
 
-describe('enemy condition gate of a buff row (L12)', () => {
-  it('starts as "below" the 50% phrase, can be switched to above and to another phrase, and unchecking removes it', async () => {
-    const onPatch = await renderStep({ buffs: [BUFF] });
-    fireEvent.click(screen.getByLabelText('Enable enemy condition gate for buff 1'));
+describe('enemy condition of a buff row (L12)', () => {
+  it('choosing "the enemy" for a new condition starts as "below" the 50% phrase', async () => {
+    const onPatch = await renderStep({ buffs: [{ ...BUFF, vitalsGate: { stat: 'hp', op: 'below', pct: 50 } }] });
+    fireEvent.change(screen.getByLabelText('Condition 1 subject for buff 1'), { target: { value: 'enemy' } });
     expect(last(onPatch, 'buffs')[0].enemyGate).toEqual({ op: 'below', band: 50 });
+    expect(last(onPatch, 'buffs')[0]).not.toHaveProperty('vitalsGate');
   });
 
   it('edits an existing gate: direction and phrase', async () => {
     const onPatch = await renderStep({ buffs: [{ ...BUFF, enemyGate: { op: 'below', band: 50 } }] });
-    fireEvent.click(within(screen.getByRole('group', { name: 'Enemy condition direction for buff 1' })).getByRole('button', { name: 'above' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Condition 1 direction for buff 1' })).getByRole('button', { name: 'above' }));
     expect(last(onPatch, 'buffs')[0].enemyGate).toEqual({ op: 'above', band: 50 });
-    fireEvent.change(screen.getByLabelText('Enemy condition for buff 1'), { target: { value: '30' } });
+    fireEvent.change(screen.getByLabelText('Condition 1 enemy condition for buff 1'), { target: { value: '30' } });
     expect(last(onPatch, 'buffs')[0].enemyGate).toEqual({ op: 'below', band: 30 });
   });
 
-  it('unchecking removes the gate from the row', async () => {
+  it('removing it takes the gate off the row', async () => {
     const onPatch = await renderStep({ buffs: [{ ...BUFF, enemyGate: { op: 'above', band: 15 } }] });
-    fireEvent.click(screen.getByLabelText('Enable enemy condition gate for buff 1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove condition 1 for buff 1' }));
     expect(last(onPatch, 'buffs')[0]).not.toHaveProperty('enemyGate');
   });
 
   it('offers the seven phrases, each with its approximate percent after it, best condition first', async () => {
     await renderStep({ buffs: [{ ...BUFF, enemyGate: { op: 'below', band: 50 } }] });
-    const options = within(screen.getByLabelText('Enemy condition for buff 1')).getAllByRole('option');
+    const options = within(screen.getByLabelText('Condition 1 enemy condition for buff 1')).getAllByRole('option');
     expect(options.map((o) => o.textContent)).toEqual([100, 90, 75, 50, 30, 15, 0].map((b) => bandLabel(b as 100)));
     expect(options.every((o) => /\(about \d+%\)$/.test(o.textContent ?? ''))).toBe(true);
   });
@@ -126,16 +127,41 @@ describe('retry switch of an affect buff (item 2)', () => {
 
 describe('fight rows carry the same options', () => {
   it('combat state and enemy gate are written to the fight list', async () => {
-    const onPatch = await renderStep({ fightCommands: [FIGHT] });
+    const onPatch = await renderStep({ fightCommands: [{ ...FIGHT, vitalsGate: { stat: 'mv', op: 'above', pct: 10 } }] });
     fireEvent.click(screen.getByRole('button', { name: 'only in combat' }));
     expect(last(onPatch, 'fightCommands')[0]).toMatchObject({ cmd: 'kick', combatState: 'in' });
-    fireEvent.click(screen.getByLabelText('Enable enemy condition gate for fight command 1'));
-    expect(last(onPatch, 'fightCommands')[0].enemyGate).toEqual({ op: 'below', band: 50 });
+    fireEvent.change(screen.getByLabelText('Condition 1 subject for fight command 1'), { target: { value: 'enemy' } });
+    expect(last(onPatch, 'fightCommands')[0].enemyGate).toEqual({ op: 'above', band: 50 });
   });
 
   it('a fight row has no retry switch', async () => {
     await renderStep({ fightCommands: [FIGHT] });
     expect(screen.queryByLabelText(/Retry until the affect shows/)).toBeNull();
+  });
+});
+
+describe('riding setting of a fight command', () => {
+  it('writes only riding and only walking, and all removes the field', async () => {
+    const onPatch = await renderStep({ fightCommands: [FIGHT] });
+    const group = within(screen.getByRole('group', { name: 'Riding state for fight command 1' }));
+    fireEvent.click(group.getByRole('button', { name: 'only riding' }));
+    expect(last(onPatch, 'fightCommands')[0]).toMatchObject({ cmd: 'kick', ridingState: 'riding' });
+    fireEvent.click(group.getByRole('button', { name: 'only walking' }));
+    expect(last(onPatch, 'fightCommands')[0].ridingState).toBe('walking');
+  });
+
+  it('shows the stored choice as pressed, and all clears it', async () => {
+    const onPatch = await renderStep({ fightCommands: [{ ...FIGHT, ridingState: 'riding' }] });
+    const group = within(screen.getByRole('group', { name: 'Riding state for fight command 1' }));
+    expect(group.getByRole('button', { name: 'only riding' })).toHaveAttribute('aria-pressed', 'true');
+    expect(group.getByRole('button', { name: 'all' })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(group.getByRole('button', { name: 'all' }));
+    expect(last(onPatch, 'fightCommands')[0]).not.toHaveProperty('ridingState');
+  });
+
+  it('is not offered on a buff', async () => {
+    await renderStep({ buffs: [BUFF] });
+    expect(screen.queryByRole('group', { name: /Riding state/ })).toBeNull();
   });
 });
 

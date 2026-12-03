@@ -21,8 +21,11 @@ export type AutoResult =
   | { kind: 'seen' }
   /** The server could not answer (or the window closed): nothing ran by itself and the owner decides. */
   | { kind: 'unavailable' }
-  /** `training`: the focus is Training, so nothing runs by itself whatever the settings say. */
-  | { kind: 'ask'; reason: PolicyReason | 'training' }
+  /**
+   * `training`: the focus is Training, so nothing runs by itself whatever the settings say. `emergency-stop`: the player stopped
+   * all automation and has not resumed it.
+   */
+  | { kind: 'ask'; reason: PolicyReason | 'training' | 'emergency-stop' }
   | { kind: 'escalated'; reason: PolicyReason; filed: boolean }
   | { kind: 'ran'; entry: ReviewLogEntry }
   | { kind: 'refused'; refused: GateRefusal; entry: ReviewLogEntry };
@@ -37,6 +40,8 @@ export interface AutoApproverOptions {
    * switching to Training stops a command that was about to run.
    */
   focus: () => Focus;
+  /** Whether the player's emergency stop holds, read at the same moment as the focus. The owner's own Approve is not affected. */
+  held: () => boolean;
   /** Read at each call, so the window closing stops anything not yet sent. */
   signal: () => AbortSignal;
   now?: () => number;
@@ -115,6 +120,7 @@ export function createAutoApprover(options: AutoApproverOptions): AutoApprover {
       // outcome.outcome === 'auto'. In Training the owner answers everything: the rule that would have run it is not used, and the
       // suggestion stays for approval. (Read again here, not only at the start: the owner may have switched while the server answered.)
       if (options.focus() === 'training') return { kind: 'ask', reason: 'training' };
+      if (options.held()) return { kind: 'ask', reason: 'emergency-stop' };
       const rule = outcome.ruleId as string; // always set for an `auto` answer
       const sent = options.gate.send(suggestion.command);
       const at = now();

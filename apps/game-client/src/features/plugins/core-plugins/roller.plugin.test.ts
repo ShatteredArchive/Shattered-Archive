@@ -1,6 +1,7 @@
 // apps\game-client\src\features\plugins\core-plugins\roller.plugin.test.ts
 import type { HudWidgetContent, PluginRuntimeApi } from '@shatteredarchive/types-client';
 import { createRollerPlugin } from './roller.plugin';
+import { holdEmergencyStopForTests, releaseEmergencyStop, resetEmergencyStopForTests } from '../../emergencyStop/emergencyStop';
 import { RollStats, formatRollStats } from './roller-stats';
 
 const RAW = 'shatteredarchive:raw-data';
@@ -431,5 +432,25 @@ describe('roller plugin when one stat is unreadable in the roll line', () => {
     line(`${text}\r\n`);
     prompt();
     expect(sent).toEqual(['N']);
+  });
+});
+
+describe('under the emergency stop', () => {
+  afterEach(() => resetEmergencyStopForTests());
+
+  it('does not answer the prompt while held, still counts the roll, and answers again once resumed', () => {
+    const t = setup();
+    holdEmergencyStopForTests();
+
+    t.roll(50, 50, 50, 50, 50);
+
+    expect(t.sent).toEqual([]);
+    expect(t.logs.some((l) => l.includes('[Roller] Total'))).toBe(true);
+    expect(t.lastHud().content?.label).toBe('Rolls 1');
+
+    releaseEmergencyStop();
+    t.roll(50, 50, 50, 50, 50);
+
+    expect(t.sent).toEqual(['Y']);
   });
 });

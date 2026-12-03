@@ -53,12 +53,20 @@ export type BuffGateMode = 'affect' | 'ticks' | 'always';
 
 /**
  * The row after the player switches its recast mode. Built by spreading the existing row and removing only what belongs to the
- * old mode alone (`affect`, `refreshTicks`, `inCombatCmd`, `holdNearLevel`), so every other field - the vitals and enemy gates,
- * the fire limit, the combat state, the retry switch, `disabled`, `unverified` and any field added later - survives a switch
- * (SETTINGS-07). It used to be rebuilt from named fields and silently dropped `vitalsGate` and `onceKey`.
+ * old mode alone (`affect`, `refreshTicks`, `inCombatCmd`, `holdNearLevel`, `recastAtTicks`), so every other field - the
+ * vitals and enemy gates, the condition chain, the fire limit, the combat state, the retry switch, `disabled`, `unverified`
+ * and any field added later - survives a switch (SETTINGS-07). It used to be rebuilt from named fields and silently dropped
+ * `vitalsGate` and `onceKey`.
  */
 export function buffRowForGate(b: BuffRow, gate: BuffGateMode): BuffRow {
-  const { affect: _affect, refreshTicks: _ticks, inCombatCmd: _inCombat, holdNearLevel: _hold, ...common } = b;
+  const {
+    affect: _affect,
+    refreshTicks: _ticks,
+    inCombatCmd: _inCombat,
+    holdNearLevel: _hold,
+    recastAtTicks: _recast,
+    ...common
+  } = b;
   if (gate === 'ticks') return { ...common, refreshTicks: b.refreshTicks ?? DEFAULT_REFRESH_TICKS };
   if (gate === 'always') return { ...common };
   // 'affect' keeps the affect name and the in-combat / hold extras
@@ -67,6 +75,7 @@ export function buffRowForGate(b: BuffRow, gate: BuffGateMode): BuffRow {
     affect: b.affect ?? '',
     ...(b.inCombatCmd ? { inCombatCmd: b.inCombatCmd } : {}),
     ...(b.holdNearLevel ? { holdNearLevel: true } : {}),
+    ...(b.recastAtTicks != null ? { recastAtTicks: b.recastAtTicks } : {}),
   };
 }
 

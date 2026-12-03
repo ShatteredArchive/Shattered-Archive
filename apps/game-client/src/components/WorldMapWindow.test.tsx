@@ -8,6 +8,7 @@ import { MIN_SCALE, polygonCenter } from '../features/worldmap/viewport';
 import { __resetForTests as resetRoomData, setRoomData } from '../features/room/roomDataStore';
 import { DispatchEvent } from '../features/event-emitter/event-dispatcher';
 import * as sharedModule from '../features/worldmap/useWorldMap';
+import { movementTracker } from '../features/movement/movementTracker';
 import { __resetMapWorldsForTests, registerMapWorld, setActiveMapWorld } from '../features/worldmap/world';
 import { useWindowLayer } from '../hooks/useWindowLayer';
 import WorldMapWindow from './WorldMapWindow';
@@ -94,13 +95,11 @@ const forest = () =>
     [],
   );
 
-const here = (area: LoadedArea, roomIds: string[], z = 0, exact = true): Location => ({
-  status: 'located',
-  area,
-  roomIds,
-  z,
-  exact,
-});
+const here = (area: LoadedArea, roomIds: string[], z = 0, exact = true): Location => {
+  const sure = roomIds.length === 1 && exact;
+  const rooms = roomIds.map((id) => ({ id, confidence: sure ? 1 : roomIds.length > 1 ? 1 / roomIds.length : 0.6 }));
+  return { status: 'located', area, roomIds, rooms, z, exact, sure };
+};
 const ok = <T,>(value: T): ApiResult<T> => ({ ok: true, value });
 const fail = (error: Extract<ApiResult<unknown>, { ok: false }>['error']): ApiResult<never> => ({ ok: false, error });
 
@@ -125,6 +124,7 @@ function makeApi(
     getArea: jest.fn(async (id: string) =>
       areas[id] ? ok(areas[id]) : fail({ kind: 'http', status: 404, message: 'No such area' }),
     ),
+    getLook: jest.fn(async (id: string) => ok({ roomId: id, title: 'Looked', rawDescription: 'What is here.', source: 'map' as const })),
   };
   return api as typeof api & WorldMapApi;
 }
@@ -133,7 +133,7 @@ function sessionOf(...answers: (Location | null)[]): WorldMapSession & { observe
   const observe = jest.fn();
   answers.forEach((a) => observe.mockResolvedValueOnce(a));
   observe.mockResolvedValue(answers[answers.length - 1]);
-  return { observe, reset: jest.fn() } as unknown as WorldMapSession & { observe: jest.Mock };
+  return { observe, setHere: jest.fn(), reset: jest.fn() } as unknown as WorldMapSession & { observe: jest.Mock };
 }
 
 let store: SettingsStore;
@@ -172,8 +172,20 @@ const pointer = (
   target: Element = viewport(),
 ) => act(() => void target.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true })));
 const BOX = { width: 460, height: 310 }; // the fallback box the window uses when the browser has not laid it out (jsdom)
+const OPENING_SCALE = 0.7;
+/** The view a newly opened area has: the room in the middle, at the opening zoom. */
+function expectCentred(centre: { x: number; y: number }): void {
+  expect(poseOf().scale).toBe(OPENING_SCALE);
+  expect(poseOf().x).toBeCloseTo(BOX.width / 2 - centre.x * OPENING_SCALE);
+  expect(poseOf().y).toBeCloseTo(BOX.height / 2 - centre.y * OPENING_SCALE);
+}
+
+// the window follows room arrivals, which the app's movement tracker makes out of game:room-data
+let unbindTracker: () => void;
+afterEach(() => unbindTracker());
 
 beforeEach(() => {
+  unbindTracker = movementTracker.bind();
   jest.clearAllMocks();
   resetRoomData();
   window.localStorage.clear();
@@ -250,13 +262,13 @@ describe('WorldMapWindow: following the player', () => {
     expect(tile('r1').getAttribute('data-current')).toBe('true');
     expect(tile('r2').hasAttribute('data-current')).toBe(false);
     const centre = polygonCenter(tile('r1').getAttribute('points'))!;
-    expect(poseOf()).toEqual({ scale: 1, x: BOX.width / 2 - centre.x, y: BOX.height / 2 - centre.y });
+    expectCentred(centre);
   });
 
   it('marks every room that looks alike and says so', async () => {
     await open(here(town(), ['r1', 'r2']));
     expect(picture().querySelectorAll('[data-current="true"]')).toHaveLength(2);
-    expect(statusLine()).toContain('One of 2 rooms that look alike');
+    expect(statusLine()).toContain('One of 2 rooms (the biggest chance is the tightest dot)');
   });
 
   it('says "probably" when only the title matched', async () => {
@@ -437,10 +449,10 @@ describe('WorldMapWindow: pan and zoom', () => {
     fireEvent.keyDown(win, { key: 'ArrowUp' });
     expect(poseOf()).toMatchObject({ x: start.x, y: start.y });
     fireEvent.keyDown(win, { key: '+' });
-    expect(poseOf().scale).toBeCloseTo(1.25);
+    expect(poseOf().scale).toBeCloseTo(OPENING_SCALE * 1.25);
     fireEvent.keyDown(win, { key: '=' });
     fireEvent.keyDown(win, { key: '-' });
-    expect(poseOf().scale).toBeCloseTo(1.25);
+    expect(poseOf().scale).toBeCloseTo(OPENING_SCALE * 1.25);
     fireEvent.keyDown(win, { key: 'PageUp' });
     expect(tile('u1')).toBeTruthy();
     fireEvent.keyDown(win, { key: 'PageUp' }); // already the top floor
@@ -536,7 +548,7 @@ describe('WorldMapWindow: settings', () => {
     expect(screen.queryByLabelText('Squares')).toBeNull();
     expect(picture().querySelector('svg')).toHaveAttribute('data-layout', 'grid');
     expect(tile('r1').getAttribute('points')!.trim().split(/\s+/)).toHaveLength(8);
-    const names = () => picture().querySelectorAll('text[fill="#222"]').length; // the room names are the dark texts (the exit chips write their glyph in the colour of the link)
+    const names = () => picture().querySelectorAll('text[fill="#e8eaee"]').length; // the room names are the light texts of the dark picture (the exit chips write their glyph in the colour of the link)
     expect(names()).toBeGreaterThan(0);
     fireEvent.click(screen.getByLabelText('Room names'));
     expect(names()).toBe(0);
@@ -551,7 +563,7 @@ describe('WorldMapWindow: settings', () => {
     fireEvent.click(screen.getByLabelText('Room names'));
     expect(tile('r1').getAttribute('data-current')).toBe('true');
     const centre = polygonCenter(tile('r1').getAttribute('points'))!;
-    expect(poseOf().x).toBeCloseTo(BOX.width / 2 - centre.x);
+    expect(poseOf().x).toBeCloseTo(BOX.width / 2 - centre.x * OPENING_SCALE);
   });
 });
 
@@ -596,8 +608,8 @@ describe('WorldMapWindow: neighbouring areas', () => {
     expect(statusLine()).toContain('Looking at Deep Forest · Ground floor');
     expect(tile('far1')).toBeTruthy();
     const centre = polygonCenter(tile('far1').getAttribute('points'))!;
-    expect(poseOf().scale).toBe(1);
-    expect(poseOf().x).toBeCloseTo(BOX.width / 2 - centre.x);
+    expect(poseOf().scale).toBe(OPENING_SCALE);
+    expect(poseOf().x).toBeCloseTo(BOX.width / 2 - centre.x * OPENING_SCALE);
     expect(tile('far1').hasAttribute('data-current')).toBe(false);
     const back = screen.getByRole('button', { name: 'Looking at Deep Forest · Reset view' });
     await act(async () => void fireEvent.click(back));
@@ -792,8 +804,8 @@ describe('WorldMapWindow: edges', () => {
     const height = jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
     await open();
     const centre = polygonCenter(tile('r1').getAttribute('points'))!;
-    expect(poseOf().x).toBeCloseTo(400 - centre.x);
-    expect(poseOf().y).toBeCloseTo(300 - centre.y);
+    expect(poseOf().x).toBeCloseTo(400 - centre.x * OPENING_SCALE);
+    expect(poseOf().y).toBeCloseTo(300 - centre.y * OPENING_SCALE);
     width.mockRestore();
     height.mockRestore();
   });
@@ -898,7 +910,7 @@ describe('WorldMapWindow: edges', () => {
     pointer('pointerup', 80, 70);
     fireEvent.click(screen.getByRole('button', { name: 'Reset view' }));
     const centre = polygonCenter(tile('r1').getAttribute('points'))!;
-    expect(poseOf()).toEqual({ scale: 1, x: BOX.width / 2 - centre.x, y: BOX.height / 2 - centre.y });
+    expectCentred(centre);
     fireEvent.click(screen.getByRole('button', { name: 'Up 1' }));
     fireEvent.click(screen.getByRole('button', { name: 'Centre on me' }));
     expect(tile('r1')).toBeTruthy();
@@ -999,7 +1011,7 @@ describe('WorldMapWindow: adding a room', () => {
   it('offers to add the room the player is in when it is not on the map, and opens the panel for that room', async () => {
     setRoomData({ room: 'The House of Arms', sector: 'inside', exits: ['north'] });
     await open({ status: 'unmapped' }, { api: withPanelApi(), withRoom: false });
-    DispatchEvent('game:room-data', { room: 'The House of Arms', sector: 'inside', exits: ['north'] });
+    await act(async () => void DispatchEvent('game:room-data', { room: 'The House of Arms', sector: 'inside', exits: ['north'] }));
     const button = await screen.findByRole('button', { name: 'Add this room…' });
     fireEvent.click(button);
     expect(panel()).toBeInTheDocument();
@@ -1048,9 +1060,13 @@ describe('WorldMapWindow: adding a room', () => {
     const api = withPanelApi();
     render(<WorldMapWindow isOpen onClose={onClose} session={session} api={api} settings={store} layers={layers} />);
     await act(async () => undefined);
-    DispatchEvent('game:room-data', { room: 'The House of Arms', exits: [] });
+    await act(async () => void DispatchEvent('game:room-data', { room: 'The House of Arms', exits: [] }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add this room…' }));
     await waitFor(() => expect((screen.getByLabelText('Area') as HTMLSelectElement).value).toBe('__new__'));
+    // the places to choose from arrive after the panel opens
+    await waitFor(() =>
+      expect((screen.getByLabelText('Continent') as HTMLSelectElement).querySelector('option[value="c1"]')).not.toBeNull(),
+    );
     fireEvent.change(screen.getByLabelText('Continent'), { target: { value: 'c1' } });
     await waitFor(() => expect((screen.getByLabelText('Area') as HTMLSelectElement).value).toBe('town'));
     await waitFor(() => expect((screen.getByLabelText('Subzone') as HTMLSelectElement).value).toBe('town-main'));
@@ -1067,7 +1083,7 @@ describe('WorldMapWindow: adding a room the game gave no exits for', () => {
     api.search.mockResolvedValue(ok({ versionId: 'v1', q: '', total: 0, results: [] }));
     setRoomData({ room: 'Dark Room' });
     await open({ status: 'unmapped' }, { api, withRoom: false });
-    DispatchEvent('game:room-data', { room: 'Dark Room' });
+    await act(async () => void DispatchEvent('game:room-data', { room: 'Dark Room' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add this room…' }));
     expect(await screen.findByText('The game showed no exits here.')).toBeInTheDocument();
   });
@@ -1358,10 +1374,13 @@ describe('WorldMapWindow: the "you are here" dot', () => {
     expect(toggle()).toBeEnabled();
   });
 
-  it('is drawn on top of the picture and never catches a click', async () => {
+  it('is drawn over the tiles and under the labels layer, where the stair arrows are, and never catches a click', async () => {
     await open();
     const svg = picture().querySelector('svg')!;
-    expect(svg.lastElementChild).toBe(dots()[0]);
+    const layers = Array.from(svg.children);
+    const labels = svg.querySelector('g[data-layer="labels"]')!;
+    expect(layers.indexOf(dots()[0])).toBeGreaterThan(layers.indexOf(svg.querySelector('g[data-layer="tiles"]')!));
+    expect(dots()[0].nextElementSibling).toBe(labels);
     expect(dots()[0].getAttribute('pointer-events')).toBe('none');
   });
 
@@ -1387,14 +1406,49 @@ describe('WorldMapWindow: the "you are here" dot', () => {
     expect(toggle()).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('is fainter when it is only probably this room, and on every room that looks alike', async () => {
-    const first = await open(here(town(), ['r1'], 0, false));
-    expect(dots()).toHaveLength(1);
-    expect(dots()[0].getAttribute('opacity')).toBe('0.6');
-    first.unmount();
+  it('is wider and fainter the less sure it is, on every room the player could be in', async () => {
+    const sure = await open(here(town(), ['r1']));
+    const tight = Number(dots()[0].getAttribute('r'));
+    sure.unmount();
+    const probably = await open(here(town(), ['r1'], 0, false));
+    expect(statusLine()).toContain('You are probably here');
+    expect(Number(dots()[0].getAttribute('opacity'))).toBeCloseTo(0.74);
+    expect(Number(dots()[0].getAttribute('r'))).toBeGreaterThan(tight);
+    probably.unmount();
     await open(here(town(), ['r1', 'r2']));
     expect(dots().map((d) => d.getAttribute('data-you-are-here'))).toEqual(['r1', 'r2']);
-    expect(dots().every((d) => d.getAttribute('opacity') === '0.6')).toBe(true);
+    for (const dot of dots()) expect(Number(dot.getAttribute('opacity'))).toBeCloseTo(0.675);
+  });
+
+  it('draws the likeliest room tightest, and none for a room that is hardly possible', async () => {
+    const area = town();
+    await open({
+      status: 'located',
+      area,
+      roomIds: ['r1', 'r2'],
+      rooms: [
+        { id: 'r1', confidence: 0.9 },
+        { id: 'r2', confidence: 0.01 },
+      ],
+      z: 0,
+      exact: true,
+      sure: false,
+    });
+    expect(dots().map((d) => d.getAttribute('data-you-are-here'))).toEqual(['r1']);
+    expect(picture().querySelectorAll('[data-current="true"]')).toHaveLength(2); // both are still outlined
+  });
+
+  it('sits below the middle of a tile with stairs when sure, so the arrows stay readable', async () => {
+    const climb = () =>
+      areaOf('climb', 'Climb', [{ id: 's1', title: 'Foot of the Stair', x: 0, z: 0, exits: { U: 'up' } }], [
+        lk('up', 's1', 'U', null),
+      ]);
+    const sure = await open(here(climb(), ['s1']));
+    const centre = polygonCenter(tile('s1').getAttribute('points'))!;
+    expect(Number(dots()[0].getAttribute('cy'))).toBeGreaterThan(centre.y);
+    sure.unmount();
+    await open(here(climb(), ['s1'], 0, false));
+    expect(Number(dots()[0].getAttribute('cy'))).toBe(centre.y); // a wide faint dot stays on the middle
   });
 
   it('is not drawn when the player is on no room of the map, and the button still works as a setting', async () => {
@@ -1436,5 +1490,322 @@ describe('WorldMapWindow: the "you are here" dot', () => {
     await act(async () => void DispatchEvent('game:room-data', { room: 'Mill Road', exits: [] }));
     await waitFor(() => expect(dots()[0]?.getAttribute('data-you-are-here')).toBe('r2'));
     expect(dots()).toHaveLength(1);
+  });
+});
+
+describe('WorldMapWindow: following floors and "I am here"', () => {
+  const press = async (name: string) => act(async () => void fireEvent.click(screen.getByRole('button', { name })));
+  const clickRoom = (id: string) => act(() => void fireEvent.click(tile(id)));
+
+  it('shows the floor the player moves to, even after another floor was picked to look at', async () => {
+    const shared = town();
+    const session = sessionOf(here(shared, ['r1']), here(shared, ['u1'], 1));
+    await open(undefined, { session });
+    await press('Down 1');
+    expect(tile('d1')).toBeTruthy();
+    expect(statusLine()).toContain('Down 1');
+    await act(async () => void DispatchEvent('game:room-data', { room: 'Attic', exits: [] }));
+    await waitFor(() => expect(tile('u1')).toBeTruthy());
+    expect(statusLine()).toContain('Up 1');
+    expect(tile('d1')).toBeFalsy();
+  });
+
+  it('keeps the picked floor while the player stays on theirs', async () => {
+    const shared = town();
+    const session = sessionOf(here(shared, ['r1']), here(shared, ['r2']));
+    await open(undefined, { session });
+    await press('Down 1');
+    await act(async () => void DispatchEvent('game:room-data', { room: 'Mill Road', exits: [] }));
+    expect(tile('d1')).toBeTruthy();
+  });
+
+  it('takes the player’s word for the selected room', async () => {
+    const shared = town();
+    const session = sessionOf(here(shared, ['r1', 'r2']));
+    (session.setHere as jest.Mock).mockReturnValue(here(shared, ['r2']));
+    await open(undefined, { session });
+    expect(screen.queryByRole('button', { name: 'I am here' })).toBeNull();
+    clickRoom('r2');
+    await press('I am here');
+    expect(session.setHere).toHaveBeenCalledWith(shared, 'r2');
+    await waitFor(() => expect(statusLine()).toContain('You are here'));
+    expect(screen.queryByRole('button', { name: 'I am here' })).toBeNull();
+  });
+
+  it('says why a room cannot be the one the player is in, and changes nothing', async () => {
+    const shared = town();
+    const session = sessionOf(here(shared, ['r1']));
+    (session.setHere as jest.Mock).mockReturnValue(null);
+    await open(undefined, { session });
+    clickRoom('r2');
+    await press('I am here');
+    await waitFor(() => expect(statusLine()).toContain('The room you are in has a different name.'));
+    expect(Array.from(picture().querySelectorAll('[data-you-are-here]')).map((d) => d.getAttribute('data-you-are-here'))).toEqual(['r1']);
+    clickRoom('r1'); // selecting again replaces the message
+    expect(statusLine()).toContain('Market Square');
+  });
+});
+
+describe('WorldMapWindow: fog with less sure visits', () => {
+  it('draws a room visited without certainty fainter, and a surely visited one solid', async () => {
+    const { createVisitStore } = await import('../features/worldmap/fog/visits');
+    const { memoryKvStore } = await import('../features/autoleveling/autoleveling-idb');
+    const visits = createVisitStore(memoryKvStore());
+    const scope = { world: 'dsl', account: 'local', character: '' };
+    await visits.record(scope, 'r1');
+    await visits.record(scope, 'r2', 0.5);
+    store.set({ fog: 'user' });
+    render(<WorldMapWindow isOpen onClose={onClose} session={sessionOf(here(town(), ['r1']))} api={makeApi()} settings={store} visits={visits} />);
+    await act(async () => void DispatchEvent('game:room-data', { room: 'Market Square', exits: [] }));
+    await waitFor(() => expect(tile('r2')?.getAttribute('data-certainty')).toBe('0.5'));
+    expect(tile('r2').getAttribute('opacity')).toBe('0.65');
+    expect(tile('r1').hasAttribute('data-certainty')).toBe(false);
+    expect(tile('u1')).toBeFalsy(); // never visited: not drawn
+    await act(async () => void (await visits.record(scope, 'r2')));
+    await waitFor(() => expect(tile('r2').hasAttribute('data-certainty')).toBe(false));
+  });
+});
+
+describe('WorldMapWindow: legend, areas, selection and the tip', () => {
+  const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const clickRoom = (id: string) => act(() => void fireEvent.click(tile(id)));
+  const selected = () => Array.from(picture().querySelectorAll('[data-selected]')).map((el) => el.getAttribute('data-room'));
+  // two rooms whose exit does not lead straight on: the renderer marks the picture as tangled
+  const maze = () =>
+    areaOf(
+      'maze',
+      'Maze',
+      [
+        { id: 'm1', title: 'Twist', x: 0, z: 0, exits: { N: 'ml' } },
+        { id: 'm2', title: 'Turn', x: 1, z: 0 },
+      ],
+      [lk('ml', 'm1', 'N', 'm2')],
+    );
+  const forestListed = () => {
+    const api = makeApi();
+    api.getIndex.mockResolvedValue(
+      ok({
+        available: true,
+        versionId: 'v1',
+        credits: [],
+        continents: [{ id: 'c1', name: 'Land', areas: 1, rooms: 2 }],
+        areas: [{ id: 'forest', name: 'Deep Forest', continentId: 'c1', rooms: 2 }],
+      }),
+    );
+    return api;
+  };
+
+  it('draws the picture for a dark surface', async () => {
+    await open();
+    expect(picture().querySelector('text[fill="#e8eaee"]')).not.toBeNull();
+  });
+
+  it('opens the legend and the area list one at a time, and Escape closes the open one first', async () => {
+    await open(undefined, { api: forestListed() });
+    click('Legend');
+    expect(screen.getByRole('group', { name: 'Map legend' })).toBeInTheDocument();
+    click('Browse areas');
+    expect(screen.queryByRole('group', { name: 'Map legend' })).toBeNull();
+    expect(screen.getByRole('group', { name: 'Areas' })).toBeInTheDocument();
+    const pose = poseOf();
+    fireEvent.keyDown(viewport(), { key: 'ArrowLeft' });
+    expect(poseOf()).toEqual(pose);
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Map' }), { key: 'Escape' });
+    expect(screen.queryByRole('group', { name: 'Areas' })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    click('Browse areas');
+    click('Browse areas');
+    expect(screen.queryByRole('group', { name: 'Areas' })).toBeNull();
+    click('Legend');
+    click('Close the legend');
+    expect(screen.queryByRole('group', { name: 'Map legend' })).toBeNull();
+    click('Browse areas');
+    click('Close the area list');
+    expect(screen.queryByRole('group', { name: 'Areas' })).toBeNull();
+  });
+
+  it('looks at an area chosen from the list, on its ground floor, and comes back with Reset view', async () => {
+    await open(undefined, { api: forestListed() });
+    click('Browse areas');
+    const choice = await screen.findByRole('button', { name: 'Deep Forest' });
+    await act(async () => void fireEvent.click(choice));
+    expect(screen.queryByRole('group', { name: 'Areas' })).toBeNull();
+    expect(tile('far1')).toBeTruthy();
+    expect(statusLine()).toContain('Looking at Deep Forest · Ground floor');
+    click('Looking at Deep Forest · Reset view');
+    expect(tile('r1')).toBeTruthy();
+  });
+
+  it('shows an area chosen from the list while it does not know where the player is', async () => {
+    await open({ status: 'unmapped' }, { api: forestListed() });
+    expect(screen.queryByTestId('world-map-picture')).toBeNull();
+    click('Browse areas');
+    const choice = await screen.findByRole('button', { name: 'Deep Forest' });
+    expect(choice).toHaveAttribute('aria-current', 'false');
+    await act(async () => void fireEvent.click(choice));
+    expect(tile('far1')).toBeTruthy();
+    expect(statusLine()).toContain('Looking at Deep Forest');
+  });
+
+  it('opens an area that has no ground floor on its lowest one', async () => {
+    const upstairs = areaOf('forest', 'Deep Forest', [{ id: 'far9', title: 'Treetops', x: 0, z: 2 }], [], []);
+    const api = forestListed();
+    api.getArea.mockImplementation(async (id: string) => (id === 'forest' ? ok(upstairs) : ok(town())));
+    await open(undefined, { api });
+    click('Browse areas');
+    const choice = await screen.findByRole('button', { name: 'Deep Forest' });
+    await act(async () => void fireEvent.click(choice));
+    expect(tile('far9')).toBeTruthy();
+    expect(statusLine()).toContain('Up 2');
+  });
+
+  it('lists every area under fog, but draws a chosen one fogged', async () => {
+    const { createVisitStore } = await import('../features/worldmap/fog/visits');
+    const { memoryKvStore } = await import('../features/autoleveling/autoleveling-idb');
+    store.set({ fog: 'user' });
+    render(
+      <WorldMapWindow
+        isOpen
+        onClose={onClose}
+        session={sessionOf(here(town(), ['r1']))}
+        api={forestListed()}
+        settings={store}
+        visits={createVisitStore(memoryKvStore())}
+      />,
+    );
+    await act(async () => void DispatchEvent('game:room-data', { room: 'Market Square', exits: [] }));
+    click('Browse areas');
+    const choice = await screen.findByRole('button', { name: 'Deep Forest' });
+    await act(async () => void fireEvent.click(choice));
+    expect(tile('far1')).toBeFalsy();
+    expect(screen.queryByText('Mossy Path')).toBeNull();
+  });
+
+  it('rings the clicked room, lets it go on a second click, and a drag does not toggle it', async () => {
+    await open();
+    clickRoom('r2');
+    expect(selected()).toEqual(['r2']);
+    expect(statusLine()).toContain('Mill Road');
+    pointer('pointerdown', 100, 100, tile('r2'));
+    pointer('pointermove', 140, 100);
+    pointer('pointerup', 140, 100);
+    clickRoom('r2'); // the click that ends a drag
+    expect(selected()).toEqual(['r2']);
+    clickRoom('r2');
+    expect(selected()).toEqual([]);
+    expect(statusLine()).not.toContain('Mill Road');
+    clickRoom('r1');
+    clickRoom('r2');
+    expect(selected()).toEqual(['r2']);
+  });
+
+  it('draws out the selected room’s tangled exit, and clears it with the selection', async () => {
+    await open(here(maze(), ['m1']));
+    clickRoom('m1');
+    expect(picture().querySelector('[data-layer="trace"]')).not.toBeNull();
+    clickRoom('m1');
+    expect(picture().querySelector('[data-layer="trace"]')).toBeNull();
+  });
+
+  it('shows the tip on the first tangled map, and never again once a room is clicked', async () => {
+    await open(here(maze(), ['m1']));
+    expect(screen.getByRole('note', { name: 'About tangled exits' })).toBeInTheDocument();
+    click('Legend');
+    expect(screen.queryByRole('note')).toBeNull(); // out of the way of a panel
+    click('Legend');
+    clickRoom('m2');
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(store.get().tutorialSeen).toBe(true);
+  });
+
+  it('puts the tip away with its button, and the gear brings it back', async () => {
+    await open(here(maze(), ['m1']));
+    click('Got it');
+    expect(store.get().tutorialSeen).toBe(true);
+    click('Map settings');
+    click('Show the tips again');
+    expect(store.get().tutorialSeen).toBe(false);
+    expect(screen.getByRole('button', { name: 'Show the tips again' })).toBeDisabled();
+    click('Map settings');
+    expect(screen.getByRole('note', { name: 'About tangled exits' })).toBeInTheDocument();
+  });
+
+  it('shows no tip on a map without tangled exits', async () => {
+    const straight = areaOf(
+      'straight',
+      'Straight',
+      [
+        { id: 's1', title: 'West End', x: 0, z: 0, exits: { E: 'sl' } },
+        { id: 's2', title: 'East End', x: 1, z: 0 },
+      ],
+      [lk('sl', 's1', 'E', 's2')],
+    );
+    await open(here(straight, ['s1']));
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(store.get().tutorialSeen).toBe(false);
+  });
+});
+
+describe('WorldMapWindow: past the edge, and the room’s description', () => {
+  // two rooms with one exit out of the area, to a room of the Deep Forest
+  const edge = () => ({
+    ...areaOf(
+      'town',
+      'Old Town',
+      [
+        { id: 'r1', title: 'Square', x: 0, z: 0, exits: { E: 'l1', N: 'l2' } },
+        { id: 'r2', title: 'Alley', x: -2, z: 0 }, // west: the cells east of the exit stay free for what lies past it
+      ],
+      [lk('l1', 'r1', 'E', 'far1', true)],
+    ),
+    beyond: [{ id: 'far1', title: 'Mossy Path', areaName: 'Deep Forest', next: [{ dir: 'E' as const, title: 'Dark Hollow' }] }],
+  });
+  const clickRoom = (id: string) => act(() => void fireEvent.click(tile(id)));
+  // every word of the picture, the hover titles too (rooms further on are named only there)
+  const words = () => picture().textContent ?? '';
+  const popup = () => screen.queryByRole('dialog', { name: 'Room description' });
+
+  it('draws what lies past an exit, and a click there goes to it', async () => {
+    const { api } = await open(here(edge(), ['r1']));
+    expect(picture().querySelector('[data-beyond="far1"]')).not.toBeNull();
+    expect(words()).toContain('Mossy');
+    expect(words()).toContain('Hollow');
+    await act(async () => void fireEvent.click(picture().querySelector('[data-beyond="far1"]') as Element));
+    expect(api.getRoomArea).toHaveBeenCalledWith('far1', expect.anything());
+  });
+
+  it.each([
+    ['not been visited', ['r1'], false],
+    ['been visited', ['r1', 'far1'], true],
+  ])('under fog names the room past the edge only when it has %s, and nothing further on', async (_what, ids, named) => {
+    const { createVisitStore } = await import('../features/worldmap/fog/visits');
+    const { memoryKvStore } = await import('../features/autoleveling/autoleveling-idb');
+    const visits = createVisitStore(memoryKvStore());
+    for (const id of ids) await visits.record({ world: 'dsl', account: 'local', character: '' }, id);
+    store.set({ fog: 'user' });
+    setRoomData({ room: 'Somewhere', exits: [] });
+    render(<WorldMapWindow isOpen onClose={onClose} session={sessionOf(here(edge(), ['r1']))} api={makeApi()} settings={store} visits={visits} />);
+    await act(async () => void DispatchEvent('game:room-data', { room: 'Market Square', exits: [] }));
+    await waitFor(() => expect(tile('r1')).toBeTruthy());
+    await waitFor(() => expect(picture().querySelector('[data-beyond="far1"]') !== null).toBe(named));
+    expect(words().includes('Mossy')).toBe(named);
+    expect(words()).not.toContain('Hollow');
+  });
+
+  it('opens the selected room’s description beside the window, and Escape closes it before anything else', async () => {
+    const { api, container } = await open(here(edge(), ['r1']));
+    expect(screen.queryByRole('button', { name: 'Description' })).toBeNull();
+    await clickRoom('r2');
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Description' })));
+    expect(api.getLook).toHaveBeenCalledWith('r2', expect.anything());
+    expect(popup()).toHaveTextContent('What is here.');
+    expect(container.contains(popup())).toBe(false);
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Map' }), { key: 'Escape' });
+    expect(popup()).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Description' })));
+    fireEvent.click(screen.getByRole('button', { name: 'Close the description' }));
+    expect(popup()).toBeNull();
+    expect(tile('r2').getAttribute('data-selected')).toBe('true');
   });
 });

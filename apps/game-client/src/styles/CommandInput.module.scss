@@ -5,6 +5,7 @@
 
 .commandInputBar {
   display: flex;
+  flex-wrap: wrap; /* the emergency stop bar takes its own row above the input */
   align-items: center;
   gap: 6px;
   margin-top: 2px;

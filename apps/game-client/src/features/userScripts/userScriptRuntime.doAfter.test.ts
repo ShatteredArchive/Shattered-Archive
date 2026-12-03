@@ -2,6 +2,7 @@
 import { DispatchEvent, ListenEvent } from '../event-emitter/event-dispatcher';
 import { startSessionGate } from '../connection/sessionGate';
 import { UserScriptRuntime } from './userScriptRuntime';
+import { holdEmergencyStopForTests, mayStartAutomation, resetEmergencyStopForTests } from '../emergencyStop/emergencyStop';
 
 let sent: string[];
 let stops: Array<() => void>;
@@ -70,4 +71,52 @@ it('cancelDoAfterTimers cancels what is waiting and leaves later ones alone', ()
   jest.advanceTimersByTime(60_000);
 
   expect(sent).toEqual(['first', 'third']);
+});
+
+describe('under the emergency stop', () => {
+  afterEach(() => resetEmergencyStopForTests());
+
+  it('runs a delayed alias as script-originated, so a job may not start from it while held', () => {
+    open();
+    const allowed: boolean[] = [];
+    jest.spyOn(runtime, 'executeAlias').mockImplementation(() => {
+      allowed.push(mayStartAutomation());
+      return true;
+    });
+    holdEmergencyStopForTests();
+
+    runtime.scheduleDoAfter(500, 'alias', 'pq start');
+    jest.advanceTimersByTime(500);
+
+    expect(allowed).toEqual([false]);
+    expect(mayStartAutomation()).toBe(true); // a typed command afterwards is the player's own
+  });
+
+  it('still sends a delayed command, and a trigger or typed send, scheduled after the stop (E9, E21)', () => {
+    open();
+    runtime.scheduleDoAfter(1000, 'world', 'before');
+    holdEmergencyStopForTests();
+    runtime.cancelDoAfterTimers();
+
+    runtime.scheduleDoAfter(1000, 'world', 'after');
+    runtime.executeAlias('wield sword');
+    jest.advanceTimersByTime(60_000);
+
+    expect(sent).toEqual(['wield sword', 'after']);
+  });
+
+  it('keeps user timers ticking while held (E21)', () => {
+    open();
+    holdEmergencyStopForTests();
+    const ran = jest.spyOn(runtime as unknown as { executeScript: () => void }, 'executeScript').mockImplementation(() => {});
+    jest.spyOn((runtime as unknown as { scripts: Map<string, unknown> }).scripts, 'values').mockImplementation(
+      () => [{ id: 't1', kind: 'timer', enabled: true, intervalMs: 1000 }].values() as never,
+    );
+
+    runtime.tickTimers();
+    jest.advanceTimersByTime(1500);
+    runtime.tickTimers();
+
+    expect(ran).toHaveBeenCalledTimes(1);
+  });
 });

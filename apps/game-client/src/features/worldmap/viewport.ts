@@ -23,6 +23,8 @@ export const MIN_SCALE = 0.02;
 export const MAX_SCALE = 6;
 /** The life-size view with the picture's corner at the box's corner. */
 export const IDENTITY: View = { scale: 1, x: 0, y: 0 };
+/** How close a newly opened area starts: wide enough for an overview, near enough to read the names. */
+export const OPENING: View = { scale: 0.7, x: 0, y: 0 };
 
 const finite = (n: number, fallback: number): number => (Number.isFinite(n) ? n : fallback);
 
@@ -85,7 +87,7 @@ export interface PlaceInput {
  */
 export function placeView(input: PlaceInput): View {
   if (input.areaChanged) {
-    return input.target ? centerOn(IDENTITY, input.target, input.box) : fit(input.content, input.box);
+    return input.target ? centerOn(OPENING, input.target, input.box) : fit(input.content, input.box);
   }
   if (input.target && input.centerOnTarget) return centerOn(input.current, input.target, input.box);
   return input.current;
@@ -104,8 +106,23 @@ export function polygonCenter(points: string | null | undefined): Point | null {
   return { x: sum.x / pairs.length, y: sum.y / pairs.length };
 }
 
-/** Where to put a dot on an SVG polygon's tile: its middle, and a radius of about a third of the tile's width. Null when the points hold no usable point. */
-export function polygonDot(points: string | null | undefined): { x: number; y: number; r: number } | null {
+/** A room less likely than this gets no dot. */
+export const MIN_DOT_CONFIDENCE = 0.02;
+/** The most dots drawn at once (the likeliest rooms): a large area of look-alikes must not fill the picture. */
+export const MAX_DOTS = 200;
+
+export interface Dot {
+  x: number;
+  y: number;
+  r: number;
+  opacity: number;
+}
+
+/**
+ * The "you are here" dot on an SVG polygon's tile. The surer the position, the tighter and more solid the dot. `below` moves it down out
+ * of the middle, where a tile's stair arrows are. Null when the points hold no usable point.
+ */
+export function polygonDot(points: string | null | undefined, confidence = 1, below = false): Dot | null {
   const centre = polygonCenter(points);
   if (!centre) return null;
   const xs = (points as string)
@@ -113,7 +130,14 @@ export function polygonDot(points: string | null | undefined): { x: number; y: n
     .split(/\s+/)
     .map((pair) => Number(pair.split(',')[0]))
     .filter(Number.isFinite);
-  return { ...centre, r: Math.max(3, (Math.max(...xs) - Math.min(...xs)) / 3) };
+  const tile = Math.max(...xs) - Math.min(...xs);
+  const c = Math.min(1, Math.max(0, confidence));
+  return {
+    x: centre.x,
+    y: below ? centre.y + (0.55 * tile) / 2 : centre.y,
+    r: Math.max(3, tile * (0.12 + 0.3 * (1 - c))),
+    opacity: 0.35 + 0.65 * c,
+  };
 }
 
 /** The shortest label of a floor: G for the ground, +2 above it, -1 below it. */

@@ -24,3 +24,19 @@ applies-when: "port to mobile, port from the web client, dsl-client, shatteredar
 - Required behaviour: the cached identity is cleared at every session end (server close, user disconnect, replaced connection), and an action that needs it refuses, visibly, while it is unknown.
 - Verify: a test that logs in, ends the session each of the three ways, connects again without login data and asserts the action is refused and nothing is written.
 - Origin: 2026-11-26_mobile-crafting-helper-port-and-hud-docks
+
+### PORT-04 A copy of shared logic drifts from its source
+- Applies when: logic is copied into another repository or app because it cannot import the original (a parser, a locator, a calculation).
+- Edge case: the original gains a fix or a rule, the copy does not, and the two clients give different answers while both test suites stay green.
+- Required behaviour: one set of input and expected-output fixtures is shared and run against both copies, and a check fails when the two fixture files differ.
+- Verify: a test in each repository over the same fixture file, and a check that compares the files when both repositories are present.
+- Origin: 2026-11-18_world-map-extensions-round-2
+
+### PORT-05 A port applied as a patch silently loses changes that sat beside another work item's lines
+- Applies when: web changes are carried to the app by applying a diff, or by filtering a diff that holds more than one item's work.
+- Edge case: a hunk is rejected, or is filtered out because it also holds lines the app already has, and a change inside it goes with it. The
+  port compiles and the existing tests pass; here the app kept the durations of a dropped connection.
+- Required behaviour: after the patch, every line the item added to the source is found in the target or has a stated reason not to be there;
+  rejected and filtered hunks are read in full. Every cleanup path (disconnect, stop, session end) the item added is exercised on the app.
+- Verify: a listing of added source lines missing from the target, each explained; a ported test per cleanup path that fails without the line.
+- Origin: 2026-11-27_autopilot-buff-duration-and-chained-conditions

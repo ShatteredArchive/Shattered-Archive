@@ -17,3 +17,6 @@ Purpose: The CMud zone tree rules: a root is a continent, a child of a root an a
 
 /merge.ts
 Purpose: E9 in one place: the later dated record wins, any date beats none, a tie or two undated records leave the base as it is. Dates compare by day. An exit with no known target never beats one that has a target. These functions take two records already known to be the same thing; matching rooms across layers is not decided here.
+
+/azah.ts (doors)
+Purpose: doorOfExitKind (ExitKindID 1 door, 2 locked) is shared with ../publish/applyDoors.ts, which marks maps imported before doors existed; change both meanings here only.

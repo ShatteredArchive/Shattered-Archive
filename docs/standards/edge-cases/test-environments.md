@@ -17,3 +17,17 @@ applies-when: "emulator test, device test, Playwright or Maestro run, a client w
 - Required behaviour: fixtures are synthetic: a certificate fixture is generated with a neutral subject and no key is kept; a captured response is rebuilt with placeholders. A known-answer value (a pin, a hash) is computed independently of the code under test.
 - Verify: a test that parses every certificate fixture and asserts its subject and issuer hold no `user@host` pattern, no machine or tool-generated name, and that the file holds no private key.
 - Origin: 2026-11-20_mobile-emulator-test-harness
+
+### TESTENV-03 The app's own pre-filled connection points at the real game
+- Applies when: a device or browser check of a client connects to a game or other server whose host the user types or confirms inside the app.
+- Edge case: the dialog is pre-filled with the production host, which no environment setting or preflight of configured origins covers, so one tap on Connect puts the test, and any automation under test, on the real game.
+- Required behaviour: before Connect, the test replaces the host and port with the local ones and reads both fields back; it stops if they are not what it set. The game it connects to is local (a fake server that records what is sent, or the Simulacrum).
+- Verify: the run's record shows the fields read back before connecting, and the local server's log shows the connection and every line the client sent.
+- Origin: 2026-11-27_automation-emergency-stop
+
+### TESTENV-04 The test device cannot show the state the check needs
+- Applies when: a plan asks for a capture or check of a device state: the on-screen keyboard open, a notch, a fold, a hardware button, a permission prompt, an orientation.
+- Edge case: the chosen emulator cannot produce it (one with a hardware keyboard never shows the on-screen keyboard to an app that hides it then), and this is found only mid-run, or a capture without the state is taken for one with it.
+- Required behaviour: before planning or taking the check, confirm the device can produce the state; if it cannot, name a device that can, or record the check as not run with the reason and give it an owner. The device's configuration is not changed without the owner's word.
+- Verify: the test record names the device and shows the state in the capture, or lists the check as not run and where it moved.
+- Origin: 2026-11-27_automation-emergency-stop

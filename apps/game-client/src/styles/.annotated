@@ -14,3 +14,6 @@ Purpose: LibraryModal.tsx's CSS module (tabs, list/editor split, tree grouping, 
 
 /WorldMapWindow.module.scss
 Purpose: The map window. Chrome follows the HUD theme tokens (--sa-panel-bg, --sa-panel-border, --sa-accent) with the default theme's values as fallbacks; the picture card is deliberately LIGHT with color-scheme light (the renderer draws light tiles and dark labels). Overlay controls are translucent and small; the player's room is styled through the data-current attribute the window sets on the SVG (:global), and clickable exits and ghost floors through data-offpage-to and data-ghost-floor.
+
+/WorldMapWindow.module.scss (2026-11-27)
+Purpose: The picture surface is dark now and its colour must equal the renderer's dark label halo (#17191d), or names get a visible box. Every scrolling part uses the dark-scroll mixin: the owner has reported light scrollbars more than once (classifier TH-01).

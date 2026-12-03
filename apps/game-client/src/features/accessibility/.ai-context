@@ -1,1 +1,5 @@
+The emergency stop binding (accessibility-settings-store.ts) is not stored while it equals the default, and an empty one reads
+as the default so the stop cannot be unbound. It is matched before preprocessOutgoingCommand and ignores the local-prefix
+setting (features/emergencyStop/).
+
 The accessibility folder contains core functionality for managing accessibility features within the game client, including command processing, settings management, and real-time preview capabilities. It provides the foundational infrastructure for implementing and testing accessibility options like font scaling adjustments. This folder integrates with the broader game system to ensure accessibility features are properly persisted, executed, and visually previewed.

@@ -59,16 +59,17 @@ describe('offline autoleveling snapshot is complete (E7)', () => {
     classes: { name: string; isReclass: boolean; abilities: { name: string; durationTicks?: unknown; lagMs?: unknown }[] }[];
   }).classes;
 
-  it('holds all 48 playable classes: 5 base and 43 reclasses', () => {
-    expect(classes).toHaveLength(48);
+  it('holds all 50 playable classes: 5 base and 45 reclasses', () => {
+    expect(classes).toHaveLength(50);
     expect(classes.filter((c) => !c.isReclass)).toHaveLength(5);
-    expect(classes.filter((c) => c.isReclass)).toHaveLength(43);
+    expect(classes.filter((c) => c.isReclass)).toHaveLength(45);
   });
 
   it('includes the newer classes the old snapshot lacked', () => {
     const names = classes.map((c) => c.name.toLowerCase());
     expect(names.some((n) => n.includes('avenger'))).toBe(true);
     expect(names.some((n) => n.includes('chaos'))).toBe(true);
+    expect(names).toEqual(expect.arrayContaining(['gravebinder', 'pugilist', 'witch', 'warlock']));
   });
 
   it('carries the durations and the measured lags of the live feed, so the fallback is not poorer than the service (L38, FALLBACK-01)', () => {

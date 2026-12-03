@@ -185,7 +185,8 @@ describe('startServer', () => {
 
       await until(async () => (await get(base, '/world/stats')).body.views >= 3);
       fs.appendFileSync(logFile, round(2) + round(3));
-      await until(async () => (await get(base, '/world/stats')).body.views >= 9);
+      // wait for the ninth view to be stored: `views` is counted when a view starts, the other figures after its write
+      await until(async () => (await get(base, '/world/stats')).body.textOk >= 9);
 
       const stats = (await get(base, '/world/stats')).body;
       expect(stats).toMatchObject({ views: 9, textOk: 9, newRooms: 2, matched: 7, rooms: 2, links: 2, traversals: 6, refused: 0, writeFailures: 0 });
@@ -218,7 +219,8 @@ describe('startServer', () => {
 
       // replaying the walk again adds visits, not rooms
       fs.appendFileSync(logFile, round(1) + round(2) + round(3));
-      await until(async () => (await get(base2, '/world/stats')).body.views >= 9);
+      // wait for the last visit itself: the view count carries over the restart, so it says nothing about this replay
+      await until(async () => (await get(base2, `/world/rooms/${hall.id}`)).body.visits >= 12);
       const again = (await get(base2, `/world/rooms/${hall.id}`)).body;
       expect(again).toMatchObject({ visits: 12, days: 3 });
       expect(again.fixtures[0]).toMatchObject({ seen: 12, observed: 12 });

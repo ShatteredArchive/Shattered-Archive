@@ -211,6 +211,58 @@ describe('enemy-condition gate (L9, L10, L11, L12)', () => {
   });
 });
 
+describe('a chain of conditions on one action', () => {
+  const hurtWithMana: AutoLevelAction = {
+    kind: 'send',
+    cmd: 'heal',
+    vitalsGate: { stat: 'hp', op: 'below', pct: 50 },
+    moreConditions: [{ kind: 'vitals', stat: 'mp', op: 'above', pct: 30 }],
+  };
+  const vitals = (hp: number, mana: number) => emit('game:char-data', { is_fighting: false, hp, max_hp: 100, mana, max_mana: 100 });
+
+  async function sendsAt(action: AutoLevelAction, hp: number, mana: number) {
+    const { sent, off } = captureSends();
+    const engine = makeEngine(makeConfig());
+    engine.bind();
+    vitals(hp, mana);
+    await engine.execAction(action, 1);
+    off();
+    return sent.length > 0;
+  }
+
+  it.each([
+    [40, 80, true, true],
+    [40, 10, false, true],
+    [90, 80, false, true],
+    [90, 10, false, false],
+  ])('hp %i, mana %i: all of -> %s, any of -> %s', async (hp, mana, all, any) => {
+    expect(await sendsAt(hurtWithMana, hp, mana)).toBe(all);
+    expect(await sendsAt({ ...hurtWithMana, conditionMatch: 'any' }, hp, mana)).toBe(any);
+  });
+
+  it('combat state still applies on top of "any of"', async () => {
+    expect(await sendsAt({ ...hurtWithMana, conditionMatch: 'any', combatState: 'in' }, 40, 80)).toBe(false);
+  });
+
+  it('a plain send whose only condition is in the extra list is asked again after a fight', async () => {
+    const { sent, off } = captureSends();
+    const base = createDefaultAutoLevelConfig().steps;
+    const act: AutoLevelAction = { kind: 'send', cmd: 'sip', moreConditions: [{ kind: 'vitals', stat: 'hp', op: 'below', pct: 50 }] };
+    const cfg = makeConfig({ lookSettleMs: 0, steps: { ...base, start: { pre: [act], exec: [], post: [] } } });
+    const engine = makeEngine(cfg);
+    engine.bind();
+    engine.cfg = cfg;
+
+    vitals(90, 100);
+    await engine.recheckBuffs(1, 'postFight.buffs');
+    expect(sent).toEqual([]);
+    vitals(40, 100);
+    await engine.recheckBuffs(1, 'postFight.buffs');
+    expect(sent).toEqual(['sip']);
+    off();
+  });
+});
+
 describe('a condition-gated heal between fights (item 12)', () => {
   const heal: AutoLevelAction = {
     kind: 'send',

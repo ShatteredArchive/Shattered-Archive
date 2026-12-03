@@ -107,6 +107,8 @@ coverage/
 .DS_Store
 Thumbs.db
 desktop.ini
+# crash dumps Git Bash tools (grep, sed, ...) leave in the folder they ran in
+*.stackdump
 
 # ============================================================
 # Editor directories and files

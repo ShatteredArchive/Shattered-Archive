@@ -398,6 +398,31 @@ doAfter(10000, "alias", "ks")`}</pre>
               <code>~</code> for something (such as clearing its own queue), that will still happen.
             </div>
 
+            {/* ── Emergency stop ── */}
+            <h4 className={styles.subHeading}>
+              Emergency stop — <code>~~</code>
+            </h4>
+            <p>
+              Type <code>~~</code> to clear the stack and take over. It always cancels pending <code>doAfter</code> timers
+              and unsent commands and sends <code>~</code> to the game once; anything after it is sent next. If automation
+              is running (Autopilot, a plugin job, Copilot running suggestions) it also stops it.
+            </p>
+            <pre className={styles.code}>{`~~            — send ~, and stop anything running
+~~recall      — the same, then recall
+~~flee;n      — the same, then flee and n`}</pre>
+            <p>
+              Stopped automation stays held until you press <strong>Resume automation</strong> above the input. Resume
+              starts nothing again by itself. While held, a <code>doAfter</code> cannot start Autopilot or a plugin job;
+              starting one by typing it still works. With nothing running, <code>~~</code> only clears the stack and
+              nothing is held.
+            </p>
+            <div className={styles.callout}>
+              <strong>Your scripts keep running.</strong> Triggers, timers, aliases and the defensive plugins (auto
+              stand-up, re-wield, respell, auto group) are not stopped. A reaction that sends a <code>~</code> command,
+              such as <code>~st</code>, can clear a command you just queued. Only typed input sets the stop off, and you
+              can change the binding under Accessibility → Command input.
+            </div>
+
             {/* ── Repeater prefixes ── */}
             <h4 className={styles.subHeading}>Repeat prefixes</h4>
             <p>

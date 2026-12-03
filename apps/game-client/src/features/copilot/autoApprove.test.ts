@@ -34,6 +34,8 @@ interface Options {
   postTicket?: ApiResult<{ written: boolean }>;
   onGetState?: () => void;
   controller?: AbortController;
+  /** Whether the player's emergency stop holds; not held unless a test says so. */
+  held?: () => boolean;
 }
 
 function setup(o: Options = {}) {
@@ -60,6 +62,7 @@ function setup(o: Options = {}) {
     gate,
     settings: o.settings ?? (() => on()),
     focus: o.focus ?? (() => 'agent'),
+    held: o.held ?? (() => false),
     signal: () => controller.signal,
     now: () => NOW,
     newId: () => `d-${++n}`,
@@ -359,5 +362,35 @@ describe('createAutoApprover: memory', () => {
     for (let i = 0; i < 201; i++) await t.approver.consider({ ...suggestion, id: `s${i}` });
     expect(await t.approver.consider({ ...suggestion, id: 's200' })).toEqual({ kind: 'seen' });
     expect((await t.approver.consider({ ...suggestion, id: 's0' })).kind).toBe('ask'); // looked at again
+  });
+});
+
+describe('createAutoApprover: the emergency stop', () => {
+  it('asks instead of running while the stop holds: nothing sent, no decision recorded', async () => {
+    const t = setup({ held: () => true });
+
+    expect(await t.approver.consider(suggestion)).toEqual({ kind: 'ask', reason: 'emergency-stop' });
+    expect(t.sent).toEqual([]);
+    expect(t.decisions).toEqual([]);
+  });
+
+  it('does not send when the stop arrives while the server is answering', async () => {
+    let held = false;
+    const t = setup({ held: () => held, onGetState: () => (held = true) });
+
+    expect(await t.approver.consider(suggestion)).toEqual({ kind: 'ask', reason: 'emergency-stop' });
+    expect(t.sent).toEqual([]);
+  });
+
+  it('runs again for a new suggestion once the stop is lifted, and never retries the one it left for the owner', async () => {
+    let held = true;
+    const t = setup({ held: () => held });
+    await t.approver.consider(suggestion);
+
+    held = false;
+
+    expect(await t.approver.consider(suggestion)).toEqual({ kind: 'seen' });
+    expect((await t.approver.consider({ ...suggestion, id: 's2' })).kind).toBe('ran');
+    expect(t.sent).toEqual(['north']);
   });
 });

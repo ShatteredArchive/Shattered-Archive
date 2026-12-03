@@ -30,6 +30,7 @@ import {
   MAP_SCHEMA_VERSION,
   type Area,
   type Direction,
+  type Door,
   type Link,
   type MapFile,
   type MapSource,
@@ -50,6 +51,11 @@ export const UNSORTED_CONTINENT = 'az-unsorted';
 const DIRECTIONS_BY_TYPE: readonly Direction[] = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW', 'U', 'D'];
 const CUSTOM_EXIT = 10;
 const UNKNOWN_DESTINATION = 11;
+
+/** What the database's `ExitKindID` says is on an exit: 1 a door, 2 a locked door (`ExitKindTbl`). */
+export function doorOfExitKind(kind: number | undefined): Door | undefined {
+  return kind === 1 ? 'door' : kind === 2 ? 'locked' : undefined;
+}
 
 /** What a database handle must offer: this is the shape of node:sqlite's `DatabaseSync`, without importing it. */
 export interface SqlDb {
@@ -442,6 +448,7 @@ export function importAzah(rows: AzahRows, options: AzahOptions): AzahImport {
     const unknown = whole(r.DirToType) === UNKNOWN_DESTINATION || toId === undefined || toId <= 0;
     const missing = !unknown && toId !== undefined && !sourceRooms.has(toId);
     const open = unknown || missing;
+    const door = doorOfExitKind(whole(r.ExitKindID));
     const link: Link = {
       id: `azl${exitId}`,
       from: roomKey(fromId),
@@ -453,6 +460,7 @@ export function importAzah(rows: AzahRows, options: AzahOptions): AzahImport {
       traversals: 0,
       reverse: false,
       sources: [source(String(exitId), date)],
+      ...(door === undefined ? {} : { door }),
     };
     const slot = `${fromId}|${dir}`;
     const held = bySlot.get(slot);

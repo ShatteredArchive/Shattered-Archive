@@ -1,5 +1,6 @@
 import type { PluginRuntimeApi } from '@shatteredarchive/types-client';
 import { DispatchEvent, ListenEvent } from '../../event-emitter/event-dispatcher';
+import { holdEmergencyStopForTests, releaseEmergencyStop, resetEmergencyStopForTests } from '../../emergencyStop/emergencyStop';
 import { __resetForTests as resetLevelProgressStore } from '../../charData/levelProgressStore';
 import { computeExpPerLevel, createLevelProgressPlugin, parseWorth } from './level-progress.plugin';
 
@@ -164,6 +165,31 @@ describe('level-progress plugin', () => {
   });
 
   const start = (config?: Record<string, unknown>) => (current = setup(config));
+
+  it('sends no automatic worth while the emergency stop holds, and fetches on the first char data after resume', () => {
+    const t = start();
+    holdEmergencyStopForTests();
+    login();
+    charData(4444);
+    expect(t.sendCommand).not.toHaveBeenCalled();
+
+    releaseEmergencyStop();
+    charData(4444);
+
+    expect(t.sendCommand.mock.calls).toEqual([['worth']]);
+    resetEmergencyStopForTests();
+  });
+
+  it('still sends from its buttons while the emergency stop holds', () => {
+    const t = start();
+    holdEmergencyStopForTests();
+
+    t.actions.get('refetch')!();
+    t.actions.get('check-score')!();
+
+    expect(t.sendCommand.mock.calls).toEqual([['worth'], ['score']]);
+    resetEmergencyStopForTests();
+  });
 
   it('has no text listener at all until it sends worth (no always-on matching)', () => {
     const t = start();

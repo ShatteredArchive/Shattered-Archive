@@ -56,6 +56,88 @@ export interface RenderView {
   ghosts?: number;
   /** Pixels a ghost floor is shifted per floor of distance (up-right for floors above, down-left for floors below). 0 to 40, default 8. */
   ghostOffset?: number;
+  /** The colours of lines, labels, chips and plain tiles, for a light (default) or a dark surface. The surface itself is the page's. */
+  theme?: 'light' | 'dark';
+  /**
+   * How sure it is that each room was visited, 0 to 1, for rooms below sure (fog of war): such a tile is drawn fainter, the less sure the
+   * fainter, and carries `data-certainty`. A room not named is solid.
+   */
+  certainty?: ReadonlyMap<string, number>;
+  /**
+   * What lies past exits that leave the area, by the id of the room an exit lands in. For each such exit of the drawn floor (not up or down) a
+   * faded tile is drawn one cell out (`data-beyond`, a click goes there like the arrow), with the room's name, its area's name written apart
+   * and its continent's when given; up to two rooms further on follow it. A cell already taken is left alone: the arrow is then all there is.
+   */
+  beyond?: readonly BeyondRoom[];
+}
+
+/** A room past the edge of the area shown. */
+export interface BeyondRoom {
+  id: string;
+  title: string;
+  areaName: string;
+  /** Give it only when the room is on another continent than the area shown. */
+  continentName?: string;
+  /** The rooms reached from there, in order, each by the exit that leads on from the one before. At most two are drawn. */
+  next?: readonly { dir: Direction; title: string }[];
+}
+
+interface Palette {
+  label: string;
+  halo: string;
+  chip: string;
+  confirmed: string;
+  candidate: string;
+  conflict: string;
+  tile: string;
+  stroke: string;
+  area: string;
+  /** Fill of the special tiles; null keeps the light fills. */
+  special: Readonly<Record<'maze' | 'loop' | 'teleport' | 'tangled', string>> | null;
+}
+
+// the light palette is the picture as it has always been drawn: do not change a value without meaning to change every page
+const PALETTES: Readonly<Record<'light' | 'dark', Palette>> = {
+  light: {
+    label: '#222',
+    halo: '#f4f5f7',
+    chip: '#fff',
+    confirmed: '#3d7a4a',
+    candidate: '#7a8190',
+    conflict: '#c0392b',
+    tile: '#dde1e6',
+    stroke: '#556',
+    area: '#3f5c9a',
+    special: null,
+  },
+  dark: {
+    label: '#e8eaee',
+    halo: '#17191d',
+    chip: '#262a31',
+    confirmed: '#6fbf7f',
+    candidate: '#98a1b3',
+    conflict: '#ff6b5b',
+    tile: '#4a505b',
+    stroke: '#a8b0c0',
+    area: '#9db4e8',
+    special: { maze: '#6d5624', loop: '#23516f', teleport: '#53366e', tangled: '#53366e' },
+  },
+};
+
+/** The most rooms drawn past the first one beyond the area. */
+const MAX_BEYOND_FURTHER = 2;
+
+/** One step on the grid the way an exit points; none for up and down. */
+function step(dir: Direction): { dx: number; dy: number } {
+  const v = DIR_VEC[dir];
+  return { dx: Math.sign(Math.round(v.ux * 10)), dy: Math.sign(Math.round(v.uy * 10)) };
+}
+
+/** The mark of a door, or of a locked one, centred on a point. */
+function doorGlyph(x: number, y: number, door: NonNullable<Link['door']>): string {
+  return door === 'locked'
+    ? `<g data-door="locked"><path d="M${n(x - 2.5)} ${n(y - 1)}v-2a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="#c62828" stroke-width="1.8"/><rect x="${n(x - 4.5)}" y="${n(y - 1)}" width="9" height="7" rx="1.2" fill="#c62828" stroke="#fff" stroke-width="1"/><title>Locked door</title></g>`
+    : `<g data-door="door"><rect x="${n(x - 4)}" y="${n(y - 5.5)}" width="8" height="11" rx="1" fill="#8d5a2b" stroke="#fff" stroke-width="1"/><circle cx="${n(x + 1.5)}" cy="${n(y)}" r="1.2" fill="#fff"/><title>Door</title></g>`;
 }
 
 /** The opacity of a ghost floor `distance` floors from the drawn one. */
@@ -291,7 +373,8 @@ function octagon(x: number, y: number, size: number): string {
 
 function message(slice: MapSlice, text: string, view: RenderView): string {
   const title = escapeXml(slice.title);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 120" width="420" height="120" role="img" aria-label="${title}" data-layout="${escapeXml(view.layout)}" data-level="${escapeXml(slice.level)}"><title>${title}</title><text x="210" y="64" text-anchor="middle" font-size="14" font-family="sans-serif">${escapeXml(text)}</text></svg>`;
+  const ink = view.theme === 'dark' ? ` fill="${PALETTES.dark.label}"` : ''; // the light picture keeps the default black
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 120" width="420" height="120" role="img" aria-label="${title}" data-layout="${escapeXml(view.layout)}" data-level="${escapeXml(slice.level)}"><title>${title}</title><text x="210" y="64" text-anchor="middle" font-size="14" font-family="sans-serif"${ink}>${escapeXml(text)}</text></svg>`;
 }
 
 const DIR_WORD: Readonly<Record<string, string>> = { N: 'north', NE: 'northeast', E: 'east', SE: 'southeast', S: 'south', SW: 'southwest', W: 'west', NW: 'northwest', U: 'up', D: 'down' };
@@ -319,7 +402,7 @@ function edgeFraction(r: BoxRect, dx: number, dy: number): number {
  * The lines between the area boxes: one per pair of areas an exit joins, from the edge of one box to the edge of the other, with an arrowhead at each end an
  * exit goes in at (both ends when there are exits both ways). Hover says which way and how many exits. A pair whose boxes touch has no room for a line.
  */
-function areaConnectors(slice: MapSlice, rects: ReadonlyMap<string, BoxRect>): string[] {
+function areaConnectors(slice: MapSlice, rects: ReadonlyMap<string, BoxRect>, color: string): string[] {
   const names = new Map(slice.areas.map((a) => [a.id, a.name] as const));
   const pairs = new Map<string, { a: string; b: string; ab: Map<string, number>; ba: Map<string, number> }>();
   for (const link of slice.areaLinks ?? []) {
@@ -337,7 +420,7 @@ function areaConnectors(slice: MapSlice, rects: ReadonlyMap<string, BoxRect>): s
   const words = (m: Map<string, number>): string =>
     [...m].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])).map(([dir, count]) => `${escapeXml(DIR_WORD[dir] ?? dir)}${count > 1 ? ` (${count})` : ''}`).join(', ');
   const head = (px: number, py: number, ux: number, uy: number): string =>
-    `<polygon points="${n(px)},${n(py)} ${n(px - ux * 9 - uy * 4.5)},${n(py - uy * 9 + ux * 4.5)} ${n(px - ux * 9 + uy * 4.5)},${n(py - uy * 9 - ux * 4.5)}" fill="${AREA_LINK_COLOR}"/>`;
+    `<polygon points="${n(px)},${n(py)} ${n(px - ux * 9 - uy * 4.5)},${n(py - uy * 9 + ux * 4.5)} ${n(px - ux * 9 + uy * 4.5)},${n(py - uy * 9 - ux * 4.5)}" fill="${color}"/>`;
   const all = [...rects.values()];
   const spread = Math.max(Math.max(...all.map((r) => r.x + r.w)) - Math.min(...all.map((r) => r.x)), Math.max(...all.map((r) => r.y + r.h)) - Math.min(...all.map((r) => r.y)));
   const far = Math.max(FAR_AREA_LINK, FAR_SHARE_OF_PICTURE * spread);
@@ -365,7 +448,7 @@ function areaConnectors(slice: MapSlice, rects: ReadonlyMap<string, BoxRect>): s
     const nameB = escapeXml(names.get(b) as string);
     const says = [ab.size > 0 ? `${nameA} to ${nameB}: ${words(ab)}` : '', ba.size > 0 ? `${nameB} to ${nameA}: ${words(ba)}` : ''].filter(Boolean).join('. ');
     out.push(
-      `<g data-area-link data-from="${escapeXml(a)}" data-to="${escapeXml(b)}"${length > far ? ' opacity="0.35"' : ''}><line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke="${AREA_LINK_COLOR}" stroke-width="1.6"/>${tips}<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke="transparent" stroke-width="10"/><title>${says}</title></g>`,
+      `<g data-area-link data-from="${escapeXml(a)}" data-to="${escapeXml(b)}"${length > far ? ' opacity="0.35"' : ''}><line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke="${color}" stroke-width="1.6"/>${tips}<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke="transparent" stroke-width="10"/><title>${says}</title></g>`,
     );
   }
   return out;
@@ -378,8 +461,10 @@ function continentSvg(slice: MapSlice, view: RenderView): string {
   const minX = Math.min(...placed.map(({ p }) => p.x));
   const minY = Math.min(...placed.map(({ p }) => p.y));
   const rects = new Map(placed.map(({ area, p }) => [area.id, { x: PAD + (p.x - minX) * cell, y: PAD + (p.y - minY) * cell, w: (p.w ?? 1) * cell - GAP, h: (p.h ?? 1) * cell - GAP }] as const));
+  const dark = view.theme === 'dark' ? PALETTES.dark : null;
+  const ink = dark ? ` fill="${dark.label}"` : ''; // the light picture keeps the default black
   // the lines go first, so a box covers any end of a line that runs under it
-  const boxes: string[] = areaConnectors(slice, rects);
+  const boxes: string[] = areaConnectors(slice, rects, dark ? dark.candidate : AREA_LINK_COLOR);
   let maxX = 0;
   let maxY = 0;
   for (const { area } of placed) {
@@ -388,7 +473,7 @@ function continentSvg(slice: MapSlice, view: RenderView): string {
     maxY = Math.max(maxY, y + h);
     const name = escapeXml(area.name);
     // The area's place, sized by its rooms: hover names it with its room count, a click opens it.
-    const attrs = `data-area="${escapeXml(area.id)}" fill="${DEFAULT_FILL}" stroke="#667"`;
+    const attrs = `data-area="${escapeXml(area.id)}" fill="${dark ? dark.tile : DEFAULT_FILL}" stroke="${dark ? dark.stroke : '#667'}"`;
     boxes.push(
       `<rect ${attrs} x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="3"><title>${name} (${n(area.rooms)} rooms)</title></rect>`,
     );
@@ -404,7 +489,7 @@ function continentSvg(slice: MapSlice, view: RenderView): string {
     lines.forEach((line, i, all) => {
       const top = y + h / 2 - ((all.length - 1) * fontSize * 1.15) / 2 + fontSize * 0.35;
       boxes.push(
-        `<text x="${n(x + w / 2)}" y="${n(top + i * fontSize * 1.15)}" text-anchor="middle" font-size="${fontSize}" font-family="sans-serif" pointer-events="none">${escapeXml(line)}</text>`,
+        `<text x="${n(x + w / 2)}" y="${n(top + i * fontSize * 1.15)}" text-anchor="middle" font-size="${fontSize}" font-family="sans-serif" pointer-events="none"${ink}>${escapeXml(line)}</text>`,
       );
     });
   }
@@ -414,7 +499,7 @@ function continentSvg(slice: MapSlice, view: RenderView): string {
   const more = unplaced.length - named.length;
   const note =
     unplaced.length > 0
-      ? `<text x="${PAD}" y="${n(maxY + 24)}" font-size="11" font-family="sans-serif" data-unplaced="areas">Not placed yet: ${escapeXml(named.join(', '))}${more > 0 ? escapeXml(` and ${more} more`) : ''}</text>`
+      ? `<text x="${PAD}" y="${n(maxY + 24)}" font-size="11" font-family="sans-serif"${ink} data-unplaced="areas">Not placed yet: ${escapeXml(named.join(', '))}${more > 0 ? escapeXml(` and ${more} more`) : ''}</text>`
       : '';
   const width = Math.max(420, maxX + PAD);
   const height = Math.max(120, maxY + PAD + (note ? 24 : 0));
@@ -481,6 +566,34 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
   }
 
   const size = tile / 2;
+  const palette = PALETTES[view.theme === 'dark' ? 'dark' : 'light'];
+  // The rooms past the area's edge, each given a free cell: the first one step out of the exit, the further ones on from it.
+  const beyondById = new Map((view.beyond ?? []).map((room) => [room.id, room] as const));
+  const beyond: { link: Link; room: BeyondRoom; cx: number; cy: number; further: { title: string; cx: number; cy: number }[] }[] = [];
+  if (beyondById.size > 0) {
+    const taken = new Set(occupied);
+    const free = (cx: number, cy: number): boolean => !taken.has(`${Math.round(cx)},${Math.round(cy)}`);
+    const take = (cx: number, cy: number): void => void taken.add(`${Math.round(cx)},${Math.round(cy)}`);
+    for (const link of slice.links) {
+      const room = link.offPage && link.to !== null ? beyondById.get(link.to) : undefined;
+      const from = coordsOf.get(link.from);
+      const { dx, dy } = step(link.dir);
+      if (!room || !from || (dx === 0 && dy === 0) || !free(from.x + dx, from.y + dy)) continue;
+      let cx = from.x + dx;
+      let cy = from.y + dy;
+      take(cx, cy);
+      const further: { title: string; cx: number; cy: number }[] = [];
+      for (const next of (room.next ?? []).slice(0, MAX_BEYOND_FURTHER)) {
+        const on = step(next.dir);
+        if ((on.dx === 0 && on.dy === 0) || !free(cx + on.dx, cy + on.dy)) break;
+        cx += on.dx;
+        cy += on.dy;
+        take(cx, cy);
+        further.push({ title: next.title, cx, cy });
+      }
+      beyond.push({ link, room, cx: from.x + dx, cy: from.y + dy, further });
+    }
+  }
   // A room with badges and labels needs its own space: wider and taller cells give a label (three lines of 16 characters) room, and a maze room's badges
   // and pills a band of their own, so nothing sits on a neighbour's tile or name.
   const roomy = tangled.length > 0 || placed.some((r) => r.kind !== undefined);
@@ -491,8 +604,9 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
   const pos = (cx: number, cy: number): { x: number; y: number } => ({ x: cx * pitchX, y: cy * pitchY });
   const framed = sliceFrame ? placed : floor;
   const raw = new Map(framed.map((r) => [r.id, pos(r.coords.x, r.coords.y)] as const));
-  const minX = Math.min(...[...raw.values()].map((p) => p.x));
-  const minY = Math.min(...[...raw.values()].map((p) => p.y));
+  const outside = beyond.flatMap((b) => [pos(b.cx, b.cy), ...b.further.map((f) => pos(f.cx, f.cy))]);
+  const minX = Math.min(...[...raw.values(), ...outside].map((p) => p.x));
+  const minY = Math.min(...[...raw.values(), ...outside].map((p) => p.y));
   // a ghost floor is shifted by up to ghostOffset * distance: room for it on the left and top as well as the right and bottom
   const reach = ghostFloors.size > 0 ? ghostCount * ghostOffset : 0;
   const at = new Map(
@@ -500,8 +614,15 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
       ([id, p]) => [id, { x: PAD + reach + (p.x - minX) + size, y: PAD + reach + (p.y - minY) + size }] as const,
     ),
   );
-  const width = Math.max(420, Math.max(...[...at.values()].map((p) => p.x)) + PAD + reach + size);
-  const height = Math.max(160, Math.max(...[...at.values()].map((p) => p.y)) + PAD + reach + size + (labels ? 56 : 0));
+  /** Where a grid cell is in the picture. */
+  const place = (cx: number, cy: number): { x: number; y: number } => ({
+    x: PAD + reach + (pos(cx, cy).x - minX) + size,
+    y: PAD + reach + (pos(cx, cy).y - minY) + size,
+  });
+  const beyondPoints = outside.map((p) => ({ x: PAD + reach + (p.x - minX) + size, y: PAD + reach + (p.y - minY) + size }));
+  const drawn = [...at.values(), ...beyondPoints];
+  const width = Math.max(420, Math.max(...drawn.map((p) => p.x)) + PAD + reach + size);
+  const height = Math.max(160, Math.max(...drawn.map((p) => p.y)) + PAD + reach + size + (labels ? 56 : 0));
 
   const tangledRooms = new Set<string>();
   let tangles = 0;
@@ -510,10 +631,15 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
   const texts: string[] = [];
   const sectorsSeen = new Set<string>();
   const pointsOf = new Map<string, string>(); // each drawn tile's outline, for the ring a trace puts on the room an exit lands in
+  const doors: string[] = []; // drawn last, over the names, so a door is never hidden
+  const locked: string[] = []; // after the unlocked ones: where an exit and its way back differ, the lock is what shows
+  const door = (link: Link, x: number, y: number): void => {
+    if (link.door !== undefined) (link.door === 'locked' ? locked : doors).push(doorGlyph(x, y, link.door));
+  };
   const mark =(link: Link, x: number, y: number): void => {
     const state = escapeXml(link.state);
     const base = `data-link="${escapeXml(link.id)}" data-state="${state}"`;
-    const stroke = link.state === 'conflict' ? '#c0392b' : link.state === 'confirmed' ? '#3d7a4a' : '#7a8190';
+    const stroke = link.state === 'conflict' ? palette.conflict : link.state === 'confirmed' ? palette.confirmed : palette.candidate;
     const dash =
       link.state === 'candidate'
         ? ' stroke-dasharray="5 3"'
@@ -529,6 +655,7 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
         lines.push(
           `<line ${base} x1="${n(x)}" y1="${n(y)}" x2="${n(target.x)}" y2="${n(target.y)}" stroke="${stroke}" stroke-width="${link.state === 'conflict' ? 2 : 1.5}"${dash}/>`,
         );
+        door(link, (x + target.x) / 2, (y + target.y) / 2);
         // A one-way join (nothing leads back) gets an arrowhead at the room it reaches, drawn above the tiles so it shows at their edge.
         if (!joined.has(`${link.to}>${link.from}`)) {
           const dx = target.x - x;
@@ -552,6 +679,7 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
       const v = DIR_VEC[link.dir];
       const toTitle = escapeXml(titleOf.get(link.to as string) as string);
       const meaning = verdict === 'teleport' ? 'This exit lands far away' : 'This exit does not lead straight on';
+      door(link, x + v.ux * (size + 14), y + v.uy * (size + 14));
       texts.push(
         `<g ${base} data-tangled="${verdict}" data-tangled-from="${escapeXml(link.from)}" data-tangled-to="${escapeXml(link.to as string)}" data-jump-to="${escapeXml(link.to as string)}">${exitChip(x + v.ux * (size + 3), y + v.uy * (size + 3), verdict)}<circle cx="${n(x + v.ux * (size + 3))}" cy="${n(y + v.uy * (size + 3))}" r="9" fill="transparent"/><title>${meaning}${toTitle ? `: ${toTitle}` : ''}</title></g>`,
       );
@@ -573,8 +701,12 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
     const meaning = away ? 'This exit leads into another area. Click to go there.' : 'This exit goes somewhere nobody has followed yet.';
     const cx = x + v.ux * (size + 3);
     const cy = y + v.uy * (size + 3);
+    // the arrow of an exit that leaves the area points the way the exit goes
+    const angle = glyph === '→' ? Math.round((Math.atan2(v.uy, v.ux) * 180) / Math.PI) : 0;
+    const turn = angle === 0 ? '' : ` transform="rotate(${angle} ${n(cx)} ${n(cy)})"`;
+    door(link, x + v.ux * (size + 17), y + v.uy * (size + 17));
     texts.push(
-      `<g ${base}${away}><circle cx="${n(cx)}" cy="${n(cy)}" r="8" fill="#fff" stroke="${stroke}" stroke-width="1.3"/><text x="${n(cx)}" y="${n(cy + 4)}" text-anchor="middle" font-size="11" font-weight="700" font-family="sans-serif" fill="${stroke}" pointer-events="none">${glyph}</text><title>${meaning}</title></g>`,
+      `<g ${base}${away}><circle cx="${n(cx)}" cy="${n(cy)}" r="8" fill="${palette.chip}" stroke="${stroke}" stroke-width="1.3"/><text x="${n(cx)}" y="${n(cy + 4)}" text-anchor="middle" font-size="11" font-weight="700" font-family="sans-serif" fill="${stroke}" pointer-events="none"${turn}>${glyph}</text><title>${meaning}</title></g>`,
     );
   };
   for (const link of slice.links) {
@@ -585,14 +717,21 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
   for (const room of floor) {
     const p = at.get(room.id) as { x: number; y: number };
     const terrain = terrainFill(room.sector);
-    const fill = terrain ?? DEFAULT_FILL;
+    const fill = terrain ?? palette.tile;
     if (terrain !== null) sectorsSeen.add(canonicalSector(room.sector) as string);
     const special = room.kind !== undefined ? KIND_TILE[room.kind] : tangledRooms.has(room.id) ? TANGLED_TILE : null;
+    const specialFill = special && (palette.special ? palette.special[room.kind ?? 'tangled'] : special.fill);
+    const sureness = view.certainty?.get(room.id);
+    // a room visited without certainty is drawn fainter, the less sure the fainter
+    const faint = sureness !== undefined && sureness < 1 ? Math.round((0.3 + 0.7 * Math.max(0, sureness)) * 100) / 100 : null;
     const points = octagon(p.x, p.y, special ? size * special.scale : size);
     const focus = slice.level === 'room' && room.id === slice.id;
     const context = room.context === true;
+    const opacity = faint !== null ? ` opacity="${faint}" data-certainty="${n(Math.max(0, sureness as number))}"` : context ? ' opacity="0.7"' : '';
+    // under a see-through tile, one in the surface colour: the lines of its links must not show through it
+    if (faint !== null) tiles.push(`<polygon data-under="true" points="${points}" fill="${palette.halo}"/>`);
     tiles.push(
-      `<polygon data-room="${escapeXml(room.id)}"${focus ? ' data-focus="true"' : ''}${context ? ' data-context="true"' : ''} points="${points}"${terrain !== null ? ` data-sector="${canonicalSector(room.sector)}"` : ''}${special ? ` data-kind="${room.kind ?? 'tangled'}"` : ''} fill="${special ? special.fill : fill}" stroke="${focus ? '#1d4ed8' : special ? special.stroke : '#556'}" stroke-width="${focus ? 2.5 : 1}"${context ? ' opacity="0.7"' : ''}><title>${escapeXml(room.title)}</title></polygon>`,
+      `<polygon data-room="${escapeXml(room.id)}"${focus ? ' data-focus="true"' : ''}${context ? ' data-context="true"' : ''} points="${points}"${terrain !== null ? ` data-sector="${canonicalSector(room.sector)}"` : ''}${special ? ` data-kind="${room.kind ?? 'tangled'}"` : ''} fill="${special ? specialFill : fill}" stroke="${focus ? '#1d4ed8' : special ? special.stroke : palette.stroke}" stroke-width="${focus ? 2.5 : 1}"${opacity}><title>${escapeXml(room.title)}</title></polygon>`,
     );
     // Staircases, as in a rectangle inside the tile split down the middle: a green ▲ on the left for up, an orange ▼ on the right for down. Hover says which
     // room it goes to, a click goes there.
@@ -613,7 +752,7 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
     const nameLines = labels ? wrapLabel(room.title, LABEL_CHARS, LABEL_LINES) : [];
     nameLines.forEach((line, i) => {
       texts.push(
-        `<text x="${n(p.x)}" y="${n(p.y + size + 13 + nameDrop + i * 12)}" text-anchor="middle" font-size="10" font-family="sans-serif" fill="#222" stroke="#f4f5f7" stroke-width="3" stroke-linejoin="round" paint-order="stroke" pointer-events="none">${escapeXml(line)}</text>`,
+        `<text x="${n(p.x)}" y="${n(p.y + size + 13 + nameDrop + i * 12)}" text-anchor="middle" font-size="10" font-family="sans-serif" fill="${palette.label}" stroke="${palette.halo}" stroke-width="3" stroke-linejoin="round" paint-order="stroke" pointer-events="none">${escapeXml(line)}</text>`,
       );
     });
     // The pills of a maze room, in the band under its name (or just under the tile when names are off).
@@ -672,15 +811,25 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
       sideLength = 1;
     }
     const lean = lead * Math.max(0, -along / length) * 1.2;
+    // An exit back into its own room is a loop out of one side and in at the next, large enough to be seen (well over a tile across).
+    const self = link.from === link.to;
+    const back = { x: a.x - v.uy * size, y: a.y + v.ux * size };
+    const loop = tile * 2;
     // The first shape tried is the plain swoop; if it crosses another tile (or a name) the handles are moved until the line runs through the gaps.
-    const [c1, c2] = routeCurve({ x: sx, y: sy }, { x: ex, y: ey }, v, lead, { x: (sideX / sideLength) * lean, y: (sideY / sideLength) * lean }, blockers, link.from, link.to as string);
-    const heading = Math.atan2(ey - c2.y, ex - c2.x);
+    const end = self ? back : { x: ex, y: ey };
+    const [c1, c2] = self
+      ? [
+          { x: sx + v.ux * loop, y: sy + v.uy * loop },
+          { x: back.x - v.uy * loop, y: back.y + v.ux * loop },
+        ]
+      : routeCurve({ x: sx, y: sy }, end, v, lead, { x: (sideX / sideLength) * lean, y: (sideY / sideLength) * lean }, blockers, link.from, link.to as string);
+    const heading = Math.atan2(end.y - c2.y, end.x - c2.x);
     const ux = Math.cos(heading);
     const uy = Math.sin(heading);
     // arrows both where the line meets the tile and half way along it, so the direction is clear wherever you look
-    const arrow = `${n(ex)},${n(ey)} ${n(ex - ux * 11 - uy * 5.5)},${n(ey - uy * 11 + ux * 5.5)} ${n(ex - ux * 11 + uy * 5.5)},${n(ey - uy * 11 - ux * 5.5)}`;
-    const middle = cubicPoint({ x: sx, y: sy }, c1, c2, { x: ex, y: ey }, 0.5);
-    const tangent = Math.atan2(ey + c2.y - c1.y - sy, ex + c2.x - c1.x - sx);
+    const arrow = `${n(end.x)},${n(end.y)} ${n(end.x - ux * 11 - uy * 5.5)},${n(end.y - uy * 11 + ux * 5.5)} ${n(end.x - ux * 11 + uy * 5.5)},${n(end.y - uy * 11 - ux * 5.5)}`;
+    const middle = cubicPoint({ x: sx, y: sy }, c1, c2, end, 0.5);
+    const tangent = Math.atan2(end.y + c2.y - c1.y - sy, end.x + c2.x - c1.x - sx);
     const midUx = Math.cos(tangent);
     const midUy = Math.sin(tangent);
     const midArrow = `${n(middle.x + midUx * 5)},${n(middle.y + midUy * 5)} ${n(middle.x - midUx * 5 - midUy * 5)},${n(middle.y - midUy * 5 + midUx * 5)} ${n(middle.x - midUx * 5 + midUy * 5)},${n(middle.y - midUy * 5 - midUx * 5)}`;
@@ -691,11 +840,59 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
     const landed = landings.get(link.to as string) ?? 0;
     landings.set(link.to as string, landed + 1);
     const ring = scalePoints(pointsOf.get(link.to as string) as string, b.x, b.y, 1.12 + landed * 0.16);
-    const d = `M${n(sx)} ${n(sy)}C${n(c1.x)} ${n(c1.y)} ${n(c2.x)} ${n(c2.y)} ${n(ex)} ${n(ey)}`;
+    const d = `M${n(sx)} ${n(sy)}C${n(c1.x)} ${n(c1.y)} ${n(c2.x)} ${n(c2.y)} ${n(end.x)} ${n(end.y)}`;
     traceLayer.push(
       `<g data-trace-to="${escapeXml(link.to as string)}" data-trace-exit="${escapeXml(link.dir)}" data-trace-color="${color}" pointer-events="none"><path d="${d}" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round"${verdict === 'teleport' ? ' stroke-dasharray="7 4"' : ''}/><circle cx="${n(sx)}" cy="${n(sy)}" r="4.5" fill="${color}" stroke="#fff" stroke-width="1.5"/><polygon data-trace-mid points="${midArrow}" fill="${color}" stroke="#fff" stroke-width="1" stroke-linejoin="round"/><polygon points="${arrow}" fill="${color}" stroke="#fff" stroke-width="1" stroke-linejoin="round"/><polygon points="${ring}" fill="${color}" fill-opacity="0.16" stroke="${color}" stroke-width="3.5" stroke-linejoin="round"/></g>`,
     );
   });
+  // The rooms past the area's edge: an inactive tile (a click goes there, as the arrow does) with the room's name, the area's written apart.
+  const beyondLayer: string[] = [];
+  const faded = (cx: number, cy: number, scale: number): string =>
+    `<polygon points="${octagon(cx, cy, size * scale)}" fill="${palette.tile}" stroke="${palette.stroke}" stroke-width="1" stroke-dasharray="3 3"/>`;
+  const caption = (cx: number, top: number, text: string, fill: string, extra: string, maxLines: number): { svg: string; height: number } => {
+    const wrapped = wrapLabel(text, LABEL_CHARS, maxLines);
+    return {
+      svg: wrapped
+        .map(
+          (line, i) =>
+            `<text x="${n(cx)}" y="${n(top + i * 11)}" text-anchor="middle" font-size="9" font-family="sans-serif" fill="${fill}" stroke="${palette.halo}" stroke-width="3" stroke-linejoin="round" paint-order="stroke"${extra}>${escapeXml(line)}</text>`,
+        )
+        .join(''),
+      height: wrapped.length * 11,
+    };
+  };
+  for (const { link, room, cx, cy, further } of beyond) {
+    const p = place(cx, cy);
+    const from = at.get(link.from) as { x: number; y: number };
+    const parts = [
+      `<line x1="${n(from.x)}" y1="${n(from.y)}" x2="${n(p.x)}" y2="${n(p.y)}" stroke="${palette.candidate}" stroke-width="1" stroke-dasharray="2 4"/>`,
+    ];
+    let previous = p;
+    for (const next of further) {
+      const q = place(next.cx, next.cy);
+      parts.push(
+        `<line x1="${n(previous.x)}" y1="${n(previous.y)}" x2="${n(q.x)}" y2="${n(q.y)}" stroke="${palette.candidate}" stroke-width="1" stroke-dasharray="2 4"/>`,
+        `<g opacity="0.6">${faded(q.x, q.y, 0.6)}<title>${escapeXml(next.title)}</title></g>`,
+      );
+      previous = q;
+    }
+    parts.push(faded(p.x, p.y, 1));
+    if (labels) {
+      let top = p.y + size + 11;
+      const name = caption(p.x, top, room.title, palette.label, '', 2);
+      top += name.height;
+      const area = caption(p.x, top, room.areaName, palette.area, ' font-style="italic" font-weight="700" data-beyond-area="true"', 2);
+      top += area.height;
+      parts.push(name.svg, area.svg);
+      if (room.continentName !== undefined) {
+        parts.push(caption(p.x, top, room.continentName, palette.area, ' font-style="italic" data-beyond-continent="true"', 2).svg);
+      }
+    }
+    const where = room.continentName === undefined ? room.areaName : `${room.areaName}, ${room.continentName}`;
+    beyondLayer.push(
+      `<g data-beyond="${escapeXml(room.id)}" data-offpage-to="${escapeXml(room.id)}" opacity="0.75">${parts.join('')}<title>${escapeXml(room.title)} (${escapeXml(where)}). Click to go there.</title></g>`,
+    );
+  }
   // Ghost floors, farthest first so the nearer ones sit on top of them.
   const ghostLayers: string[] = [];
   for (const gz of [...ghostFloors.keys()].sort((a, b) => Math.abs(b - z) - Math.abs(a - z))) {
@@ -711,14 +908,14 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
       const a = at.get(link.from) as { x: number; y: number };
       const b = at.get(link.to) as { x: number; y: number };
       gLines.push(
-        `<line x1="${n(a.x)}" y1="${n(a.y)}" x2="${n(b.x)}" y2="${n(b.y)}" stroke="#7a8190" stroke-width="1"/>`,
+        `<line x1="${n(a.x)}" y1="${n(a.y)}" x2="${n(b.x)}" y2="${n(b.y)}" stroke="${palette.candidate}" stroke-width="1"/>`,
       );
     }
     const gTiles = rooms.map((room) => {
       const p = at.get(room.id) as { x: number; y: number };
-      const fill = terrainFill(room.sector) ?? DEFAULT_FILL;
+      const fill = terrainFill(room.sector) ?? palette.tile;
       const points = octagon(p.x, p.y, size);
-      return `<polygon data-ghost-room="${escapeXml(room.id)}" data-ghost-floor="${n(gz)}" points="${points}" fill="${fill}" stroke="#556" stroke-width="1"/>`;
+      return `<polygon data-ghost-room="${escapeXml(room.id)}" data-ghost-floor="${n(gz)}" points="${points}" fill="${fill}" stroke="${palette.stroke}" stroke-width="1"/>`;
     });
     ghostLayers.push(
       `<g data-layer="ghost" data-floor="${n(gz)}" data-distance="${distance}" opacity="${ghostOpacity(distance)}" transform="translate(${n(dx)} ${n(dy)})">${gLines.join('')}${gTiles.join('')}</g>`,
@@ -726,7 +923,7 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
   }
   // The rooms of the drawn floor (with room for their labels and exit stubs) as "x y width height": what a viewer should fit when it wants
   // "the whole floor", since the slice frame also holds every other floor and can be mostly empty space.
-  const floorPoints = floor.map((r) => at.get(r.id) as { x: number; y: number });
+  const floorPoints = [...floor.map((r) => at.get(r.id) as { x: number; y: number }), ...beyondPoints];
   const padX = size + (labels ? 52 : 24);
   const bx = Math.min(...floorPoints.map((p) => p.x)) - padX;
   const by = Math.min(...floorPoints.map((p) => p.y)) - size - 24;
@@ -736,5 +933,5 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
   const ghostAttr = ghostsSkipped ? ' data-ghosts="skipped"' : ghostCount > 0 ? ` data-ghosts="${ghostCount}"` : '';
   const sectorsAttr = sectorsSeen.size > 0 ? ` data-sectors="${TERRAIN.filter((t) => sectorsSeen.has(t.sector)).map((t) => t.sector).join(',')}"` : '';
   const title = escapeXml(slice.title);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" width="${n(width)}" height="${n(height)}" role="img" aria-label="${title}" data-layout="${escapeXml(view.layout)}" data-level="${escapeXml(slice.level)}" data-floor="${n(z)}"${view.trace !== undefined ? ` data-trace="${escapeXml(view.trace)}"` : ''}${boundsAttr}${ghostAttr}${tangles > 0 ? ` data-tangles="${tangles}"` : ''}${sectorsAttr}><title>${title}</title>${ghostLayers.join('')}<g data-layer="links">${lines.join('')}</g><g data-layer="tiles">${tiles.join('')}</g>${traceLayer.length > 0 ? `<g data-layer="trace">${traceLayer.join('')}</g>` : ''}<g data-layer="labels">${texts.join('')}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" width="${n(width)}" height="${n(height)}" role="img" aria-label="${title}" data-layout="${escapeXml(view.layout)}" data-level="${escapeXml(slice.level)}" data-floor="${n(z)}"${view.trace !== undefined ? ` data-trace="${escapeXml(view.trace)}"` : ''}${boundsAttr}${ghostAttr}${tangles > 0 ? ` data-tangles="${tangles}"` : ''}${sectorsAttr}><title>${title}</title>${ghostLayers.join('')}${beyondLayer.length > 0 ? `<g data-layer="beyond">${beyondLayer.join('')}</g>` : ''}<g data-layer="links">${lines.join('')}</g><g data-layer="tiles">${tiles.join('')}</g>${traceLayer.length > 0 ? `<g data-layer="trace">${traceLayer.join('')}</g>` : ''}<g data-layer="labels">${texts.join('')}${doors.join('')}${locked.join('')}</g></svg>`;
 }

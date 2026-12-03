@@ -12,6 +12,7 @@ import {
   CONTENT_KINDS,
   DATE_PATTERN,
   DIRECTIONS,
+  DOORS,
   ID_PATTERN,
   LIMITS,
   LINK_STATES,
@@ -137,8 +138,10 @@ function link(c: Check, value: unknown, path: string): Obj | null {
     'conflictTo',
     'lastWalked',
     'sources',
+    'door',
   ]);
   if (!o) return null;
+  if (o.door !== undefined) c.oneOf(o.door, `${path}.door`, DOORS);
   c.id(o.id, `${path}.id`);
   c.id(o.from, `${path}.from`);
   c.oneOf(o.dir, `${path}.dir`, DIRECTIONS);

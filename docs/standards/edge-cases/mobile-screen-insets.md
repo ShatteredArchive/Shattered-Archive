@@ -1,7 +1,7 @@
 ---
 topic: "React Native screens and modals that draw their own header or footer and meet the system bars"
 prefix: INSET
-applies-when: "React Native Modal, full-screen page, header action, Save or Done button at a screen edge, status bar, display cutout, navigation bar, edge-to-edge, keyboard, safe area, shatteredarchive-mobile screens"
+applies-when: "React Native Modal, full-screen page, header action, Save or Done button at a screen edge, status bar, display cutout, navigation bar, edge-to-edge, keyboard, safe area, TextInput, search box with results, landscape, shatteredarchive-mobile screens"
 ---
 
 ### INSET-01 A header or footer action drawn at a screen edge sits under the system bars and cannot be tapped
@@ -17,3 +17,10 @@ applies-when: "React Native Modal, full-screen page, header action, Save or Done
 - Required behaviour: the rail scrolls when it does not fit, respects the side insets, and opens by tap and press-and-hold (with an accessibility action for the hold), never by an edge swipe.
 - Verify: a component test at a short height asserts the rail is scrollable and every item is rendered; an emulator capture in landscape with the keyboard open and gesture navigation on, with the last item tapped.
 - Origin: 2026-11-26_mobile-crafting-helper-port-and-hud-docks
+
+### INSET-03 In landscape the keyboard covers the whole screen, so what typing should show is hidden
+- Applies when: a screen or panel has a text input whose typing changes something else on screen (search results, suggestions, a live preview, a status line), and the app can be turned to landscape.
+- Edge case: in landscape Android may open its full-screen "extract" editor, which replaces the app with one large input; and even without it the keyboard leaves so little height that a header, the box and its results do not fit. The user types and sees nothing happen.
+- Required behaviour: the full-screen editor is turned off on that input (`disableFullscreenUI`), and while the input is in use the panel gets enough height (it takes the space of a header or other parts) for the box, its status and at least the first results to stay above the keyboard.
+- Verify: a component test asserts the input has `disableFullscreenUI` and that the other parts are hidden while the panel is open; an Android emulator capture in landscape with the keyboard up showing the box, the status and results.
+- Origin: 2026-11-18_world-map-extensions-round-2 (the phone map's room search)

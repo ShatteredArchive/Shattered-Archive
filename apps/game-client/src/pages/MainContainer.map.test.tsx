@@ -1,8 +1,40 @@
-// MainContainer wires the Map menu item to a lazily rendered window (a production feature: no build flag).
+// MainContainer wires the Map menu item to a lazily rendered window (a production feature: no build flag), and follows the player on the map
+// from the start, window or not.
 import '../testing/mainContainerHarness';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
+import { DispatchEvent } from '../features/event-emitter/event-dispatcher';
+import { __resetWorldMapSessionForTests, sharedWorldMapSession } from '../features/worldmap/useWorldMap';
 import { MainContainer } from './MainContainer';
+
+describe('MainContainer — following the player with the map closed', () => {
+  afterEach(() => __resetWorldMapSessionForTests());
+
+  const enter = (room: string) => act(() => void DispatchEvent('game:room-data', { room, sector: 'inside', exits: ['north'] }));
+
+  it('gives each room to the map session once, with the move that led there, and stops when the client is left', async () => {
+    __resetWorldMapSessionForTests();
+    const observe = jest.spyOn(sharedWorldMapSession(), 'observe').mockResolvedValue({ status: 'unmapped' });
+    const view = render(<MainContainer />);
+    await screen.findByText('classic-shell');
+
+    enter('Old Well');
+    await act(async () => undefined);
+    act(() => void DispatchEvent('shatteredarchive:command-sent', { text: 'n' }));
+    enter('Mill Road');
+    await act(async () => undefined);
+
+    expect(screen.queryByRole('dialog', { name: 'map-window-stub' })).toBeNull();
+    expect(observe.mock.calls.map(([seen]) => [seen.title, seen.move])).toEqual([
+      ['Old Well', null],
+      ['Mill Road', 'N'],
+    ]);
+
+    view.unmount();
+    enter('After leaving');
+    expect(observe).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe('MainContainer — the world map window', () => {
   it('keeps the window closed, and not even mounted, until the menu item is used', async () => {

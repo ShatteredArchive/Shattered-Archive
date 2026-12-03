@@ -41,6 +41,9 @@ export type SubzoneKind = (typeof SUBZONE_KINDS)[number];
  * goes is not. `conflict`: two views disagree about where it goes.
  */
 export const LINK_STATES = ['confirmed', 'candidate', 'unknown-target', 'conflict'] as const;
+
+export const DOORS = ['door', 'locked'] as const;
+export type Door = (typeof DOORS)[number];
 export type LinkState = (typeof LINK_STATES)[number];
 
 /** `player` entries are people, never part of a room's baseline; they exist so a producer can say so explicitly. */
@@ -228,6 +231,8 @@ export interface Link {
   conflictTo?: string[];
   lastWalked?: string;
   sources?: MapSource[];
+  /** The exit has a door, or a door recorded as locked. Whether it stands open or closed is not recorded. Absent: no door is known. */
+  door?: Door;
 }
 
 export interface MapFile {

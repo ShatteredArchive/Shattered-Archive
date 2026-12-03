@@ -23,6 +23,8 @@ const fake = () => ({
     "export const DIRECTIONS = ['N', 'S'];\nexport function a() { return 1; }\n//# sourceMappingURL=schema.js.map\n",
   'hierarchy.js':
     "import { DIRECTIONS } from './schema.js';\nexport function sliceMap() { return DIRECTIONS.length; }\n",
+  'fog.js':
+    "import { DIRECTIONS } from './schema.js';\nexport function applyFog() { return DIRECTIONS[0]; }\n",
   'terrainPalette.js': "export const TERRAIN = [{ sector: 'city' }];\n",
   'render.js':
     "export const MAX_RENDER_ROOMS = 5;\nexport function escapeXml(s) { return s; }\nexport function renderSvg() { return '<svg/>'; }\n",
@@ -74,6 +76,8 @@ describe('bundle', () => {
     assert.deepEqual(Object.keys(sandbox.ShatteredMapsCore).sort(), [...PUBLIC_NAMES].sort());
     assert.equal(sandbox.ShatteredMapsCore.sliceMap(), 2);
     assert.equal(sandbox.ShatteredMapsCore.renderSvg(), '<svg/>');
+    assert.equal(sandbox.ShatteredMapsCore.applyFog(), 'N');
+    assert.ok(text.includes(`ShatteredMapsCore = { ${PUBLIC_NAMES.join(', ')} }`), 'the header names what is exposed');
     assert.ok(Object.isFrozen(sandbox.ShatteredMapsCore));
   });
   it('is the same bytes every time', () => {
@@ -151,6 +155,23 @@ describe(
       assert.match(svg, /^<svg/);
       assert.ok(!svg.includes('<script'));
       assert.ok(svg.includes('Hall &lt;&amp;&gt;'));
+    });
+    it('hides unvisited rooms with the bundled applyFog and leaves the input as it was', () => {
+      const sandbox = {};
+      sandbox.globalThis = sandbox;
+      vm.runInNewContext(bundle(files), sandbox);
+      const core = sandbox.ShatteredMapsCore;
+      const room = (id, title, y) => ({ id, title, exits: {}, sources: [], coords: { x: 0, y, z: 0 } });
+      const rooms = [room('r1', 'Hall', 0), room('r2', 'Secret Vault', -1)];
+      const area = { id: 'a', name: 'A', placement: null, subzones: [{ id: 's', name: 'S', kind: 'consistent', rooms }] };
+      const link = { id: 'l1', from: 'r1', dir: 'N', to: 'r2', state: 'confirmed', confidence: 1, door: 'locked' };
+      const map = { version: 1, links: [link], continents: [{ id: 'c', name: 'C', areas: [area] }] };
+      const fogged = core.applyFog(map, new Set(['r1']));
+      assert.deepEqual(Array.from(fogged.continents[0].areas[0].subzones[0].rooms, (r) => r.id), ['r1']);
+      assert.equal(fogged.links[0].to, null);
+      assert.equal(fogged.links[0].door, undefined);
+      assert.ok(!core.renderSvg(core.sliceMap(fogged, 'area', 'a'), { layout: 'grid' }).includes('Secret Vault'));
+      assert.equal(map.continents[0].areas[0].subzones[0].rooms.length, 2);
     });
   },
 );

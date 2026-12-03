@@ -2,6 +2,7 @@
 
 import { AnyUserScript, ScriptSandboxApi, TriggerContextEvent } from './types';
 import { scheduleDroppable } from '../connection/sessionGate';
+import { runAsScript } from '../emergencyStop/emergencyStop';
 import { runUserScript } from './runtime';
 import { DispatchEvent, ListenEvent } from '../event-emitter/event-dispatcher';
 import { canonicalConnectionId } from '../connection/connectionId';
@@ -506,11 +507,14 @@ export class UserScriptRuntime {
     const cancel: (() => void) | null = scheduleDroppable(
       () => {
         forget();
-        if (type === 'alias') {
-          this.executeAlias(command);
-        } else {
-          this.sendCommand(command);
-        }
+        // Marked as script-originated: while the emergency stop holds, a delayed alias may not start an automation job.
+        runAsScript(() => {
+          if (type === 'alias') {
+            this.executeAlias(command);
+          } else {
+            this.sendCommand(command);
+          }
+        });
       },
       delayMs,
       forget,

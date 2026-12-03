@@ -3,12 +3,13 @@
 // A map client that lays the player's own rooms over the published map: the same WorldMapApi, so the session and the window need no change.
 //   getIndex: the published index plus any continent, area or room of the layer that the published map does not have;
 //   getArea:  the published area with the layer's rooms of that area merged in (an area only the layer has comes from the layer alone);
-//   search:   the published hits, then the layer's;
-//   getRoomArea: a layer room answers from the layer, any other room from the published map.
+//   search:   the published hits, then (on the first page only, so that following pages lists them once) the layer's;
+//   getRoomArea: a layer room answers from the layer, any other room from the published map;
+//   getLook:  a layer room is described from the layer alone (its id is never sent to the site), any other room by the site.
 // The published map is never changed. Merged areas are remembered per published version and layer version.
 
 import { layoutUnplaced, layerOfArea, layerRooms, mergeLayer, searchLayer, type MapFile } from '@shatteredarchive/shattered-maps-core';
-import type { ApiResult, LoadedArea, RoomArea, SearchHit, SearchResult, WorldMapApi, WorldMapIndex } from '../api';
+import type { ApiResult, LoadedArea, RoomArea, RoomLook, SearchHit, SearchResult, WorldMapApi, WorldMapIndex } from '../api';
 import type { LayerStore } from './layerStore';
 
 export const LAYER_VERSION_ID = 'mine';
@@ -49,6 +50,18 @@ function layerOnlyArea(layer: MapFile, areaId: string): LoadedArea | null {
   };
 }
 
+/** The layer's own room, described from what the layer holds. */
+function ownLook(layer: MapFile, roomId: string): RoomLook | null {
+  for (const continent of layer.continents)
+    for (const area of continent.areas)
+      for (const subzone of area.subzones) {
+        const room = subzone.rooms.find((r) => r.id === roomId);
+        if (room)
+          return { roomId, title: room.title, ...(room.description ? { rawDescription: room.description } : {}), source: 'mine' };
+      }
+  return null;
+}
+
 export function withLayer(base: WorldMapApi, store: LayerStore, world: string): WorldMapApi {
   const merged = new Map<string, { key: string; area: LoadedArea }>();
 
@@ -78,8 +91,8 @@ export function withLayer(base: WorldMapApi, store: LayerStore, world: string): 
       return { ok: true, value: area };
     },
 
-    async search(q, signal): Promise<ApiResult<SearchResult>> {
-      const result = await base.search(q, signal);
+    async search(q, signal, offset = 0): Promise<ApiResult<SearchResult>> {
+      const result = await base.search(q, signal, offset);
       if (!result.ok) return result;
       const mine: SearchHit[] = searchLayer(await store.get(world), q).map((r) => ({
         roomId: r.roomId,
@@ -89,13 +102,20 @@ export function withLayer(base: WorldMapApi, store: LayerStore, world: string): 
         subzoneId: r.subzoneId,
       }));
       if (mine.length === 0) return result;
-      return { ok: true, value: { ...result.value, total: result.value.total + mine.length, results: [...result.value.results, ...mine] } };
+      const results = offset > 0 ? result.value.results : [...result.value.results, ...mine];
+      return { ok: true, value: { ...result.value, total: result.value.total + mine.length, results } };
     },
 
     async getRoomArea(roomId, signal): Promise<ApiResult<RoomArea>> {
       const own = layerRooms(await store.get(world)).find((r) => r.roomId === roomId);
       if (own) return { ok: true, value: { roomId, areaId: own.areaId, areaName: own.areaName } };
       return base.getRoomArea(roomId, signal);
+    },
+
+    async getLook(roomId, signal): Promise<ApiResult<RoomLook>> {
+      const own = ownLook(await store.get(world), roomId);
+      if (own) return { ok: true, value: own };
+      return base.getLook(roomId, signal);
     },
   };
 }

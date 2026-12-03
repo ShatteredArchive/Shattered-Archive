@@ -157,6 +157,8 @@ services:
         COPILOT_LOCAL: "true"
         # Local-only Simulacrum Admin build switch: this compose file only, never deploy/docker-compose.yml.
         SIMULACRUM_ADMIN_LOCAL: "true"
+        # Local-only map description history: this compose file only, never deploy/docker-compose.yml.
+        MAP_HISTORY_LOCAL: "true"
     image: shatteredarchive-game-client
     stdin_open: true
     tty: true

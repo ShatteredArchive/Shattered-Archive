@@ -105,6 +105,8 @@ describe('startServer: switching Copilot off and on in the middle of a session',
     await control(base, true);
     await until(async () => ((await json(base, '/state')).room as { name: string } | null)?.name === 'Garden');
     expect(await json(base, '/state')).toMatchObject({ connected: true, room: { name: 'Garden' } });
+    // the character is registered a moment after the room is known
+    await until(async () => ((await json(base, '/characters')).characters as unknown[]).length === 2);
     expect(((await json(base, '/characters')).characters as unknown[]).length).toBe(2);
     await until(async () => (await commands(base)).includes('look'));
     expect(await commands(base)).toContain('look');
@@ -187,7 +189,7 @@ describe('startServer: the model is loaded when the server starts and when Copil
       const lines: string[] = [];
       const started = await startServer(await ollamaEnv(ollama.port), (l) => lines.push(l), { pollMs: 20, scanMs: 20 });
       servers.push(started.server);
-      await until(() => ollama.loads.length === 1);
+      await until(() => lines.includes('[copilot-server] model m1: loaded'));
       expect(ollama.loads).toEqual(['m1']); // one model for both roles: loaded once
       expect(lines).toContain('[copilot-server] model m1: loaded');
       expect(started.tailer.isPaused).toBe(true); // loading the model does not switch Copilot on
@@ -232,7 +234,8 @@ describe('startServer: the model is loaded when the server starts and when Copil
     expect(lines.filter((l) => l.endsWith('m1: unreachable')).length).toBeGreaterThanOrEqual(2);
     const late = await fakeOllama(['m1'], port);
     try {
-      await until(() => late.loads.length === 1);
+      // the line is written after the answer comes back, which can be later than the request reaching the fake server
+      await until(() => lines.includes('[copilot-server] model m1: loaded'));
       expect(late.loads).toEqual(['m1']);
       expect(lines).toContain('[copilot-server] model m1: loaded');
     } finally {

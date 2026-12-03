@@ -423,6 +423,29 @@ describe('importAzah: the whole thing', () => {
     expect(inFiles).toBe(result.report.rooms.imported);
   });
 
+  it('carries a door or a locked door of an exit onto its link, and nothing for a plain exit', () => {
+    const rows: AzahRows = {
+      zones: [
+        { ZoneId: 1, Name: 'ROOT', Parent: -1 },
+        { ZoneId: 2, Name: 'Area', Parent: 1, X: 0, Y: 0 },
+      ],
+      objects: [
+        { ObjId: 1, Name: 'A', ZoneID: 2, X: 0, Y: 0, Z: 0 },
+        { ObjId: 2, Name: 'B', ZoneID: 2, X: 240, Y: 0, Z: 0 },
+      ],
+      exits: [
+        { ExitId: 1, FromID: 1, ToID: 2, DirType: 1, ExitKindID: 1 },
+        { ExitId: 2, FromID: 2, ToID: 1, DirType: 2, ExitKindID: 2 },
+        { ExitId: 3, FromID: 1, ToID: 2, DirType: 3, ExitKindID: 0 },
+      ],
+      portals: [],
+    };
+    const links = importAzah(rows, { importedAt: '2026-11-07' }).areas[0].map.links;
+    expect(links.find((l) => l.id === 'azl1')?.door).toBe('door');
+    expect(links.find((l) => l.id === 'azl2')?.door).toBe('locked');
+    expect(links.find((l) => l.id === 'azl3')).not.toHaveProperty('door');
+  });
+
   it('survives rows that are not rows, missing fields, a duplicate id and odd values, and counts them', () => {
     const rows: AzahRows = {
       zones: [

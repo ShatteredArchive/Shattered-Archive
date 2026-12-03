@@ -14,3 +14,9 @@ Purpose: Also binds the map's trail recorder once for the page (startTrailRecord
 
 /MainContainer.tsx (visit recorder)
 Purpose: Also binds the map's visit recorder once for the page (startVisitRecorder): it records the rooms the player has certainly stood in for fog of war, always, whether or not the map window or fog is on. Bound here for the same reason as the trail recorder: the window may be closed while the player walks.
+
+/MainContainer.tsx (lazy parts)
+Purpose: (2026-11-27) The HUD shell and the world map each sit in a LazyLoadBoundary so a failed chunk cannot blank the client. The Copilot and Simulacrum Admin lazy sites are local-only builds and are not wrapped.
+
+/MainContainer.tsx (position service)
+Purpose: Binds the map's position service once for the page, after the movement tracker it listens to: the walk must be followed with the map closed, or the first view after opening it starts with no history. The visit recorder reads it.

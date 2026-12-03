@@ -32,6 +32,7 @@ import { useAbilityTimingIndex } from './useAbilityTimingIndex';
 import { bumpLearnedCooldown, getLearnedCooldown } from '../features/autoleveling/autoleveling-user-data';
 import { ListenEvent, DispatchEvent } from '../features/event-emitter/event-dispatcher';
 import { RuntimeSingleton } from '../features/userScripts/runtimeSingleton';
+import { onEmergencyStop } from '../features/emergencyStop/emergencyStop';
 
 /* ----------------------------- debug helpers ------------------------------ */
 
@@ -302,6 +303,17 @@ export function useAutoLeveling(connectionId: string, isConnectedInitial = false
   const rescanRoom = useCallback(() => {
     engineRef.current?.rescanRoom();
   }, []);
+
+  // The emergency stop ends the run through the engine, which stays quiet when there is nothing to end.
+  useEffect(
+    () =>
+      onEmergencyStop('autopilot', () => {
+        if (!engineRef.current?.emergencyStop()) return undefined;
+        setRunState({ status: 'idle' });
+        return 'Autopilot';
+      }),
+    [],
+  );
 
   // Event-bus controls (crossed swords etc)
   useEffect(() => {

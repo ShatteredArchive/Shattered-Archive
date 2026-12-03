@@ -29,8 +29,8 @@ describe('useVisited', () => {
     setCharacter('Aldric-M');
     const character = renderHook(() => useVisited('character', 'dsl', store));
     const user = renderHook(() => useVisited('user', 'dsl', store));
-    await waitFor(() => expect([...(character.result.current ?? [])]).toEqual(['r1']));
-    await waitFor(() => expect([...(user.result.current ?? [])].sort()).toEqual(['r1', 'r2']));
+    await waitFor(() => expect([...(character.result.current?.keys() ?? [])]).toEqual(['r1']));
+    await waitFor(() => expect([...(user.result.current?.keys() ?? [])].sort()).toEqual(['r1', 'r2']));
   });
 
   it('follows a new visit as it is recorded', async () => {
@@ -39,7 +39,7 @@ describe('useVisited', () => {
     const { result } = renderHook(() => useVisited('character', 'dsl', store));
     await waitFor(() => expect(result.current?.size).toBe(0));
     await act(async () => void (await store.record(scopeFor('Aldric-M'), 'r1')));
-    expect([...(result.current ?? [])]).toEqual(['r1']);
+    expect([...(result.current?.keys() ?? [])]).toEqual(['r1']);
   });
 
   it('changes with the character when the game names a different one', async () => {
@@ -48,10 +48,10 @@ describe('useVisited', () => {
     await store.record(scopeFor('Mira-F'), 'r2');
     setCharacter('Aldric-M');
     const { result } = renderHook(() => useVisited('character', 'dsl', store));
-    await waitFor(() => expect([...(result.current ?? [])]).toEqual(['r1']));
+    await waitFor(() => expect([...(result.current?.keys() ?? [])]).toEqual(['r1']));
     setCharacter('Mira-F');
     act(() => DispatchEvent('shatteredarchive:identity-updated', { characterName: 'Mira-F' }));
-    await waitFor(() => expect([...(result.current ?? [])]).toEqual(['r2']));
+    await waitFor(() => expect([...(result.current?.keys() ?? [])]).toEqual(['r2']));
   });
 
   it('keeps worlds apart', async () => {
@@ -90,7 +90,7 @@ describe('useVisited', () => {
     shared.__resetSharedMineForTests();
     await shared.sharedVisitStore().record({ world: 'dsl', account: 'local', character: '' }, 'r5');
     const { result } = renderHook(() => useVisited('user', 'dsl'));
-    await waitFor(() => expect([...(result.current ?? [])]).toEqual(['r5']));
+    await waitFor(() => expect([...(result.current?.keys() ?? [])]).toEqual(['r5']));
     shared.__resetSharedMineForTests();
   });
 });

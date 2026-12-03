@@ -106,18 +106,30 @@ The map you have accepted is also shown to everyone on the Shattered Archive sit
 older beta map: the old address (/maps/world-map) now sends you to the new page.
 Until you publish an accepted map there, the page says that the new map has not been published yet.
 
-- Choose a **continent** to see its areas, then an **area** (from the list or by clicking it on the picture) to see its rooms. On a continent, each area is a box sized by how
+On the **Directions** page, the map icon beside an area that is on this map opens it there. In the phone app, a saved Directions area that is on the map has a **Map** button.
+
+- Choose a **continent** to see its areas, then an **area** (from the list or by clicking it on the picture) to see its rooms. The lists are in alphabetical order, and **Find an area…** opens
+  every area of every continent with a box to find one by name. The **i** button explains the page. On a continent, each area is a box sized by how
   many rooms it has (small to start with, in proportion), none on top of another, placed beside the areas its exits join it to, in the direction the exits point. A **line with an arrow** joins
   two areas an exit leads between, arrowheads at the end the exits go in at (both ends when you can go both ways); hover a line to read which way and how many exits, faint lines run a long way.
   The whole continent opens inside the window; zoom in to read the names. An area's name is written in the box when it fits; hover for the name and the room count.
+- **Find an area…** can show the areas as a **List** or as a **Map**: choose with the two buttons at its top. The map is one continent's picture (pick the continent beside the buttons);
+  click a box to open that area. The page remembers which you chose.
+- **Find a room…** takes part of a room's name (at least two letters). The matches are listed by continent and area with a count for each area. Choose an **area** to open it with every
+  matching room **ringed in blue**, or choose **one room** to go straight to it. **Esc** clears the rings. When more than 500 rooms match, only the first 500 are listed: type more of the name.
+- **Back to start** appears once you have gone browsing or searching, and takes you back to what you were looking at before.
 - **Floor** has **Up** and **Down** buttons with the name of the floor between them (for example *Up 2 (3 of 5)*); Page Up and Page Down do the same.
 - **Move the map** by dragging it, **zoom** with the mouse wheel (it zooms where the pointer is) or the **-**, **Fit** and **+** buttons. With the map selected (click it, or Tab to it) the arrow
-  keys move it, **+** and **-** zoom, **0** fits, and **Esc** clears the selected room.
-- Click a **room** for its description, terrain, exits, what is usually there and where the record came from. The room stays **ringed in blue** for as long as its details are shown.
+  keys move it, **+** and **-** zoom, **0** fits, and **Esc** clears the selected room. An area opens a little zoomed out.
+- Click a **room** for its description, terrain, exits, what is usually there and where the record came from. The room stays **ringed in gold** for as long as its details are shown; click it
+  again to let it go. **Description** in those details opens what the room says in a box like the game's, in the game's colours when they have been recorded (otherwise plain text from the
+  map, and the box says so).
+- **Floors near the one shown** are drawn faintly behind it; click a faint room to go to its floor.
 - **Stairs.** A green **▲** on the left half of a room is a way up, an orange **▼** on the right half is a way down. Hover it to read the name of the room it leads to; click it to go there
   (the floor changes and the room it reaches is selected).
 - **Exits that leave the area** are a small circle with an arrow on the edge of the room, on the side the exit points. Hover it to read the name of the area it leads to; click it to open
-  that area with the room you arrive in selected.
+  that area with the room you arrive in selected. Past the arrow, where there is room, a faded room shows where you would arrive, with its name and area, and a little of the way on.
+- **Tips.** The first time a map with tangled exits is shown, a small card says what to do. **Got it** (or clicking a room) puts it away; **Show the tips again** in the help brings it back.
 - **Terrain.** A room is coloured by its terrain (the key above the legend lists the terrains on the floor). Grey means the terrain is not known yet: the map's source did not record it, and
   it is filled in from the game's own room messages (see [terrain.md](terrain.md)).
 - **Mazes and tangled exits.** An exit that does not lead to the room next to it is not drawn as a line across the other rooms. It is a small **chip on the edge of the room, on the side the exit
@@ -134,23 +146,63 @@ Until you publish an accepted map there, the page says that the new map has not 
 Publishing is a step you take: turn the audited file into the site's files with `publish-audited.mjs` (see [world-map-api.md](world-map-api.md)), commit them, and deploy.
 Room history and any record of a player are never published.
 
+## The map in the phone app
+
+**More > World map**. While you are connected to the game the app follows your walk, and the map opens on your area with a red dot on each room you could be in (the smaller the dot,
+the surer). Drag the map to look around; **Reset view** brings you back. Tap a room and press **I am here** if it shows the wrong one of several rooms with the same name.
+
+**Fog** (top of the map) hides what has not been visited: **Off**, **My account** or **This character**. The same panel has **Back up now**, which saves the ids of the rooms you explored
+on your Shattered Archive account (sign in under Settings) and brings in what your other devices saved, and **Erase backup…**. Nothing is sent until you press a button.
+
+**Find a room** takes part of a room's name and lists the matches by continent and area: choose an area to open it with every match ringed in blue, or one room to go to it (**Clear** removes
+the rings). The areas can be browsed as a **List** or as a **Map**, a continent's picture where a tap opens an area; the phone remembers which you chose. While fog is on, **Peek** shows what
+fog hides, faded and with a broken outline, and records nothing; a room search still lists only visited rooms.
+
 ## The map in the game client
 
 Choose **Game > Map…** to open the map window. It floats over the game (you can still play), opens in the empty black space beside the terminal, and you can **drag its
 title bar to move it** and **drag its bottom-right corner to resize it**; it remembers where you put it. Close it with the × or the Esc key.
 
-- It shows the area you are standing in, with your room outlined in gold, and follows you as you walk. **You are here** means the title and the exits match one room;
-  **You are probably here** means only the title matched; **One of N rooms that look alike** marks every room that fits.
-- **Move the map** by dragging it; **zoom** with the mouse wheel (it zooms where the pointer is) or the **+** and **−** buttons. **⤢** fits the whole floor and **⌖** centres on you again. The button under it, with a red dot, shows or hides the **red "you are here" dot** on your room (on by default, and only drawn when the map knows where you are; fainter when it is only probably the room, or one of several that look alike). The choice is kept.
+- It shows the area you are standing in, with your room outlined in gold, and follows you as you walk. The map follows your walk (the room you came
+  from, the way you moved, the exits and the description printed), also while it is closed, so rooms with the same name are narrowed as you go.
+  **You are here** means one room, and the map is confident; **You are probably here** means one room, less certain; **One of N rooms** marks every room
+  you could be in.
+- **The red dot** sits on each room you could be in. The smaller and more solid the dot, the surer the map; a wide faint dot is a weak guess. On a room
+  with stairs a confident dot sits a little low so the up and down arrows stay readable.
+- **Wrong room?** Click the room you are really in and press **I am here**. The map takes your word and follows on from there. The room must have the same
+  name as the one you are in.
+- **Move the map** by dragging it; **zoom** with the mouse wheel (it zooms where the pointer is) or the **+** and **−** buttons. **⤢** fits the whole floor and **⌖** centres on you again. The button under it, with a red dot, shows or hides the **red "you are here" dot** (on by default, and only drawn when the map knows where you are). The choice is kept.
   The arrow keys also move the map, **+** and **−** zoom, and **Home** goes back to you.
-- **Floors.** The strip at the left lists the floors of the area (the top floor first, **G** is the ground floor). Click one to look at it. The floors just above and below are drawn faintly
+- **Floors.** The strip at the left lists the floors of the area (the top floor first, **G** is the ground floor). Click one to look at it; when you change floor yourself, the map shows yours again. The floors just above and below are drawn faintly
   behind it, a little to the side, and fainter the further away they are; click a faint room to go to its floor. PageUp and PageDown also change floor.
-- **Other areas.** An arrow at the edge of the map is an exit into another area. Click it to look at that area (the header says **Looking at …**). Click **Reset view** to come back to where you are.
+- **Other areas.** An arrow at the edge of the map is an exit into another area, pointing the way the exit goes. Click it to look at that area (the header says **Looking at …**). Click **Reset view** to come back to where you are.
+  Past the arrow, where there is room, a faded room shows where you would arrive, with its name and its area (and continent, when that changes),
+  and a little of the way on; click it like the arrow. With fog of war on, only a place you have visited is named.
+- **Browse areas** (☰ in the title bar) has two views. **List** names every area of the map, continent by continent in alphabetical order: type in the box to find one, and click it to look
+  at it. **Map** shows one continent's picture (pick the continent above it): drag to move it, scroll or use + and − to zoom, and press a box to look at that area. The window remembers which
+  view you used.
+- **Reset view** brings you back to your own room and floor and follows you again; it also closes searching and browsing and ends peeking. If the map does not know where you are yet, it
+  says so and leaves the picture as it is.
+- **Find a room** (the magnifier in the title bar) takes part of a room's name (at least two letters) and lists the matches by continent and area, with a count for each area. Choose an **area** to
+  open it with every matching room **ringed and filled in blue**, or one **room** to go straight to it. **Esc** clears the rings; **Reset view** comes back to you. Rooms you added yourself are
+  found too. With fog of war on, only rooms you have visited are listed. When there are more than 500 matches, type more of the name.
+- **Selecting a room.** Click a room: it gets a yellow ring, its name and exits show below, and any exits that do not lead straight on are drawn out. Click it again to let it go.
+- **A room's description.** With a room selected, press **Description** to read it in a box that looks like the game, in the game's colours when
+  play has recorded the room; otherwise as plain text from the map, and the box says so. A room you added yourself shows what this browser knows
+  about it. Close it with **✕** or Escape; drag its corner to resize it.
+- **Legend.** The button at the bottom right of the picture shows what the lines, marks, doors and terrain colours mean.
+- **Tips.** The first time a map with tangled exits is on screen, a small card says what to do. **Got it** (or clicking a room) puts it away for good; **Show the tips again** in the gear brings it back.
+- A newly opened area starts a little zoomed out, and the picture is dark to match the game.
 - **Settings** (the gear): show *this floor only*, the *nearby floors* (the default) or *all floors*; room names on or off.
 - **Fog of war** (the gear, off by default). Turn it on to see only the places you have actually been, as your own map of your own exploration: choose **Rooms my account has visited**
   (every character of your account) or **Rooms this character has visited**. Rooms you have not entered, their names, and where an exit out of a room you have seen would lead are hidden; an exit
   you have not followed shows as a small **?**. Your own room is always shown. A small eye in the title bar tells you fog is on and opens the settings; choose **Off** to see everything again.
   The window keeps count of the rooms you enter whether fog is on or not, so switching it on shows what you have already explored. It is kept in this browser only.
+- **Peek through the fog.** While fog is on, a **Peek** button is in the title bar. It shows what the fog hides, with the unvisited rooms faded and outlined with a broken line, and a note
+  **Peeking: not recorded**. You can read a peeked room's description. Peeking records and syncs nothing: the rooms stay unvisited. It ends when you press it again, press Reset view, change
+  the fog setting or close the map. A room search still lists only visited rooms.
+  When the map is not sure which of several rooms you were in, it remembers each of them as less sure and draws them **fainter** (the less sure, the
+  fainter). A faint room turns solid once the map is sure you were there.
 - **Rooms the map does not have.** When the line says **"… is not on the map yet"**, click **Add this room…** at the bottom. The window fills in what your own play knows about the room
   (the exits, the sector and where each exit led, from your Copilot history when that is on, otherwise from the rooms this browser has seen) and you choose the continent, the area and the subzone
   it belongs to, or give a new one a name. For each exit you can pick the room it leads to, search for one, or leave it as "I don't know". **Save room** keeps it in this browser (for the game

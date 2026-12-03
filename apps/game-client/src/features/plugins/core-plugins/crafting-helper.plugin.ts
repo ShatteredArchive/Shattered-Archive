@@ -1,6 +1,7 @@
 // apps/game-client/src/features/plugins/core-plugins/crafting-helper.plugin.ts
 import type { IPluginModule, PluginRuntimeApi, HudSlotId, HudWidgetContent } from '@shatteredarchive/types-client';
 import { stripAnsi } from '../../autoleveling/autoleveling-text';
+import { mayStartAutomation } from '../../emergencyStop/emergencyStop';
 import {
   getTrackedSkillLevel,
   setTrackedSkillLevel,
@@ -1849,6 +1850,19 @@ export function createCraftingHelperPlugin(): IPluginModule {
     };
   }
 
+  /** Abandons the run at once, with no "finish the current step": nothing is sent, held materials are reported. */
+  function onEmergencyStop(api: PluginRuntimeApi): boolean {
+    // A run that already ended can still be sending: materials go back to the vault one timed `put` at a time.
+    const returning = hasTimer('release');
+    if (state === 'idle' && !returning) return false;
+    const wasRunning = returning || state !== 'error_stopped'; // an errored run is cleared too, but nothing was running
+    resetEngine(api, 'Emergency stop');
+    if (returning) {
+      writeInfo(api, 'Emergency stop. Not every pulled material was returned to the vault; check your inventory.');
+    }
+    return wasRunning;
+  }
+
   function onAlias(api: PluginRuntimeApi, input: string): boolean | undefined {
     // "crh" is shorthand for "crafthelper" — normalize the leading token
     // once so every match below only has to know about the one prefix.
@@ -1997,7 +2011,15 @@ export function createCraftingHelperPlugin(): IPluginModule {
     rateLimitTripped = false;
   }
 
+  /** While the emergency stop holds, only a start the player types runs; one from a script's delayed command is refused. */
+  function refusedByEmergencyStop(api: PluginRuntimeApi): boolean {
+    if (mayStartAutomation()) return false;
+    writeInfo(api, 'Not started: automation is stopped. Type the start command yourself, or resume.');
+    return true;
+  }
+
   function handleImproveStart(api: PluginRuntimeApi, craftTypeToken: string): boolean {
+    if (refusedByEmergencyStop(api)) return true;
     const cfg = readConfig(api);
     if (hasTimer('release')) {
       writeInfo(api, 'Still returning materials to the vault — try again in a moment.');
@@ -2221,6 +2243,7 @@ export function createCraftingHelperPlugin(): IPluginModule {
   }
 
   function handleOrderStart(api: PluginRuntimeApi): boolean {
+    if (refusedByEmergencyStop(api)) return true;
     if (hasTimer('release')) {
       writeInfo(api, 'Still returning materials to the vault — try again in a moment.');
       return true;
@@ -2471,5 +2494,6 @@ export function createCraftingHelperPlugin(): IPluginModule {
 
     onEnable,
     onAlias,
+    onEmergencyStop,
   };
 }

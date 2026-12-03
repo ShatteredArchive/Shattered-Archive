@@ -57,6 +57,7 @@ function fakeBase(overrides: Partial<WorldMapApi> = {}): WorldMapApi & { state: 
     search: async (q): Promise<ApiResult<SearchResult>> => ({ ok: true, value: { versionId: 'v1', q, total: 1, results: [{ roomId: 'r1', title: 'Square', areaId: 'town', areaName: 'Town', subzoneId: 'main' }] } }),
     getRoomArea: async (roomId): Promise<ApiResult<RoomArea>> =>
       roomId === 'r1' ? { ok: true, value: { roomId, areaId: 'town', areaName: 'Town' } } : { ok: false, error: { kind: 'http', status: 404, message: 'none' } },
+    getLook: jest.fn(async (roomId: string) => ({ ok: true as const, value: { roomId, title: 'Square', source: 'map' as const } })),
     ...overrides,
   };
   return Object.assign(api, { state });
@@ -95,6 +96,21 @@ describe('withLayer', () => {
     expect((await api.search('sq', signal)).ok).toBe(true);
     await api.checkFresh(signal);
     expect(base.checkFresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('describes an added room from the device without asking the site, and any other room through the site', async () => {
+    const { api, store, base } = await setup();
+    const plain = await store.add('dsl', spec('Armoury'));
+    const told = await store.add('dsl', spec('Library', { description: 'Shelves to the ceiling.' }));
+    if (!plain.ok || !told.ok) throw new Error('setup');
+    expect(await api.getLook(plain.roomId, signal)).toEqual({ ok: true, value: { roomId: plain.roomId, title: 'Armoury', source: 'mine' } });
+    expect(await api.getLook(told.roomId, signal)).toEqual({
+      ok: true,
+      value: { roomId: told.roomId, title: 'Library', rawDescription: 'Shelves to the ceiling.', source: 'mine' },
+    });
+    expect(base.getLook).not.toHaveBeenCalled();
+    expect(await api.getLook('r1', signal)).toEqual({ ok: true, value: { roomId: 'r1', title: 'Square', source: 'map' } });
+    expect(base.getLook).toHaveBeenCalledWith('r1', signal);
   });
 
   it('merges an added room into the published area, next to the room its exit leads to', async () => {
@@ -169,6 +185,22 @@ describe('withLayer', () => {
     expect(unmatched.ok && unmatched.value.total).toBe(1);
     const down = await setup({ search: async () => ({ ok: false, error: { kind: 'offline' } }) });
     expect(await down.api.search('x', signal)).toEqual({ ok: false, error: { kind: 'offline' } });
+  });
+
+  it('lists the layer hits on the first page only, so that following the pages lists them once', async () => {
+    const asked: (number | undefined)[] = [];
+    const { api, store } = await setup({
+      search: async (q, _signal, offset) => {
+        asked.push(offset);
+        return { ok: true, value: { versionId: 'v1', q, total: 101, results: [], nextOffset: offset ? null : 100 } };
+      },
+    });
+    await store.add('dsl', spec('Square Annex'));
+    const first = await api.search('square', signal);
+    const second = await api.search('square', signal, 100);
+    expect(asked).toEqual([0, 100]);
+    expect(first.ok && [first.value.results.length, first.value.total, first.value.nextOffset]).toEqual([1, 102, 100]);
+    expect(second.ok && [second.value.results.length, second.value.total, second.value.nextOffset]).toEqual([0, 102, null]);
   });
 
   it('answers which area a layer room is in from the layer, and any other room from the published map', async () => {

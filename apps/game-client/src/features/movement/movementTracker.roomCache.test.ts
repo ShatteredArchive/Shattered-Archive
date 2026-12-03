@@ -91,3 +91,74 @@ describe('movementTracker, bound', () => {
     unbind = movementTracker.bind();
   });
 });
+
+describe('movementTracker: room arrivals', () => {
+  let unbind: () => void;
+  let stop: () => void;
+  let arrivals: { room: { room?: string }; move: string | null; changed: boolean }[];
+
+  const enter = (room: string, exits: string[] = ['north']) => DispatchEvent('game:room-data', { room, sector: 'inside', exits });
+  const send = (text: string) => DispatchEvent('shatteredarchive:command-sent', { text });
+  const seen = () => arrivals.map((a) => [a.room.room, a.move, a.changed]);
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    arrivals = [];
+    stop = ListenEvent<(typeof arrivals)[number]>('shatteredarchive:room-arrival', (a) => void arrivals.push(a), {
+      key: 'test::room-arrival',
+    });
+    unbind = movementTracker.bind();
+  });
+  afterEach(() => {
+    unbind();
+    stop();
+    jest.useRealTimers();
+  });
+
+  it('says which move led to each room, and whether the view changed', () => {
+    enter('Gate');
+    send('n');
+    enter('Hall');
+    send('ne');
+    enter('Hall'); // an identical neighbour
+    enter('Hall'); // the prompt repeating it
+    expect(seen()).toEqual([
+      ['Gate', null, true],
+      ['Hall', 'N', true],
+      ['Hall', 'NE', false],
+      ['Hall', null, false],
+    ]);
+  });
+
+  it('gives no move after darkness, and sends nothing for the dark room itself', () => {
+    enter('Gate');
+    send('n');
+    DispatchEvent('game:room-data', { room: 'darkness' });
+    jest.advanceTimersByTime(1500); // the move into the dark is never answered and times out
+    send('n');
+    enter('Hall');
+    send('s');
+    enter('Gate');
+    expect(seen()).toEqual([
+      ['Gate', null, true],
+      ['Hall', null, true],
+      ['Gate', 'S', true],
+    ]);
+  });
+
+  it('gives no move once the waiting one timed out', () => {
+    enter('Gate');
+    send('n');
+    jest.advanceTimersByTime(1500);
+    enter('Hall');
+    expect(seen()[1]).toEqual(['Hall', null, true]);
+  });
+
+  it('forgets the last room when unbound', () => {
+    enter('Gate');
+    unbind();
+    unbind = movementTracker.bind();
+    enter('Gate');
+    expect(seen()[1]).toEqual(['Gate', null, true]);
+  });
+});

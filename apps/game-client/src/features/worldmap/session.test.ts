@@ -1,6 +1,10 @@
 import type { MapFile, Room } from '@shatteredarchive/shattered-maps-core';
 import type { ApiError, ApiResult, LoadedArea, SearchHit, SearchResult, WorldMapApi, WorldMapIndex } from './api';
-import { createWorldMapSession, matchInArea, normalizeTitle } from './session';
+import { memoryKvStore } from '../autoleveling/autoleveling-idb';
+import { createLayerStore } from './mine/layerStore';
+import { withLayer } from './mine/layeredApi';
+import type { WorldLearnedLinks } from './position/learnedLinks';
+import { createWorldMapSession, normalizeTitle, titledRooms } from './session';
 
 const signal = () => new AbortController().signal;
 
@@ -10,7 +14,7 @@ function room(id: string, title: string, exits: string[], extra: Partial<Room> =
   return { id, title, exits: slots, sources: [], ...extra } as Room;
 }
 
-function area(id: string, name: string, rooms: Room[]): LoadedArea {
+function area(id: string, name: string, rooms: Room[], links: unknown[] = []): LoadedArea {
   const map = {
     version: 1,
     continents: [
@@ -22,7 +26,7 @@ function area(id: string, name: string, rooms: Room[]): LoadedArea {
         ],
       },
     ],
-    links: [],
+    links,
   } as unknown as MapFile;
   return { id, name, continentId: 'c1', versionId: 'v1', credits: ['Azah'], map };
 }
@@ -85,22 +89,11 @@ describe('normalizeTitle', () => {
   });
 });
 
-describe('matchInArea', () => {
-  it('prefers the rooms whose exits are the same set and says so', () => {
-    const m = matchInArea(town, 'a dark tunnel', new Set(['W', 'E']));
-    expect(m?.exact).toBe(true);
-    expect(m?.rooms.map((r) => r.id)).toEqual(['r2']);
-  });
-  it('falls back to every room of that title when no exit set matches', () => {
-    const m = matchInArea(town, 'a dark tunnel', new Set(['U']));
-    expect(m).toEqual({
-      exact: false,
-      rooms: expect.arrayContaining([expect.objectContaining({ id: 'r2' }), expect.objectContaining({ id: 'r3' })]),
-    });
-  });
-  it('has nothing for an unknown title and ignores a merged-away room', () => {
-    expect(matchInArea(town, 'nowhere', new Set())).toBeNull();
-    expect(matchInArea(town, 'merged away', new Set(['N']))).toBeNull();
+describe('titledRooms', () => {
+  it('has the rooms of that title, and no merged-away room', () => {
+    expect(titledRooms(town, 'a dark tunnel').map((r) => r.id)).toEqual(['r2', 'r3']);
+    expect(titledRooms(town, 'nowhere')).toEqual([]);
+    expect(titledRooms(town, 'merged away')).toEqual([]);
   });
 });
 
@@ -109,7 +102,15 @@ describe('observe: the area the player was last in', () => {
     const api = fakeApi({ search: searchHits(hit('r2', 'A Dark Tunnel', 'town', 'Old Town')), areas: { town } });
     const session = createWorldMapSession(api);
     const first = await session.observe({ title: 'A Dark Tunnel', exits: ['east', 'west'] }, signal());
-    expect(first).toEqual({ status: 'located', area: town, roomIds: ['r2'], z: -1, exact: true });
+    expect(first).toEqual({
+      status: 'located',
+      area: town,
+      roomIds: ['r2'],
+      rooms: [{ id: 'r2', confidence: 1 }],
+      z: -1,
+      exact: true,
+      sure: true,
+    });
     expect(api.search).toHaveBeenCalledWith('A Dark Tunnel', expect.anything());
     const callsAfterFirst =
       api.getIndex.mock.calls.length + api.search.mock.calls.length + api.getArea.mock.calls.length;
@@ -348,5 +349,266 @@ describe('observe: asking the site', () => {
     const r = await session.observe({ title: 'Crossroads', exits: ['N'] }, signal());
     expect(r).toMatchObject({ status: 'located', roomIds: ['a1'] });
     expect(api.getArea).not.toHaveBeenCalled(); // already in memory as the last area: matched locally
+  });
+});
+
+// ── following the walk ──────────────────────────────────────────────────────
+
+const link = (from: string, dir: string, to: string | null, state = 'confirmed') => ({
+  id: `l-${from}-${dir}`,
+  from,
+  dir,
+  to,
+  state,
+});
+
+/** A hall of two look-alike corridors: gate -E-> c1 -E-> end, and a second corridor nothing leads to. */
+const walk = () =>
+  area(
+    'walk',
+    'The Walk',
+    [
+      room('gate', 'Gate', ['E']),
+      room('c1', 'Corridor', ['E', 'W']),
+      room('c2', 'Corridor', ['E', 'W']),
+      room('end', 'End', ['W']),
+    ],
+    [
+      link('gate', 'E', 'c1'),
+      link('c1', 'W', 'gate'),
+      link('c1', 'E', 'end'),
+      link('c2', 'W', null, 'unknown-target'),
+      link('c2', 'E', null, 'unknown-target'),
+      link('end', 'W', 'c1'),
+    ],
+  );
+
+function memoryLinks(start: Record<string, string> = {}) {
+  const stored = new Map(Object.entries(start));
+  const links = {
+    load: jest.fn(async () => undefined),
+    get: (from: string, dir: string) => stored.get(`${from}|${dir}`),
+    set: jest.fn((from: string, dir: string, to: string) => void stored.set(`${from}|${dir}`, to)),
+    remove: jest.fn((from: string, dir: string) => void stored.delete(`${from}|${dir}`)),
+  };
+  return { stored, links: links as typeof links & WorldLearnedLinks };
+}
+
+function walkApi(extra: Record<string, LoadedArea> = {}) {
+  const areas: Record<string, LoadedArea> = { walk: walk(), ...extra };
+  return fakeApi({
+    areas,
+    search: (q) => {
+      const results = Object.values(areas).flatMap((a) =>
+        titledRooms(a, normalizeTitle(q)).map((r) => hit(r.id, r.title, a.id, a.name)),
+      );
+      return ok({ versionId: 'v1', q, total: results.length, results });
+    },
+  });
+}
+
+const gate = { title: 'Gate', exits: ['E'] };
+const corridor = { title: 'Corridor', exits: ['E', 'W'] };
+const end = { title: 'End', exits: ['W'] };
+
+describe('observe: following the walk', () => {
+  it('tells look-alikes apart by the exit taken to reach them, and is sure', async () => {
+    const session = createWorldMapSession(walkApi());
+    await session.observe(gate, signal());
+    const next = await session.observe({ ...corridor, move: 'E' }, signal());
+    expect(next).toMatchObject({ status: 'located', roomIds: ['c1'], sure: true });
+  });
+
+  it('shows every look-alike, none surely, with no move to go by', async () => {
+    const session = createWorldMapSession(walkApi());
+    const first = await session.observe(corridor, signal());
+    expect(first).toMatchObject({
+      status: 'located',
+      sure: false,
+      rooms: [
+        { id: 'c1', confidence: 0.5 },
+        { id: 'c2', confidence: 0.5 },
+      ],
+    });
+  });
+
+  it('narrows look-alikes by the printed description', async () => {
+    const described = area('walk', 'The Walk', [
+      room('d1', 'Cell', ['N'], { description: 'Straw.' }),
+      room('d2', 'Cell', ['N'], { description: 'Water.' }),
+    ]);
+    const session = createWorldMapSession(walkApi({ walk: described }));
+    expect(await session.observe({ title: 'Cell', exits: ['N'], description: 'Water.' }, signal())).toMatchObject({
+      roomIds: ['d2'],
+      sure: true,
+    });
+  });
+
+  it('searches the site again when the exit taken leads out of the area, even though the area has the title', async () => {
+    const here = area(
+      'walk',
+      'The Walk',
+      [room('s', 'Start', ['E']), room('w', 'Meadow', ['W'])],
+      [link('s', 'E', 'far')],
+    );
+    const there = area('over', 'Over There', [room('far', 'Meadow', ['W'])]);
+    const api = walkApi({ walk: here, over: there });
+    const session = createWorldMapSession(api);
+    await session.observe({ title: 'Start', exits: ['E'] }, signal());
+    const next = await session.observe({ title: 'Meadow', exits: ['W'], move: 'E' }, signal());
+    expect(next).toMatchObject({ status: 'located', roomIds: ['far'] });
+    expect(next && next.status === 'located' && next.area.id).toBe('over');
+  });
+
+  it('says ambiguous while the candidates are in two areas, then follows into the one the walk leads to', async () => {
+    const a = area('a', 'A', [room('a1', 'Ford', ['N']), room('a2', 'Bank', ['S'])], [link('a1', 'N', 'a2')]);
+    const b = area('b', 'B', [room('b1', 'Ford', ['N'])]);
+    const session = createWorldMapSession(walkApi({ a, b }));
+    expect(await session.observe({ title: 'Ford', exits: ['N'] }, signal())).toMatchObject({ status: 'ambiguous' });
+    expect(await session.observe({ title: 'Bank', exits: ['S'], move: 'N' }, signal())).toMatchObject({
+      status: 'located',
+      roomIds: ['a2'],
+    });
+  });
+
+  it('keeps the walk through a repeat of the room, and starts again after reset or an unmapped room', async () => {
+    const session = createWorldMapSession(walkApi());
+    await session.observe(gate, signal());
+    await session.observe({ ...corridor, move: 'E' }, signal());
+    expect(await session.observe({ ...corridor, changed: false }, signal())).toMatchObject({ roomIds: ['c1'] });
+    session.reset();
+    expect(await session.observe({ ...corridor, move: 'E' }, signal())).toMatchObject({ roomIds: ['c1', 'c2'] });
+    await session.observe(gate, signal());
+    await session.observe({ title: 'Nowhere at all', exits: [] }, signal());
+    expect(await session.observe({ ...corridor, move: 'E' }, signal())).toMatchObject({ roomIds: ['c1', 'c2'] });
+    await session.observe(gate, signal());
+    await session.observe({ title: ' ', exits: [] }, signal());
+    expect(await session.observe({ ...corridor, move: 'E' }, signal())).toMatchObject({ roomIds: ['c1', 'c2'] });
+  });
+
+  it('asks about a title once, until the published map changes or the session is reset', async () => {
+    const api = walkApi();
+    const session = createWorldMapSession(api);
+    const nowhere = { title: 'Nowhere at all', exits: [] };
+    await session.observe(nowhere, signal());
+    await session.observe(nowhere, signal());
+    expect(api.search).toHaveBeenCalledTimes(1);
+    api.getIndex.mockResolvedValue(ok({ ...publishedIndex, versionId: 'v2' }));
+    await session.observe(nowhere, signal());
+    expect(api.search).toHaveBeenCalledTimes(2);
+    session.reset();
+    await session.observe(nowhere, signal());
+    expect(api.search).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not search for an arrival that already has a newer one waiting, and gives up the walk', async () => {
+    const api = walkApi();
+    const session = createWorldMapSession(api);
+    await session.observe(gate, signal());
+    api.search.mockClear();
+    const skipped = await session.observe({ title: 'Elsewhere', exits: [] }, signal(), { skipSearch: () => true });
+    expect(skipped).toBeNull();
+    expect(api.search).not.toHaveBeenCalled();
+    // a title already known is answered even when something newer waits
+    expect(await session.observe(gate, signal(), { skipSearch: () => true })).toMatchObject({ roomIds: ['gate'] });
+  });
+
+  it('answers nothing for a lookup that a reset overtook', async () => {
+    const api = walkApi();
+    const session = createWorldMapSession(api);
+    api.getIndex.mockImplementation(async () => {
+      session.reset();
+      return ok(publishedIndex);
+    });
+    expect(await session.observe(gate, signal())).toBeNull();
+  });
+
+  it('answers nothing when reset arrives while the learned links are read', async () => {
+    const { links } = memoryLinks();
+    const session = createWorldMapSession(walkApi(), links);
+    links.load.mockImplementation(async () => void session.reset());
+    expect(await session.observe(gate, signal())).toBeNull();
+  });
+});
+
+describe('observe: learned links', () => {
+  it('records where a sure step led, between two sure positions only', async () => {
+    const { stored, links } = memoryLinks();
+    const session = createWorldMapSession(walkApi(), links);
+    await session.observe(gate, signal());
+    await session.observe({ ...corridor, move: 'E' }, signal());
+    expect(Object.fromEntries(stored)).toEqual({ 'gate|E': 'c1' });
+    session.reset();
+    links.set.mockClear();
+    await session.observe(corridor, signal()); // two look-alikes: not sure
+    await session.observe({ ...end, move: 'E' }, signal());
+    expect(links.set).not.toHaveBeenCalled();
+  });
+
+  it('follows a learned link where the map has none, but only to a room the map still has', async () => {
+    const known = memoryLinks({ 'gate|E': 'c2' });
+    const session = createWorldMapSession(walkApi(), known.links);
+    await session.observe(gate, signal());
+    expect(await session.observe({ ...corridor, move: 'E' }, signal())).toMatchObject({ roomIds: ['c2'] });
+
+    const gone = memoryLinks({ 'gate|E': 'removed-room' });
+    const other = createWorldMapSession(walkApi(), gone.links);
+    await other.observe(gate, signal());
+    expect(await other.observe({ ...corridor, move: 'E' }, signal())).toMatchObject({ roomIds: ['c1'] });
+  });
+
+  it('drops a learned link a later step from a sure position disproves', async () => {
+    const { stored, links } = memoryLinks({ 'gate|E': 'c2' });
+    const session = createWorldMapSession(walkApi(), links);
+    await session.observe(gate, signal());
+    // the exit now shows the end of the walk, which no corridor is
+    await session.observe({ title: 'End', exits: ['W', 'N'], move: 'E' }, signal());
+    expect(links.remove).toHaveBeenCalledWith('gate', 'E');
+    expect(stored.has('gate|E')).toBe(false);
+  });
+
+  it('keeps a learned link that is still among the candidates of an unsure step', async () => {
+    const { links } = memoryLinks({ 'gate|E': 'c1' });
+    const session = createWorldMapSession(walkApi(), links);
+    await session.observe(gate, signal());
+    await session.observe({ ...corridor, move: 'E', changed: false }, signal()); // the view did not change: not sure
+    expect(links.remove).not.toHaveBeenCalled();
+  });
+});
+
+describe('setHere', () => {
+  it('takes the player’s word for the room, and walks on from it', async () => {
+    const api = walkApi();
+    const session = createWorldMapSession(api);
+    const loaded = walk();
+    expect(session.setHere(loaded, 'c2')).toBeNull(); // no room seen yet
+    await session.observe(corridor, signal());
+    expect(session.setHere(loaded, 'gate')).toBeNull(); // another title
+    expect(session.setHere(loaded, 'c1')).toMatchObject({
+      status: 'located',
+      roomIds: ['c1'],
+      rooms: [{ id: 'c1', confidence: 1 }],
+      sure: true,
+      exact: true,
+    });
+    expect(await session.observe({ ...end, move: 'E' }, signal())).toMatchObject({ roomIds: ['end'], sure: true });
+  });
+});
+
+describe('observe: the player’s own added rooms', () => {
+  it('tracks a room only the player’s layer holds, like any other', async () => {
+    const store = createLayerStore(memoryKvStore());
+    await store.add('dsl', {
+      title: 'Hidden Pantry',
+      place: { continent: 'Isles', area: 'Harbour', subzone: 'Docks' },
+      exits: {},
+      source: 'manual',
+      at: '2026-11-27',
+    });
+    const published = fakeApi({ index: ok(publishedIndex) });
+    const session = createWorldMapSession(withLayer(published, store, 'dsl'));
+    const found = await session.observe({ title: 'Hidden Pantry', exits: [] }, signal());
+    expect(found).toMatchObject({ status: 'located', sure: true });
+    expect(found && found.status === 'located' && found.area.name).toBe('Harbour');
   });
 });

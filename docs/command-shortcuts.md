@@ -149,7 +149,59 @@ server.
 
 ------------------------------------------------------------------------
 
-## 5. Empty Commands (Intentional)
+## 5. Emergency Stop (`~~` by default)
+
+Type `~~` to stop automation and take over by hand, for example when another player attacks you. `~~` always clears the command
+stack. When automation is running, it also stops it and holds it.
+
+### Examples
+
+    ~~
+    ~~recall
+    ~~flee;n
+
+### What always happens
+
+1.  Commands not yet sent, and delayed (`doAfter`) commands still waiting, are dropped.
+2.  The clear-stack command (`~`) is sent to the game once, then anything you typed after `~~`.
+
+### What also happens when something is running
+
+Running means Autopilot, a plugin job (Quest Bot, Crafting Helper, Enchant Helper, a gourd scan), or Copilot while it may run
+suggestions by itself.
+
+1.  Those jobs end, and Copilot stops running suggestions by itself.
+2.  The terminal says what was stopped.
+3.  Automation stays stopped. A bar above the command input says so.
+
+With nothing running, `~~` only clears the stack: there is no message and no bar, and nothing is held. A timer or trigger of yours
+can still start a job afterwards.
+
+### Resuming
+
+Press **Resume automation** on the bar. Resume starts nothing again by itself: start what you want yourself. Reloading the page
+also clears the stop; a dropped connection and reconnect does not.
+
+You can still start one automation by typing its start command while stopped: only that one runs.
+
+### What keeps running
+
+-   Your triggers, timers and aliases
+-   Auto Standup, Auto Re-wield, Auto Respell and Auto Group
+
+So a timer that walks or attacks goes on doing it. A reaction that sends a `~` command (Auto Standup sends `~st`) clears the
+game's queue, and can drop a command you just queued, such as your `recall`.
+
+### Notes
+
+-   Only a line **you type**, starting with `~~`, sets it off. Scripts, macros and buttons cannot.
+-   It works even with local prefixes turned off.
+-   Change the binding under **Accessibility → Command input → Emergency stop**. The clear-stack command that is sent stays the one
+    you configured.
+
+------------------------------------------------------------------------
+
+## 6. Empty Commands (Intentional)
 
 Pressing **Enter on a blank line** still sends a command.
 
@@ -160,7 +212,7 @@ This preserves compatibility with MUDs that use blank input for:
 
 ------------------------------------------------------------------------
 
-## 6. Customization (Accessibility Settings)
+## 7. Customization (Accessibility Settings)
 
 All special characters can be changed:
 
@@ -170,6 +222,7 @@ All special characters can be changed:
   Repeater        `#`
   Repeat‑chain    `&`
   Clear stack     `~`
+  Emergency stop  `~~`
 
 You can remap these to whatever feels natural.
 
@@ -181,7 +234,7 @@ Examples:
 
 ------------------------------------------------------------------------
 
-## 7. Safety Limits
+## 8. Safety Limits
 
 To protect your connection:
 
@@ -199,6 +252,7 @@ You now have:
 -   **Speedwalking**
 -   **Looped command chains**
 -   **Safe server stack clearing**
+-   **An emergency stop for automation**
 -   **Fully customizable input**
 
 All without scripting.

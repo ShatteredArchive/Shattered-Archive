@@ -107,7 +107,7 @@ module.exports = {
       preset: 'ts-jest/presets/default-esm',
       testEnvironment: 'jsdom',
       // The vite `define` that production builds set from COPILOT_LOCAL: false unless a test says otherwise.
-      globals: { __COPILOT_LOCAL__: false, __SIMULACRUM_ADMIN_LOCAL__: false },
+      globals: { __COPILOT_LOCAL__: false, __SIMULACRUM_ADMIN_LOCAL__: false, __MAP_HISTORY_LOCAL__: false },
 
       testMatch: [
         '<rootDir>/**/**-client/**/*.test.ts',

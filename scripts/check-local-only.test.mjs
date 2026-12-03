@@ -39,6 +39,7 @@ function cleanRepo() {
     'apps/game-client/src/features/simulacrumAdmin/marker.ts',
     `export const SIMULACRUM_ADMIN_BUNDLE_MARKER = '${ADMIN_MARKER_VALUE}';\n`,
   );
+  write(root, 'apps/game-client/src/features/mapHistory/marker.ts', `export const MAP_HISTORY_BUNDLE_MARKER = '${HISTORY_MARKER}';\n`);
   write(root, 'deploy/docker-compose.yml', 'services:\n  game-client:\n    image: x\n');
   write(root, 'deploy/docker-compose.shattered-archive-experimental.yml', 'services:\n  copilot-server:\n    image: y\n');
   write(root, 'deploy/game-client.Dockerfile', 'FROM node AS build\nRUN pnpm install\n');
@@ -47,6 +48,9 @@ function cleanRepo() {
   write(root, 'deploy/nginx/edge-copilot.conf', 'server { server_name copilot.example; }\n');
   return root;
 }
+
+const HISTORY_MARKER = 'sa-map-history-local-v1';
+const HISTORY_ROUTE = 'api/world-map/history';
 
 test('the marker is read from the contracts file and equals the documented value', () => {
   assert.equal(readMarker(repoRoot), MARKER);
@@ -280,10 +284,11 @@ test('the Copilot Dockerfile is not referenced by any production file', () => {
 
 // ---- Simulacrum Admin: a SECOND local-only feature, guarded on its own (LOCAL-04) ---------------------------------
 
-test('LOCAL-04: both features are in the guard, each with its own marker file and constant', () => {
-  assert.deepEqual(FEATURES.map((f) => f.name), ['Copilot', 'Simulacrum Admin']);
+test('LOCAL-04: every local-only feature is in the guard, each with its own marker file and constant', () => {
+  assert.deepEqual(FEATURES.map((f) => f.name), ['Copilot', 'Simulacrum Admin', 'Map History']);
+  assert.equal(readMarker(repoRoot, FEATURES[2]), HISTORY_MARKER);
   assert.equal(readMarker(repoRoot, FEATURES[1]), ADMIN_MARKER_VALUE);
-  assert.deepEqual(readAllNeedles(repoRoot), [MARKER, ADMIN_MARKER_VALUE, ADMIN_VHOST, SANDBOX_ROUTE]);
+  assert.deepEqual(readAllNeedles(repoRoot), [MARKER, ADMIN_MARKER_VALUE, ADMIN_VHOST, SANDBOX_ROUTE, HISTORY_MARKER, HISTORY_ROUTE]);
 });
 
 test('LOCAL-04: a missing Simulacrum Admin marker constant is an error, not a silent pass', () => {
@@ -344,6 +349,8 @@ test('LOCAL-04: a dist carrying either marker, or the vhost name, fails; a clean
     ['the vhost name', `fetch("https://${ADMIN_VHOST}/api/map")`, `contains marker ${ADMIN_VHOST}`],
     ['the route of the second world map',`fetch("/${SANDBOX_ROUTE}/index")`, `contains marker ${SANDBOX_ROUTE}`],
     ['the Copilot marker', `console.log("${MARKER}")`, `contains marker ${MARKER}`],
+    ['the history marker', `x("${HISTORY_MARKER}")`, `contains marker ${HISTORY_MARKER}`],
+    ['the history route', `fetch("/${HISTORY_ROUTE}/r1")`, `contains marker ${HISTORY_ROUTE}`],
   ]) {
     const dirty = tmp('dist-dirty-');
     write(dirty, 'assets/chunk.js', text);
@@ -512,4 +519,15 @@ test('E11: the vhost name appears in no production file, and in the experimental
   assert.match(experimental, /\.\/nginx\/edge-simulacrum-admin\.conf:\/etc\/nginx\/templates\/simulacrum-admin\.conf\.template:ro/);
   assert.match(experimental, /^\s+- simulacrum-admin\.shatteredarchive\.dev$/m);
   assert.deepEqual(checkSourceFiles(repoRoot), [], 'the real repository passes the source guard');
+});
+
+test('LOCAL-04: the history switch is allowed in a shared Dockerfile and nowhere else in production files', () => {
+  const root = cleanRepo();
+  write(root, 'deploy/game-client.Dockerfile', ['FROM node', '# Local-only map description history switch', 'ARG MAP_HISTORY_LOCAL', 'ENV MAP_HISTORY_LOCAL=$MAP_HISTORY_LOCAL'].join('\n'));
+  assert.deepEqual(checkSourceFiles(root), []);
+  write(root, 'deploy/game-client.Dockerfile', 'FROM node\nENV MAP_HISTORY_LOCAL=true\n');
+  assert.equal(checkSourceFiles(root).length, 1);
+  write(root, 'deploy/game-client.Dockerfile', 'FROM node\n');
+  write(root, 'deploy/docker-compose.yml', 'services:\n  x:\n    environment:\n      MAP_HISTORY_LOCAL: "true"\n');
+  assert.deepEqual(checkSourceFiles(root).map((p) => p.feature), ['Map History']);
 });

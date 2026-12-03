@@ -23,13 +23,18 @@ const MapHelp: React.FC<MapHelpProps> = ({ onBack }) => (
     <h4>Where you are</h4>
     <ul>
       <li>
-        <strong>You are here</strong>: the room&apos;s title and exits match one room. <strong>You are probably here</strong>: only the title matched.{' '}
-        <strong>One of N rooms that look alike</strong>: every room that fits is marked.
+        The map follows your walk, also while it is closed: the way you moved, the exits and the description tell rooms with the same name apart.{' '}
+        <strong>You are here</strong>: one room, and the map is confident. <strong>You are probably here</strong>: one room, less certain.{' '}
+        <strong>One of N rooms</strong>: every room you could be in is marked.
       </li>
       <li>
-        A <strong>red dot</strong> sits on your room (fainter when it is only probably this room, or one of several). The button with the red dot under ⌖ turns it off and on; it is on
-        until you turn it off, and only shows when the map knows where you are.
+        A <strong>red dot</strong> sits on each of those rooms: the smaller and more solid the dot, the surer the map. The button with the red dot under ⌖ turns it off and
+        on; it is on until you turn it off, and only shows when the map knows where you are.
       </li>
+      <li>
+        Wrong room? Click the right one and press <strong>I am here</strong>. It must have the same name as the room you are in.
+      </li>
+      <li>When you change floor the map shows your floor again, even if you had picked another one to look at.</li>
       <li>
         <strong>… is not on the map yet</strong>: the room is not in the published map. Use <em>Add this room…</em> at the bottom to put it on your own map.
       </li>
@@ -42,7 +47,31 @@ const MapHelp: React.FC<MapHelpProps> = ({ onBack }) => (
         Arrow keys move, <kbd>+</kbd> and <kbd>−</kbd> zoom, <kbd>PageUp</kbd> and <kbd>PageDown</kbd> change floor, <kbd>Home</kbd> returns to you.
       </li>
       <li>The strip at the left lists the floors. The floors just above and below show faintly behind the one you look at; click a faint room to go there.</li>
-      <li>An arrow at the edge is an exit into another area: click it to look there, and Reset view to come back.</li>
+      <li>
+        An arrow at the edge is an exit into another area: it points the way the exit goes. Click it to look there, and Reset view to come back. A
+        faded room past it, where there is space, names where you would arrive and its area; click it the same way.
+      </li>
+      <li>
+        <strong>Browse areas</strong> (☰ at the top) has a <strong>List</strong> of every area by continent, with a box to find one by name, and a{' '}
+        <strong>Map</strong>: a continent&apos;s picture where you press a box to open that area. Looking somewhere else does not move you.
+      </li>
+      <li>
+        <strong>Find a room</strong> (the magnifier) takes part of a room&apos;s name and lists the matches by continent and area. Choose an area to see
+        them all marked in blue, or one room to go to it. <kbd>Esc</kbd> clears the marks.
+      </li>
+      <li>
+        <strong>Reset view</strong> brings you back to your own room and floor, follows you again, and ends searching, browsing and peeking.
+      </li>
+      <li>
+        Click a room to select it (a yellow ring, its name and exits below, and any exits that do not lead straight on drawn out). Click it again to
+        let it go.
+      </li>
+      <li>
+        With a room selected, <strong>Description</strong> shows what the room says, in the game&apos;s colours when play has recorded them.
+      </li>
+      <li>
+        The <strong>legend</strong> button at the bottom right says what the lines, marks, doors and colours mean.
+      </li>
     </ul>
 
     <h4>Mazes and tangled exits</h4>
@@ -63,7 +92,12 @@ const MapHelp: React.FC<MapHelpProps> = ({ onBack }) => (
       <li>Other floors, room names on or off.</li>
       <li>
         <strong>Fog of war</strong> (off by default): show only the rooms your account, or the character you play, has actually visited. A small eye in the
-        title bar shows it is on. You can switch it off at any time.
+        title bar shows it is on. You can switch it off at any time. A room the map is less sure you were in is drawn fainter; it turns solid once the
+        map is sure of it. A room search then lists only rooms you have visited.
+      </li>
+      <li>
+        <strong>Peek</strong> (at the top, while fog is on) shows what the fog hides, with unvisited rooms faded and outlined with a broken line.
+        Nothing is recorded: the rooms stay unvisited. Press it again, or Reset view, to stop.
       </li>
       <li>
         <strong>Add a room by hand…</strong> opens the same form as <em>Add this room…</em> with nothing filled in.

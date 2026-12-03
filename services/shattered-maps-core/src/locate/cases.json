@@ -1,0 +1,455 @@
+{
+  "about": "Walks and dots both the web and the phone must answer the same way (classifier PORT-04).",
+  "walks": [
+    {
+      "name": "a lone room of its title is sure, and the exit taken from it stays sure",
+      "rooms": [
+        {
+          "id": "gate",
+          "exits": [
+            "E"
+          ]
+        },
+        {
+          "id": "road-1",
+          "exits": [
+            "E",
+            "W"
+          ]
+        },
+        {
+          "id": "road-2",
+          "exits": [
+            "E",
+            "W"
+          ]
+        }
+      ],
+      "links": [
+        [
+          "gate",
+          "E",
+          "road-1",
+          "confirmed"
+        ],
+        [
+          "road-1",
+          "E",
+          "road-2",
+          "confirmed"
+        ]
+      ],
+      "learned": [],
+      "steps": [
+        {
+          "exits": [
+            "E"
+          ],
+          "move": null,
+          "changed": true,
+          "matches": [
+            "gate"
+          ],
+          "expect": {
+            "kind": "unique",
+            "sure": true,
+            "rooms": [
+              [
+                "gate",
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "exits": [
+            "E",
+            "W"
+          ],
+          "move": "E",
+          "changed": true,
+          "matches": [
+            "road-1",
+            "road-2"
+          ],
+          "expect": {
+            "kind": "followed",
+            "sure": true,
+            "rooms": [
+              [
+                "road-1",
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "exits": [
+            "E",
+            "W"
+          ],
+          "move": "E",
+          "changed": true,
+          "matches": [
+            "road-1",
+            "road-2"
+          ],
+          "expect": {
+            "kind": "followed",
+            "sure": true,
+            "rooms": [
+              [
+                "road-2",
+                1
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "look-alikes share the chance until the printed description tells them apart",
+      "rooms": [
+        {
+          "id": "hall-1",
+          "exits": [
+            "N"
+          ],
+          "description": "A hall with a red banner."
+        },
+        {
+          "id": "hall-2",
+          "exits": [
+            "N"
+          ],
+          "description": "A hall with a blue banner."
+        },
+        {
+          "id": "hall-3",
+          "exits": [
+            "N"
+          ]
+        }
+      ],
+      "links": [],
+      "learned": [],
+      "steps": [
+        {
+          "exits": [
+            "N"
+          ],
+          "move": null,
+          "changed": true,
+          "matches": [
+            "hall-1",
+            "hall-2",
+            "hall-3"
+          ],
+          "expect": {
+            "kind": "matched",
+            "sure": false,
+            "rooms": [
+              [
+                "hall-1",
+                0.333
+              ],
+              [
+                "hall-2",
+                0.333
+              ],
+              [
+                "hall-3",
+                0.333
+              ]
+            ]
+          }
+        },
+        {
+          "exits": [
+            "N"
+          ],
+          "move": null,
+          "changed": true,
+          "description": "A hall with a  BLUE banner.",
+          "matches": [
+            "hall-1",
+            "hall-2",
+            "hall-3"
+          ],
+          "expect": {
+            "kind": "unique",
+            "sure": true,
+            "rooms": [
+              [
+                "hall-2",
+                1
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "a walked link wins over the map, and an unchanged view after a move is not sure",
+      "rooms": [
+        {
+          "id": "well",
+          "exits": [
+            "N"
+          ]
+        },
+        {
+          "id": "lane-1",
+          "exits": [
+            "N",
+            "S"
+          ]
+        },
+        {
+          "id": "lane-2",
+          "exits": [
+            "N",
+            "S"
+          ]
+        }
+      ],
+      "links": [
+        [
+          "well",
+          "N",
+          "lane-1",
+          "candidate"
+        ]
+      ],
+      "learned": [
+        [
+          "well",
+          "N",
+          "lane-2"
+        ]
+      ],
+      "steps": [
+        {
+          "exits": [
+            "N"
+          ],
+          "move": null,
+          "changed": true,
+          "matches": [
+            "well"
+          ],
+          "expect": {
+            "kind": "unique",
+            "sure": true,
+            "rooms": [
+              [
+                "well",
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "exits": [
+            "N",
+            "S"
+          ],
+          "move": "N",
+          "changed": true,
+          "matches": [
+            "lane-1",
+            "lane-2"
+          ],
+          "expect": {
+            "kind": "followed",
+            "sure": true,
+            "rooms": [
+              [
+                "lane-2",
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "exits": [
+            "N",
+            "S"
+          ],
+          "move": "N",
+          "changed": false,
+          "matches": [
+            "lane-1",
+            "lane-2"
+          ],
+          "expect": {
+            "kind": "followed",
+            "sure": false,
+            "rooms": [
+              [
+                "lane-2",
+                0.8
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "a link in conflict is believed less, and a move no link explains matches afresh",
+      "rooms": [
+        {
+          "id": "cave",
+          "exits": [
+            "D"
+          ]
+        },
+        {
+          "id": "pit-1",
+          "exits": [
+            "U"
+          ]
+        },
+        {
+          "id": "pit-2",
+          "exits": [
+            "U",
+            "N"
+          ]
+        }
+      ],
+      "links": [
+        [
+          "cave",
+          "D",
+          "pit-1",
+          "conflict"
+        ]
+      ],
+      "learned": [],
+      "steps": [
+        {
+          "exits": [
+            "D"
+          ],
+          "move": null,
+          "changed": true,
+          "matches": [
+            "cave"
+          ],
+          "expect": {
+            "kind": "unique",
+            "sure": true,
+            "rooms": [
+              [
+                "cave",
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "exits": [
+            "U"
+          ],
+          "move": "D",
+          "changed": true,
+          "matches": [
+            "pit-1",
+            "pit-2"
+          ],
+          "expect": {
+            "kind": "followed",
+            "sure": false,
+            "rooms": [
+              [
+                "pit-1",
+                0.7
+              ]
+            ]
+          }
+        },
+        {
+          "exits": [
+            "U"
+          ],
+          "move": "W",
+          "changed": true,
+          "matches": [
+            "pit-1",
+            "pit-2"
+          ],
+          "expect": {
+            "kind": "matched",
+            "sure": false,
+            "rooms": [
+              [
+                "pit-1",
+                0.6
+              ]
+            ]
+          }
+        },
+        {
+          "exits": [
+            "S"
+          ],
+          "move": "S",
+          "changed": true,
+          "matches": [],
+          "expect": {
+            "kind": "none",
+            "sure": false,
+            "rooms": []
+          }
+        }
+      ]
+    }
+  ],
+  "dots": [
+    {
+      "points": "10,0 30,0 40,10 40,30 30,40 10,40 0,30 0,10",
+      "confidence": 1,
+      "below": false,
+      "expect": {
+        "x": 20,
+        "y": 20,
+        "r": 4.8,
+        "opacity": 1
+      }
+    },
+    {
+      "points": "10,0 30,0 40,10 40,30 30,40 10,40 0,30 0,10",
+      "confidence": 1,
+      "below": true,
+      "expect": {
+        "x": 20,
+        "y": 31,
+        "r": 4.8,
+        "opacity": 1
+      }
+    },
+    {
+      "points": "10,0 30,0 40,10 40,30 30,40 10,40 0,30 0,10",
+      "confidence": 0.5,
+      "below": false,
+      "expect": {
+        "x": 20,
+        "y": 20,
+        "r": 10.8,
+        "opacity": 0.675
+      }
+    },
+    {
+      "points": "10,0 30,0 40,10 40,30 30,40 10,40 0,30 0,10",
+      "confidence": 0.02,
+      "below": false,
+      "expect": {
+        "x": 20,
+        "y": 20,
+        "r": 16.56,
+        "opacity": 0.363
+      }
+    }
+  ]
+}

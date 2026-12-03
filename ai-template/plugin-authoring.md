@@ -104,6 +104,22 @@ configSchema: {
   via this hook.
 - `onAlias(api, input)` — intercept an unmatched slash command; return `true`
   to consume it (prevents it reaching the game).
+- `onEmergencyStop(api)` — the player typed the emergency stop (`~~`). End the
+  job the plugin is running: clear its timers and waiting state so no later reply
+  or timer sends anything, **send nothing**, change no saved setting, and return
+  `true` when something was stopped.
+
+**Every plugin that sends game commands has a sender class**, listed in
+`core-plugins/senderClasses.test.ts` (the test fails for an unlisted sender):
+
+| Class | Means | Must |
+|---|---|---|
+| `job` | Runs a loop of its own | Implement `onEmergencyStop`; refuse to start when `mayStartAutomation()` is false |
+| `automatic` | Sends by itself, now and then | Skip the send while `isEmergencyStopHeld()` |
+| `own-command` | Sends only what the player's typed command asks | Nothing |
+| `reaction` | A defence (stand up, re-wield, respell) | Nothing: it keeps running |
+
+Both functions are in `features/emergencyStop/emergencyStop.ts`.
 
 Inside any handler, call `api.getConfig()` **fresh each time** — don't cache
 config from `onEnable` into a closure variable and reuse it. Handlers run long

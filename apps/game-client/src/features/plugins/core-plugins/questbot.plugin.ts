@@ -26,6 +26,7 @@ import {
   recordQuestCompletion,
   resetStats,
 } from './questbot-stats-idb';
+import { mayStartAutomation } from '../../emergencyStop/emergencyStop';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -1465,9 +1466,24 @@ export function createQuestBotPlugin(): IPluginModule {
     restoreKnockdownTriggers(api);
   }
 
+  /** Running, or waiting to carry on by itself after a fight or a failed request. */
+  function isActive(): boolean {
+    return running || combatBreakPending || navRetryTimerId !== null || combatResumeTimerId !== null;
+  }
+
+  function onEmergencyStop(api: PluginRuntimeApi): boolean {
+    if (!isActive()) {
+      // A PK interrupt stops the bot without giving the knockdown triggers back; the player is likely under attack now.
+      restoreKnockdownTriggers(api);
+      return false;
+    }
+    stopBot(api);
+    return true;
+  }
+
   /** The bot cannot know where the character is after a reconnect, so a dropped connection stops it. */
   function onConnectionClosed(api: PluginRuntimeApi): void {
-    const active = running || combatBreakPending || navRetryTimerId !== null || combatResumeTimerId !== null;
+    const active = isActive();
     lastIsFighting = false;
     if (!active) return;
     stopBot(api);
@@ -1736,6 +1752,8 @@ export function createQuestBotPlugin(): IPluginModule {
 
     onEnable: (api: PluginRuntimeApi) => api.onEvent('game:remote-server:close', () => onConnectionClosed(api)),
 
+    onEmergencyStop,
+
     onEvent: (api: PluginRuntimeApi, evt) => {
       if (evt?.name === 'game:char-data') {
         const p = evt.payload as any;
@@ -1809,6 +1827,10 @@ export function createQuestBotPlugin(): IPluginModule {
       if (cmd === 'pq start') {
         if (running) {
           api.writeTerminal?.(`{Y[QuestBot] Already running{x\n`);
+          return true;
+        }
+        if (!mayStartAutomation()) {
+          api.writeTerminal?.(`{Y[QuestBot] Not started: automation is stopped. Type pq start yourself, or resume.{x\n`);
           return true;
         }
         running = true;

@@ -11,6 +11,8 @@ export type AccessibilitySettings = {
   clearStackKey: string; // user types (default "~")
   clearStackCommand: string; // we send to server (default "~")
 
+  emergencyStopKey: string; // user types to stop all automation (default "~~", up to 16 characters)
+
   commandSplitChar: string; // default ";"
 
   repeaterPrefix: string; // default "#"
@@ -32,6 +34,8 @@ const DEFAULTS: AccessibilitySettings = {
   clearStackKey: '~',
   clearStackCommand: '~',
 
+  emergencyStopKey: '~~',
+
   commandSplitChar: ';',
   repeaterPrefix: '#',
   repeatLastPrefix: '&',
@@ -50,6 +54,17 @@ function oneChar(v: unknown, fallback: string) {
   return s.slice(0, 1);
 }
 
+export const EMERGENCY_STOP_KEY_MAX = 16;
+
+/** Trimmed and capped; empty falls back to the default, so the stop can never be unbound. */
+function normalizeEmergencyStopKey(v: unknown): string {
+  const s = String(v ?? '')
+    .trim()
+    .slice(0, EMERGENCY_STOP_KEY_MAX)
+    .trim();
+  return s || DEFAULTS.emergencyStopKey;
+}
+
 export function getAccessibilitySettings(): AccessibilitySettings {
   try {
     const raw = localStorage.getItem(KEY);
@@ -65,6 +80,8 @@ export function getAccessibilitySettings(): AccessibilitySettings {
       clearStackKey: oneChar(parsed.clearStackKey, DEFAULTS.clearStackKey),
       clearStackCommand: oneChar(parsed.clearStackCommand, DEFAULTS.clearStackCommand),
 
+      emergencyStopKey: normalizeEmergencyStopKey(parsed.emergencyStopKey),
+
       commandSplitChar: oneChar(parsed.commandSplitChar, DEFAULTS.commandSplitChar),
       repeaterPrefix: oneChar(parsed.repeaterPrefix, DEFAULTS.repeaterPrefix),
       repeatLastPrefix: oneChar(parsed.repeatLastPrefix, DEFAULTS.repeatLastPrefix),
@@ -76,7 +93,11 @@ export function getAccessibilitySettings(): AccessibilitySettings {
 
 export function setAccessibilitySettings(next: AccessibilitySettings): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(next));
+    const emergencyStopKey = normalizeEmergencyStopKey(next.emergencyStopKey);
+    // The default binding is not stored, so a later change to the default reaches players who never chose one.
+    const stored: Partial<AccessibilitySettings> = { ...next, emergencyStopKey };
+    if (emergencyStopKey === DEFAULTS.emergencyStopKey) delete stored.emergencyStopKey;
+    localStorage.setItem(KEY, JSON.stringify(stored));
   } catch {
     // ignore
   }

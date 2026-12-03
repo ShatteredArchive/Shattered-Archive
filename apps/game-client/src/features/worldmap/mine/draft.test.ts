@@ -37,6 +37,7 @@ function api(overrides: Partial<WorldMapApi> = {}, hits: SearchHit[] = []): Worl
     }),
     search: async (q) => ({ ok: true, value: { versionId: 'v1', q, total: hits.length, results: hits } }),
     getRoomArea: async () => ({ ok: false, error: { kind: 'offline' } }),
+    getLook: async () => ({ ok: false, error: { kind: 'offline' } }),
     ...overrides,
   };
 }

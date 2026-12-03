@@ -11,3 +11,6 @@ Purpose: Because bind() runs at app scope, its game:room-data listener also fill
 
 /movementTracker.ts (HEAD_TIMEOUT_MS, 2026-11-19)
 Purpose: HEAD_TIMEOUT_MS is exported because the autopilot engine derives its movement backstop from it: max(idle wait, 4 x HEAD_TIMEOUT_MS) plus the allowance for commands still queued (features/autoleveling/autoleveling-engine.ts, docs/game/autopilot.md "Pause and stop"). Changing it moves the point at which a stalled move pauses the run. A pending move that is older than it is dropped by the tracker; the engine waits longer so the tracker settles first.
+
+/movementTracker.ts (room arrivals)
+Purpose: Also dispatches shatteredarchive:room-arrival {room, move, changed} once per non-dark room data, after resolving the queue: the map's position service follows it. move is null after a dark room (rooms may have been passed unseen) and when nothing is queued. A move sent into the dark stays queued until its timeout, as before. The replay in shattered-maps-core locate/replay.ts copies these rules: change them together.

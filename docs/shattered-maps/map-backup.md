@@ -42,9 +42,28 @@ flowchart LR
 | `POST map-visits/sync` | Unions the posted document into the stored one, saves it, answers the merged document. 400 for a body outside the shape, 413 over a cap, 401 without sign-in. A refused request changes nothing. |
 | `DELETE map-visits` | Saves the empty document (204). |
 
-Shape: `{ "version": 1, "worlds": { "<world>": { "visited": { "<character>": ["room-id"] }, "added": ["room-id"] } } }`. A character key may be empty (rooms seen before the game named the character).
+Shape: `{ "version": 1, "worlds": { "<world>": { "visited": { "<character>": ["room-id"] }, "added": ["room-id"], "tentative": { "<character>": { "room-id": 0.4 } } } } }`. A character key may be empty (rooms seen before the game named the character).
+
+**Less sure visits (`tentative`, 2026-11-27).** Optional: rooms the map was less than sure of, each with how sure (over 0, at most 1, kept to three
+decimals). A merge keeps the highest figure and drops a room that is also in the character's `visited`; the field is stored and answered only when
+there is something in it. The client sends it only when it has some. A site from before the field refuses the whole request ("unknown property"):
+the client then sends the rest and says the faint rooms were not backed up. **Deploy the site before the client** so that does not happen.
 Caps (all in `MapVisitSync`): 4 worlds, 50 characters per world, 60,000 ids per list, 64 characters per id (the map schema's id alphabet), 60 per character name, 4,000,000 characters of body.
 The largest real world (about 24,400 rooms) fits well under the cap (tested). A union is a set union per list, written sorted, so the stored text is deterministic and a device that is behind never removes anything.
+
+## How a visit gets recorded and backed up
+
+A sure position records one sure visit. Otherwise every room that would get a dot is recorded with how sure the map was
+(`fog/visitRecorder.ts`), and fog draws it fainter. A figure only ever goes up.
+
+```mermaid
+flowchart TD
+  A["position snapshot"] --> B["record every shown candidate with its confidence, only upwards"]
+  B --> C["sure visits, and tentative visits with a number"]
+  C --> D["less sure rooms drawn fainter"]
+  C -->|"Sync now"| E["site merges ids and keeps the highest confidence"]
+  E -->|"refused by an older site"| G["send ids only and say faint rooms were not backed up"]
+```
 
 ## Where the code is
 
@@ -58,6 +77,13 @@ The largest real world (about 24,400 rooms) fits well under the cap (tested). A 
 | Visit store export and import (`byCharacter`, `addMany`) | `apps/game-client/src/features/worldmap/fog/visits.ts` |
 | The gear section | `apps/game-client/src/components/MapBackupSection.tsx` |
 | Browser and API check | `.ai-plans/.../playwright/world-map-backup.mjs` (two browser contexts on one throwaway account) |
+
+## The phone app
+
+The phone app backs up the same way (`shatteredarchive-mobile/dsl-client/features/world-map/fog/`): **Fog > Back up now** in the world map, only on the press, with **Erase backup**.
+It has no hand-added rooms, so it sends `added: []`; the server's union keeps what other devices added. Its visit store is AsyncStorage with each character's rooms split over 16
+rows by id (an Android row of a couple of megabytes cannot be read back), and nothing is written before the account's rows have been read. With a site that does not know
+`tentative` it sends the rest and says so, as the web does.
 
 ## Gotchas
 

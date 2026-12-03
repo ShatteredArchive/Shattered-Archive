@@ -18,7 +18,7 @@ cannot, so the core is published to it as one generated browser script.
 
 ```mermaid
 flowchart TD
-  CORE["shattered-maps-core: schema.ts, hierarchy.ts, render.ts"] --> BUILD["pnpm build: compiled dist modules"]
+  CORE["shattered-maps-core: schema.ts, hierarchy.ts, fog.ts, terrainPalette.ts, render.ts"] --> BUILD["pnpm build: compiled dist modules"]
   BUILD --> PUB["scripts/publish-map-renderer.mjs: strip imports and exports, join in dependency order, one strict IIFE"]
   PUB --> BUN["DSL wwwroot/js/maps/worldmap2.js and worldmap2.js.sha256"]
   BUN --> TST["RendererBundleTests: the hash file matches the bundle, no module syntax, no network calls"]
@@ -27,8 +27,12 @@ flowchart TD
   CHK["publish-map-renderer.mjs --check"] -.->|"exit 1 when the build and the checked-in bundle differ"| BUN
 ```
 
-- **No bundler, no new dependency.** The three compiled files the renderer needs (`schema.js`, `hierarchy.js`, `render.js`) are joined in that order; the script
-  refuses any other import, a name declared twice, and a missing public name. The output exposes only `window.ShatteredMapsCore = { renderSvg, sliceMap, escapeXml, MAX_RENDER_ROOMS, DIRECTIONS }` (frozen).
+- **No bundler, no new dependency.** The compiled files the renderer needs (`schema.js`, `hierarchy.js`, `fog.js`, `terrainPalette.js`, `render.js`) are joined in
+  that order; the script refuses any other import, a name declared twice, and a missing public name. A new `renderSvg` option (`theme`, `certainty`, `beyond`)
+  therefore reaches the website only when the bundle is republished, and a page draws it only once it passes the option. The output exposes only
+  `window.ShatteredMapsCore = { renderSvg, sliceMap, applyFog, escapeXml, MAX_RENDER_ROOMS, DIRECTIONS, TERRAIN }` (frozen).
+- **Fog of war outside the game client.** `applyFog(map, visibleRoomIds)` returns a copy holding only those rooms; the phone's map page calls it. An app can
+  hold an older cached bundle without it, so a caller checks that the function exists before it relies on fog.
 - **Repeatable bytes.** CRLF is normalized, so the same build gives the same file on every machine; the hash file is the sha256 of the text. The C# test compares the two after
   normalizing line endings (git may check the file out with CRLF).
 - **After a change in shattered-maps-core**: `pnpm --filter @shatteredarchive/shattered-maps-core build`, then `node scripts/publish-map-renderer.mjs` (writes into the DSL repo) and
@@ -41,10 +45,11 @@ It is the one world map of the site: the beta grid (a 7 MB server-rendered view 
 | File | Role |
 |------|------|
 | `Server.Web.Public/Controllers/MapsController.cs` (actions `WorldMapV2`, and `WorldMap` which redirects) | the routes |
-| `Views/Maps/WorldMapV2.cshtml` | the markup: controls, status line, credit line, map card, room panel, legend |
+| `Views/Maps/WorldMapV2.cshtml` | the markup: controls, area finder, help, status line, credit line, map card with the tip, room panel, legend |
 | `wwwroot/js/maps/worldmap2-page.js` | the page logic (hand-written): loading, paging, drawing, drag / wheel / key pan and zoom, the Up / Down floor buttons, the selected room (ringed, and its tangled exits traced), links in the picture (stairs, chips, exits that leave the area), room details, aborting |
 | `wwwroot/js/maps/worldmap2.js` (+ `.sha256`) | the generated renderer: never edit by hand |
-| `wwwroot/css/worldmap2.css` | dark page, deliberately **light** map card (the renderer draws light tiles and dark labels) |
+| `wwwroot/js/maps/worldmap2-picker.js`, `-search.js`, `-popup.js`, `-tutorial.js` | the area finder with its List / Map switch, the room search and "Back to start" ([finding-and-browsing.md](finding-and-browsing.md)), a room's description popup (AnsiUp from the CDN, as the Library's room page) and the first-time tip; tested by `Server/scripts/worldmap2-page-parts.test.mjs` (`node --test`) |
+| `wwwroot/css/worldmap2.css` | the dark page and map card (the renderer's dark theme, surface `#17191d`), dark scrollbars including the page's own |
 
 ```mermaid
 sequenceDiagram
@@ -75,39 +80,47 @@ sequenceDiagram
 A **production** feature with no flag: a floating window (no backdrop, movable, resizable, geometry remembered like the Copilot window) that shows the published
 map of the area the player is in, with their room outlined. It reads only the audited layer from the C# site; Copilot is not involved and `features/worldmap`
 must not import from `features/copilot`. It opens beside the terminal (just left of the right sidebar, near the top), from **Game > Map…**, and is mounted only
-while open, so nothing is asked of the map API until the player opens it.
+while open. The player's **position** is followed for the whole life of the page, open or not (the fog of war and "which room did I come from" need
+every step): with the window closed nothing is drawn, and the site is asked only for what the page does not already hold.
 
 | File (apps/game-client/src) | Role |
 |------|------|
-| `features/worldmap/api.ts` | the client of `/api/world-map/*` and `/api/health`: abortable, typed failures, whole areas and room-to-area answers kept in memory |
-| `features/worldmap/session.ts` | places the player: a room of the map with the same title and the same exit set |
-| `features/worldmap/useWorldMap.ts` | follows `game:room-data`, one request chain at a time; exposes the shared client |
+| `features/worldmap/api.ts` | the client of `/api/world-map/*` and `/api/health`: abortable, typed failures, whole areas and room-to-area answers kept in memory (a room's text is asked for each time; see `room-popup.md`) |
+| `features/worldmap/session.ts` | places the player: the map rooms with the arriving title, narrowed by the shared locator (core `locate/`) from the walk so far; each with a confidence |
+| `features/worldmap/position/positionService.ts` | the one owner of the position: takes every room arrival once, in order, with its move and printed text |
+| `features/worldmap/position/roomTextBuffer.ts`, `learnedLinks.ts` | the text printed before an arrival; where the player's own walking showed an exit to lead (`learned\|world\|room\|dir`) |
+| `features/worldmap/useWorldMap.ts` | the shared client, session and position service; the hook the window reads the position with |
 | `features/worldmap/viewport.ts` | the pan/zoom geometry (pure): zoom around a point, fit a rectangle, centre, where to put the view after a redraw |
 | `features/worldmap/settings.ts` | what the window remembers: other floors shown, labels, fog (an old saved tile choice is ignored: every room is an octagon) |
 | `components/WorldMapWindow.tsx`, `styles/WorldMapWindow.module.scss` | the window; opened from `MainMenuBar.tsx`, mounted lazily by `MainContainer.tsx` |
 
 ```mermaid
 sequenceDiagram
-  participant G as game:room-data (title, exits)
-  participant H as useWorldMap
+  participant T as movement tracker
+  participant P as position service
   participant S as session
-  participant A as api (memory)
   participant C as C# site
-  G->>H: a room
-  H->>S: observe(title, exits) with a new AbortSignal (the older one is aborted)
-  S->>S: match in the area the player was last in
-  alt matched
-    S-->>H: located, no request
-  else no match there
-    S->>A: checkFresh (health at most every 5 minutes)
-    A->>C: GET /api/health (startedAt: a restart drops the memory)
-    S->>C: GET /api/world-map/index (is a map published?)
-    S->>C: GET /api/world-map/search?q=title
+  participant W as window and fog recorder
+  T->>P: shatteredarchive:room-arrival {room, move, changed}
+  P->>P: read the description from the text printed before it
+  P->>S: observe (one at a time, never cancelled by a newer room)
+  alt the area the player was last in has the title, and the move does not lead out of it
+    S->>S: no request
+  else
+    S->>C: GET /api/health, /api/world-map/index (is a map published?)
+    S->>C: GET /api/world-map/search?q=title (once per title per map version; skipped while a newer room waits)
     S->>C: GET /api/world-map/area/id (300-room pages, once per area)
-    S-->>H: located, unmapped, ambiguous or unavailable
   end
-  H-->>H: the window follows: centre on the room and floor; the last picture stays up while the next room is looked up
+  S->>S: locator: follow the exit taken from the previous candidates
+  S-->>P: located (rooms with confidence), unmapped, ambiguous or unavailable
+  P-->>W: the window follows; the recorder keeps a visit only when sure
 ```
+
+- The movement tracker sends one arrival per room the player can see. The move is the typed command that led there; it is absent for follow, flee,
+  recall, a portal, a timed-out command and after a dark room. Dark rooms send nothing and the walk is kept.
+- More than 20 arrivals waiting: the walk is given up and the newest room is matched afresh. A dropped connection, another map world or a change to
+  the player's own rooms also starts again.
+- The rules of the locator, the dot and "I am here": [locating.md](locating.md).
 
 ### Following, panning and zooming
 
@@ -191,10 +204,9 @@ header (it opens the same popover) so the window never looks mysteriously empty.
 
 ```mermaid
 flowchart LR
-  EV["game:room-data"] --> REC["visit recorder (bound once in MainContainer, always on)"]
-  REC --> SES["the shared map session: which room is this?"]
-  SES -->|"exactly one room, same title and exits"| VIS["visit|world|account|character|room in IndexedDB"]
-  SES -->|"a guess, lookalikes, not on the map"| NONE["nothing recorded"]
+  EV["position service answer"] --> REC["visit recorder (bound once in MainContainer, always on)"]
+  REC -->|"sure: one room, confidently"| VIS["visit|world|account|character|room in IndexedDB"]
+  REC -->|"unsure, lookalikes, not on the map"| NONE["nothing recorded"]
   VIS --> U["user level: every character of the account"]
   VIS --> C["character level: the one being played"]
   U --> FOG["applyFog(area, visited + the player's room)"]
@@ -216,8 +228,8 @@ flowchart LR
 - The gear opens a small popover (other floors, room names); the choices are kept in `localStorage` (`shatteredarchive:worldmap:settings:v1`). Everything else on
   the picture is a few small translucent overlays: the floor strip, the zoom buttons (+, -, fit, centre on me, and the red-dot button that shows or hides the "you are here" dot) and the Reset view chip. The status line at the bottom says where the
   player is, shows a clicked room's name and exits, and carries the credit line.
-- The map card is light on purpose (the renderer draws light tiles with dark labels); the window chrome follows the HUD theme tokens (`--sa-panel-bg`, `--sa-panel-border`,
-  `--sa-accent`), so a live theme switch needs no code.
+- The picture is drawn with the renderer's dark theme (`#17191d` is its label halo, so the surface behind it must be that colour); the window chrome follows the HUD
+  theme tokens (`--sa-panel-bg`, `--sa-panel-border`, `--sa-accent`), so a live theme switch needs no code.
 - The picture is the renderer's SVG in `dangerouslySetInnerHTML`, on purpose (`renderSvg` escapes everything it writes), and the `{__html}` object is memoized: React 19 assigns
   `innerHTML` again for every new object, which would redraw the picture and reset the view on every step. Names and credits are React text.
 - Window position and size: `localStorage` `shatteredarchive:worldmap:window:v1`, by `hooks/useFloatingPanel`.

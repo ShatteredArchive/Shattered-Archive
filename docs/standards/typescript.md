@@ -25,6 +25,11 @@ review it with `git diff`, do not run it over files you did not change). Do not 
 - A swallowed failure in new code logs a single `console.warn` with a fixed message and **no config values, keys' contents or user text**
   (`docs/standards/data-classification.md`).
 
+Long-running upstream connections, decided 2026-11-28 (`2026-11-28_discord-calendar-and-game-status-alerts`):
+- A service that loses an upstream connection or call retries in process with backoff and jitter. Each wait is clamped at 10 minutes (jitter
+  applied) and the service gives up after 3 days of continuous failure. Only one attempt is in flight at a time. A success resets the window.
+- The clock, the random source and the connect call are injected, so a test proves the waits, the clamp and the surrender without waiting.
+
 ## Async and state
 Decided 2026-11-06 (`2026-11-05_copilot-ai-training-sibling-to-autopilot`).
 - A hook that subscribes (`ListenEvent`, timers, sockets) returns the unsubscribe from its effect. Every `fetch` takes an `AbortSignal` and the
@@ -39,6 +44,11 @@ Decided 2026-11-06 (`2026-11-05_copilot-ai-training-sibling-to-autopilot`).
 - A local-only server (Copilot) refuses to start unless its enable flag is set, listens only on its configured address, rejects a non-local
   `Origin`, and never logs game text, character names or request bodies (`docs/standards/data-classification.md`).
 - Local-only client code is behind a build-time constant so the production bundle does not contain it; a script asserts that on the built output.
+
+Service calls and anonymous endpoints, decided 2026-11-28 (`2026-11-28_discord-calendar-and-game-status-alerts`):
+- One service proves itself to another with a signed Ed25519 assertion (`X-Service-Assertion`, as `services-server/src/auth-introspect-client.ts`
+  signs and the auth server verifies). The receiver lists which service may call which route.
+- An endpoint that needs no sign-in is limited per IP in nginx (`limit_req`) and also validates strictly and caps what it stores.
 
 ## Testing
 - Tests are co-located `*.test.ts` / `*.test.tsx` (79 of 79 in `game-client`). Pure helpers get unit tests; components are rendered with
