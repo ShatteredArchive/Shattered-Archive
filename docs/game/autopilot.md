@@ -439,6 +439,35 @@ Added 2026-11-19 (Phase 21). The two numbers of the class feed (see "Duration an
 
 Tests: `autoleveling-lag.test.ts`, `autoleveling-timing-defaults.test.ts`, `autoleveling-engine.lag.test.ts`, `useAbilityTimingIndex.test.tsx`.
 
+## Auto assist (the ride-along mode)
+
+Added 2026-12-02 (work item `2026-12-02_autopilot-auto-assist-mode`). Run mode `auto_assist` (label "Auto assist", the "run as" buttons on the Start step) is for a
+character riding along in somebody else's group: the leader walks and picks the fights, the game's group follow carries the character, and the engine only keeps
+the buffs up and runs the fight rows. The same Buffs, Combat, Weight and target rows as Auto-level are used; nothing new is configured.
+
+- **What runs** (`runAssist` in `autoleveling-engine.ts`): `steps.start` once (the start buffs, D-B: a bare buff with no recast rule is cast once, at run start),
+  then one loop until Stop, in `ASSIST_POLL_MS` (500 ms) slices. Out of combat each pass runs the weight rule (`checkWeightGate`), and once per GMCP tick the buff
+  recheck (`recheckBuffs`, label `assist.buffs`: the `if_affect_missing`, `send_every_ticks` and condition-gated rows). The run state step is `assist:idle`
+  (written only when it changes; wizard and command bar say "Assisting — ready"). `assistWaiting` lets `checkDueNow` run the recast-duration checks while idle.
+- **What is skipped**: the route (D-A: an area is still chosen and the route stays in the saved configuration, but the engine does not walk it and
+  `start()` does not require a `trainingPath` in this mode), `rest.startOfRound`, the rest rules, `reset.endRound`, `rest.endOfRound` and the lap wait. Any other mode
+  still refuses to start without a route.
+- **Fights**: the engine never sends anything to join a fight; the game's own autoassist does that, and GMCP `is_fighting` is the only signal. When it is
+  true and no engage of ours is running, `runAssistFight` locks encounters and runs `runFightSequence` (fight.pre, the exec loop, fight.post, the buff recheck,
+  postFight, the room re-scan), the same code a fight we engaged runs. `{name}` in a row is dropped when there is no target keyword. A selected target seen
+  while idle is engaged once, as in Auto-level; seen while already fighting (or the flag flipping before the engage is sent) it is only tracked, never given
+  an initiation command (`tryDetectEncounter` and `flushInjected` guards, RUNLOOP-11 and RUNLOOP-13). A target match older than `ASSIST_MATCH_FRESH_MS`
+  (15 s) is dropped at the start of an assist fight so an earlier fight's death line cannot end the new one.
+- **A buff that does not land**: in Auto assist a row whose affect is still missing after a pass is held for `ASSIST_BUFF_HOLD_TICKS` (3) whole ticks
+  (`assistHold`, affect key -> the tick it is tried again), so a buff that cannot be cast (no mana, not allowed here) is not sent again every tick (RUNLOOP-03).
+  The hold is emptied at start and when the connection closes. A row with a recast duration (`atTicks`) is not held; it has its own rules.
+- **How it ends**: Stop and the emergency stop end it and nothing is sent afterwards; a flee pauses it (D-C); a dropped connection stops it (`onDisconnected`);
+  a pause freezes the loop and Resume re-scans and carries on, picking up edits made while paused. A Stop that ends a wait inside a fight is not reported as an error.
+- **The stored mode** is `'auto_assist'` (D-D); a build that does not know it resets the saved mode to the default (SETTINGS-04, RUNLOOP-12).
+
+Tests: `autoleveling-engine.assist.test.ts`, `autoleveling-engine.assist.fight.test.ts`, `autoleveling-engine.fightSequence.test.ts`, `autoleveling-storage.test.ts`,
+`AutoLevelingWizard.assist.test.tsx`, `CommandInput.assist.test.tsx`, `AutoLevelingWizard.status.test.ts`, `components/wizard/ReviewStep.test.tsx`.
+
 ## Workflows
 
 How each workflow behaves now (the "After" of the work items `2026-11-13_editable-autopilot-targets-synced` and `2026-11-18_autopilot-live-test-findings`; their plans keep the matching "Before"). A new or changed step in a later change starts from these diagrams. Labels marked NEW or CHANGED show what those two items introduced.
@@ -553,6 +582,45 @@ flowchart LR
   F --> G["web-server snapshot and client types carry both fields"]
   G --> H["CHANGED: new fight rows start at the measured lag, tick buffs recast at duration minus one tick"]
   G --> I["NEW: the server lag is a floor for the engine's cooldown, retry gap and movement allowance"]
+```
+
+### The run loop, with Auto assist (2026-12-02)
+
+```mermaid
+flowchart TD
+  A["start()"] --> B{"mode disabled, or no route outside auto_assist?"}
+  B -->|yes| X["error, run not started"]
+  B -->|no| M{"mode is auto_assist?"}
+  M -->|no| C["rest.startOfRound then steps.start buffs, then the route loop"]
+  M -->|yes| S["steps.start buffs once, no rest.startOfRound"]
+  S --> L["assist loop, 500 ms slices, runs until Stop"]
+  L --> P{"paused or stopped?"}
+  P -->|stopped| H["stop"]
+  P -->|paused| L
+  L --> Q{"fight on and none being run?"}
+  Q -->|yes| FS["runAssistFight then runFightSequence"]
+  FS --> L
+  L --> Wt["weight gate when out of combat"]
+  L --> Bf["on each GMCP tick, recheck the gated buffs, held 3 ticks after a failed cast"]
+  Wt --> L
+  Bf --> L
+```
+
+### How a fight is entered, with Auto assist (2026-12-02)
+
+```mermaid
+flowchart TD
+  T["terminal text matches a target's lookName"] --> D{"auto_assist and already fighting?"}
+  D -->|yes| N["record the match only, no engage"]
+  D -->|no| I["injectEncounter locks and queues __engage_target"]
+  I --> F["flushInjected"]
+  F --> E{"auto_assist and fighting by now?"}
+  E -->|yes| R["runFightSequence, the steps shared by every fight"]
+  E -->|no| EN["engageTarget"] --> G{"fighting?"}
+  G -->|no| U["unlock"]
+  G -->|yes| R
+  A["assist loop sees isFighting true with nothing running"] --> L["lock encounters, keep a target match seen within 15 s, else clear it"]
+  L --> R
 ```
 
 ## Worlds: the DSL and the Simulacrum

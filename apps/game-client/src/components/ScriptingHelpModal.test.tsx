@@ -1,4 +1,5 @@
 // apps/game-client/src/components/ScriptingHelpModal.test.tsx
+// (the Auto Leveling tips, including the Auto assist one, are checked in the last describe)
 import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import ScriptingHelpModal from './ScriptingHelpModal';
@@ -82,5 +83,18 @@ describe('ScriptingHelpModal — Global Scripts', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ScriptingHelpModal — Auto Leveling tips', () => {
+  it('tells the player what Auto assist does and what it needs, in the Auto Leveling section', () => {
+    render(<ScriptingHelpModal isOpen onClose={jest.fn()} />);
+    const text = section('autoleveling').textContent ?? '';
+
+    expect(text).toContain('Auto assist');
+    expect(text).toContain('riding along in someone else');
+    expect(text).toContain('Nothing walks');
+    expect(text).toContain("Turn on the game's autoassist");
+    expect(text).toContain('Rest rules and the lap wait are not used');
   });
 });

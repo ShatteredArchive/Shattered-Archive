@@ -31,8 +31,8 @@ Repo `C:/Projects/ShatteredArchive`, base `origin/release/dev` (else `release/de
 | Format | the package's `format` script if it has one (read it first; if it writes files, use its check mode or inspect the diff it leaves and restore nothing without telling the user); otherwise the editor/eslint rules | no formatting-only diffs left |
 | Type-check | `pnpm typecheck` for game-client; the package's own `tsc --noEmit` / script otherwise | clean, or "package has none" stated |
 | Build | `pnpm --filter <pkg> run build` per touched package | succeeds |
-| Tests | `pnpm --filter <pkg> test` (or the root jest command with `--testPathPatterns`) | all pass, including tests the work did not write |
-| Coverage | jest `--coverage --collectCoverageFrom=<changed source files>`; compare the report with the **added lines and branches** in the diff | every added branch and error path executed; no test without assertions, skipped, tautological or log-only |
+| Tests | `pnpm --filter <pkg> test` per touched package, one package at a time; never the root `pnpm test` / `test:coverage` or a hand-run jest (mobile, in `dsl-client`: `pnpm test --runInBand`) | all pass, including tests the work did not write |
+| Coverage | `pnpm --filter <pkg> test --coverage --collectCoverageFrom=<changed source files>` (mobile: `pnpm test --runInBand --coverage`); compare the report with the **added lines and branches** in the diff | every added branch and error path executed; no test without assertions, skipped, tautological or log-only |
 
 A check you cannot run is reported as "not run: <why>", never as passing. Compare results with `test-results.md`; a mismatch is a finding.
 

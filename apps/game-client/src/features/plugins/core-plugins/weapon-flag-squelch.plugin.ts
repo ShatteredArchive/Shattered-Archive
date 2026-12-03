@@ -170,6 +170,16 @@ export const PATTERNS: FlagPattern[] = [
     pattern: `^You feel a surge of ([\\w\\-\\s,']+)'s unholy wrath race through your body`,
     defaultSquelch: true,
   },
+  // The unholy proc is by far the most common weapon-flag line in the server log corpus (461,858 lines against 1,596
+  // for the holy one) and was never squelched. The target is open text ("a gnome in a protective ..."), so it is
+  // matched with .+ rather than the narrow name class the holy line uses.
+  {
+    configKey: 'squelchUnholyFlashPower',
+    categoryLabel: 'Unholy (U)',
+    variantLabel: '"flash of unholy power erupts from" line',
+    pattern: `^A flash of unholy power erupts from ([\\w\\-\\s,']+) and hits .+!$`,
+    defaultSquelch: true,
+  },
 
   // Poison (P) — exempted from squelch-by-default
   {

@@ -173,6 +173,15 @@ describe('draftToConfig', () => {
     expect(draftToConfig(baseDraft({ playerAlignment: 'evil' })).targetAlignment).toBeUndefined();
   });
 
+  it('an auto assist draft keeps its mode, the area route in the config, the buffs in the start step and the attack rows in the fight step', () => {
+    const cfg = draftToConfig(baseDraft({ mode: 'auto_assist' }));
+    expect(cfg.mode).toBe('auto_assist');
+    expect(cfg.init.trainingPath).toBe('open gate;n;e;kill;s'); // the route stays in the config; the engine does not walk it in this mode
+    expect(cfg.steps.start.pre.map((a) => a.kind)).toEqual(['if_affect_missing', 'if_affect_missing', 'send_every_ticks']);
+    expect(cfg.steps.fight.exec.map((a) => ('cmd' in a ? a.cmd : ''))).toEqual(['bash', 'kick']);
+    expect(cfg.init.targets).toHaveLength(3);
+  });
+
   it('keeps the 5-minute round pause for sightsee mode', () => {
     expect(draftToConfig(baseDraft({ mode: 'sightsee' })).roundLoopTimeMs).toBe(
       createDefaultAutoLevelConfig().roundLoopTimeMs,

@@ -936,6 +936,14 @@ $accent: #8bc34a;
   flex-wrap: wrap;
 }
 
+/* the one-paragraph explanation under the run-mode buttons */
+.modeNote {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: $text-dim;
+}
+
 /* a row's chain of conditions, one gateBar each */
 .conditionList {
   display: flex;

@@ -72,6 +72,7 @@ export const CommandInput: React.FC<CommandInputProps> = ({
     if (s === 'error') return `Error: ${(autoLevelRunState as any).message}`;
     if (s === 'running') {
       if (step === 'sightsee:waiting') return `Ready — waiting for next step${round ? ` (round ${round})` : ''}`;
+      if (step === 'assist:idle') return 'Assisting — ready';
       if (step.includes('fight')) return `Fighting${round ? ` (round ${round})` : ''}`;
       if (step.includes('move')) return `Moving${round ? ` (round ${round})` : ''}`;
       return `Running${round ? ` (round ${round})` : ''}`;

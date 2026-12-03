@@ -292,6 +292,15 @@ describe('ReviewStep', () => {
     expect(row('Mode')).toHaveTextContent('Sightsee — pause at each encounter · one pass');
   });
 
+  it('Auto assist says it does not walk and that it runs until stopped, whatever the loop setting', () => {
+    const once = render(<ReviewStep draft={draftWith({ mode: 'auto_assist', loopRounds: false })} onPatch={jest.fn()} />);
+    expect(row('Mode')).toHaveTextContent('Auto assist — keep buffs up and fight with the group, no walking · runs until stopped');
+    once.unmount();
+    render(<ReviewStep draft={draftWith({ mode: 'auto_assist', loopRounds: true })} onPatch={jest.fn()} />);
+    expect(row('Mode')).toHaveTextContent('· runs until stopped');
+    expect(row('Mode')).not.toHaveTextContent('loops until stopped');
+  });
+
   it('falls back to the raw mode name for a mode it does not know', () => {
     render(<ReviewStep draft={draftWith({ mode: 'mystery' as never })} onPatch={jest.fn()} />);
     expect(row('Mode')).toHaveTextContent('mystery');

@@ -21,6 +21,11 @@ describe('the run state shown in the wizard header', () => {
     expect(toRunStateText({ status: 'paused', reason: 'flee' })).toBe('Paused');
   });
 
+  it('Auto assist while it waits for the group says it is ready, in a fight it says Fighting', () => {
+    expect(toRunStateText({ status: 'running', round: 1, step: 'assist:idle', actionIndex: 0 })).toBe('Assisting — ready');
+    expect(toRunStateText({ status: 'running', round: 1, step: 'fight.exec', actionIndex: 0 })).toBe('Fighting (round 1)');
+  });
+
   it('other states are unchanged', () => {
     expect(toRunStateText({ status: 'error', message: 'stuck' })).toBe('Error: stuck');
     expect(toRunStateText({ status: 'running', round: 2, step: 'move', actionIndex: 0 })).toBe('Moving (round 2)');

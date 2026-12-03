@@ -51,7 +51,7 @@ export interface ConfigDraftTarget {
 export interface ConfigDraft {
   area: AutoPilotArea | null;
   targets: ConfigDraftTarget[];
-  mode: 'auto_level' | 'dry_run' | 'sightsee';
+  mode: 'auto_level' | 'dry_run' | 'sightsee' | 'auto_assist';
   loopRounds: boolean;
   initiationCommand: string;
   buffs: BuffRow[];

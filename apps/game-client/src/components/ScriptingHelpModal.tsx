@@ -2881,6 +2881,12 @@ if_hp_below 70 wait_text You wake from your slumber`}</pre>
                 without fighting anything — useful for navigation testing.
               </li>
               <li>
+                <strong>Auto assist</strong> (Start step, "run as") is for riding along in someone else's group. Nothing
+                walks: your start buffs are cast once and kept up, your fight rows run while the game says you are
+                fighting, and a selected target you see is engaged. Turn on the game's autoassist so you join the
+                group's fights. Rest rules and the lap wait are not used.
+              </li>
+              <li>
                 <strong>Keyword order matters.</strong> The engine tries engagement keywords in order from the target's
                 keyword list. If the first keyword fails ("They aren't here"), it tries the next one automatically.
               </li>

@@ -41,6 +41,10 @@
  *     movement step, on a tick / removal / resume while fighting or waiting, and at the two checks above; never while
  *     resting or paused; mid-fight too when its combat state allows (dueSpec)
  *
+ * Auto assist (mode 'auto_assist', runAssist): a ride-along in someone else's group. No route is walked and no rest/lap steps run:
+ *   steps.start once, then one loop until stopped. Out of combat it applies the weight rule and, once per game tick, re-checks the
+ *   gated buff rows (a row that did not land is held ASSIST_BUFF_HOLD_TICKS ticks). The game's own autoassist joins the fights.
+ *
  * Encounter injection (async between any two actions/segments):
  * - on terminal-data: if lookName matches and not locked => inject __engage_target at front of queue, lock encounters
  * - flushInjected:
@@ -66,6 +70,7 @@ import type {
 import { conditionsHold, conditionsOf, type ConditionSource } from './autoleveling-conditions';
 import { AffectTicks, affectKey } from './autoleveling-affect-ticks';
 import { alignmentXpModifier } from './autoleveling-alignment';
+import { formatDurationMs } from './autoleveling-duration';
 import { expandCommand, findUnresolvedPlaceholder, isItemAction } from './autoleveling-command-text';
 import { parseEnemyCondition } from './autoleveling-enemy-condition';
 import { BUFF_CATALOG, type BuffCatalogEntry } from './autoleveling-buff-catalog';
@@ -248,6 +253,12 @@ const MAX_CAST_ATTEMPTS = 3;
 const MAX_HEAL_REPEATS = 5;
 /** The lap wait checks for Stop and Pause this often: within a second, without a timer every quarter second for minutes. */
 const LAP_WAIT_SLICE_MS = 1000;
+/** Auto assist: how often its idle loop looks at the run: Stop, a pause, a fight, a tick. Every wait in the mode is at most this long (RUNLOOP-02). */
+const ASSIST_POLL_MS = 500;
+/** Auto assist: a target seen this recently is taken to be what the fight that has just begun is about. */
+const ASSIST_MATCH_FRESH_MS = 15_000;
+/** Auto assist: after a pass that left an affect missing, its buff row is left alone for this many ticks (RUNLOOP-03). */
+const ASSIST_BUFF_HOLD_TICKS = 3;
 
 /** One cast the engine wants confirmed: the command, how to tell it worked, and whether it is still worth sending. */
 interface CastSpec {
@@ -539,6 +550,12 @@ export class AutoLevelingEngine {
   private estKillXp = 0;
   /** Kills observed this run (via tnl drops) — shown in the XP-progress line. Reset each run. */
   private sessionKills = 0;
+  /** Rolling ms between consecutive kills (last 10), paused time excluded. */
+  private killIntervalMs: number[] = [];
+  /** now() of the previous kill (shifted forward by time spent paused); null before the first kill of a run. */
+  private lastKillAt: number | null = null;
+  /** now() when the current pause began; null while not paused. */
+  private pausedAt: number | null = null;
   /** Last reaction time (ms) per critical-buff affect — anti-flap throttle. */
   private criticalBuffReactionAt = new Map<string, number>();
   /**
@@ -558,6 +575,10 @@ export class AutoLevelingEngine {
   private resting = false;
   /** Between laps, waiting for the next one. */
   private lapWaiting = false;
+  /** Auto assist: the run is in its loop, so tick and drop checks of recast-duration rows may cast between fights. */
+  private assistWaiting = false;
+  /** Auto assist: affect key -> the tick count at which its buff row is tried again after a pass that did not get the affect up. */
+  private assistHold = new Map<string, number>();
 
   private boundOnTerminalData = (ev: EngineEvent) => {
     if (this.stopping || this.paused) {
@@ -999,7 +1020,19 @@ export class AutoLevelingEngine {
 
     const prev = this.lastTnl;
     this.lastTnl = tnl;
-    if (prev == null || tnl >= prev) return;
+    if (prev == null || tnl >= prev) {
+      // A level-up resets tnl upward: a kill still happened, so restart the interval clock
+      // (otherwise the next sample would span two kills). No XP or time sample from it.
+      if (prev != null && tnl > prev) this.lastKillAt = now();
+      return;
+    }
+
+    const killAt = now();
+    if (this.lastKillAt != null) {
+      this.killIntervalMs.push(Math.max(0, killAt - this.lastKillAt));
+      if (this.killIntervalMs.length > 10) this.killIntervalMs.shift();
+    }
+    this.lastKillAt = killAt;
 
     const cfg = this.deps.getConfig();
     const mod = alignmentXpModifier(cfg.playerAlignment, this.effectiveTargetAlignment()) || 1;
@@ -1042,6 +1075,10 @@ export class AutoLevelingEngine {
     if (killsLeft != null) parts.push(`~${fmt(killsLeft)} ${killsLeft === 1 ? 'kill' : 'kills'} to level`);
     parts.push(`${fmt(tnl)} tnl`);
     parts.push(`avg ${fmt(est)} xp/kill over ${this.sessionKills}`);
+    const avgKillMs = this.avgKillMs();
+    const etaMs = avgKillMs != null && killsLeft != null ? avgKillMs * killsLeft : null;
+    if (avgKillMs != null) parts.push(`${formatDurationMs(avgKillMs)}/kill`);
+    if (etaMs != null) parts.push(`~${formatDurationMs(etaMs)} to level`);
 
     this.writeAutoLevelLine(parts.join(' · '));
 
@@ -1051,8 +1088,16 @@ export class AutoLevelingEngine {
       killsLeft,
       estKillXp: est,
       sessionKills: this.sessionKills,
+      avgKillMs,
+      etaMs,
       ts: now(),
     });
+  }
+
+  /** Rolling average ms between kills, or null until at least one interval has been measured. */
+  private avgKillMs(): number | null {
+    const s = this.killIntervalMs;
+    return s.length ? s.reduce((a, b) => a + b, 0) / s.length : null;
   }
 
   /**
@@ -1337,6 +1382,7 @@ export class AutoLevelingEngine {
     // nothing known about the character survives the connection, whether or not a run is going
     this.isRiding = null;
     this.affects.clear();
+    this.assistHold.clear();
     this.dueTried.clear();
     this.dueSuppressed.clear();
     if (!this.running || this.stopping) return;
@@ -1350,6 +1396,7 @@ export class AutoLevelingEngine {
     if (this.paused) return;
     dbg('pause()', { reason });
     this.paused = true;
+    this.pausedAt = now();
     this.deps.setRunState({ status: 'paused', reason });
     this.writeAutoLevelLine('paused');
   }
@@ -1363,6 +1410,7 @@ export class AutoLevelingEngine {
     if (this.stopping || this.paused) return;
     dbg('pauseForTimeout()', { what });
     this.paused = true;
+    this.pausedAt = now();
     this.deps.setRunState({ status: 'paused', reason: 'timeout', message: what });
     this.writeAutoLevelLine(`paused: ${what}. Press Resume when you are ready; Stop ends the run.`);
   }
@@ -1372,6 +1420,9 @@ export class AutoLevelingEngine {
     if (!this.paused) return;
     dbg('resume()');
     this.paused = false;
+    // Paused time is not kill time: slide the last-kill mark forward by the length of the pause.
+    if (this.pausedAt != null && this.lastKillAt != null) this.lastKillAt += now() - this.pausedAt;
+    this.pausedAt = null;
     this.writeAutoLevelLine('resumed');
     this.checkDueNow(); // anything that came due while paused
   }
@@ -1486,14 +1537,19 @@ export class AutoLevelingEngine {
       return;
     }
 
-    if (!this.cfg.init?.trainingPath) {
+    // Auto assist walks nothing (the game's own group follow carries the character), so it needs no route.
+    const assist = this.cfg.mode === 'auto_assist';
+
+    if (!assist && !this.cfg.init?.trainingPath) {
       fail('Training path is undefined');
       return;
     }
 
     // restored original queue init (filtering empties)
-    this.trainingPathSteps = this.cfg.init.trainingPath.split(';').filter((x) => x?.trim()?.length > 0);
-    if (this.trainingPathSteps.length === 0) {
+    this.trainingPathSteps = assist
+      ? []
+      : String(this.cfg.init.trainingPath).split(';').filter((x) => x?.trim()?.length > 0);
+    if (!assist && this.trainingPathSteps.length === 0) {
       fail('Training path step length is 0');
       return;
     }
@@ -1529,8 +1585,13 @@ export class AutoLevelingEngine {
     this.killXpSamples = [];
     this.estKillXp = 0;
     this.sessionKills = 0;
+    this.killIntervalMs = [];
+    this.lastKillAt = null;
+    this.pausedAt = null;
     this.currentTargetAlignment = null;
     this.criticalBuffReactionAt.clear();
+    this.assistWaiting = false;
+    this.assistHold.clear();
     this.learnedCooldownSec.clear();
     this.starting = true;
     try {
@@ -1550,15 +1611,24 @@ export class AutoLevelingEngine {
 
     while (!this.stopping) {
       try {
-        // Rest step: wake/stand at the very top of the round, before any pre-round buffs.
-        this.deps.setRunState({ status: 'running', round, step: 'rest.startOfRound', actionIndex: 0 });
-        await this.runActions(this.cfg.rest?.startOfRound ?? [], 'rest.startOfRound', round);
-        this.resting = false;
+        // Rest step: wake/stand at the very top of the round, before any pre-round buffs. Auto assist skips it: the character follows
+        // its leader and must not be told to stand or wake.
+        if (!assist) {
+          this.deps.setRunState({ status: 'running', round, step: 'rest.startOfRound', actionIndex: 0 });
+          await this.runActions(this.cfg.rest?.startOfRound ?? [], 'rest.startOfRound', round);
+          this.resting = false;
+        }
 
         // Pre-round setup / buffs (steps.start). Runs at the top of every round;
         // `if_affect_missing` / `send_every_ticks` gates keep it from re-spamming.
         this.deps.setRunState({ status: 'running', round, step: 'start', actionIndex: 0 });
         await this.runTriplet(this.cfg.steps.start, 'start', round);
+
+        // Auto assist has one round: after the start buffs it stays in its loop until the run is stopped.
+        if (assist) {
+          await this.runAssist(round);
+          break;
+        }
 
         while (this.trainingPathSteps.length > 0) {
           const step = this.trainingPathSteps.shift()!;
@@ -1714,7 +1784,7 @@ export class AutoLevelingEngine {
           this.lapWaiting = false;
         }
 
-        this.trainingPathSteps = this.cfg.init.trainingPath.split(';').filter((x) => x?.trim()?.length > 0);
+        this.trainingPathSteps = String(this.cfg.init.trainingPath).split(';').filter((x) => x?.trim()?.length > 0);
         round += 1;
       } catch (e: unknown) {
         const msg = String((e as { message?: unknown } | null | undefined)?.message ?? e ?? 'AutoLeveling error');
@@ -1729,6 +1799,60 @@ export class AutoLevelingEngine {
     dbg('engine stopped');
     this.deps.setRunState({ status: 'idle' });
     this.writeAutoLevelLine('stopped');
+  }
+
+  /* ----------------------------- auto assist ----------------------------- */
+
+  /**
+   * Auto assist: the character rides along with a group and never walks. It stays here until the run is stopped, and each pass
+   * does what the idle character does: the weight rule when out of combat, and the gated buff rows once per game tick (the tick
+   * and drop checks of recast-duration rows run through `checkDueNow`, which `assistWaiting` opens). A fight the game started is run by runAssistFight.
+   * A pause holds the loop (and so every send); a stop or a closed connection ends it.
+   */
+  private async runAssist(round: number): Promise<void> {
+    this.assistWaiting = true;
+    let lastStep = '';
+    let lastTick = this.tickCount;
+    try {
+      while (!this.stopping) {
+        try {
+          await this.waitWhilePausedOrStopped();
+        } catch {
+          return; // stopped while paused
+        }
+        if (this.stopping) return;
+
+        try {
+          await this.flushInjected(round);
+          if (this.stopping) return;
+          if (this.isFighting && !this.encounterLocked) {
+            await this.runAssistFight(round);
+            lastTick = this.tickCount; // the fight's own buff recheck has just run
+            lastStep = '';
+          }
+        } catch (e) {
+          if (this.stopping) return; // a Stop that ended a wait inside the fight is not an error
+          throw e;
+        }
+
+        if (!this.isFighting) {
+          if (lastStep !== 'assist:idle') {
+            lastStep = 'assist:idle';
+            this.deps.setRunState({ status: 'running', round, step: 'assist:idle', actionIndex: 0 });
+          }
+          await this.checkWeightGate(round);
+          if (this.tickCount !== lastTick) {
+            lastTick = this.tickCount;
+            if (!this.stopping) await this.recheckBuffs(round, 'assist.buffs');
+          }
+        }
+
+        if (this.stopping) return;
+        await this.delayMs(ASSIST_POLL_MS);
+      }
+    } finally {
+      this.assistWaiting = false;
+    }
   }
 
   /* ----------------------------- core execution ----------------------------- */
@@ -2544,7 +2668,7 @@ export class AutoLevelingEngine {
    * about to ask. Queued, so casts stay one at a time.
    */
   private checkDueNow(only?: string) {
-    if (!this.canCheckDue() || !(this.isFighting || this.lapWaiting || this.sightseeWait !== null)) return;
+    if (!this.canCheckDue() || !(this.isFighting || this.lapWaiting || this.assistWaiting || this.sightseeWait !== null)) return;
     for (const row of this.durationRows(only)) {
       const spec = this.dueSpec(row, false);
       if (spec) this.enqueueRearm(spec);
@@ -2854,10 +2978,24 @@ export class AutoLevelingEngine {
     // A plain send of a buff the game reports as an affect (cast 'shield') has no affect check of its own, so asking again after every
     // fight cast it again each time while it was up (2026-11-24/25: 61 recasts of shield with 54 ticks left). Skip it while the affect shows;
     // a row that is gated on ticks is left alone, its whole point is to refresh before the affect runs out.
-    const due = gated.filter((a) => !this.isRedundantBuffRecast(a));
+    let due = gated.filter((a) => !this.isRedundantBuffRecast(a));
+    // Auto assist asks once per game tick, not once per fight: a buff that did not land (out of mana, not allowed here) would be
+    // sent again every tick. A row whose affect is missing is held for a few ticks after each pass (RUNLOOP-03).
+    const assistRows = this.deps.getConfig().mode === 'auto_assist' ? due.filter((a): a is AffectAction => a.kind === 'if_affect_missing' && a.atTicks == null) : [];
+    if (assistRows.length > 0) due = due.filter((a) => !assistRows.includes(a as AffectAction) || !this.assistHeld(affectKey((a as AffectAction).affectName)));
     if (due.length === 0) return;
     dbg('recheckBuffs', { label, round, count: due.length });
     await this.runActions(due, label, round);
+    for (const a of assistRows) {
+      const key = affectKey(a.affectName);
+      if (due.includes(a) && key && !this.affects.has(key)) this.assistHold.set(key, this.tickCount + ASSIST_BUFF_HOLD_TICKS + 1);
+    }
+  }
+
+  /** Auto assist: is this affect's row still held back after a pass that did not land it? */
+  private assistHeld(key: string): boolean {
+    const until = this.assistHold.get(key);
+    return until !== undefined && this.tickCount < until;
   }
 
   private isRedundantBuffRecast(a: AutoLevelAction): boolean {
@@ -3055,6 +3193,12 @@ export class AutoLevelingEngine {
 
       this.lastEncounterMatch = { targetCleanName: t.target.cleanName, lookName: t.target.lookName, at: now() };
 
+      // Auto assist: a target seen while the character is already fighting (the group's fight) is only tracked, never engaged (RUNLOOP-13)
+      if (cfg.mode === 'auto_assist' && this.isFighting) {
+        dbg('auto_assist: target seen while fighting, tracked only', { target: t.target.cleanName });
+        return;
+      }
+
       if (cfg.mode === 'sightsee') {
         dbg('sightsee: encounter injection skipped', { target: t.target.cleanName });
         return;
@@ -3126,6 +3270,12 @@ export class AutoLevelingEngine {
         const eng = a as Extract<InjectedEngineAction, { kind: '__engage_target' }>;
         dbg('flushInjected engage', { target: eng.target.cleanName });
 
+        // Auto assist: the game's own autoassist already put the character in a fight; no initiation command is sent into it (RUNLOOP-11)
+        if (this.deps.getConfig().mode === 'auto_assist' && this.isFighting) {
+          await this.runFightSequence(round, eng.target.cleanName);
+          continue;
+        }
+
         const ok = await this.engageTarget(eng.target, round);
 
         if (!ok) {
@@ -3134,105 +3284,7 @@ export class AutoLevelingEngine {
           continue;
         }
 
-        const cfg = this.deps.getConfig();
-        const loopIntervalMs = Math.max(2000, cfg.fightLoopIntervalMs ?? 2500);
-
-        // fight.pre — runs once on engage success
-        this.deps.setRunState({ status: 'running', round, step: 'fight.pre', actionIndex: 0 });
-        await this.runActions(cfg.steps.fight.pre, 'fight.pre', round);
-
-        // fight.exec — only loop if there are actions to run.
-        // If fight.exec is empty, just wait for the fight to end naturally.
-        // A step is "present" only if it contains at least one action that isn't a blank send.
-        // This prevents a textarea that was left empty (parser produces [] or [{kind:'send',cmd:''}])
-        // from being treated as having actions and triggering a send loop.
-        const hasFightExec = (cfg.steps.fight.exec ?? []).some(
-          (a) => a.kind !== 'send' || String(a.cmd ?? '').trim().length > 0,
-        );
-        if (hasFightExec) {
-          dbg('fight loop start', { target: eng.target.cleanName, loopIntervalMs });
-          while (!this.stopping && this.isFighting) {
-            await this.waitWhilePausedOrStopped().catch(() => null);
-            if (this.stopping) break;
-
-            this.deps.setRunState({ status: 'running', round, step: 'fight.exec', actionIndex: 0 });
-            await this.runActions(cfg.steps.fight.exec, 'fight.exec', round);
-
-            if (!this.isFighting) break;
-
-            // Wait the loop interval, polling every 200 ms so we exit promptly
-            // when fighting ends without touching the shared waitFighting slot.
-            let waited = 0;
-            const POLL_MS = 200;
-            while (waited < loopIntervalMs && this.isFighting && !this.stopping) {
-              await this.delayMs(POLL_MS);
-              waited += POLL_MS;
-            }
-          }
-          dbg('fight loop end', { target: eng.target.cleanName, isFighting: this.isFighting });
-        } else {
-          // No fight actions — wait for combat to end without sending anything.
-          dbg('fight loop skip (no exec actions), waiting for fight end', { target: eng.target.cleanName });
-          // Loops so that, after a timeout pause and a Resume, a fight that is STILL on is waited for again instead of walking away from it.
-          while (this.isFighting && !this.stopping) {
-            try {
-              // This is a "something's actually stuck" backstop, not a fight-duration cap —
-              // the "X is DEAD!!" text handler (boundOnCreatureDeath) is the normal way this
-              // wait ends, the instant the mob dies, however long that takes (a tanky mob can
-              // easily run past a minute). A short ceiling here would abort perfectly healthy
-              // long fights, so give it a generous floor and still let
-              // cfg.idleTimeoutMs raise it further for anyone who needs more.
-              await this.waitForFighting(false, Math.max(FIGHT_END_BACKSTOP_MS, cfg.idleTimeoutMs || 0));
-            } catch {
-              // The fight never ended within the backstop: pause for the player (resume resyncs); a Stop rejects this wait too and just ends.
-              if (this.stopping) break;
-              this.pauseForTimeout('the fight did not end');
-              await this.waitWhilePausedOrStopped();
-            }
-          }
-        }
-
-        // fight.post — runs once when fight loop exits
-        this.deps.setRunState({ status: 'running', round, step: 'fight.post', actionIndex: 0 });
-        await this.runActions(cfg.steps.fight.post, 'fight.post', round);
-
-        // Re-check the affect-gated + tick buffs now that combat is over — a
-        // sanctuary / armor / etc. that fell mid-fight gets recast right away.
-        this.deps.setRunState({ status: 'running', round, step: 'postFight.buffs', actionIndex: 0 });
-        await this.recheckBuffs(round, 'postFight.buffs');
-
-        // postFight triplet — loot, rest, health check
-        this.deps.setRunState({ status: 'running', round, step: 'postFight', actionIndex: 0 });
-        await this.runTriplet(cfg.steps.postFight, 'postFight', round);
-
-        // Clear a built-up command queue before any further look/move.
-        await this.clearQueueIfBuiltUp();
-
-        // Brief pause after the fight before re-scanning or moving on.
-        if (!this.stopping) {
-          const postFightSettle = cfg.postFightSettleMs ?? 2_000;
-          if (postFightSettle > 0) await this.delayMs(postFightSettle);
-        }
-
-        dbg('encounter complete; releasing lock', { target: eng.target.cleanName });
-        this.encounterLocked = false;
-
-        // Re-scan the room — there may be more mobs here before we move on.
-        if (!this.stopping) {
-          const cfgRecheck = this.deps.getConfig();
-          this.deps.setRunState({ status: 'running', round, step: 'identify', actionIndex: 0 });
-          // Armed first so the reply can't slip past; resolves when the room block has arrived.
-          const settleMs = cfgRecheck.lookSettleMs ?? 500;
-          const scanned = this.armRoomScanWait(settleMs, ROOM_SCAN_HARD_CAP_MS);
-          await this.runTriplet(cfgRecheck.steps.identify, 'identify', round);
-          // Wait for the server to send back the room description before we check
-          // whether another mob was detected (i.e. injected into the queue). A fixed delay
-          // let a lagging reply land after the engine had already walked on.
-          if (!this.stopping) await scanned;
-          else this.cancelRoomScanWait();
-          // If another mob was detected during the re-scan, it will have been injected into
-          // the queue. The while-loop above will pick it up on the next iteration.
-        }
+        await this.runFightSequence(round, eng.target.cleanName);
         continue;
       }
 
@@ -3243,6 +3295,128 @@ export class AutoLevelingEngine {
     }
 
     dbg('flushInjected end', { round });
+  }
+
+  /**
+   * Auto assist: GMCP says the character is fighting and no engage of ours started it (the game's autoassist joined the group's fight).
+   * Runs the same fight rows as a fight we started. A target match that is older than ASSIST_MATCH_FRESH_MS belongs to an earlier
+   * room or fight: it is dropped, so its death line cannot end this fight and its keyword is not substituted into a row (RUNLOOP-13).
+   */
+  private async runAssistFight(round: number): Promise<void> {
+    this.encounterLocked = true;
+    const seen = this.lastEncounterMatch;
+    if (seen && now() - seen.at > ASSIST_MATCH_FRESH_MS) {
+      this.lastEncounterMatch = null;
+      this.engagedKeyword = null;
+    }
+    await this.runFightSequence(round, 'assist');
+  }
+
+  /**
+   * Everything that runs once a fight is on: fight.pre, the fight.exec loop (or a wait for the fight to end), fight.post, the buff recheck, the
+   * postFight triplet, the queue clear, the settle, the encounter unlock and the room re-scan. `label` names the fight in debug lines only.
+   * Called after a successful engage (flushInjected), and, for Auto assist, for a fight the game started (runAssistFight).
+   */
+  private async runFightSequence(round: number, label: string) {
+    const cfg = this.deps.getConfig();
+    const loopIntervalMs = Math.max(2000, cfg.fightLoopIntervalMs ?? 2500);
+
+    // fight.pre — runs once on engage success
+    this.deps.setRunState({ status: 'running', round, step: 'fight.pre', actionIndex: 0 });
+    await this.runActions(cfg.steps.fight.pre, 'fight.pre', round);
+
+    // fight.exec — only loop if there are actions to run.
+    // If fight.exec is empty, just wait for the fight to end naturally.
+    // A step is "present" only if it contains at least one action that isn't a blank send.
+    // This prevents a textarea that was left empty (parser produces [] or [{kind:'send',cmd:''}])
+    // from being treated as having actions and triggering a send loop.
+    const hasFightExec = (cfg.steps.fight.exec ?? []).some(
+      (a) => a.kind !== 'send' || String(a.cmd ?? '').trim().length > 0,
+    );
+    if (hasFightExec) {
+      dbg('fight loop start', { target: label, loopIntervalMs });
+      while (!this.stopping && this.isFighting) {
+        await this.waitWhilePausedOrStopped().catch(() => null);
+        if (this.stopping) break;
+
+        this.deps.setRunState({ status: 'running', round, step: 'fight.exec', actionIndex: 0 });
+        await this.runActions(cfg.steps.fight.exec, 'fight.exec', round);
+
+        if (!this.isFighting) break;
+
+        // Wait the loop interval, polling every 200 ms so we exit promptly
+        // when fighting ends without touching the shared waitFighting slot.
+        let waited = 0;
+        const POLL_MS = 200;
+        while (waited < loopIntervalMs && this.isFighting && !this.stopping) {
+          await this.delayMs(POLL_MS);
+          waited += POLL_MS;
+        }
+      }
+      dbg('fight loop end', { target: label, isFighting: this.isFighting });
+    } else {
+      // No fight actions — wait for combat to end without sending anything.
+      dbg('fight loop skip (no exec actions), waiting for fight end', { target: label });
+      // Loops so that, after a timeout pause and a Resume, a fight that is STILL on is waited for again instead of walking away from it.
+      while (this.isFighting && !this.stopping) {
+        try {
+          // This is a "something's actually stuck" backstop, not a fight-duration cap —
+          // the "X is DEAD!!" text handler (boundOnCreatureDeath) is the normal way this
+          // wait ends, the instant the mob dies, however long that takes (a tanky mob can
+          // easily run past a minute). A short ceiling here would abort perfectly healthy
+          // long fights, so give it a generous floor and still let
+          // cfg.idleTimeoutMs raise it further for anyone who needs more.
+          await this.waitForFighting(false, Math.max(FIGHT_END_BACKSTOP_MS, cfg.idleTimeoutMs || 0));
+        } catch {
+          // The fight never ended within the backstop: pause for the player (resume resyncs); a Stop rejects this wait too and just ends.
+          if (this.stopping) break;
+          this.pauseForTimeout('the fight did not end');
+          await this.waitWhilePausedOrStopped();
+        }
+      }
+    }
+
+    // fight.post — runs once when fight loop exits
+    this.deps.setRunState({ status: 'running', round, step: 'fight.post', actionIndex: 0 });
+    await this.runActions(cfg.steps.fight.post, 'fight.post', round);
+
+    // Re-check the affect-gated + tick buffs now that combat is over — a
+    // sanctuary / armor / etc. that fell mid-fight gets recast right away.
+    this.deps.setRunState({ status: 'running', round, step: 'postFight.buffs', actionIndex: 0 });
+    await this.recheckBuffs(round, 'postFight.buffs');
+
+    // postFight triplet — loot, rest, health check
+    this.deps.setRunState({ status: 'running', round, step: 'postFight', actionIndex: 0 });
+    await this.runTriplet(cfg.steps.postFight, 'postFight', round);
+
+    // Clear a built-up command queue before any further look/move.
+    await this.clearQueueIfBuiltUp();
+
+    // Brief pause after the fight before re-scanning or moving on.
+    if (!this.stopping) {
+      const postFightSettle = cfg.postFightSettleMs ?? 2_000;
+      if (postFightSettle > 0) await this.delayMs(postFightSettle);
+    }
+
+    dbg('encounter complete; releasing lock', { target: label });
+    this.encounterLocked = false;
+
+    // Re-scan the room — there may be more mobs here before we move on.
+    if (!this.stopping) {
+      const cfgRecheck = this.deps.getConfig();
+      this.deps.setRunState({ status: 'running', round, step: 'identify', actionIndex: 0 });
+      // Armed first so the reply can't slip past; resolves when the room block has arrived.
+      const settleMs = cfgRecheck.lookSettleMs ?? 500;
+      const scanned = this.armRoomScanWait(settleMs, ROOM_SCAN_HARD_CAP_MS);
+      await this.runTriplet(cfgRecheck.steps.identify, 'identify', round);
+      // Wait for the server to send back the room description before we check
+      // whether another mob was detected (i.e. injected into the queue). A fixed delay
+      // let a lagging reply land after the engine had already walked on.
+      if (!this.stopping) await scanned;
+      else this.cancelRoomScanWait();
+      // If another mob was detected during the re-scan, it will have been injected into
+      // the queue. The while-loop above will pick it up on the next iteration.
+    }
   }
 
   /* ----------------------------- cleanup ----------------------------------- */

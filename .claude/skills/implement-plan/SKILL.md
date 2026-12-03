@@ -111,8 +111,9 @@ structure needs the user's decision first.
      folders (`.claude/`, `scripts/`, CI) and `CLAUDE.md` / `docs/claude/*` when the phase changes hooks, scripts, workflows or rules.
 8. **Exit gate** for the touched packages: build, `typecheck` (root script covers game-client only; for other packages run their own
    `tsc`/script, and say when a package has none), `pnpm exec eslint <changed files>`, the full test suite of each touched package, and
-   coverage of the new code (`pnpm --filter <pkg> exec jest --coverage --collectCoverageFrom=<changed files>` or the plan's command;
-   every added branch and error path executed). Fix anything red before continuing.
+   coverage of the new code (`pnpm --filter <pkg> test --coverage --collectCoverageFrom=<changed files>`, mobile in `dsl-client`
+   `pnpm test --runInBand --coverage`, or the plan's command; every added branch and error path executed). Run one package at a time,
+   never the root `pnpm test:coverage` and never jest by hand (`docs/claude/working-posture.md`). Fix anything red before continuing.
    For a phase whose `Workflow:` line names W-ids, run the flow and check the plan's **After** diagram against what you built; if it differs, amend
    the plan (A<n>) and correct the diagram (keep the original wording in the amendment).
 9. **Record.** Append to `test-results.md`:

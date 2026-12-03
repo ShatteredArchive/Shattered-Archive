@@ -29,6 +29,7 @@ import type {
   AutoLevelXpProgress,
 } from '../features/autoleveling/autoleveling-types';
 import { getAreaDetail } from '../features/autoleveling/autoleveling-content';
+import { formatDurationMs } from '../features/autoleveling/autoleveling-duration';
 import {
   addCustomTarget as persistCustomTarget,
   deleteTargetOverride,
@@ -140,6 +141,7 @@ export function toRunStateText(runState: AutoLevelRunState): string {
     case 'running': {
       const step = runState.step ?? '';
       if (step.startsWith('sightsee:waiting')) return `Sightsee — ready (round ${runState.round})`;
+      if (step === 'assist:idle') return 'Assisting — ready';
       if (step.includes('fight')) return `Fighting (round ${runState.round})`;
       if (step.includes('move')) return `Moving (round ${runState.round})`;
       return `Running (round ${runState.round})`;
@@ -167,6 +169,8 @@ function formatXpProgress(p: AutoLevelXpProgress): string {
   if (p.killsLeft != null) parts.push(`~${fmtInt(p.killsLeft)} ${p.killsLeft === 1 ? 'kill' : 'kills'} to level`);
   parts.push(`${fmtInt(p.tnl)} tnl`);
   parts.push(`avg ${fmtInt(p.estKillXp)} xp/kill over ${p.sessionKills}`);
+  if (p.avgKillMs != null) parts.push(`${formatDurationMs(p.avgKillMs)}/kill`);
+  if (p.etaMs != null) parts.push(`~${formatDurationMs(p.etaMs)} to level`);
   return parts.join(' · ');
 }
 
@@ -777,6 +781,7 @@ export const AutoLevelingWizard: React.FC<AutoLevelingWizardProps> = ({
                       ['auto_level', 'Auto-level', 'Walk the route and fight for XP.'],
                       ['dry_run', 'Dry run', 'Walk the route, announce mobs, never engage.'],
                       ['sightsee', 'Sightsee', 'Stop at each encounter and wait for you.'],
+                      ['auto_assist', 'Auto assist', 'Ride along in a group: keep buffs up and fight when the group fights.'],
                     ] as const
                   ).map(([m, label, hint]) => (
                     <button
@@ -793,6 +798,13 @@ export const AutoLevelingWizard: React.FC<AutoLevelingWizardProps> = ({
                   ))}
                 </div>
               </div>
+
+              {draft.mode === 'auto_assist' && (
+                <p className={styles.modeNote}>
+                  Follow your group leader: nothing walks. Your start buffs are cast once and kept up, your fight rows run when the game says you are fighting, and a selected
+                  target you see is engaged. Rest rules and the lap wait are not used. Turn on the game&apos;s autoassist so you join the group&apos;s fights.
+                </p>
+              )}
 
               <div className={styles.monitorControls}>
                 <button

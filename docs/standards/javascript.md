@@ -33,6 +33,28 @@ Decided 2026-11-27 for work item `2026-11-18_world-map-extensions-round-2` (owne
 - **Testing:** both. Pure logic in a new file is tested with `node:test` beside the DSL `Server/scripts/*.test.mjs` pattern; what is on screen is checked with
   Playwright against the local site, with screenshots.
 
+## DSL website item page scripts (`DSL/Server/Server.Web.Public/wwwroot/js/items`)
+Decided 2026-11-30 for work item `2026-11-30_dsl-item-search-new-fields-and-keywords` (owner's choices).
+- **Formatting and lint:** none enforced; none added.
+- **Naming and layout:** match the existing files (`filters.js`, `all_items.js`): plain browser script with a global object, `var`, no modules and no
+  build. A change goes into the existing file it belongs to.
+- **Errors:** a failure is shown in the page (`textContent`), as `Filters._setNotice` does.
+- **Testing:** both, always. A `node:test` file for the changed script in `DSL/Server/scripts/` (the `*.test.mjs` pattern there) and a Playwright
+  check against the local site with screenshots.
+
+## DSL website library page scripts (`DSL/Server/Server.Web.Public/wwwroot/js/library`)
+Decided 2026-12-01 for work item `2026-11-18_csharp-items-simulator-and-comparison` (owner's choices).
+- **Formatting and lint:** none enforced; none added.
+- **Naming and layout:** same rule as `js/items`: plain browser script with a global object, `var`, no modules and no build. A change goes into the
+  existing file it belongs to (`character-creation-simulator.js`).
+- **Errors:** a failure is shown in the page-level box at the top of the page (`#error-container`), written with `textContent`.
+- **Testing:** both. A `node:test` file for the changed script in `DSL/Server/scripts/` and a Playwright check against the local site with screenshots.
+
+## DSL `Misc/hp-level-up-analysis` (ES module analysis scripts)
+Decided 2026-12-01 for work item `2026-11-18_csharp-items-simulator-and-comparison` (owner's choice).
+- **Testing:** the parsing and counting of a new script is tested with `node:test` on made-up log lines (never real log text or names); the analysis
+  result itself is checked by running the script.
+
 ## ShatteredArchive `services/shattered-maps-core/scripts` (ES module command lines)
 Decided 2026-11-27 for work item `2026-11-18_world-map-extensions-round-2` (owner's choice).
 - **Naming and layout:** new logic is TypeScript in `src/` and is tested there with jest (co-located `*.test.ts`); the `.mjs` file in `scripts/` only reads
