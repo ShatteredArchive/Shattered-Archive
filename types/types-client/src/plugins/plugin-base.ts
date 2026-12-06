@@ -5,7 +5,7 @@ export type PluginLanguage = 'javascript' | 'typescript' | 'python' | 'lua';
 
 export type PluginEventName = string;
 
-export type PluginFieldType = 'string' | 'number' | 'boolean' | 'select' | 'textarea';
+export type PluginFieldType = 'string' | 'number' | 'boolean' | 'select' | 'textarea' | 'routes';
 
 export interface PluginConfigFieldBase {
   key: string;
@@ -45,7 +45,36 @@ export interface PluginConfigFieldSelect extends PluginConfigFieldBase {
   optional?: boolean;
 }
 
+/** One default route (an ordered list of game commands) the user may override. */
+export interface PluginRouteEntry {
+  /** Stable id: the key under which an override is stored. */
+  id: string;
+  /** The id of the {@link PluginRouteGroup} this route is listed under. */
+  group: string;
+  label: string;
+  /** The built-in commands, in the order they are sent. May be empty (an intentionally empty route). */
+  default: string[];
+}
+
+export interface PluginRouteGroup {
+  id: string;
+  label: string;
+}
+
+/**
+ * Editable defaults. The stored value is a JSON string of `{ [routeId]: string[] }` holding only the routes the user changed;
+ * a route absent from it follows the plugin's default, and removing its entry is "reset to default".
+ */
+export interface PluginConfigFieldRoutes extends PluginConfigFieldBase {
+  type: 'routes';
+  groups: PluginRouteGroup[];
+  routes: PluginRouteEntry[];
+  /** Config key whose value names the group to show first (e.g. a home location). */
+  focusGroupFrom?: string;
+}
+
 export type PluginConfigField =
+  | PluginConfigFieldRoutes
   | PluginConfigFieldNumber
   | PluginConfigFieldString
   | PluginConfigFieldTextarea

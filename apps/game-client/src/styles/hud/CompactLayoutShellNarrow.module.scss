@@ -53,17 +53,17 @@
 .tabButton {
   flex: 1;
   padding: 6px;
-  border: 1px solid #333;
+  border: 1px solid var(--sa-ui-border, #333);
   border-radius: 6px;
-  background: #111;
-  color: #aaa;
+  background: var(--sa-ui-bg, #111);
+  color: var(--sa-ui-textMuted, #aaa);
   font-size: 0.8rem;
   cursor: pointer;
 
   &[data-active='true'] {
-    color: #fff;
-    border-color: #555;
-    background: #1a1a1a;
+    color: var(--sa-ui-text, #fff);
+    border-color: var(--sa-ui-borderStrong, #555);
+    background: var(--sa-ui-surface1, #1a1a1a);
   }
 }
 
@@ -101,6 +101,6 @@
   flex-shrink: 0;
   padding-top: 2px;
   font-size: 0.7rem;
-  color: #666;
+  color: var(--sa-ui-textDim, #666);
   text-align: center;
 }

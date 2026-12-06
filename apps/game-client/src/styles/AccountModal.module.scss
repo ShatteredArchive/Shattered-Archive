@@ -3,7 +3,7 @@
 .backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.6);
+  background: rgb(var(--sa-ui-shade-rgb, 0 0 0) / 0.6);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -14,10 +14,10 @@
   width: 460px;
   max-width: 92vw;
 
-  background: #101010;
-  border: 1px solid #333;
+  background: var(--sa-ui-bg, #101010);
+  border: 1px solid var(--sa-ui-border, #333);
   border-radius: 6px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.85);
+  box-shadow: 0 10px 30px rgb(var(--sa-ui-shade-rgb, 0 0 0) / 0.85);
 
   display: flex;
   flex-direction: column;
@@ -28,8 +28,8 @@
   display: flex;
   align-items: center;
   padding: 8px 10px;
-  background: #181818;
-  border-bottom: 1px solid #333;
+  background: var(--sa-ui-surface1, #181818);
+  border-bottom: 1px solid var(--sa-ui-border, #333);
 }
 
 .title {
@@ -41,14 +41,14 @@
   margin-left: auto;
   border: none;
   background: transparent;
-  color: #ccc;
+  color: var(--sa-ui-text, #ccc);
   font-size: 1rem;
   cursor: pointer;
   padding: 0 4px;
 
   &:hover {
-    color: #fff;
-    background: #333;
+    color: var(--sa-ui-text, #fff);
+    background: var(--sa-ui-surface3, #333);
     border-radius: 3px;
   }
 }
@@ -59,34 +59,34 @@
   flex-direction: column;
   gap: 10px;
   font-size: 0.8rem;
-  color: #d0d0d0;
+  color: var(--sa-ui-text, #d0d0d0);
 }
 
 .blurb {
-  color: #a0a0a0;
+  color: var(--sa-ui-textMuted, #a0a0a0);
   font-size: 0.75rem;
   line-height: 1.4;
 }
 
 .connectionLine {
   font-size: 0.75rem;
-  color: #a0d5ff;
+  color: var(--sa-ui-accent, #a0d5ff);
 }
 
 .statusOk {
   font-size: 0.74rem;
-  color: #9fe0a0;
+  color: var(--sa-ui-ok, #9fe0a0);
 }
 
 /* In-progress, not an outcome — reads as neutral against the ok/err pair. */
 .statusInfo {
   font-size: 0.74rem;
-  color: #a0d5ff;
+  color: var(--sa-ui-accent, #a0d5ff);
 }
 
 .statusErr {
   font-size: 0.74rem;
-  color: #ff9f9f;
+  color: var(--sa-ui-danger, #ff9f9f);
 }
 
 .actionsColumn {
@@ -101,7 +101,7 @@
   display: flex;
   justify-content: flex-end;
   gap: 6px;
-  border-top: 1px solid #262626;
+  border-top: 1px solid var(--sa-ui-borderSubtle, #262626);
 }
 
 .primaryButton,
@@ -115,8 +115,8 @@
 }
 
 .primaryButton {
-  background: #2f6bff;
-  color: #fff;
+  background: var(--sa-ui-accent, #2f6bff);
+  color: var(--sa-ui-textInverse, #fff);
   border-color: #244fc0;
 
   &:hover:not(:disabled) {
@@ -130,12 +130,12 @@
 }
 
 .secondaryButton {
-  background: #222;
-  color: #ccc;
-  border-color: #444;
+  background: var(--sa-ui-surface2, #222);
+  color: var(--sa-ui-text, #ccc);
+  border-color: var(--sa-ui-border, #444);
 
   &:hover:not(:disabled) {
-    background: #2c2c2c;
+    background: var(--sa-ui-surface2, #2c2c2c);
   }
 
   &:disabled {

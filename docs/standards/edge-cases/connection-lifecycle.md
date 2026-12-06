@@ -24,3 +24,10 @@ applies-when: "WebSocket, TCP socket, connect, disconnect, reconnect, replaced s
 - Required behaviour: the listener captures what it needs while it is certainly the session’s own (at the drop), or acts after the switch announces itself.
 - Verify: a test that changes the per-connection store between the drop and the reconnect and asserts the message or action follows the session that dropped.
 - Origin: 2026-11-26_mobile-crafting-helper-port-and-hud-docks
+
+### CONNLIFE-04 "Connected" is taken for "a character is in the game", at the main menu and after quitting to it
+- Applies when: a feature sends commands or shows controls that need a character in the game (chat, scripts that act, anything typed into the game), and the game keeps the connection open at a main menu.
+- Edge case: the connection is up, and the session gate is live, at the game's main menu on the first connect of an app run, and after the character quits to the menu (the connection stays; `quit menu`, `quit master`). A command sent there is read as menu input, not as the command it was meant to be. The game sends no GMCP event for leaving, so the only sign is its quit-to-menu line.
+- Required behaviour: a separate "character in the game" flag, set only by data that a character in the game receives, and cleared on connect, on a drop and on the game's quit-to-menu line; features that send read it, and a control that is off says why. Listeners are told on every quit line, also when the flag was already off (GMCP can be off in the game), so nothing kept for a character survives to the next login. The quit line is read only from the game's output, never from what the player typed, which may carry a password. Timers keep following the gate's states, not the flag.
+- Verify: tests: after the first connect the gate is live and the flag is false; game data turns it on; the quit line turns it off while the gate state stays live; a drop and a new connection clear it; a send at the menu is refused with a visible reason; a chat line that quotes the quit sentence (it starts with a speaker) does not turn it off.
+- Origin: 2026-11-29_chat-composer-lock-and-language

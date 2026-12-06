@@ -106,7 +106,7 @@ function buffToStartAction(b: BuffRow): AutoLevelAction {
   const cmd = b.cmd.trim();
   const vitalsGate = b.vitalsGate;
   const onceKey = b.onceKey;
-  const extra = extraGates(b);
+  const extra = { ...extraGates(b), ...(b.lagSec != null ? { lagSec: b.lagSec } : {}) }; // 0 is a real delay: test for absence
   if (b.refreshTicks != null) {
     return { kind: 'send_every_ticks', cmd, everyTicks: Math.max(0, Math.floor(b.refreshTicks)), vitalsGate, onceKey, ...extra };
   }

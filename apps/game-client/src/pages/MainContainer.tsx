@@ -14,7 +14,8 @@ import { useUserCssOverrides, useMainContainer } from '../hooks/useMainContainer
 import { usePlugins } from '../hooks/usePlugins';
 
 import { MainMenuBar } from '../components/MainMenuBar';
-import { getHudThemeId, HUD_THEME_CHANGED_EVENT, type HudThemeId } from '../features/hudLayout/hudThemeStore';
+import { getHudThemeId, HUD_THEME_CHANGED_EVENT, type ActiveThemeId } from '../features/hudLayout/hudThemeStore';
+import { CUSTOM_THEMES_CHANGED_EVENT } from '../features/hudLayout/customThemeStore';
 import { resolveActiveTheme } from '../features/hudLayout/themeRegistry';
 import { useGameConnection } from '../hooks/useGameConnection';
 import { useBeforeUnloadGuard } from '../hooks/useBeforeUnloadGuard';
@@ -68,7 +69,7 @@ export const MainContainer: React.FC = () => {
   const main = useMainContainer();
   const gameConn = useGameConnection();
 
-  const [hudThemeId, setHudThemeIdState] = React.useState<HudThemeId>(() => getHudThemeId());
+  const [hudThemeId, setHudThemeIdState] = React.useState<ActiveThemeId>(() => getHudThemeId());
   const [viewportWidth, setViewportWidth] = React.useState(() =>
     typeof window === 'undefined' ? 1024 : window.innerWidth,
   );
@@ -84,9 +85,23 @@ export const MainContainer: React.FC = () => {
   // never fires for a change made in the tab that called setItem, so that
   // alone can't drive this).
   React.useEffect(() => {
-    return ListenEvent<{ id: HudThemeId }>(HUD_THEME_CHANGED_EVENT, (payload) => {
+    return ListenEvent<{ id: ActiveThemeId }>(HUD_THEME_CHANGED_EVENT, (payload) => {
       if (payload?.id) setHudThemeIdState(payload.id);
     });
+  }, []);
+
+  // A custom theme that is edited or deleted while it is the active one: re-read the stored id (a deleted theme reads as Default) and render again, so
+  // the edited theme's styles are applied again (its revision changed) and a deleted one is replaced at once (E16).
+  const [, setCustomRevision] = React.useState(0);
+  React.useEffect(() => {
+    return ListenEvent<object>(
+      CUSTOM_THEMES_CHANGED_EVENT,
+      () => {
+        setHudThemeIdState(getHudThemeId());
+        setCustomRevision((n) => n + 1);
+      },
+      { key: 'main-container:custom-themes' },
+    );
   }, []);
 
   const { theme: activeTheme, ShellComponent: ActiveShell } = resolveActiveTheme(hudThemeId, viewportWidth);
@@ -151,7 +166,7 @@ export const MainContainer: React.FC = () => {
   // today's default shell exactly" (spec §6).
   React.useEffect(() => {
     activeTheme.loadStyles?.();
-  }, [activeTheme.id]);
+  }, [activeTheme.id, activeTheme.revision]);
 
   // Warn before closing/reloading the tab while a play-server connection is live.
   useBeforeUnloadGuard(gameConn.isConnected);
@@ -352,6 +367,7 @@ export const MainContainer: React.FC = () => {
             autoLevelRunState={auto.runState}
             onSightseeRescan={auto.rescanRoom}
             terminalSlotRef={terminalSlotRef}
+            themeLabel={activeTheme.label}
           />
         </React.Suspense>
       </LazyLoadBoundary>

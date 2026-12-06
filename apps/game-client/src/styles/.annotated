@@ -17,3 +17,15 @@ Purpose: The map window. Chrome follows the HUD theme tokens (--sa-panel-bg, --s
 
 /WorldMapWindow.module.scss (2026-11-27)
 Purpose: The picture surface is dark now and its colour must equal the renderer's dark label halo (#17191d), or names get a visible box. Every scrolling part uses the dark-scroll mixin: the owner has reported light scrollbars more than once (classifier TH-01).
+
+/tokenizedStyles.test.ts
+Purpose: Compiles every stylesheet outside themes/ with the real Sass compiler (node environment) and fails on a --sa-ui reference that is not in themeTokens.json or has no fallback, and checks the Group A surfaces really read tokens. jsdom never loads a CSS module, so a component test cannot prove this.
+
+/CommandInput.module.scss (2026-12-04)
+Purpose: Its `::placeholder` reads textDim with the browser's own #757575 as fallback: the browser paints a placeholder that grey whatever the theme, which is under 3:1 on the light themes' bg token.
+
+/WorldMapWindow.module.scss (2026-12-05)
+Purpose: Deliberately NOT tokenised by the theme work (--sa-ui-*): the picture, its overlays and its dark scrollbars are one dark island whose surface equals the renderer's label halo; a light theme's text token on it would be unreadable. Do not run scripts/tokenize-scss-colors.mjs over it, and exempt it from any all-stylesheet colour-scheme rule.
+
+/MapRoomModal.module.scss (2026-12-05)
+Purpose: The `.terminal` text colour and scrollbar carry `theme-keep:` comments: the text area is the terminal look (black, light text) under every theme.

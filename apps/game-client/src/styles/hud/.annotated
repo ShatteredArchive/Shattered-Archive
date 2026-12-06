@@ -17,3 +17,12 @@ Purpose: CSS module for slate-amber's narrow-viewport shell — single-column `.
 
 /themes/slateAmber.theme.scss
 Purpose: The 'slate-amber' theme's visual skin — a global (non-Modules) side-effect import, imported directly by BOTH CompactLayoutShell.tsx (desktop) and CompactLayoutShellNarrow.tsx (narrow) so it bundles into whichever chunk actually loads, not just one. Every rule is nested under `:root[data-hud-theme='slate-amber']` (set by features/hudLayout/themeRegistry.ts's loadStyles), so importing it has zero effect unless that attribute is present — includes `.sa-hud-narrow-tab[data-active='true']` for the narrow shell's tab strip, un-media-queried since that class only ever renders inside the narrow-only component. Replaces the former public/themes/slate-amber.css + features/hudLayout/hudThemeLoader.ts `<link>`-swap mechanism (both retired) — raw `.css` in public/ is reserved for user/plugin-authored overrides (UserStyleOverrideModal/applyPluginBaseCss), not built-in theme styling.
+
+/themes/_hudSkin.scss
+Purpose: The rule set every generated theme skin includes (`@include hudSkin.skin` inside `:root[data-hud-theme='<id>']`), slateAmber.theme.scss's rules with colours read from the --sa-* HUD tokens. The terminal panel reads --sa-terminal-bg (fallback #000) so it matches the terminal and shows no seam (docs/themes/gotchas.md 4). Edit a rule here, never in a generated file.
+
+/themes/<id>.theme.scss (ten files)
+Purpose: GENERATED from themePalettes.json by scripts/generate-theme-skins.mjs; do not edit. Not imported by anything until the theme is registered (themeRegistry.ts, lazyThemedShell).
+
+/themes/themeSkins.test.ts
+Purpose: Compiles every generated skin with the real Sass compiler (node environment: sass-embedded needs TextEncoder, which jsdom lacks) and checks it sets its palette's tokens, gates every rule behind its own id, and has every selector slateAmber.theme.scss has.

@@ -3,6 +3,8 @@ import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 
 import { ShatteredArchiveTerminal } from '../features/terminal/shatteredArchiveTerminal';
+import { TERMINAL_COLORS_CHANGED_EVENT, getActiveTerminalColors, type TerminalColors } from '../features/terminal/terminalColors';
+import { ListenEvent } from '../features/event-emitter/event-dispatcher';
 
 type _ScrollTarget = {
   el: HTMLDivElement;
@@ -77,10 +79,7 @@ export function useTerminal() {
         cursorBlink: false,
         cursorInactiveStyle: 'none',
         scrollback: 5000,
-        theme: {
-          background: '#000000',
-          foreground: '#e0e0e0',
-        },
+        theme: { ...getActiveTerminalColors() },
       });
 
       const fitAddon = new FitAddon();
@@ -193,7 +192,18 @@ export function useTerminal() {
       term.onScroll(() => updateScrollState());
       updateScrollState();
 
+      // The active theme's terminal colours: set on the open terminal when a theme loads (xterm options are settable at run time).
+      const offTerminalColors = ListenEvent<TerminalColors>(TERMINAL_COLORS_CHANGED_EVENT, ({ background, foreground }) => {
+        try {
+          term.options.theme = { background, foreground };
+          term.refresh(0, term.rows - 1);
+        } catch {
+          // the terminal may be mid-dispose
+        }
+      });
+
       cleanup = () => {
+        offTerminalColors();
         window.removeEventListener('resize', onWindowResize);
         window.removeEventListener('orientationchange', onWindowResize);
 

@@ -8,5 +8,5 @@
   cursor: nwse-resize;
   touch-action: none;
   z-index: 5;
-  background: linear-gradient(135deg, transparent 50%, #4a4a4a 50%, #4a4a4a 60%, transparent 60%, transparent 72%, #4a4a4a 72%, #4a4a4a 82%, transparent 82%);
+  background: linear-gradient(135deg, transparent 50%, var(--sa-ui-surface3, #4a4a4a) 50%, var(--sa-ui-surface3, #4a4a4a) 60%, transparent 60%, transparent 72%, var(--sa-ui-surface3, #4a4a4a) 72%, var(--sa-ui-surface3, #4a4a4a) 82%, transparent 82%);
 }

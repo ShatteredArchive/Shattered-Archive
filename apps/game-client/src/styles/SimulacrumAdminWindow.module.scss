@@ -1,15 +1,15 @@
 /* apps/game-client/src/styles/SimulacrumAdminWindow.module.scss
    Local-only Simulacrum Admin window. Dark palette shared with the Autopilot wizard and the Copilot window. The window is
    position: fixed with no backdrop; only the window takes pointer events, so the game behind it stays clickable. */
-$bg: #121212;
-$bg-raised: #181818;
-$bg-inset: #101010;
-$border: #2b2b2b;
-$text: #f0f0f0;
-$text-dim: #a8a8a8;
-$accent: #8bc34a;
-$warn: #e0b341;
-$bad: #e57373;
+$bg: var(--sa-ui-bg, #121212);
+$bg-raised: var(--sa-ui-surface1, #181818);
+$bg-inset: var(--sa-ui-bg, #101010);
+$border: var(--sa-ui-border, #2b2b2b);
+$text: var(--sa-ui-text, #f0f0f0);
+$text-dim: var(--sa-ui-textMuted, #a8a8a8);
+$accent: var(--sa-ui-accent, #8bc34a);
+$warn: var(--sa-ui-warn, #e0b341);
+$bad: var(--sa-ui-danger, #e57373);
 
 .window {
   pointer-events: auto;
@@ -18,10 +18,10 @@ $bad: #e57373;
   box-sizing: border-box;
   background: $bg;
   color: $text;
-  color-scheme: dark;
+  color-scheme: var(--sa-ui-scheme, dark);
   border: 1px solid $border;
   border-radius: 10px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 12px 40px rgb(var(--sa-ui-shade-rgb, 0 0 0) / 0.5);
   overflow: hidden;
   font-size: 0.86rem;
 }
@@ -154,7 +154,7 @@ $bad: #e57373;
   min-height: 0;
   overflow: auto;
   padding: 12px;
-  scrollbar-color: #3a3a3a $bg-inset;
+  scrollbar-color: var(--sa-ui-border, #3a3a3a) $bg-inset;
   scrollbar-width: thin;
 
   &::-webkit-scrollbar {
@@ -165,7 +165,7 @@ $bad: #e57373;
     background: $bg-inset;
   }
   &::-webkit-scrollbar-thumb {
-    background: #3a3a3a;
+    background: var(--sa-ui-surface3, #3a3a3a);
     border-radius: 5px;
   }
 }
@@ -187,7 +187,7 @@ $bad: #e57373;
   height: 18px;
   cursor: nwse-resize;
   touch-action: none;
-  background: linear-gradient(135deg, transparent 50%, #4a4a4a 50%, #4a4a4a 60%, transparent 60%, transparent 72%, #4a4a4a 72%, #4a4a4a 82%, transparent 82%);
+  background: linear-gradient(135deg, transparent 50%, var(--sa-ui-surface3, #4a4a4a) 50%, var(--sa-ui-surface3, #4a4a4a) 60%, transparent 60%, transparent 72%, var(--sa-ui-surface3, #4a4a4a) 72%, var(--sa-ui-surface3, #4a4a4a) 82%, transparent 82%);
 }
 
 /* ---- GMCP tab (Phase 5) ---- */
@@ -228,7 +228,7 @@ $bad: #e57373;
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    border-color: #4a4a4a;
+    border-color: var(--sa-ui-border, #4a4a4a);
   }
   &:focus-visible {
     outline: 2px solid $accent;
@@ -252,7 +252,7 @@ $bad: #e57373;
 .input {
   background: $bg-inset;
   color: $text;
-  color-scheme: dark;
+  color-scheme: var(--sa-ui-scheme, dark);
   border: 1px solid $border;
   border-radius: 6px;
   padding: 3px 6px;
@@ -264,7 +264,7 @@ $bad: #e57373;
     opacity: 1;
   }
   &::selection {
-    background: rgba(139, 195, 74, 0.35);
+    background: rgb(var(--sa-ui-accent-rgb, 139 195 74) / 0.35);
     color: $text;
   }
   &:focus-visible {
@@ -315,7 +315,7 @@ $bad: #e57373;
   background: $bg-inset;
   border: 1px solid $border;
   border-radius: 6px;
-  scrollbar-color: #3a3a3a $bg-inset;
+  scrollbar-color: var(--sa-ui-border, #3a3a3a) $bg-inset;
   scrollbar-width: thin;
 
   &::-webkit-scrollbar {
@@ -326,7 +326,7 @@ $bad: #e57373;
     background: $bg-inset;
   }
   &::-webkit-scrollbar-thumb {
-    background: #3a3a3a;
+    background: var(--sa-ui-surface3, #3a3a3a);
     border-radius: 5px;
   }
 }
@@ -402,7 +402,7 @@ $bad: #e57373;
   color: $text;
 
   &::selection {
-    background: rgba(139, 195, 74, 0.35);
+    background: rgb(var(--sa-ui-accent-rgb, 139 195 74) / 0.35);
   }
 }
 
@@ -441,7 +441,7 @@ $bad: #e57373;
     border-left: 3px solid $bad;
   }
   &[data-status="not-seen"] {
-    border-left: 3px solid #555;
+    border-left: 3px solid var(--sa-ui-borderStrong, #555);
   }
 }
 
@@ -471,7 +471,7 @@ $bad: #e57373;
     color: $warn;
   }
   &[data-severity="info"] .severity {
-    color: #6fa8dc;
+    color: var(--sa-ui-accent, #6fa8dc);
   }
 }
 
@@ -504,7 +504,7 @@ $bad: #e57373;
   background: $bg-inset;
   border: 1px solid $border;
   border-radius: 6px;
-  scrollbar-color: #3a3a3a $bg-inset;
+  scrollbar-color: var(--sa-ui-border, #3a3a3a) $bg-inset;
   scrollbar-width: thin;
 
   &::-webkit-scrollbar {
@@ -515,7 +515,7 @@ $bad: #e57373;
     background: $bg-inset;
   }
   &::-webkit-scrollbar-thumb {
-    background: #3a3a3a;
+    background: var(--sa-ui-surface3, #3a3a3a);
     border-radius: 5px;
   }
 }
@@ -636,7 +636,7 @@ $bad: #e57373;
 
 .runButton {
   background: $accent;
-  color: #121212;
+  color: var(--sa-ui-textInverse, #121212);
   border: 1px solid $accent;
   border-radius: 6px;
   padding: 4px 14px;
@@ -702,7 +702,7 @@ $bad: #e57373;
   color: $text;
 
   &::selection {
-    background: rgba(139, 195, 74, 0.35);
+    background: rgb(var(--sa-ui-accent-rgb, 139 195 74) / 0.35);
     color: $text;
   }
 }
@@ -813,7 +813,7 @@ $bad: #e57373;
   cursor: pointer;
 
   &:hover {
-    background: #1e1e1e;
+    background: var(--sa-ui-surface1, #1e1e1e);
   }
   &:focus-visible {
     outline: 2px solid $accent;

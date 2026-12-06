@@ -41,6 +41,7 @@ export function describeRowOptions(
     retryUntilSet?: false;
     affect?: string;
     recastAtTicks?: number;
+    lagSec?: number;
   },
 ): string[] {
   const out: string[] = [];
@@ -50,5 +51,6 @@ export function describeRowOptions(
   if (conditions) out.push(conditions);
   if (row.affect && row.recastAtTicks != null) out.push(`recast at ${row.recastAtTicks} tick${row.recastAtTicks === 1 ? '' : 's'} left`);
   if (row.retryUntilSet === false) out.push('no retry');
+  if (row.lagSec != null) out.push(`delay ${row.lagSec}s`);
   return out;
 }

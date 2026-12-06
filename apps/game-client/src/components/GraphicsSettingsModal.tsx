@@ -4,7 +4,10 @@ import { useWindowLayer } from '../hooks/useWindowLayer';
 import { useResizableModal } from '../hooks/useResizableModal';
 import { ResizeGrip } from './ResizeGrip';
 import { DispatchEvent, ListenDomEvent } from '../features/event-emitter/event-dispatcher';
-import { getHudThemeId, setHudThemeId, type HudThemeId } from '../features/hudLayout/hudThemeStore';
+import { getHudThemeId, setHudThemeId, type ActiveThemeId } from '../features/hudLayout/hudThemeStore';
+import { ThemeGroupPicker } from './themeCreator/ThemeGroupPicker';
+import HelpInfoButton from './HelpInfoButton';
+import ThemeHelp from './ThemeHelp';
 
 export interface GraphicsSettingsModalProps {
   isOpen: boolean;
@@ -96,7 +99,8 @@ export const GraphicsSettingsModal: React.FC<GraphicsSettingsModalProps> = ({ is
   const [config, setConfig] = useState<GraphicsConfig>(() => loadConfig());
   const [draft, setDraft] = useState<GraphicsConfig>(() => loadConfig());
 
-  const [hudThemeId, setHudThemeIdState] = useState<HudThemeId>(() => getHudThemeId());
+  const [hudThemeId, setHudThemeIdState] = useState<ActiveThemeId>(() => getHudThemeId());
+  const [themeHelpOpen, setThemeHelpOpen] = useState(false);
 
   // Track viewport size (same pattern as your ScriptSandbox)
   useEffect(() => {
@@ -285,22 +289,25 @@ export const GraphicsSettingsModal: React.FC<GraphicsSettingsModalProps> = ({ is
 
             {activeNav === 'layout' && (
               <div className={styles.section}>
-                <label className={styles.field}>
-                  <div className={styles.fieldLabel}>Theme</div>
-                  <select
-                    aria-label="Theme"
-                    value={hudThemeId}
-                    onChange={(e) => {
-                      const next = e.target.value as HudThemeId;
-                      setHudThemeIdState(next);
-                      setHudThemeId(next);
-                    }}
-                  >
-                    <option value="default">Default</option>
-                    <option value="slate-amber">Slate &amp; Amber</option>
-                  </select>
-                  <div className={styles.hint}>Applies immediately — no reload needed.</div>
-                </label>
+                <div className={styles.helpRow}>
+                  <HelpInfoButton topic="themes" open={themeHelpOpen} onToggle={() => setThemeHelpOpen((o) => !o)} />
+                </div>
+                {themeHelpOpen && <ThemeHelp onBack={() => setThemeHelpOpen(false)} />}
+                {/* The picker stays mounted while the help is open and is only hidden, so nothing resets */}
+                <div hidden={themeHelpOpen}>
+                  <div className={styles.field}>
+                    <div className={styles.fieldLabel}>Theme</div>
+                    <ThemeGroupPicker
+                      label="Theme"
+                      value={hudThemeId}
+                      onChange={(next) => {
+                        setHudThemeIdState(next);
+                        setHudThemeId(next);
+                      }}
+                    />
+                    <div className={styles.hint}>Applies immediately — no reload needed.</div>
+                  </div>
+                </div>
               </div>
             )}
           </div>

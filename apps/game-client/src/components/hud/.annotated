@@ -1,7 +1,7 @@
 File Index
 
 /LayoutShellProps.ts
-Purpose: HudShellBaseProps — the props contract every theme's shell component receives from MainContainer (isConnected, sendRaw, autoleveling callbacks/state, terminalSlotRef). Each shell sources anything else it needs (sizing, resize handles, sub-components) internally via its own hooks, so every entry in features/hudLayout/themeRegistry.ts's THEME_REGISTRY can be swapped through this one uniform interface. terminalSlotRef is a ref callback the shell attaches to a bare div where its own <Terminal/> would have gone — MainContainer.tsx portals the single, real <Terminal/> instance there, so a live theme switch never remounts it (and loses scrollback).
+Purpose: HudShellBaseProps — the props contract every theme's shell component receives from MainContainer (isConnected, sendRaw, autoleveling callbacks/state, terminalSlotRef, and the optional themeLabel the compact shells print in their footer row). Each shell sources anything else it needs (sizing, resize handles, sub-components) internally via its own hooks, so every entry in features/hudLayout/themeRegistry.ts's THEME_REGISTRY can be swapped through this one uniform interface. terminalSlotRef is a ref callback the shell attaches to a bare div where its own <Terminal/> would have gone — MainContainer.tsx portals the single, real <Terminal/> instance there, so a live theme switch never remounts it (and loses scrollback).
 
 /DefaultThemeShell.tsx
 Purpose: The 'default' theme's registry entry. Thin adapter around the classic LayoutShell — calls useLayoutSizing() itself and supplies BottomPaneComponent, so LayoutShell's historically prop-driven sizing is hidden behind HudShellBaseProps like every other theme's shell.

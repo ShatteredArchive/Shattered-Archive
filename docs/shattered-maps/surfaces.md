@@ -229,7 +229,9 @@ flowchart LR
   the picture is a few small translucent overlays: the floor strip, the zoom buttons (+, -, fit, centre on me, and the red-dot button that shows or hides the "you are here" dot) and the Reset view chip. The status line at the bottom says where the
   player is, shows a clicked room's name and exits, and carries the credit line.
 - The picture is drawn with the renderer's dark theme (`#17191d` is its label halo, so the surface behind it must be that colour); the window chrome follows the HUD
-  theme tokens (`--sa-panel-bg`, `--sa-panel-border`, `--sa-accent`), so a live theme switch needs no code.
+  theme through the island variables (`--sa-island-bg`, `--sa-island-border`, `--sa-island-accent`, falling back to `--sa-panel-bg`, `--sa-panel-border`, `--sa-accent`), so a live theme
+  switch needs no code. The window text is fixed light, so a generated skin of a light theme sets the island variables to the dark Default pair (the picture and chrome stay dark),
+  and a dark theme sets them to its own panel colours.
 - The picture is the renderer's SVG in `dangerouslySetInnerHTML`, on purpose (`renderSvg` escapes everything it writes), and the `{__html}` object is memoized: React 19 assigns
   `innerHTML` again for every new object, which would redraw the picture and reset the view on every step. Names and credits are React text.
 - Window position and size: `localStorage` `shatteredarchive:worldmap:window:v1`, by `hooks/useFloatingPanel`.

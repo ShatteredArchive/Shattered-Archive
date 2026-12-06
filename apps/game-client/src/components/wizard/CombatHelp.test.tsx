@@ -27,6 +27,7 @@ describe('CombatHelp', () => {
     const text = screen.getByLabelText('Combat help').textContent;
     expect(text).toContain('any of (one is enough)');
     expect(text).toContain('recast at … ticks left');
+    expect(text).toContain('how long the game stays busy after you cast it');
     expect(text).toContain('leaves it alone until it drops');
   });
 

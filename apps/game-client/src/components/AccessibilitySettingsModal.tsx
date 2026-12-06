@@ -11,8 +11,6 @@ import {
   type AccessibilitySettings,
 } from '../features/accessibility/accessibility-settings-store';
 
-// apply/remove high-contrast CSS via your existing CSS override pipeline
-import { setHighContrastEnabled } from '../features/userStyles/userStyleOverrideStore';
 import { DispatchEvent } from '../features/event-emitter/event-dispatcher';
 
 type TabId = 'vision' | 'input' | 'about';
@@ -92,9 +90,6 @@ export const AccessibilitySettingsModal: React.FC<AccessibilitySettingsModalProp
 
     setAccessibilitySettings(next);
 
-    // Apply high-contrast (adds/removes only the marked block; does not wipe user CSS)
-    setHighContrastEnabled(!!next.preferHighContrast);
-
     // If preview was on, keep the visual consistent after save:
     // - preview injection can remain until modal closes; we clear on close below.
     DispatchEvent('shatteredarchive:accessibility-updated', {
@@ -156,14 +151,7 @@ export const AccessibilitySettingsModal: React.FC<AccessibilitySettingsModalProp
                   </div>
                 </div>
 
-                <label className={styles.row}>
-                  <input
-                    type="checkbox"
-                    checked={draft.preferHighContrast}
-                    onChange={(e) => setDraft({ ...draft, preferHighContrast: e.target.checked })}
-                  />
-                  <span>Prefer high contrast UI</span>
-                </label>
+                <div className={styles.row}>For a high contrast look, choose the High Contrast theme: Game, Settings, Graphics, Layout.</div>
               </div>
             )}
 

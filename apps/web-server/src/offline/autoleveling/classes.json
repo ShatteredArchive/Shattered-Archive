@@ -179,7 +179,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Cause Serious",
@@ -432,7 +432,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Song of Peace",
@@ -549,7 +549,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Song of Charm",
@@ -608,7 +608,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Portal",
@@ -625,7 +625,7 @@
           "groups": [
             "WarHymns"
           ],
-          "durationTicks": 4
+          "durationTicks": 6
         },
         {
           "name": "Cause Fatality",
@@ -797,7 +797,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Create Water",
@@ -911,7 +911,7 @@
             "Benedictions"
           ],
           "durationTicks": 61,
-          "lagMs": 1500
+          "lagMs": 2100
         },
         {
           "name": "Cause Serious",
@@ -1325,7 +1325,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Faerie Fog",
@@ -1342,7 +1342,7 @@
           "groups": [
             "Healing"
           ],
-          "lagMs": 300
+          "lagMs": 400
         },
         {
           "name": "Peek",
@@ -1407,7 +1407,7 @@
             "Benedictions"
           ],
           "durationTicks": 18,
-          "lagMs": 5000
+          "lagMs": 4900
         },
         {
           "name": "Proximity Dispel",
@@ -1586,7 +1586,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Holy Word",
@@ -1645,7 +1645,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Stone Skin",
@@ -1931,7 +1931,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Burning Hands",
@@ -2396,7 +2396,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Haste",
@@ -2406,7 +2406,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Blizzra",
@@ -2446,7 +2446,8 @@
           "groups": [
             "Illusion"
           ],
-          "durationTicks": 25
+          "durationTicks": 25,
+          "lagMs": 2400
         },
         {
           "name": "Plague",
@@ -2563,7 +2564,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Portal",
@@ -2589,7 +2590,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Nexus",
@@ -2963,7 +2964,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Burning Hands",
@@ -3374,7 +3375,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Control Weather",
@@ -3475,7 +3476,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Plague",
@@ -3502,7 +3503,8 @@
           "groups": [
             "Illusion"
           ],
-          "durationTicks": 25
+          "durationTicks": 25,
+          "lagMs": 2400
         },
         {
           "name": "Waypoint",
@@ -3528,7 +3530,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Restore Mind",
@@ -3555,7 +3557,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Betray",
@@ -3798,7 +3800,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Second Attack",
@@ -3835,7 +3837,7 @@
             "Benedictions"
           ],
           "durationTicks": 61,
-          "lagMs": 1500
+          "lagMs": 2100
         },
         {
           "name": "Faerie Fire",
@@ -4295,7 +4297,7 @@
             "Benedictions"
           ],
           "durationTicks": 18,
-          "lagMs": 5000
+          "lagMs": 4900
         },
         {
           "name": "Flamestrike",
@@ -4330,7 +4332,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Dispel Magic",
@@ -4356,7 +4358,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Acid Blast",
@@ -4426,7 +4428,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Cause Decay",
@@ -5080,7 +5082,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Second Attack",
@@ -5333,7 +5335,7 @@
           "groups": [
             "MasteryFlail"
           ],
-          "durationTicks": 3
+          "durationTicks": 5
         },
         {
           "name": "Enhanced Reactions",
@@ -5438,7 +5440,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Legsweep",
@@ -5456,7 +5458,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Drum",
@@ -5557,7 +5559,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Boneshatter",
@@ -5887,7 +5889,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Burning Hands",
@@ -6330,7 +6332,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Dual Wield",
@@ -6441,7 +6443,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Plague",
@@ -6504,7 +6506,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Cure Critical",
@@ -6530,7 +6532,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Critical Shot Four",
@@ -6656,7 +6658,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Detect Good",
@@ -6712,7 +6714,7 @@
             "Benedictions"
           ],
           "durationTicks": 61,
-          "lagMs": 1500
+          "lagMs": 2100
         },
         {
           "name": "Detect Invis",
@@ -6973,7 +6975,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Refuse the Grave",
@@ -7068,7 +7070,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Unbroken Purpose",
@@ -7390,7 +7392,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Burning Hands",
@@ -7803,7 +7805,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Panic Enemy",
@@ -7895,7 +7897,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Plague",
@@ -7928,7 +7930,8 @@
           "groups": [
             "Illusion"
           ],
-          "durationTicks": 25
+          "durationTicks": 25,
+          "lagMs": 2400
         },
         {
           "name": "Chain Lightning",
@@ -7946,7 +7949,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Waypoint",
@@ -7973,7 +7976,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Halt",
@@ -8623,7 +8626,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Burning Hands",
@@ -9004,7 +9007,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Haste",
@@ -9014,7 +9017,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Blizzra",
@@ -9194,7 +9197,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Aura of Pain",
@@ -9413,7 +9416,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Blind Fighting",
@@ -9456,7 +9459,7 @@
             "Benedictions"
           ],
           "durationTicks": 61,
-          "lagMs": 1500
+          "lagMs": 2100
         },
         {
           "name": "Cure Blindness",
@@ -9975,7 +9978,7 @@
             "Benedictions"
           ],
           "durationTicks": 18,
-          "lagMs": 5000
+          "lagMs": 4900
         },
         {
           "name": "Plague",
@@ -10035,7 +10038,7 @@
           "groups": [
             "Healing"
           ],
-          "lagMs": 300
+          "lagMs": 400
         },
         {
           "name": "Proximity Dispel",
@@ -10112,7 +10115,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Portal",
@@ -10146,7 +10149,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Slow",
@@ -10156,7 +10159,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Rager Charge",
@@ -10242,7 +10245,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Ray of Truth",
@@ -10445,7 +10448,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Riding",
@@ -10795,7 +10798,8 @@
           "groups": [
             "Illusion"
           ],
-          "durationTicks": 25
+          "durationTicks": 25,
+          "lagMs": 2400
         },
         {
           "name": "Summon",
@@ -10912,7 +10916,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Haste",
@@ -10922,7 +10926,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Acid Blast",
@@ -11020,7 +11024,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Chain Lightning",
@@ -11056,7 +11060,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Farsight",
@@ -11361,7 +11365,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Cause Serious",
@@ -11630,7 +11634,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Song of Peace",
@@ -11765,7 +11769,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Song of Charm",
@@ -11830,7 +11834,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Sucker Punch",
@@ -11853,7 +11857,7 @@
           "groups": [
             "WarHymns"
           ],
-          "durationTicks": 4
+          "durationTicks": 6
         },
         {
           "name": "Haymaker",
@@ -12105,7 +12109,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Burning Hands",
@@ -12135,7 +12139,8 @@
           "level": 8,
           "groups": [
             "ChaosWeaving"
-          ]
+          ],
+          "durationTicks": 4
         },
         {
           "name": "Peek",
@@ -12586,7 +12591,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Haste",
@@ -12596,7 +12601,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Blizzra",
@@ -12636,7 +12641,8 @@
           "groups": [
             "Illusion"
           ],
-          "durationTicks": 25
+          "durationTicks": 25,
+          "lagMs": 2400
         },
         {
           "name": "Warp Flesh",
@@ -12745,7 +12751,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Portal",
@@ -12771,7 +12777,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Reverse Causality",
@@ -13026,7 +13032,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Detect Poison",
@@ -13482,7 +13488,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Swindle",
@@ -13538,7 +13544,8 @@
           "groups": [
             "Illusion"
           ],
-          "durationTicks": 25
+          "durationTicks": 25,
+          "lagMs": 2400
         },
         {
           "name": "Know Alignment",
@@ -13557,7 +13564,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "The Roosters Crow",
@@ -13605,7 +13612,7 @@
           "groups": [
             "WarHymns"
           ],
-          "durationTicks": 4
+          "durationTicks": 6
         },
         {
           "name": "Nexus",
@@ -13869,7 +13876,7 @@
             "Benedictions"
           ],
           "durationTicks": 61,
-          "lagMs": 1500
+          "lagMs": 2100
         },
         {
           "name": "Illumination",
@@ -13938,7 +13945,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Create Tree",
@@ -14163,7 +14170,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Faerie Fog",
@@ -14180,7 +14187,7 @@
           "groups": [
             "Healing"
           ],
-          "lagMs": 300
+          "lagMs": 400
         },
         {
           "name": "Waypoint",
@@ -14223,7 +14230,7 @@
             "Benedictions"
           ],
           "durationTicks": 18,
-          "lagMs": 5000
+          "lagMs": 4900
         },
         {
           "name": "Proximity Dispel",
@@ -14332,7 +14339,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Tornado",
@@ -14420,7 +14427,8 @@
           "level": 43,
           "groups": [
             "Purification"
-          ]
+          ],
+          "lagMs": 0
         },
         {
           "name": "Shield Block",
@@ -14580,7 +14588,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Create Water",
@@ -14700,7 +14708,7 @@
             "Benedictions"
           ],
           "durationTicks": 61,
-          "lagMs": 1500
+          "lagMs": 2100
         },
         {
           "name": "Cure Serious",
@@ -15062,7 +15070,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Faerie Fog",
@@ -15079,7 +15087,7 @@
           "groups": [
             "Healing"
           ],
-          "lagMs": 300
+          "lagMs": 400
         },
         {
           "name": "Peek",
@@ -15148,7 +15156,7 @@
             "Benedictions"
           ],
           "durationTicks": 18,
-          "lagMs": 5000
+          "lagMs": 4900
         },
         {
           "name": "Proximity Dispel",
@@ -15295,7 +15303,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Holy Word",
@@ -15343,7 +15351,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Stone Skin",
@@ -15540,7 +15548,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Detect Magic",
@@ -15937,7 +15945,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Dispel Magic",
@@ -15969,7 +15977,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "ScaleLeech",
@@ -16061,7 +16069,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Critical Shot Three",
@@ -16256,7 +16264,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Create Water",
@@ -16370,7 +16378,7 @@
             "Benedictions"
           ],
           "durationTicks": 61,
-          "lagMs": 1500
+          "lagMs": 2100
         },
         {
           "name": "Cause Serious",
@@ -16825,7 +16833,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Tornado",
@@ -16850,7 +16858,7 @@
           "groups": [
             "Healing"
           ],
-          "lagMs": 300
+          "lagMs": 400
         },
         {
           "name": "Peek",
@@ -16921,7 +16929,7 @@
             "Benedictions"
           ],
           "durationTicks": 18,
-          "lagMs": 5000
+          "lagMs": 4900
         },
         {
           "name": "Proximity Dispel",
@@ -17117,7 +17125,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Shillelagh",
@@ -17166,7 +17174,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Stone Skin",
@@ -17371,7 +17379,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Bless",
@@ -17381,7 +17389,7 @@
             "Benedictions"
           ],
           "durationTicks": 61,
-          "lagMs": 1500
+          "lagMs": 2100
         },
         {
           "name": "Burning Hands",
@@ -17857,7 +17865,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Summon Tree",
@@ -17883,7 +17891,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Blizzra",
@@ -17917,7 +17925,8 @@
           "groups": [
             "Illusion"
           ],
-          "durationTicks": 25
+          "durationTicks": 25,
+          "lagMs": 2400
         },
         {
           "name": "Parry",
@@ -17943,7 +17952,7 @@
             "Benedictions"
           ],
           "durationTicks": 18,
-          "lagMs": 5000
+          "lagMs": 4900
         },
         {
           "name": "Pass Door",
@@ -18066,7 +18075,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Portal",
@@ -18100,7 +18109,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Shield Crater",
@@ -18561,7 +18570,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Burning Hands",
@@ -18987,7 +18996,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Scribe",
@@ -19006,7 +19015,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Parry",
@@ -19046,7 +19055,8 @@
           "groups": [
             "Illusion"
           ],
-          "durationTicks": 25
+          "durationTicks": 25,
+          "lagMs": 2400
         },
         {
           "name": "Plague",
@@ -19065,7 +19075,7 @@
           "groups": [
             "EnhancedEnchantment"
           ],
-          "durationTicks": 56
+          "durationTicks": 57
         },
         {
           "name": "Pass Door",
@@ -19212,7 +19222,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Sanctuary",
@@ -19222,7 +19232,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Disenchant",
@@ -19496,7 +19506,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Cinder Dart",
@@ -19974,7 +19984,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Identify",
@@ -20113,7 +20123,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Water Breathing",
@@ -20232,7 +20242,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Stone Skin",
@@ -20465,7 +20475,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Burning Hands",
@@ -20742,7 +20752,8 @@
           "groups": [
             "Illusion"
           ],
-          "durationTicks": 25
+          "durationTicks": 25,
+          "lagMs": 2400
         },
         {
           "name": "Astrology",
@@ -20880,7 +20891,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Spook",
@@ -20899,7 +20910,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Vacancy",
@@ -21062,7 +21073,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Rainbow Pattern",
@@ -21103,7 +21114,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Summon Shadow",
@@ -21416,7 +21427,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Burning Hands",
@@ -21847,7 +21858,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Alchemy",
@@ -21873,7 +21884,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Regenerate",
@@ -21958,7 +21969,8 @@
           "groups": [
             "Illusion"
           ],
-          "durationTicks": 25
+          "durationTicks": 25,
+          "lagMs": 2400
         },
         {
           "name": "Alarm",
@@ -22083,7 +22095,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Portal",
@@ -22125,7 +22137,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Nexus",
@@ -22362,7 +22374,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Cause Serious",
@@ -22636,7 +22648,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Song of Peace",
@@ -22771,7 +22783,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Showstopper",
@@ -22848,7 +22860,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Portal",
@@ -22865,7 +22877,7 @@
           "groups": [
             "WarHymns"
           ],
-          "durationTicks": 4
+          "durationTicks": 6
         },
         {
           "name": "Cause Fatality",
@@ -23075,7 +23087,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Burning Hands",
@@ -23325,7 +23337,8 @@
           "groups": [
             "Illusion"
           ],
-          "durationTicks": 25
+          "durationTicks": 25,
+          "lagMs": 2400
         },
         {
           "name": "Astrology",
@@ -23436,7 +23449,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Haste",
@@ -23446,7 +23459,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Blizzra",
@@ -23606,7 +23619,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Nexus",
@@ -23924,7 +23937,7 @@
             "Benedictions"
           ],
           "durationTicks": 61,
-          "lagMs": 1500
+          "lagMs": 2100
         },
         {
           "name": "Create Water",
@@ -23954,7 +23967,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Burning Hands",
@@ -24402,7 +24415,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Second Attack",
@@ -24417,7 +24430,8 @@
           "groups": [
             "Illusion"
           ],
-          "durationTicks": 25
+          "durationTicks": 25,
+          "lagMs": 2400
         },
         {
           "name": "Shield",
@@ -24428,7 +24442,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Haste",
@@ -24438,7 +24452,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Heal",
@@ -24447,7 +24461,7 @@
           "groups": [
             "Healing"
           ],
-          "lagMs": 300
+          "lagMs": 400
         },
         {
           "name": "Blizzra",
@@ -24524,7 +24538,7 @@
             "Benedictions"
           ],
           "durationTicks": 18,
-          "lagMs": 5000
+          "lagMs": 4900
         },
         {
           "name": "Stone Skin",
@@ -24590,7 +24604,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Chain Lightning",
@@ -24931,7 +24945,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Burning Hands",
@@ -25397,7 +25411,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Soul Harvest",
@@ -25423,7 +25437,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Self Projection",
@@ -25432,7 +25446,8 @@
           "groups": [
             "Illusion"
           ],
-          "durationTicks": 25
+          "durationTicks": 25,
+          "lagMs": 2400
         },
         {
           "name": "Blizzra",
@@ -25639,7 +25654,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Bone Blight",
@@ -25666,7 +25681,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Tornado",
@@ -25994,7 +26009,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Burning Hands",
@@ -26191,8 +26206,7 @@
           "name": "Sheath Cut",
           "type": "skill",
           "level": 17,
-          "groups": [],
-          "lagMs": 0
+          "groups": []
         },
         {
           "name": "Third Attack",
@@ -26350,7 +26364,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Misdirection",
@@ -26467,7 +26481,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Plague",
@@ -26495,7 +26509,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Waypoint",
@@ -26528,7 +26542,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Portal",
@@ -26854,7 +26868,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Burning Hands",
@@ -27277,7 +27291,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Control Weather",
@@ -27384,7 +27398,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Plague",
@@ -27433,7 +27447,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Waypoint",
@@ -27480,7 +27494,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Betray",
@@ -27753,7 +27767,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Cause Serious",
@@ -28100,7 +28114,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Pugil",
@@ -28221,7 +28235,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Waypoint",
@@ -28247,7 +28261,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Stone Skin",
@@ -28282,7 +28296,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Tornado",
@@ -28661,7 +28675,7 @@
             "Benedictions"
           ],
           "durationTicks": 61,
-          "lagMs": 1500
+          "lagMs": 2100
         },
         {
           "name": "Detect Invis",
@@ -28739,7 +28753,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Create Tree",
@@ -29088,7 +29102,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Faerie Fog",
@@ -29105,7 +29119,7 @@
           "groups": [
             "Healing"
           ],
-          "lagMs": 300
+          "lagMs": 400
         },
         {
           "name": "Charge",
@@ -29163,7 +29177,7 @@
             "Benedictions"
           ],
           "durationTicks": 18,
-          "lagMs": 5000
+          "lagMs": 4900
         },
         {
           "name": "Proximity Dispel",
@@ -29284,7 +29298,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Locate Empower",
@@ -29336,7 +29350,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Stone Skin",
@@ -29577,7 +29591,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Envenom",
@@ -29870,7 +29884,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Double Parry",
@@ -29896,8 +29910,7 @@
           "name": "Bloodthirst",
           "type": "skill",
           "level": 30,
-          "groups": [],
-          "lagMs": 0
+          "groups": []
         },
         {
           "name": "Dispel Magic",
@@ -29967,7 +29980,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Grenade Toss",
@@ -30000,7 +30013,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Portal",
@@ -30202,7 +30215,7 @@
             "Benedictions"
           ],
           "durationTicks": 61,
-          "lagMs": 1500
+          "lagMs": 2100
         },
         {
           "name": "Blindness",
@@ -30238,7 +30251,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Cure Serious",
@@ -30439,7 +30452,7 @@
             "Benedictions"
           ],
           "durationTicks": 18,
-          "lagMs": 5000
+          "lagMs": 4900
         },
         {
           "name": "Dispel Evil",
@@ -30794,7 +30807,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Create Holy Symbol",
@@ -30873,7 +30886,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Ray of Truth",
@@ -30946,7 +30959,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Know Religion",
@@ -31220,7 +31233,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Second Attack",
@@ -31251,7 +31264,7 @@
             "Benedictions"
           ],
           "durationTicks": 61,
-          "lagMs": 1500
+          "lagMs": 2100
         },
         {
           "name": "Faerie Fire",
@@ -31720,7 +31733,7 @@
             "Benedictions"
           ],
           "durationTicks": 18,
-          "lagMs": 5000
+          "lagMs": 4900
         },
         {
           "name": "Flamestrike",
@@ -31755,7 +31768,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Dispel Magic",
@@ -31781,7 +31794,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Acid Blast",
@@ -31857,7 +31870,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Cause Decay",
@@ -32121,7 +32134,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Quiet Movement",
@@ -32750,7 +32763,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Critical Shot Three",
@@ -32791,7 +32804,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Call Lightning",
@@ -32909,7 +32922,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Cause Decay",
@@ -32927,7 +32940,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Entangle",
@@ -33186,7 +33199,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Burning Hands",
@@ -33633,7 +33646,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Dodge",
@@ -33651,7 +33664,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Blizzra",
@@ -33685,7 +33698,8 @@
           "groups": [
             "Illusion"
           ],
-          "durationTicks": 25
+          "durationTicks": 25,
+          "lagMs": 2400
         },
         {
           "name": "Parry",
@@ -33840,7 +33854,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Portal",
@@ -33858,7 +33872,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Furnace",
@@ -34128,7 +34142,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Second Attack",
@@ -34417,7 +34431,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Critical Shot Four",
@@ -34449,7 +34463,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Kiai",
@@ -34521,7 +34535,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Bushido",
@@ -34742,7 +34756,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Bless",
@@ -34752,7 +34766,7 @@
             "Benedictions"
           ],
           "durationTicks": 61,
-          "lagMs": 1500
+          "lagMs": 2100
         },
         {
           "name": "Create Food",
@@ -34796,7 +34810,7 @@
             "Benedictions"
           ],
           "durationTicks": 18,
-          "lagMs": 5000
+          "lagMs": 4900
         },
         {
           "name": "Cause Serious",
@@ -35310,7 +35324,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Dark Heal",
@@ -35367,7 +35381,7 @@
           "groups": [
             "Unholy"
           ],
-          "durationTicks": 5
+          "durationTicks": 20
         },
         {
           "name": "Dark Immunity",
@@ -35375,7 +35389,8 @@
           "level": 25,
           "groups": [
             "Unholy"
-          ]
+          ],
+          "durationTicks": 10
         },
         {
           "name": "Identify",
@@ -35394,7 +35409,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Fasting",
@@ -35421,7 +35436,7 @@
           "groups": [
             "Unholy"
           ],
-          "durationTicks": 5
+          "durationTicks": 20
         },
         {
           "name": "Dispel Magic",
@@ -35464,7 +35479,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Castigation",
@@ -35501,7 +35516,8 @@
           "name": "Dark Fury",
           "type": "skill",
           "level": 35,
-          "groups": []
+          "groups": [],
+          "durationTicks": 15
         },
         {
           "name": "Ray of Truth",
@@ -35525,7 +35541,8 @@
           "level": 35,
           "groups": [
             "Unholy"
-          ]
+          ],
+          "durationTicks": 24
         },
         {
           "name": "Dark Energy",
@@ -35572,7 +35589,8 @@
           "groups": [
             "Illusion"
           ],
-          "durationTicks": 25
+          "durationTicks": 25,
+          "lagMs": 2400
         },
         {
           "name": "Slow",
@@ -35582,7 +35600,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Broadswing",
@@ -35680,7 +35698,8 @@
           "type": "skill",
           "level": 45,
           "groups": [],
-          "durationTicks": 102
+          "durationTicks": 102,
+          "lagMs": 0
         },
         {
           "name": "Diableries Bite",
@@ -35859,7 +35878,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Fast Healing",
@@ -36081,7 +36100,8 @@
           "groups": [
             "Illusion"
           ],
-          "durationTicks": 25
+          "durationTicks": 25,
+          "lagMs": 2400
         },
         {
           "name": "Shield Block",
@@ -36207,7 +36227,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Parry",
@@ -36250,7 +36270,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Word of Recall",
@@ -36311,7 +36331,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Brew",
@@ -36400,7 +36420,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Summon Shadow",
@@ -36636,7 +36656,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Faerie Fire",
@@ -36732,7 +36752,7 @@
             "Benedictions"
           ],
           "durationTicks": 61,
-          "lagMs": 1500
+          "lagMs": 2100
         },
         {
           "name": "Detect Poison",
@@ -37025,7 +37045,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Faerie Fog",
@@ -37090,7 +37110,7 @@
             "Benedictions"
           ],
           "durationTicks": 18,
-          "lagMs": 5000
+          "lagMs": 4900
         },
         {
           "name": "Proximity Dispel",
@@ -37223,7 +37243,7 @@
           "groups": [
             "Voodoo"
           ],
-          "durationTicks": 6
+          "durationTicks": 7
         },
         {
           "name": "Pass Door",
@@ -37279,7 +37299,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Soulsight",
@@ -37325,7 +37345,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Stone Skin",
@@ -37540,7 +37560,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Create Water",
@@ -37654,7 +37674,7 @@
             "Benedictions"
           ],
           "durationTicks": 61,
-          "lagMs": 1500
+          "lagMs": 2100
         },
         {
           "name": "Cause Serious",
@@ -38068,7 +38088,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Faerie Fog",
@@ -38085,7 +38105,7 @@
           "groups": [
             "Healing"
           ],
-          "lagMs": 300
+          "lagMs": 400
         },
         {
           "name": "Peek",
@@ -38150,7 +38170,7 @@
             "Benedictions"
           ],
           "durationTicks": 18,
-          "lagMs": 5000
+          "lagMs": 4900
         },
         {
           "name": "Proximity Dispel",
@@ -38353,7 +38373,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Holy Word",
@@ -38421,7 +38441,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Stone Skin",
@@ -38712,7 +38732,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Infravision",
@@ -38989,7 +39009,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Song of Peace",
@@ -39107,7 +39127,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Song of Charm",
@@ -39175,7 +39195,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Warble of Arrest",
@@ -39200,7 +39220,7 @@
           "groups": [
             "WarHymns"
           ],
-          "durationTicks": 4
+          "durationTicks": 6
         },
         {
           "name": "Rousal of Resistance",
@@ -39325,7 +39345,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Evasion",
@@ -39818,7 +39838,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Dispel Magic",
@@ -39856,7 +39876,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Cancellation",
@@ -39924,7 +39944,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Nexus",
@@ -40171,7 +40191,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Burning Hands",
@@ -40679,7 +40699,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Dodge",
@@ -40697,7 +40717,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Blizzra",
@@ -40731,7 +40751,8 @@
           "groups": [
             "Illusion"
           ],
-          "durationTicks": 25
+          "durationTicks": 25,
+          "lagMs": 2400
         },
         {
           "name": "Parry",
@@ -40881,7 +40902,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Portal",
@@ -40899,7 +40920,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Disjunction",
@@ -41200,7 +41221,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Haggle",
@@ -41606,7 +41627,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Haste",
@@ -41616,7 +41637,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Hand to Hand",
@@ -41640,7 +41661,8 @@
           "groups": [
             "Illusion"
           ],
-          "durationTicks": 25
+          "durationTicks": 25,
+          "lagMs": 2400
         },
         {
           "name": "Astrology",
@@ -41741,7 +41763,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Waypoint",
@@ -41797,7 +41819,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Tornado",
@@ -42027,7 +42049,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Haggle",
@@ -42433,7 +42455,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Haste",
@@ -42443,7 +42465,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Hand to Hand",
@@ -42467,7 +42489,8 @@
           "groups": [
             "Illusion"
           ],
-          "durationTicks": 25
+          "durationTicks": 25,
+          "lagMs": 2400
         },
         {
           "name": "Astrology",
@@ -42568,7 +42591,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Waypoint",
@@ -42624,7 +42647,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Tornado",
@@ -42917,7 +42940,7 @@
             "Protective"
           ],
           "durationTicks": 24,
-          "lagMs": 2600
+          "lagMs": 2500
         },
         {
           "name": "Burning Hands",
@@ -43340,7 +43363,7 @@
             "Protective"
           ],
           "durationTicks": 63,
-          "lagMs": 3900
+          "lagMs": 3800
         },
         {
           "name": "Haste",
@@ -43350,7 +43373,7 @@
             "Enhancement"
           ],
           "durationTicks": 27,
-          "lagMs": 2300
+          "lagMs": 2400
         },
         {
           "name": "Blizzra",
@@ -43390,7 +43413,8 @@
           "groups": [
             "Illusion"
           ],
-          "durationTicks": 25
+          "durationTicks": 25,
+          "lagMs": 2400
         },
         {
           "name": "Plague",
@@ -43540,7 +43564,7 @@
             "Maladictions"
           ],
           "durationTicks": 31,
-          "lagMs": 2100
+          "lagMs": 2000
         },
         {
           "name": "Waypoint",
@@ -43607,7 +43631,7 @@
             "Protective"
           ],
           "durationTicks": 12,
-          "lagMs": 2500
+          "lagMs": 3100
         },
         {
           "name": "Nexus",

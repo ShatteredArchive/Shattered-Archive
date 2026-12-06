@@ -38,3 +38,17 @@ applies-when: "world map, room identity, room graph, fixtures, transient content
 - Required behaviour: the client follows further pages up to a stated cap, counts only what it kept, and says when results were cut off.
 - Verify: a test whose only visible match is on the second page, and one past the cap that asserts the "more not shown" line.
 - Origin: 2026-11-18_world-map-extensions-round-2
+
+### MAPID-06 A computed route is trusted past a link the map marks unknown or in conflict
+- Applies when: a path is computed over a map built from observations (a route, a distance, a reachability check).
+- Edge case: a link whose target is unknown or that two views disagree about is used as if it were confirmed, so the shortest path crosses a gap and sends the player into a wall or the wrong room.
+- Required behaviour: only confirmed and candidate links are traversed; unknown-target and conflict links are never part of a path, and the result says when the only way would have used one.
+- Verify: a test with an unknown-target link and a conflict link on the otherwise shortest path, asserting the path goes round them or reports no route.
+- Origin: 2026-12-05_goal-route-navigation-on-the-map
+
+### MAPID-07 A shortcut that does not start where the player stands is searched from every room
+- Applies when: a teleport-like edge (a gate, portal or nexus cast at a creature, a recall) is added to a path search.
+- Edge case: the shortcut is offered as an edge out of every room, so the route says "cast gate" in the middle of a walk, the search explodes, and the cost of getting to the shortcut is hidden.
+- Required behaviour: such an edge leaves only the search's start rooms and costs what it costs to use; reaching it from elsewhere is a new search from the new position.
+- Verify: a test with a shortcut and a long route asserting the shortcut appears only as the first step, and a test that moves the start and sees it offered again.
+- Origin: 2026-12-05_goal-route-navigation-on-the-map

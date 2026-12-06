@@ -130,9 +130,13 @@ describe('buff cards', () => {
     expect(lastPatch(onPatch).buffs[0].refreshTicks).toBeGreaterThanOrEqual(1);
   });
 
-  it('shows the unverified tag on a guessed row', async () => {
-    await mount({ buffs: [{ ...ARMOR, unverified: true }] as never });
+  it('shows the unverified tag on a guessed row, and not on a flagged row whose command the catalog now knows', async () => {
+    const guess = await mount({ buffs: [{ label: 'Mystery', cmd: "cast 'mystery'", affect: 'mystery', unverified: true }] as never });
     expect(screen.getByText('unverified')).toBeInTheDocument();
+    guess.unmount();
+    // saved as a guess before Umbral Ward joined the catalog: the catalog now verifies its command, so the tag goes
+    await mount({ buffs: [{ label: 'Umbral Ward', cmd: "cast 'umbral ward'", affect: 'umbral ward', unverified: true }] as never });
+    expect(screen.queryByText('unverified')).toBeNull();
   });
 
   it('reorders: the first row cannot move up, the last cannot move down, a move swaps neighbours', async () => {
@@ -197,6 +201,37 @@ describe('buff cards', () => {
     expect(lastPatch(onPatch).buffs[0]).toEqual(ARMOR);
   });
 
+  it('"delay" writes seconds to its own row, keeps 0, clamps to 0-60, rounds to a tenth, and an emptied box removes it', async () => {
+    const { onPatch, rerender } = await mount({ buffs: [ARMOR, SANC] as never });
+    const box = (n = 1) => screen.getByLabelText(`Delay in seconds for buff ${n}`);
+    expect(box()).toHaveValue(null);
+    fireEvent.change(box(), { target: { value: '4.5' } });
+    expect(lastPatch(onPatch).buffs).toEqual([{ ...ARMOR, lagSec: 4.5 }, SANC]);
+    fireEvent.change(box(), { target: { value: '0' } });
+    expect(lastPatch(onPatch).buffs[0].lagSec).toBe(0);
+    fireEvent.change(box(), { target: { value: '500' } });
+    expect(lastPatch(onPatch).buffs[0].lagSec).toBe(60);
+    fireEvent.change(box(), { target: { value: '-2' } });
+    expect(lastPatch(onPatch).buffs[0].lagSec).toBe(0);
+    fireEvent.change(box(), { target: { value: '2.26' } });
+    expect(lastPatch(onPatch).buffs[0].lagSec).toBe(2.3);
+
+    rerender(<CombatStep {...props({ onPatch, buffs: [{ ...ARMOR, lagSec: 3 }, SANC] as never })} />);
+    expect(box()).toHaveValue(3);
+    fireEvent.change(box(), { target: { value: '' } });
+    expect(lastPatch(onPatch).buffs).toEqual([ARMOR, SANC]);
+    fireEvent.change(box(2), { target: { value: '6.1' } });
+    expect(lastPatch(onPatch).buffs).toEqual([{ ...ARMOR, lagSec: 3 }, { ...SANC, lagSec: 6.1 }]);
+  });
+
+  it('"delay" is offered on every kind of buff row, and shows what the engine uses while it is empty', async () => {
+    await mount({ buffs: [ARMOR, BERSERK, EVERY, { label: 'Frenzy', cmd: "cast 'frenzy'", affect: 'frenzy' }, { label: 'Odd', cmd: "cast 'odd thing'", affect: 'odd thing' }] as never });
+    for (const n of [1, 2, 3, 4, 5]) expect(screen.getByLabelText(`Delay in seconds for buff ${n}`)).toBeInTheDocument();
+    expect(screen.getByLabelText('Delay in seconds for buff 1')).toHaveAttribute('placeholder', '3.1'); // the catalog's measured starting delay
+    expect(screen.getByLabelText('Delay in seconds for buff 4')).toHaveAttribute('placeholder', '6.1');
+    expect(screen.getByLabelText('Delay in seconds for buff 5')).toHaveAttribute('placeholder', 'auto'); // nobody has measured it
+  });
+
   it('"recast at" is offered only on a buff checked by its affect, and switching mode drops it but keeps the conditions', async () => {
     const other = await mount({ buffs: [BERSERK, EVERY] as never });
     expect(screen.queryByLabelText(/Recast at ticks left/)).toBeNull();
@@ -206,6 +241,29 @@ describe('buff cards', () => {
     const { onPatch } = await mount({ buffs: [row] as never });
     fireEvent.click(within(screen.getByRole('group', { name: 'Recast gate for buff 1' })).getByRole('button', { name: 'every round' }));
     expect(lastPatch(onPatch).buffs[0]).toEqual({ label: 'Armor', cmd: "cast 'armor'", vitalsGate: row.vitalsGate });
+  });
+});
+
+describe('the delay box placeholder with the game\'s measured lag for the class\'s abilities', () => {
+  const withLag = (name: string, lagMs?: number) => ({ ...ability(name, 'spell', 10), ...(lagMs === undefined ? {} : { lagMs }) });
+  const abilities = [withLag('Odd Thing', 2400), withLag('Sanctuary', 2500), withLag('Frenzy', 9000), withLag('Unmeasured')];
+  beforeEach(() => {
+    jest.mocked(getClassCatalog).mockResolvedValue([{ name: 'Cleric', isReclass: false, abilities }] as never);
+    jest.requireMock('../../features/autoleveling/autoleveling-classes').abilitiesForClass.mockImplementation(() => abilities);
+  });
+
+  it('shows the measured lag for a buff the catalog does not know, the larger of the two for one it does, and auto when neither is known', async () => {
+    await mount({
+      buffs: [
+        { label: 'Odd Thing', cmd: "cast 'odd thing'", affect: 'odd thing' }, // measured only: 2.4
+        { label: 'Sanctuary', cmd: "cast 'sanctuary'", affect: 'sanctuary' }, // catalog 3.1 beats measured 2.5
+        { label: 'Frenzy', cmd: "cast 'frenzy'", affect: 'frenzy' }, // measured 9 beats catalog 6.1
+        { label: 'Unmeasured', cmd: "cast 'unmeasured'", affect: 'unmeasured' }, // an ability with no lag, no catalog entry
+        { label: 'Other', cmd: 'rest', affect: 'other' }, // not a class ability either
+      ] as never,
+    });
+    const placeholders = [1, 2, 3, 4, 5].map((n) => screen.getByLabelText(`Delay in seconds for buff ${n}`).getAttribute('placeholder'));
+    expect(placeholders).toEqual(['2.4', '3.1', '9', 'auto', 'auto']);
   });
 });
 

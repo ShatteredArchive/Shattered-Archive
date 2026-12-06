@@ -262,3 +262,44 @@ describe('PluginConfigModal — what Save stores', () => {
     expect(onSave).toHaveBeenCalledWith('roller', {});
   });
 });
+
+describe('PluginConfigModal — the quest bot Routes field', () => {
+  const renderQuestBot = (initialUserConfig: Record<string, unknown> = { homeLocation: 'shadow' }) => {
+    const onSave = jest.fn();
+    render(<PluginConfigModal isOpen onClose={jest.fn()} connectionId="test-conn" pluginId="questbot" initialUserConfig={initialUserConfig} onSave={onSave} isEnabled />);
+    return { onSave };
+  };
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const commands = () => screen.getByLabelText('Route commands, one per line') as HTMLTextAreaElement;
+
+  it('opens on the routes of the selected home location', () => {
+    renderQuestBot();
+    expect((screen.getByLabelText('Route group') as HTMLSelectElement).value).toBe('shadow');
+    expect(commands().value).toContain('open south');
+  });
+
+  it('Save stores only the edited route next to the other settings, and nothing for a route reset to its default', () => {
+    const { onSave } = renderQuestBot();
+
+    fireEvent.change(commands(), { target: { value: 'n\ne' } });
+    press('Save');
+    expect(onSave).toHaveBeenLastCalledWith('questbot', {
+      homeLocation: 'shadow',
+      routeOverrides: JSON.stringify({ 'shadow:quest_master': ['n', 'e'] }),
+    });
+
+    press('Reset to default');
+    press('Save');
+    expect(onSave).toHaveBeenLastCalledWith('questbot', { homeLocation: 'shadow' });
+  });
+
+  it('shows an edit that was saved earlier, and Cancel after a further edit stores nothing', () => {
+    const { onSave } = renderQuestBot({ homeLocation: 'shadow', routeOverrides: JSON.stringify({ 'shadow:quest_master': ['w'] }) });
+    expect(commands().value).toBe('w');
+    expect(screen.getByText('Edited')).toBeInTheDocument();
+
+    fireEvent.change(commands(), { target: { value: 'e' } });
+    press('Cancel');
+    expect(onSave).not.toHaveBeenCalled();
+  });
+});

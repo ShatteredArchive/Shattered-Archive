@@ -5,6 +5,9 @@
   "scripts": {
     "build": "pnpm -r run build",
     "typecheck": "tsc -p apps/game-client/tsconfig.json --noEmit",
+    "generate:theme-skins": "node scripts/generate-theme-skins.mjs",
+    "check:theme-skins": "node scripts/generate-theme-skins.mjs --check",
+    "check:theme-parity": "node scripts/check-theme-palette-parity.mjs",
     "lint": "eslint . --max-warnings=300",
     "lint:strict": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -17,7 +20,7 @@
     "check:private-names": "node scripts/check-private-names.mjs",
     "check:jest-workers": "node scripts/check-jest-workers.mjs",
     "check:doc-impact": "node scripts/check-doc-impact.mjs",
-    "test:guards": "node --test scripts/check-local-only.test.mjs scripts/check-jest-workers.test.mjs scripts/check-doc-impact.test.mjs scripts/check-workspace-manifests.test.mjs scripts/check-private-names.test.mjs scripts/generate-simulacrum-admin-commands.test.mjs scripts/publish-map-renderer.test.mjs scripts/check-locator-parity.test.mjs services/shattered-maps-core/scripts/verify-azah.test.mjs services/shattered-maps-core/scripts/build-audited.test.mjs services/shattered-maps-core/scripts/layout-continent.test.mjs services/shattered-maps-core/scripts/mine-terrain.test.mjs services/shattered-maps-core/scripts/layout-auto.test.mjs services/shattered-maps-core/scripts/build-sandbox.test.mjs services/shattered-maps-core/scripts/import-merc.test.mjs services/shattered-maps-core/scripts/replay-locator.test.mjs services/shattered-maps-core/scripts/add-area.test.mjs services/shattered-maps-core/scripts/apply-audit.test.mjs services/copilot-core/scripts/gen-offensive-spells.test.mjs .claude/skills/copilot-train/scripts/train.test.mjs docs/userscripts/room-hints/hint.test.mjs",
+    "test:guards": "node --test scripts/check-local-only.test.mjs scripts/check-jest-workers.test.mjs scripts/check-doc-impact.test.mjs scripts/check-workspace-manifests.test.mjs scripts/check-private-names.test.mjs scripts/generate-simulacrum-admin-commands.test.mjs scripts/publish-map-renderer.test.mjs scripts/check-locator-parity.test.mjs scripts/tokenize-scss-colors.test.mjs scripts/verify-scss-tokens.test.mjs scripts/generate-theme-skins.test.mjs scripts/check-theme-palette-parity.test.mjs scripts/tokenize-mobile-styles.test.mjs services/shattered-maps-core/scripts/verify-azah.test.mjs services/shattered-maps-core/scripts/build-audited.test.mjs services/shattered-maps-core/scripts/layout-continent.test.mjs services/shattered-maps-core/scripts/mine-terrain.test.mjs services/shattered-maps-core/scripts/layout-auto.test.mjs services/shattered-maps-core/scripts/build-sandbox.test.mjs services/shattered-maps-core/scripts/import-merc.test.mjs services/shattered-maps-core/scripts/replay-locator.test.mjs services/shattered-maps-core/scripts/add-area.test.mjs services/shattered-maps-core/scripts/apply-audit.test.mjs services/copilot-core/scripts/gen-offensive-spells.test.mjs .claude/skills/copilot-train/scripts/train.test.mjs docs/userscripts/room-hints/hint.test.mjs",
     "format": "pnpm -r run format",
     "build:types": "pnpm build:types:global && pnpm build:types:server && pnpm build:types:client",
     "build:types:global": "pnpm --filter @shatteredarchive/types-global build",

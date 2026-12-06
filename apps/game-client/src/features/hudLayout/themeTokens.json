@@ -1,0 +1,126 @@
+{
+  "_comment": "Token vocabulary shared by the colour scripts (scripts/tokenize-scss-colors.mjs, verify-scss-tokens.mjs, generate-theme-skins.mjs) and by themeTokens.ts. The ui tokens are the --sa-ui-<name> variables a stylesheet reads as var(--sa-ui-<name>, <original literal>). The hud names belong to the HUD shell skin (slateAmber.theme.scss, _hudSkin.scss) and are never used as ui tokens (TH-06). The ansi names (--sa-ansi-0 to 15) are the darker game colours a LIGHT skin sets for the opponent label and the chat (themeAnsiLight.json); a dark skin sets none.",
+  "ui": [
+    {
+      "name": "bg",
+      "role": "Page and deepest surface (neutral backgrounds up to about #141414)"
+    },
+    {
+      "name": "surface1",
+      "role": "First raised surface: panels, modal bodies (about #151515 to #1e1e1e)"
+    },
+    {
+      "name": "surface2",
+      "role": "Second raised surface: headers, inputs, rows (about #1f1f1f to #2c2c2c)"
+    },
+    {
+      "name": "surface3",
+      "role": "Third raised surface: buttons, hover rows (about #2d2d2d to #5a5a5a)"
+    },
+    {
+      "name": "strong",
+      "role": "High fill: light buttons and toggles on a dark UI (neutral backgrounds above about #5a5a5a)"
+    },
+    {
+      "name": "text",
+      "role": "Primary text (neutral text colours from about #b8b8b8 up)"
+    },
+    {
+      "name": "textMuted",
+      "role": "Secondary text (about #777 to #b7b7b7)"
+    },
+    {
+      "name": "textDim",
+      "role": "Disabled and hint text (below about #777)"
+    },
+    {
+      "name": "textInverse",
+      "role": "Text on a strong fill (neutral text colours up to about #40)"
+    },
+    {
+      "name": "borderSubtle",
+      "role": "Faint borders and dividers (up to about #2a2a2a)"
+    },
+    {
+      "name": "border",
+      "role": "Normal borders (about #2b2b2b to #4f4f4f)"
+    },
+    {
+      "name": "borderStrong",
+      "role": "Prominent borders and scrollbar thumbs (about #505050 and up)"
+    },
+    {
+      "name": "accent",
+      "role": "The UI accent colour (the green used for active and primary states)"
+    },
+    {
+      "name": "danger",
+      "role": "Errors and destructive actions"
+    },
+    {
+      "name": "ok",
+      "role": "Success states"
+    },
+    {
+      "name": "warn",
+      "role": "Warnings and work-in-progress marks (amber text)"
+    },
+    {
+      "name": "shade-rgb",
+      "role": "RGB triplet of the shadow and scrim colour; used as rgb(var(--sa-ui-shade-rgb, 0 0 0) / alpha)",
+      "kind": "rgb"
+    },
+    {
+      "name": "tint-rgb",
+      "role": "RGB triplet of the hover and selection tint colour; used as rgb(var(--sa-ui-tint-rgb, 255 255 255) / alpha)",
+      "kind": "rgb"
+    },
+    {
+      "name": "accent-rgb",
+      "role": "RGB triplet of the accent, for translucent accent fills",
+      "kind": "rgb"
+    },
+    {
+      "name": "scheme",
+      "role": "color-scheme keyword (dark or light) so native controls and scrollbars follow the theme",
+      "kind": "scheme"
+    }
+  ],
+  "hud": [
+    "--sa-accent",
+    "--sa-accent-glow",
+    "--sa-panel-bg",
+    "--sa-panel-border",
+    "--sa-terminal-bg",
+    "--sa-shell-bg",
+    "--sa-warning",
+    "--sa-critical",
+    "--sa-island-bg",
+    "--sa-island-border",
+    "--sa-island-accent"
+  ],
+  "ansi": [
+    "--sa-ansi-0",
+    "--sa-ansi-1",
+    "--sa-ansi-2",
+    "--sa-ansi-3",
+    "--sa-ansi-4",
+    "--sa-ansi-5",
+    "--sa-ansi-6",
+    "--sa-ansi-7",
+    "--sa-ansi-8",
+    "--sa-ansi-9",
+    "--sa-ansi-10",
+    "--sa-ansi-11",
+    "--sa-ansi-12",
+    "--sa-ansi-13",
+    "--sa-ansi-14",
+    "--sa-ansi-15"
+  ],
+  "saturated": {
+    "#8bc34a": {
+      "token": "accent",
+      "rgb": "139 195 74"
+    }
+  }
+}

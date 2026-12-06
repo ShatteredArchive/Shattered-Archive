@@ -14,3 +14,9 @@ No stylelint is configured and none is added.
   `$text`, `$accent`, ...) and sets `color-scheme: dark` on the root surface. Colors are not hard-coded outside that variable block.
 - A floating panel uses `position: fixed` with an explicit `z-index` comment saying what it must sit above or below.
 - The edge-case catalog (`edge-cases/theming-dark-mode.md`) applies to every new surface.
+
+## Colours that follow a theme
+Decided 2026-12-04 for work item `2026-12-04_four-new-themes-level-9-and-more` (owner's choice). Most existing modules write hex values inline (only 7 of the 39 stylesheets in `src/styles` declare `$` variables), so the palette-variable rule above is the target for new code and the rule below governs recolouring.
+- A colour that must follow a theme is written `var(--sa-ui-<token>, <the original literal>)`: the fallback is the value the colour had before, so the Default look is unchanged. Tokens live under the `--sa-ui-` prefix; the older `--sa-accent`, `--sa-accent-glow`, `--sa-panel-bg` and `--sa-panel-border` belong to the HUD shell skin and are never reused for it (edge-case TH-06).
+- Theme values are set only inside `:root[data-hud-theme='<id>']` in the generated skin files under `src/styles/hud/themes/`; a component stylesheet never names a theme.
+- Enforced by: `scripts/verify-scss-tokens.mjs` (the original literal must still be the fallback) and the computed-style snapshot comparison named in the plan.

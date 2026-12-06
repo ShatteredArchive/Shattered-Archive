@@ -88,6 +88,16 @@ describe('AccountModal', () => {
     expect(screen.getByText(/an empty cloud never wipes this device/)).toBeInTheDocument();
   });
 
+  it('does not mention custom colour themes while signed out', () => {
+    setup();
+    expect(screen.queryByText(/custom colour themes/)).not.toBeInTheDocument();
+  });
+
+  it('tells a signed-in player that custom colour themes go with Save and Load and are merged, never deleted', () => {
+    setup({ isLoggedIn: true });
+    expect(screen.getByText(/Your custom colour themes go with them: Save\s+and\s+Load merge them by newest edit and never delete a theme on either side/)).toBeInTheDocument();
+  });
+
   it('disables every cloud action while one is running', () => {
     setup({ isLoggedIn: true, busy: true });
     expect(screen.getByRole('button', { name: /Save this connection/ })).toBeDisabled();

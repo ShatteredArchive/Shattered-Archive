@@ -13,6 +13,7 @@ import React, { useState } from 'react';
 import styles from '../../styles/AutoLevelingWizard.module.scss';
 import { fullRoute } from '../../features/autoleveling/autoleveling-content';
 import { routeToText } from '../../features/autoleveling/autoleveling-route-overrides';
+import { isStillUnverified } from '../../features/autoleveling/autoleveling-buff-catalog';
 import { describeRowOptions } from '../../features/autoleveling/autoleveling-row-text';
 import type { BuffRow } from '../../features/autoleveling/autoleveling-user-data';
 import type { WizardDraft, WizardMode } from './useWizardDraft';
@@ -281,7 +282,7 @@ export const ReviewStep: React.FC<Props> = ({ draft, onPatch, onSaveRoute, onRes
                   <li key={i}>
                     <code>{b.cmd || '(empty)'}</code>
                     <span className={styles.reviewDim}> — {describeBuffGate(b)}</span>
-                    {b.unverified ? <span className={styles.reviewWarn}> · unverified</span> : null}
+                    {isStillUnverified(b) ? <span className={styles.reviewWarn}> · unverified</span> : null}
                     {b.disabled ? <span className={styles.reviewWarn}> · paused: will not be used</span> : null}
                     {b.inCombatCmd ? (
                       <span className={styles.reviewDim}>

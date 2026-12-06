@@ -73,6 +73,8 @@ Skills read this table to choose files; keep it current whenever a file is added
 | [repo-governance.md](repo-governance.md) | GOV | GitHub rulesets, required checks, CI branch filters, promotion branches, merge methods, approvals, publishing a repository |
 | [privacy-compliance.md](privacy-compliance.md) | PRIVACY | privacy notices, store privacy forms, SDK data collection, permissions, consent, age gates and signals, app store submission |
 | [staged-estimates.md](staged-estimates.md) | STAGED | estimates and calculators over more than one stage (a reclass, level bands): per-stage inputs, typed overrides, a missing stage choice |
+| [react-component-tests.md](react-component-tests.md) | RTEST | React component tests under jest and jsdom: open or selected state asserted through CSS-module class names, shared `jest.mock` stubs whose spies a test cannot reach, a test that clicks a menu item and checks what it opened |
+| [log-extraction-pipelines.md](log-extraction-pipelines.md) | LOGPIPE | log jobs with more than one stage (extract, parse, summarise, publish): a new line type or parser rule, extractors that filter lines, stub or cached extracts, Server.Jobs adhoc processors |
 | [search-filters.md](search-filters.md) | FILTER | search filter forms: fields on the page against the server rules, minimum and maximum pairs, sort options, numeric binding, suggestion boxes and their limits |
 
 ## How the skills use it

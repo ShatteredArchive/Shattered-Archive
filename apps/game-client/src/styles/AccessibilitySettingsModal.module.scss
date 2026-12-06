@@ -2,7 +2,7 @@
 .backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.6);
+  background: rgb(var(--sa-ui-shade-rgb, 0 0 0) / 0.6);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -10,8 +10,8 @@
 }
 
 .modal {
-  background: #101010;
-  border: 1px solid #333;
+  background: var(--sa-ui-bg, #101010);
+  border: 1px solid var(--sa-ui-border, #333);
   border-radius: 6px;
   width: 900px;
   height: 620px;
@@ -20,7 +20,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.85);
+  box-shadow: 0 10px 30px rgb(var(--sa-ui-shade-rgb, 0 0 0) / 0.85);
 }
 
 .header {
@@ -28,8 +28,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 8px 12px;
-  background: #181818;
-  border-bottom: 1px solid #333;
+  background: var(--sa-ui-surface1, #181818);
+  border-bottom: 1px solid var(--sa-ui-border, #333);
 }
 
 .title {
@@ -40,14 +40,14 @@
 .closeButton {
   border: none;
   background: transparent;
-  color: #ccc;
+  color: var(--sa-ui-text, #ccc);
   cursor: pointer;
   font-size: 0.9rem;
   padding: 2px 6px;
 
   &:hover {
-    color: #fff;
-    background: #333;
+    color: var(--sa-ui-text, #fff);
+    background: var(--sa-ui-surface3, #333);
     border-radius: 3px;
   }
 }
@@ -56,12 +56,12 @@
   flex: 1;
   min-height: 0;
   display: flex;
-  background: #111;
+  background: var(--sa-ui-bg, #111);
 }
 
 .leftNav {
   width: 200px;
-  border-right: 1px solid #333;
+  border-right: 1px solid var(--sa-ui-border, #333);
   padding: 8px;
   display: flex;
   flex-direction: column;
@@ -71,8 +71,8 @@
 
 .navItem {
   border: none;
-  background: #181818;
-  color: #ccc;
+  background: var(--sa-ui-surface1, #181818);
+  color: var(--sa-ui-text, #ccc);
   font-size: 0.8rem;
   padding: 8px 10px;
   border-radius: 4px;
@@ -80,7 +80,7 @@
   text-align: left;
 
   &:hover {
-    background: #222;
+    background: var(--sa-ui-surface2, #222);
   }
 }
 
@@ -107,7 +107,7 @@
   align-items: center;
   gap: 10px;
   font-size: 0.8rem;
-  color: #ddd;
+  color: var(--sa-ui-text, #ddd);
 }
 
 .field {
@@ -118,23 +118,23 @@
 
 .label {
   font-size: 0.8rem;
-  color: #ddd;
+  color: var(--sa-ui-text, #ddd);
   font-weight: 600;
 }
 
 .hint {
   font-size: 0.72rem;
-  color: #999;
+  color: var(--sa-ui-textMuted, #999);
 }
 
 .warning {
   font-size: 0.72rem;
-  color: #e6b800;
+  color: var(--sa-ui-warn, #e6b800);
 }
 
 .divider {
   height: 1px;
-  background: #2c2c2c;
+  background: var(--sa-ui-surface2, #2c2c2c);
 }
 
 .grid3 {
@@ -148,14 +148,14 @@
   flex-direction: column;
   gap: 4px;
   font-size: 0.75rem;
-  color: #ccc;
+  color: var(--sa-ui-text, #ccc);
 
   input {
-    background: #131313;
-    border: 1px solid #333;
+    background: var(--sa-ui-bg, #131313);
+    border: 1px solid var(--sa-ui-border, #333);
     border-radius: 4px;
     padding: 6px 8px;
-    color: #e0e0e0;
+    color: var(--sa-ui-text, #e0e0e0);
     font-size: 0.8rem;
   }
 }
@@ -165,9 +165,9 @@
 }
 
 .valuePill {
-  border: 1px solid #333;
-  background: #181818;
-  color: #ddd;
+  border: 1px solid var(--sa-ui-border, #333);
+  background: var(--sa-ui-surface1, #181818);
+  color: var(--sa-ui-text, #ddd);
   font-size: 0.75rem;
   padding: 4px 8px;
   border-radius: 999px;
@@ -176,7 +176,7 @@
 .bullets {
   margin: 0;
   padding-left: 18px;
-  color: #ddd;
+  color: var(--sa-ui-text, #ddd);
   font-size: 0.8rem;
 
   li {
@@ -189,8 +189,8 @@
   justify-content: flex-end;
   gap: 8px;
   padding: 10px 12px;
-  background: #151515;
-  border-top: 1px solid #333;
+  background: var(--sa-ui-surface1, #151515);
+  border-top: 1px solid var(--sa-ui-border, #333);
 }
 
 .cancelButton,
@@ -203,11 +203,11 @@
 }
 
 .cancelButton {
-  background: #2a2a2a;
-  color: #ddd;
+  background: var(--sa-ui-surface2, #2a2a2a);
+  color: var(--sa-ui-text, #ddd);
 
   &:hover {
-    background: #3a3a3a;
+    background: var(--sa-ui-surface3, #3a3a3a);
   }
 }
 
@@ -233,7 +233,7 @@
   .leftNav {
     width: 100%;
     border-right: none;
-    border-bottom: 1px solid #333;
+    border-bottom: 1px solid var(--sa-ui-border, #333);
     flex-direction: row;
   }
 

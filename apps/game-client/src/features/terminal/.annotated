@@ -2,3 +2,6 @@ File Index
 
 /extractTerminalText.ts
 Purpose: Extracts printable text from various terminal data shapes without using any type.
+
+/terminalColors.ts
+Purpose: The active theme's terminal colours in module state (so a terminal that mounts later starts right) plus the change event (so an open one repaints). A repeat of the current colours announces nothing. Only background and foreground: the ANSI palette is not themed.

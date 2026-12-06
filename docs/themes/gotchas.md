@@ -123,6 +123,13 @@ theme's generic panel-background token.
 diagnostic — see #6 for why the first one (`elementFromPoint`) was
 misleading.
 
+**Since the terminal colours became part of the theme:** the content colour
+is no longer a fixed fact of xterm but the active theme's `terminal` colours
+(see #14), and the panel reads the same value:
+`.sa-hud-terminal-panel { background: var(--sa-terminal-bg, #000) }`. The rule
+is unchanged: the panel background and the terminal background come from one
+source.
+
 ## 5. A hook can look fine and still only work by accident
 
 **Symptom:** a hook's remount-seeding test passes... until it doesn't, and
@@ -232,3 +239,140 @@ means your theme effectively disappears — reverts to looking like `default`
 — the moment someone resizes below 900px or opens the client on a phone.
 Decide this deliberately, not by omission; `CompactLayoutShellNarrow.tsx` is
 the worked example if you do need one.
+
+## 11. A new token must not reuse a name another theme already sets
+
+**Symptom (if you get this wrong):** adding a colour theme repaints Slate &
+Amber, or the reverse.
+
+**Root cause:** Slate & Amber already sets `--sa-accent`, `--sa-panel-bg` and
+the other HUD names, and its shells and the shared bordered-panel title read
+them. A second layer that reused one of those names for a different purpose
+changes what Slate & Amber shows.
+
+**Fix:** the UI layer is `--sa-ui-<token>`, the HUD names stay the HUD
+shell's. The names are listed in `features/hudLayout/themeTokens.json`;
+`scripts/verify-scss-tokens.mjs` fails on a `--sa-ui-*` name that is not there and on a
+component stylesheet that sets one (edge case TH-06).
+
+## 12. Tokenising a stylesheet must not change the unthemed look
+
+**Symptom:** after "just replacing the hex values with variables", Default
+looks slightly different.
+
+**Root cause:** a replacement picked the wrong token role, or dropped a
+fallback, or merged two nearby greys into one token.
+
+**Fix:** every themed colour is `var(--sa-ui-token, <the old literal>)`; with no
+theme the old literal is used. `node scripts/verify-scss-tokens.mjs` resolves every
+fallback and compares the file's colours with `HEAD`; the computed-colour
+snapshots (`theme-computed-snapshot.mjs` for Default and Slate & Amber at 1440
+and 600 px) then prove it in the running client (edge case TH-07). A line that is
+new for a theme carries `// theme-added` so the colour comparison skips it.
+
+## 13. The theme's skin must be loaded before its shell is shown
+
+**Symptom:** on a cold load with a saved theme, one or two frames show the
+shell in Default colours before the theme arrives.
+
+**Root cause:** the shell chunk and the skin stylesheet were two independent
+lazy loads, and the shell could win.
+
+**Fix:** `lazyThemedShell(loadSkin, loadShell)` in `themeRegistry.ts` awaits the
+skin, then returns the shell, so the component never exists without its
+tokens; a failing skin import rejects the lazy component and the error
+boundary shows it instead of a half-themed page. `theme-check.mjs` records every
+frame of a cold load and fails if one shows the shell before the tokens are set.
+
+## 14. xterm needs its colours set at run time, and the panel must follow
+
+**Symptom:** the terminal stays black on a theme that wanted something else, or
+repaints but leaves a strip of the old colour around it.
+
+**Root cause:** xterm.js takes `theme` at creation; changing a CSS variable
+does not reach it.
+
+**Fix:** `features/terminal/terminalColors.ts` holds the active colours and
+announces `shatteredarchive:terminal-colors-changed` only on a real change;
+`useTerminal` creates the terminal with the stored colours and sets
+`term.options.theme` on the event. The ANSI colour palette is not touched on
+purpose: text the game coloured keeps its colours. Every shipped theme uses
+black on light grey (an owner decision), so the repaint matters for a future
+theme and for a custom one.
+
+## 15. Pale text made for a dark page is unreadable on a light one
+
+**Symptom:** a light theme looks right on the HUD and the Graphics modal, and
+the Scripting Help or Autopilot window has links and code you cannot read.
+
+**Root cause:** stylesheets used pale literals (`#88ccff`, `#b7d98a`, `#e57373`)
+that were left alone as "saturated, readable anywhere". On a light page they
+measure 1.05 to 1.9 to 1.
+
+**Fix:** a pale text colour maps to the semantic token (pale blue to `accent`,
+green to `ok`, red to `danger`, amber to `warn`) with the old literal as the
+fallback. The reverse also bites: text that follows the theme over a fill that
+does not (a dark-red danger button, a badge) turns dark on dark, so text beside a
+fixed fill keeps its literal colour (`// theme-keep`). **How it was caught:**
+the all-surfaces audit in `theme-check.mjs` opens 25 windows and steps and
+compares every text pair with Default; a static scan of the compiled CSS found the
+rest.
+
+## 16. A hover rule can repaint the selected row
+
+**Symptom:** the selected row of the Graphics modal's navigation reads 1.15 to 1
+under the mouse on a light theme.
+
+**Root cause:** `.navItem:hover` and `.navItemActive` have the same
+specificity and the hover rule comes first, so the theme's light hover surface
+replaced the selected row's dark fill while its text stayed pale.
+
+**Fix:** the selected row is the accent fill with the inverse text and keeps it
+under the mouse (the hover fallback is the old `#222`, so Default is unchanged).
+Check hover, focus and selected states by their computed colours (edge cases
+TH-03, TH-08), not only the resting one.
+
+## 17. The HUD names and the tint colour are text too
+
+**Symptom:** the character name in the terminal panel title, a badge or a lore
+panel title reads 3 to 4.4 to 1 although the palette's text colours pass.
+
+**Root cause:** the floors first covered only the UI text colours. The HUD
+names (`accent` is the panel title, `warning` and `critical` are widget values)
+and `tint-rgb` (white-with-alpha text became `rgb(tint / 0.92)`) are also used as
+text.
+
+**Fix:** `themePalettes.test.ts` holds floors for them as well (see
+[tokens-and-palettes.md](./tokens-and-palettes.md#contrast-floors)). Re-fit a failing
+colour by moving its HSL lightness only; for a failing `tint-rgb` use the text
+triplet.
+
+## 18. A window over a fixed-colour picture must not follow the page
+
+**Symptom:** the world map window gets a light frame and light text on a light
+theme, over a dark map picture.
+
+**Root cause:** the map draws a fixed dark image and fixed route colours; its
+frame read `--sa-panel-bg`, which a light theme makes light.
+
+**Fix:** generated skins set `--sa-island-bg`, `--sa-island-border` and
+`--sa-island-accent` (a light theme passes the dark Default pair and amber; a dark
+theme its own panel colours) and the window reads them with the old names as the
+fallback. Do the same for any window that sits over a picture.
+
+## 19. Game-coloured text: the terminal is data, the opponent label and the chat are darkened on light themes
+
+Text the game coloured in the terminal keeps the colours the game sent (the
+terminal is black in every theme). The opponent label and the chat bubbles are on
+the page, though, and on a light page cyan read 2.4 to 1 and white 1 to 1 (E22).
+A light skin therefore sets `--sa-ansi-0` to `15` (the 16 colours of
+`themeAnsiLight.json`, same hue, darker, each at least 4.5 on every light
+surface) and `_hudSkin.scss` applies them to spans inside an element marked
+`data-ansi="themed"` with an attribute selector on the inline colour ansi-to-html
+writes (at the start of the style or after a `;`, never inside
+`background-color`). A dark skin sets none, so the variable falls back to the
+game's colour. A new place that shows ansi-to-html output on the page needs the
+marker; 256-colour and true-colour text is not mapped. The
+"Prefer high contrast UI" option that used to sit beside this problem is gone:
+High Contrast is a theme now (plan amendment A34), so it follows the same rules
+as every other theme.

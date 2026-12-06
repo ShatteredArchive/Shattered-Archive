@@ -47,30 +47,11 @@ export function applyCssToDom(css: string): void {
 }
 
 // ------------------------------------------------------------
-// High contrast block management (does NOT wipe user CSS)
+// The old high contrast block (removed by the migration; High Contrast is a theme now)
 // ------------------------------------------------------------
 
 const HC_BEGIN = '/* SA:HIGH_CONTRAST_BEGIN */';
 const HC_END = '/* SA:HIGH_CONTRAST_END */';
-
-export const DEFAULT_HIGH_CONTRAST_CSS = `
-${HC_BEGIN}
-body * {
-  color: #00ff66 !important;
-  font-size: 18px !important;
-}
-
-button {
-  background: #ffff00 !important;
-  color: #000000 !important;
-  border: 2px solid #ff00ff !important;
-}
-
-#root {
-  border: 4px dashed #ff00ff !important;
-}
-${HC_END}
-`.trim();
 
 function stripHighContrastBlock(css: string): string {
   const raw = css ?? '';
@@ -82,15 +63,14 @@ function stripHighContrastBlock(css: string): string {
   return [before, after].filter(Boolean).join('\n\n');
 }
 
-function ensureHighContrastBlock(css: string, block: string): string {
-  const without = stripHighContrastBlock(css);
-  if (!block?.trim()) return without;
-  if (!without.trim()) return block.trim();
-  return `${without.trim()}\n\n${block.trim()}\n`;
-}
-
-export function setHighContrastEnabled(enabled: boolean, blockCss: string = DEFAULT_HIGH_CONTRAST_CSS): void {
+/**
+ * Removes the block the old "Prefer high contrast UI" checkbox injected (green text on everything), leaving the rest of the player's CSS as it
+ * is. High Contrast is a theme now; this only runs from the one-time migration (highContrastMigration.ts). Returns true when a block was there.
+ */
+export function removeHighContrastBlock(): boolean {
   const current = getAppliedCss();
-  const next = enabled ? ensureHighContrastBlock(current, blockCss) : stripHighContrastBlock(current);
-  if (next !== current) setAppliedCss(next);
+  const next = stripHighContrastBlock(current);
+  if (next === current) return false;
+  setAppliedCss(next);
+  return true;
 }

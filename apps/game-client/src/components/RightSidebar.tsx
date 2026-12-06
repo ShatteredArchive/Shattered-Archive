@@ -406,7 +406,7 @@ const StatusBlock: React.FC = () => {
 
         {hud.opponent && (
           <div className={enemyRowClass}>
-            <span className={styles.barLabel} dangerouslySetInnerHTML={{ __html: enemyLabelHtml }} />
+            <span className={styles.barLabel} data-ansi="themed" dangerouslySetInnerHTML={{ __html: enemyLabelHtml }} />
 
             <div className={`${styles.barTrack} ${styles.enemyTrack}`}>
               <div className={styles.barFill} style={{ width: `${isEnemyActive ? enemyUi.pct : 0}%` }} />

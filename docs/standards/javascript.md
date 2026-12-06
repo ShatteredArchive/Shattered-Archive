@@ -50,6 +50,14 @@ Decided 2026-12-01 for work item `2026-11-18_csharp-items-simulator-and-comparis
 - **Errors:** a failure is shown in the page-level box at the top of the page (`#error-container`), written with `textContent`.
 - **Testing:** both. A `node:test` file for the changed script in `DSL/Server/scripts/` and a Playwright check against the local site with screenshots.
 
+## DSL website shared page scripts (`DSL/Server/Server.Web.Public/wwwroot/js/shared`)
+Decided 2026-12-05 for work item `2026-12-05_bbwatch-log-parser-and-agl-defences-and-menu` (owner's choice: same rule as `js/items`).
+- **Formatting and lint:** none enforced; none added.
+- **Naming and layout:** match `nav.js`: plain browser script, jQuery ready handler or a global object, `var`, no modules and no build. Logic that can be tested without the
+  DOM (grouping, filtering) sits in a global object so a node test can load it.
+- **Errors:** a failure is shown in the page (`textContent`); the menu never throws on an unexpected entry (it is skipped).
+- **Testing:** both. A `node:test` file for the changed script in `DSL/Server/scripts/` (the `*.test.mjs` pattern there) and a Playwright check against the local site with screenshots.
+
 ## DSL `Misc/hp-level-up-analysis` (ES module analysis scripts)
 Decided 2026-12-01 for work item `2026-11-18_csharp-items-simulator-and-comparison` (owner's choice).
 - **Testing:** the parsing and counting of a new script is tested with `node:test` on made-up log lines (never real log text or names); the analysis
@@ -83,3 +91,8 @@ Decided 2026-11-20 for work item `2026-11-20_mobile-emulator-test-harness`. Appl
 - **Errors (user decision):** fail closed and say why. Any doubt about an origin, the target device or the hub stops the run before sign-in or install, naming the check that failed; nothing proceeds on a warning. A transient network error may be retried only before the preflight has passed.
 - **Security-sensitive code (user decision):** passwords live in a git-ignored private JSON file inside the tool (`tools/mobile-test/private/`, the ignore rule proved by a test) and are read inside the script. They are typed through a channel that keeps them out of command lines, logs and flow files, and are never printed, committed, put in a fixture or photographed. A test captures everything a function writes, logs and passes to a child process with a known password and asserts it is absent.
 - **Enforced by:** the tests above; the hook self-test for the guard.
+
+## ShatteredArchive `scripts/` (ES module check, codemod and generator scripts)
+Decided 2026-12-04 for work item `2026-12-04_four-new-themes-level-9-and-more` (owner's choice).
+- **Naming and layout:** `scripts/<name>.mjs` exporting its pure functions, with a command-line `main` that runs only when executed directly (the `check-locator-parity.mjs` shape). No formatter or linter is added.
+- **Testing:** a sibling `scripts/<name>.test.mjs` with `node:test` and `node:assert/strict`, registered in the `test:guards` script of the root `package.json`. File system access goes through a temp folder or an injected function; a test never reads another repository's real files.

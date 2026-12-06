@@ -10,6 +10,7 @@ import type { PluginId } from '@shatteredarchive/types-client';
 import { findCorePlugin } from '../features/plugins/registry';
 import { pluginHost } from '../features/plugins/pluginHost';
 import { toOverrides } from '../features/plugins/pluginConfigOverrides';
+import { PluginRoutesField } from './PluginRoutesField';
 
 interface PluginConfigModalProps {
   isOpen: boolean;
@@ -181,6 +182,18 @@ export const PluginConfigModal: React.FC<PluginConfigModalProps> = ({
           ) : (
             schema.fields.map((f: any, idx: any) => {
               const value = draft[f.key];
+
+              if (f.type === 'routes') {
+                return (
+                  <PluginRoutesField
+                    key={f.key}
+                    field={f}
+                    value={value}
+                    focusGroup={f.focusGroupFrom ? String(draft[f.focusGroupFrom] ?? '') : undefined}
+                    onChange={(json) => updateDraft(f.key, json)}
+                  />
+                );
+              }
 
               if (f.type === 'number') {
                 return (

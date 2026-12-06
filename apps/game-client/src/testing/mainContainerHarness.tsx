@@ -4,17 +4,24 @@
 
 jest.mock('../components/hud/DefaultThemeShell', () => ({
   __esModule: true,
-  default: () => <div>classic-shell</div>,
+  // The slot takes the page's terminalSlotRef, as a real shell's terminal body does, so the page moves the terminal host into it.
+  default: ({ terminalSlotRef }: { terminalSlotRef?: (el: HTMLDivElement | null) => void }) => (
+    <div ref={terminalSlotRef}>classic-shell</div>
+  ),
 }));
 
 jest.mock('../components/hud/CompactLayoutShell', () => ({
   __esModule: true,
-  default: () => <div>compact-shell</div>,
+  default: ({ terminalSlotRef }: { terminalSlotRef?: (el: HTMLDivElement | null) => void }) => (
+    <div ref={terminalSlotRef}>compact-shell</div>
+  ),
 }));
 
 jest.mock('../components/hud/CompactLayoutShellNarrow', () => ({
   __esModule: true,
-  default: () => <div>compact-shell-narrow</div>,
+  default: ({ terminalSlotRef }: { terminalSlotRef?: (el: HTMLDivElement | null) => void }) => (
+    <div ref={terminalSlotRef}>compact-shell-narrow</div>
+  ),
 }));
 
 jest.mock('../hooks/useVisualViewportHeight', () => ({
@@ -24,6 +31,53 @@ jest.mock('../hooks/useVisualViewportHeight', () => ({
 // Mutable per test so the connection-id derivation can be driven from here.
 export const mockConn = { host: '', port: 0 };
 export const mockPluginConnectionIds: unknown[] = [];
+
+// Handles to the spies and flags of the hooks replaced below (RTEST-02). A factory that builds `jest.fn()` inside itself makes new spies on every
+// render, so a test could only check that a menu item's text exists. These are created once, returned by the factories as they stand at render
+// time, and put back by `resetMainContainerHarness()` (call it in `beforeEach`). Flip a flag before `render` to show a modal that is opened.
+export const mockMain = {
+  isConnectModalOpen: false,
+  openConnectModal: jest.fn(),
+  closeConnectModal: jest.fn(),
+  isLibraryModalOpen: false,
+  openLibraryModal: jest.fn(),
+  closeLibraryModal: jest.fn(),
+  isEquipmentModalOpen: false,
+  openEquipmentModal: jest.fn(),
+  closeEquipmentModal: jest.fn(),
+  isAccountModalOpen: false,
+  openAccountModal: jest.fn(),
+  closeAccountModal: jest.fn(),
+};
+export const mockStyle = {
+  userCssApplied: '',
+  userCssDraft: '',
+  setUserCssDraft: jest.fn(),
+  isStyleModalOpen: false,
+  openStyleModal: jest.fn(),
+  closeStyleModal: jest.fn(),
+  saveUserCss: jest.fn(),
+  previewDraft: jest.fn(),
+  discardDraft: jest.fn(),
+};
+export const mockPlugins = {
+  getInstallRecord: jest.fn(),
+  updatePluginConfig: jest.fn(),
+};
+
+/** Puts every handle back to its default: flags closed, css empty, spies cleared (their return values too). */
+export function resetMainContainerHarness() {
+  for (const handle of [mockMain, mockStyle, mockPlugins] as Array<Record<string, unknown>>) {
+    for (const [key, value] of Object.entries(handle)) {
+      if (jest.isMockFunction(value)) value.mockReset();
+      else if (typeof value === 'boolean') handle[key] = false;
+      else if (typeof value === 'string') handle[key] = '';
+    }
+  }
+  mockConn.host = '';
+  mockConn.port = 0;
+  mockPluginConnectionIds.length = 0;
+}
 
 jest.mock('../hooks/useGameConnection', () => ({
   useGameConnection: () => ({
@@ -41,19 +95,19 @@ jest.mock('../hooks/usePlugins', () => ({
   usePlugins: (connectionId?: string) => {
     mockPluginConnectionIds.push(connectionId);
     return {
-    plugins: [],
-    installed: [],
-    getPlugin: jest.fn(),
-    getInstallRecord: jest.fn(),
-    isInstalled: jest.fn(() => false),
-    isEnabled: jest.fn(() => false),
-    installCorePlugin: jest.fn(),
-    uninstallPlugin: jest.fn(),
-    removePlugin: jest.fn(),
-    enablePlugin: jest.fn(),
-    disablePlugin: jest.fn(),
-    setPluginEnabled: jest.fn(),
-    updatePluginConfig: jest.fn(),
+      plugins: [],
+      installed: [],
+      getPlugin: jest.fn(),
+      getInstallRecord: mockPlugins.getInstallRecord,
+      isInstalled: jest.fn(() => false),
+      isEnabled: jest.fn(() => false),
+      installCorePlugin: jest.fn(),
+      uninstallPlugin: jest.fn(),
+      removePlugin: jest.fn(),
+      enablePlugin: jest.fn(),
+      disablePlugin: jest.fn(),
+      setPluginEnabled: jest.fn(),
+      updatePluginConfig: mockPlugins.updatePluginConfig,
     };
   },
 }));
@@ -89,31 +143,8 @@ jest.mock('../hooks/useMainContainer', () => ({
     handleVerticalResizeMouseDown: jest.fn(),
     handleHorizontalResizeMouseDown: jest.fn(),
   }),
-  useUserCssOverrides: () => ({
-    userCssApplied: '',
-    userCssDraft: '',
-    setUserCssDraft: jest.fn(),
-    isStyleModalOpen: false,
-    openStyleModal: jest.fn(),
-    closeStyleModal: jest.fn(),
-    saveUserCss: jest.fn(),
-    previewDraft: jest.fn(),
-    discardDraft: jest.fn(),
-  }),
-  useMainContainer: () => ({
-    isConnectModalOpen: false,
-    openConnectModal: jest.fn(),
-    closeConnectModal: jest.fn(),
-    isLibraryModalOpen: false,
-    openLibraryModal: jest.fn(),
-    closeLibraryModal: jest.fn(),
-    isEquipmentModalOpen: false,
-    openEquipmentModal: jest.fn(),
-    closeEquipmentModal: jest.fn(),
-    isAccountModalOpen: false,
-    openAccountModal: jest.fn(),
-    closeAccountModal: jest.fn(),
-  }),
+  useUserCssOverrides: () => ({ ...mockStyle }),
+  useMainContainer: () => ({ ...mockMain }),
 }));
 
 jest.mock('../hooks/useAuthCallback', () => ({

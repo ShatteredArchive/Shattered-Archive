@@ -2148,7 +2148,7 @@ export class AutoLevelingEngine {
     const text = normCmd(cmd);
     if (classifyMovement(text).isMove || /^(look|l)$/i.test(text)) return;
     const at = now();
-    const lagMs = effectiveLagMs(null, this.learnedCooldownSec.get(text.toLowerCase()), this.deps.getServerLagMs?.(text)) || DEFAULT_LAG_MS;
+    const lagMs = this.commandLagMs(text) || DEFAULT_LAG_MS;
     this.recentSends = this.recentSends.filter((s) => at - s.at <= 30_000);
     this.recentSends.push({ at, lagMs });
   }
@@ -2694,9 +2694,23 @@ export class AutoLevelingEngine {
     this.writeAutoLevelLine(text);
   }
 
-  /** Gap before a retry: the retry gap, or the ability's learned cooldown when that is longer. */
+  /**
+   * How long the game stays busy after `cmd`, in ms, 0 when nobody knows. A buff row's own delay (what the player typed) wins outright, so it can
+   * correct a measured number downwards as well as upwards; without one it is the largest of the buff catalog's starting delay (measured from the
+   * logs), what the engine learned and what the server measured.
+   */
+  private commandLagMs(cmd: string): number {
+    const key = normCmd(cmd).toLowerCase();
+    const row = (this.deps.getConfig().steps.start.pre ?? []).find(
+      (a) => (a.kind === 'if_affect_missing' || a.kind === 'send' || a.kind === 'send_every_ticks') && a.lagSec != null && normCmd(a.cmd).toLowerCase() === key,
+    );
+    if (row && 'lagSec' in row && typeof row.lagSec === 'number') return Math.round(row.lagSec * 1000);
+    return effectiveLagMs(this.catalogEntryFor(cmd)?.lagSec, this.learnedCooldownSec.get(key), this.deps.getServerLagMs?.(cmd));
+  }
+
+  /** Gap before a retry: the retry gap, or the ability's lag when that is longer. */
   private retryGapMs(cmd: string): number {
-    return Math.max(RETRY_GAP_MS, effectiveLagMs(null, this.learnedCooldownSec.get(normCmd(cmd).toLowerCase()), this.deps.getServerLagMs?.(cmd)));
+    return Math.max(RETRY_GAP_MS, this.commandLagMs(cmd));
   }
 
   /**
@@ -2737,7 +2751,7 @@ export class AutoLevelingEngine {
   }
 
   /** Awaits the game's answer to the cast about to be sent: its affect, its success line, a failure line, or silence for the window. */
-  private armCastWatch(spec: CastSpec): Promise<CastOutcome> {
+  private armCastWatch(spec: CastSpec, windowMs: number): Promise<CastOutcome> {
     return new Promise<CastOutcome>((resolve) => {
       const watch = {
         affect: spec.affect,
@@ -2749,8 +2763,19 @@ export class AutoLevelingEngine {
         },
       };
       this.castWatch = watch;
-      const timer = setTimeout(() => watch.resolve('timeout'), CAST_WINDOW_MS);
+      const timer = setTimeout(() => watch.resolve('timeout'), windowMs);
     });
+  }
+
+  /**
+   * How long to wait for the game's answer to a cast about to be sent: the base window plus the lag the engine has already queued ahead of it
+   * (the commands it sent before, each with its lag). A cast's OWN lag is not part of it: on an idle queue every buff is answered in about 0.2 s
+   * (416 logs), and the lag only delays what comes after. With a flat 3 s a cast queued behind slow ones counted as a miss and the retry went out as
+   * the first cast landed, so one buff was cast twice (2026-12-04: 79 of 170 casts answered after 3 s, up to 9.5 s, and 17 were sent twice about
+   * 6 s apart).
+   */
+  private castWindowMs(): number {
+    return CAST_WINDOW_MS + lagAllowanceMs(this.recentSends, now());
   }
 
   private observeCastText(text: string) {
@@ -2882,7 +2907,7 @@ export class AutoLevelingEngine {
         await this.sendCommand(spec.cmd);
         return 'set';
       }
-      const answer = this.armCastWatch(spec);
+      const answer = this.armCastWatch(spec, this.castWindowMs()); // before the send, so the queue it counts is what is ahead of it
       await this.sendCommand(spec.cmd);
       const outcome = await answer;
       last = outcome;

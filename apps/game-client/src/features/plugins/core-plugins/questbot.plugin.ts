@@ -13,6 +13,8 @@
 //   pq debug        — toggle debug logging
 //   pq stats        — print session / all-time / per-area stats
 //   pq stats reset  — wipe all stored stats
+//   pq route list [filter] | show <id> | set <id> <cmd;cmd;…> | reset <id|all>
+//                   — edit the built-in routes; an edit overrides one route, reset goes back to the default
 
 import type { IPluginModule, PluginRuntimeApi } from '@shatteredarchive/types-client';
 import {
@@ -27,6 +29,17 @@ import {
   resetStats,
 } from './questbot-stats-idb';
 import { mayStartAutomation } from '../../emergencyStop/emergencyStop';
+import { persistPluginConfigPatch } from '../pluginConfigPersist';
+import { applyAreaOverrides, applyHallOverrides, buildRouteCatalog } from './questbot-routes';
+import {
+  isRouteCustomized,
+  parseRouteOverrides,
+  stringifyRouteOverrides,
+  validateCommands,
+  withRoute,
+  withoutRoute,
+  type RouteOverrides,
+} from '../routeOverrides';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -146,6 +159,14 @@ const PICKUP_PATTERNS = [
 
 type HomeKey = 'wargar' | 'thaxanos' | 'shadow' | 'darkonin' | 'verm';
 
+const HOME_LABELS: Record<HomeKey, string> = {
+  wargar: 'Wargar',
+  thaxanos: 'Thaxanos',
+  shadow: 'Shadow (New Thalos)',
+  darkonin: 'Darkonin',
+  verm: 'Verminasia',
+};
+
 type CharacterPaths = {
   quest_master: string[];
   to_quest_master: string[];
@@ -163,7 +184,38 @@ type CharacterPaths = {
 };
 
 const shadowHallFromRecall = ['s', 'e', 'e', 'e', 's', 's', 's', 's', 's', 's'];
-const eclipseTowerEntranceToResting = ['open west', 'w', 'u', 'enter orb'];
+// Eclipse Tower, west of the trail: the MIRROR leads to Chamber of Repose (the orb leads to the other hall, Chamber of Rest).
+const eclipseTowerEntranceToResting = ['open west', 'w', 'u', 'enter mirror'];
+// Chamber of Repose -> mirror -> Eclipse Tower -> down -> Gateway -> back out along the recall trail.
+const shadowHallExitToRecall = [
+  'enter mirror',
+  'd',
+  'open east',
+  'e',
+  'n',
+  'n',
+  'n',
+  'n',
+  'n',
+  'n',
+  'w',
+  'w',
+  'w',
+  'n',
+];
+// Recall (A Dusty Trail near a Stone Wall) -> Room of Holy Ceremony, walking: Dusty Trail Leading to Northern Gates, Northern Gates,
+// King's Way, the drawbridge, Palace Gates, Temple Courtyard, Temple of Darkness. Two gates are on the way (south of the trail's
+// end, and the drawbridge); each is sometimes open, sometimes shut, and `open` on an open one does no harm.
+const shadowQuestMasterFromRecall = ['s', 'open south', 's', 's', 's', 'open south', 's', 'w', 'n', 'n', 'nw'];
+// The same walk back: quest master -> recall room (the same two gates).
+const shadowQuestMasterToRecall = ['se', 's', 's', 'e', 'open north', 'n', 'n', 'n', 'open north', 'n', 'n'];
+// Quest master -> hall -> The Umbral Gateway, the portal room (its only walking exit is south).
+const shadowQuestMasterToPortalRoom = [
+  ...shadowQuestMasterToRecall,
+  ...shadowHallFromRecall,
+  ...eclipseTowerEntranceToResting,
+  'n',
+];
 const gemMerchantFromVermTaskMaster = ['e', 's', 's', 's', 's', 's', 'w', 'n'];
 const HOME_PATHS: Record<HomeKey, CharacterPaths> = {
   wargar: {
@@ -448,162 +500,22 @@ const HOME_PATHS: Record<HomeKey, CharacterPaths> = {
     gem_merchant: [],
   },
   shadow: {
-    quest_master: [
-      'open south',
-      's',
-      's',
-      'w',
-      'w',
-      'w',
-      's',
-      's',
-      's',
-      's',
-      's',
-      's',
-      'e',
-      'e',
-      'e',
-      's',
-      's',
-      'w',
-      's',
-      'e',
-      'e',
-      'n',
-      'n',
-      'n',
-      'w',
-    ],
+    quest_master: shadowQuestMasterFromRecall,
     to_quest_master: [
       'stand',
       'c fly',
       'c pass',
-      'enter orb',
-      'd',
-      'e',
-      'n',
-      'w',
-      'w',
-      'w',
-      'w',
-      'w',
-      'n',
-      'n',
-      'n',
-      'n',
-      'nw',
+      ...shadowHallExitToRecall,
+      ...shadowQuestMasterFromRecall,
       'pq request find',
     ],
     to_resting_room: [...shadowHallFromRecall, ...eclipseTowerEntranceToResting],
     rest_command: ['wear helm', 'land', 'rest blanket'],
-    justice_bind: [
-      'se',
-      's',
-      's',
-      's',
-      's',
-      'e',
-      'e',
-      'e',
-      'e',
-      'e',
-      's',
-      'w',
-      'u',
-      'enter orb',
-      's',
-      'd',
-      'enter ark',
-      'e',
-      'e',
-      'e',
-      'e',
-      'e',
-    ],
-    icewall_port: [
-      'se',
-      's',
-      's',
-      's',
-      's',
-      'e',
-      'e',
-      'e',
-      'e',
-      'e',
-      's',
-      'w',
-      'u',
-      'enter orb',
-      's',
-      'd',
-      'enter ice',
-    ],
-    alth_port: [
-      'se',
-      's',
-      's',
-      's',
-      's',
-      'e',
-      'e',
-      'e',
-      'e',
-      'e',
-      's',
-      'w',
-      'u',
-      'enter orb',
-      's',
-      'd',
-      'enter cove',
-      'se',
-      'ne',
-      'ne',
-      'n',
-      'n',
-      'e',
-    ],
-    alth_arena: [
-      'se',
-      's',
-      's',
-      's',
-      's',
-      'e',
-      'e',
-      'e',
-      'e',
-      'e',
-      's',
-      'w',
-      'u',
-      'enter orb',
-      's',
-      'd',
-      'enter gaming',
-      'enter portal',
-    ],
-    tropica_port: [
-      'se',
-      's',
-      's',
-      's',
-      's',
-      'e',
-      'e',
-      'e',
-      'e',
-      'e',
-      's',
-      'w',
-      'u',
-      'enter orb',
-      's',
-      'd',
-      'enter tropica',
-    ],
+    justice_bind: [...shadowQuestMasterToPortalRoom, 'enter ark', 'e', 'e', 'e', 'e', 'e'],
+    icewall_port: [...shadowQuestMasterToPortalRoom, 'enter ice'],
+    alth_port: [...shadowQuestMasterToPortalRoom, 'enter alth'],
+    alth_arena: [...shadowQuestMasterToPortalRoom, 'enter gaming', 'enter portal'],
+    tropica_port: [...shadowQuestMasterToPortalRoom, 'enter tropica'],
     succubus: ['c gate bloody nose'],
     gem_merchant: [...gemMerchantFromVermTaskMaster, 'buy blue'],
   },
@@ -1119,11 +1031,23 @@ function parseCustomAreas(raw: unknown): Record<string, QuestArea> {
   }
 }
 
+function getRouteOverrides(api: PluginRuntimeApi): RouteOverrides {
+  return parseRouteOverrides(api.getConfig().routeOverrides);
+}
+
 function getAreas(api: PluginRuntimeApi): Record<string, QuestArea> {
   const custom = parseCustomAreas(api.getConfig().customAreas);
-  // Custom entries override built-ins with the same name
-  return { ...QUEST_AREAS, ...custom };
+  // Edited built-in routes replace the defaults; custom entries override built-ins with the same name
+  return { ...applyAreaOverrides(QUEST_AREAS, getRouteOverrides(api)), ...custom };
 }
+
+/** Every built-in route with its default commands: what the config editor lists and `pq route` addresses. */
+const ROUTE_CATALOG = buildRouteCatalog(
+  Object.fromEntries(
+    (Object.keys(HOME_PATHS) as HomeKey[]).map((home) => [home, { label: HOME_LABELS[home], paths: HOME_PATHS[home] }]),
+  ),
+  QUEST_AREAS,
+);
 
 // ── State ─────────────────────────────────────────────────────────────────────
 
@@ -1215,9 +1139,98 @@ export function createQuestBotPlugin(): IPluginModule {
     }
   }
 
+  function saveRouteOverrides(api: PluginRuntimeApi, next: RouteOverrides): void {
+    const patch = { routeOverrides: stringifyRouteOverrides(next) };
+    api.updateConfig?.(patch);
+    persistPluginConfigPatch('questbot', patch);
+  }
+
+  /** `pq route list [filter] | show <id> | set <id> <cmd;cmd;…|none> | reset <id|all>` */
+  function handleRouteCommand(api: PluginRuntimeApi, args: string): void {
+    const say = (text: string) => api.writeTerminal?.(`{C[QuestBot] ${text}{x\n`);
+    const fail = (text: string) => api.writeTerminal?.(`{R[QuestBot] ${text}{x\n`);
+    const overrides = getRouteOverrides(api);
+    const [verb = '', ...restWords] = args.split(/\s+/).filter(Boolean);
+    const rest = args.slice(verb.length).trim();
+    const find = (id: string) => ROUTE_CATALOG.routes.find((r) => r.id.toLowerCase() === id.trim().toLowerCase());
+    const home = String(api.getConfig().homeLocation || 'wargar');
+    const shown = (commands: string[]) => (commands.length ? commands.join('; ') : '(no commands)');
+
+    if (verb === 'list') {
+      const filter = rest.toLowerCase();
+      const rows = ROUTE_CATALOG.routes.filter((r) =>
+        filter ? r.id.toLowerCase().includes(filter) : r.group === home,
+      );
+      if (!rows.length)
+        return fail(`No route matches "${rest}". Type pq route list with no filter for your hall's routes.`);
+      const limit = 60;
+      for (const r of rows.slice(0, limit)) {
+        const mark = isRouteCustomized(overrides, r.id) ? '{Y*{C' : ' ';
+        api.writeTerminal?.(`{C${mark} ${r.id}  ({W${r.label}{C){x\n`);
+      }
+      if (rows.length > limit) say(`… ${rows.length - limit} more: add a filter, e.g. pq route list shadow`);
+      return say(
+        filter
+          ? `${rows.length} route(s); * = edited`
+          : `Your hall's routes; * = edited. Filter to see others, e.g. pq route list area:`,
+      );
+    }
+
+    if (verb === 'show' || verb === 'set' || verb === 'reset') {
+      if (verb === 'reset' && rest.toLowerCase() === 'all') {
+        const n = Object.keys(overrides).length;
+        saveRouteOverrides(api, {});
+        return say(n ? `Reset ${n} edited route(s) to their defaults` : 'No routes were edited');
+      }
+      // an area id holds spaces ("area:gahboom hill:start"), so `set` takes the longest route id the text starts with
+      const lowered = rest.toLowerCase();
+      const route =
+        verb === 'set'
+          ? ROUTE_CATALOG.routes
+              .filter((r) => lowered === r.id.toLowerCase() || lowered.startsWith(`${r.id.toLowerCase()} `))
+              .sort((a, b) => b.id.length - a.id.length)[0]
+          : rest
+            ? find(rest)
+            : undefined;
+      if (!route)
+        return fail(
+          `Unknown route "${verb === 'set' ? (restWords[0] ?? '') : rest}". Type pq route list to see route ids.`,
+        );
+
+      if (verb === 'show') {
+        const edited = overrides[route.id];
+        say(`${route.id}: ${shown(edited ?? route.default)}`);
+        if (edited) say(`default: ${shown(route.default)}`);
+        return;
+      }
+      if (verb === 'reset') {
+        if (!isRouteCustomized(overrides, route.id)) return say(`${route.id} already follows the default`);
+        saveRouteOverrides(api, withoutRoute(overrides, route.id));
+        return say(`${route.id} reset to the default: ${shown(route.default)}`);
+      }
+      // set
+      const text = rest.slice(route.id.length).trim();
+      if (!text) return fail('Usage: pq route set <id> <command; command; …>   (use "none" for an empty route)');
+      const commands =
+        text.toLowerCase() === 'none'
+          ? []
+          : text
+              .split(';')
+              .map((c) => c.trim())
+              .filter(Boolean);
+      const checked = validateCommands(commands);
+      if (!checked.ok) return fail(`Not saved: ${checked.reason}`);
+      saveRouteOverrides(api, withRoute(overrides, route.id, checked.commands, route.default));
+      return say(`${route.id} set: ${shown(checked.commands)}`);
+    }
+
+    say('pq route list [filter] | show <id> | set <id> <cmd; cmd; …|none> | reset <id|all>');
+  }
+
   function getPaths(api: PluginRuntimeApi): CharacterPaths | null {
     const loc = (api.getConfig().homeLocation as HomeKey) || 'wargar';
-    return HOME_PATHS[loc] ?? null;
+    const defaults = HOME_PATHS[loc];
+    return defaults ? applyHallOverrides(loc, defaults, getRouteOverrides(api)) : null;
   }
 
   function debug(api: PluginRuntimeApi, msg: string): void {
@@ -1640,6 +1653,7 @@ export function createQuestBotPlugin(): IPluginModule {
         autoRestart: true,
         debug: false,
         customAreas: '[]',
+        routeOverrides: '{}',
         refreshCommand: 'cast refresh',
         eggQpThreshold: '0',
         eggContainer: '',
@@ -1650,13 +1664,7 @@ export function createQuestBotPlugin(): IPluginModule {
           type: 'select',
           label: 'Home location',
           description: 'Your clan hall. Determines which navigation paths are used to reach the quest master.',
-          options: [
-            { value: 'wargar', label: 'Wargar' },
-            { value: 'thaxanos', label: 'Thaxanos' },
-            { value: 'shadow', label: 'Shadow (New Thalos)' },
-            { value: 'darkonin', label: 'Darkonin' },
-            { value: 'verm', label: 'Verminasia' },
-          ],
+          options: Object.entries(HOME_LABELS).map(([value, label]) => ({ value, label })),
         },
         {
           key: 'beeContainer',
@@ -1725,6 +1733,16 @@ export function createQuestBotPlugin(): IPluginModule {
           description:
             'Container to put the egg into after buying (e.g. "shelf" or "pit"). Defaults to the gem pouch if left blank.',
           placeholder: 'shelf',
+        },
+        {
+          key: 'routeOverrides',
+          type: 'routes',
+          label: 'Routes',
+          description:
+            'The built-in routes are defaults. Edit one (one command per line) to correct it for your character; Reset puts the default back. Edits are saved per route, so routes you leave alone keep following updates. Also: pq route list / show / set / reset.',
+          groups: ROUTE_CATALOG.groups,
+          routes: ROUTE_CATALOG.routes,
+          focusGroupFrom: 'homeLocation',
         },
         {
           key: 'customAreas',
@@ -1830,7 +1848,9 @@ export function createQuestBotPlugin(): IPluginModule {
           return true;
         }
         if (!mayStartAutomation()) {
-          api.writeTerminal?.(`{Y[QuestBot] Not started: automation is stopped. Type pq start yourself, or resume.{x\n`);
+          api.writeTerminal?.(
+            `{Y[QuestBot] Not started: automation is stopped. Type pq start yourself, or resume.{x\n`,
+          );
           return true;
         }
         running = true;
@@ -1871,6 +1891,11 @@ export function createQuestBotPlugin(): IPluginModule {
         api.writeTerminal?.(
           `{C[QuestBot] running={W${running}{C state={W${state}{C item={W${item ?? '?'}{C area={W${questArea ?? '?'}{C room={W${questRoom ?? '?'}{x\n`,
         );
+        return true;
+      }
+
+      if (cmd === 'pq route' || cmd.startsWith('pq route ')) {
+        handleRouteCommand(api, input.trim().slice('pq route'.length).trim());
         return true;
       }
 

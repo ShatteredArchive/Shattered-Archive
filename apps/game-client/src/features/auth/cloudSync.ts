@@ -13,6 +13,7 @@ import type { InstalledPluginRecord } from '../../hooks/usePlugins';
 import type { LibraryNote, UserNote, LibraryBook } from '../library/library-types';
 import type { UserRecord } from '../autoleveling/autoleveling-user-data';
 import type { MapBackupDocument } from '../worldmap/sync/backup';
+import { CUSTOM_THEME_MAX_COUNT, type CustomTheme } from '../hudLayout/customThemeTypes';
 
 export type CloudSyncResult<T> =
   | { kind: 'ok'; data: T }
@@ -95,6 +96,28 @@ export function saveAutolevelUserData(records: UserRecord[]): Promise<CloudSyncR
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(records),
+  });
+}
+
+/**
+ * The most custom colour themes an account can store (`UserContentController` answers 400 above `CustomThemeRecords.MaxThemes`).
+ * Equal to the local cap CUSTOM_THEME_MAX_COUNT; checked before any upload so a refusal changes nothing in the cloud.
+ */
+export const CUSTOM_THEMES_MAX = CUSTOM_THEME_MAX_COUNT;
+
+/** The cloud copy is untrusted data: read it with `themesFromCloud` (customThemeMerge.ts), never use it as is. */
+export function loadCustomThemes(): Promise<CloudSyncResult<unknown[]>> {
+  return authedRequest('/api/user-content/themes');
+}
+
+export function saveCustomThemes(themes: readonly CustomTheme[]): Promise<CloudSyncResult<{ count: number }>> {
+  if (themes.length > CUSTOM_THEMES_MAX) {
+    return Promise.resolve({ kind: 'error', message: `too many themes: ${themes.length} is more than the account limit of ${CUSTOM_THEMES_MAX}` });
+  }
+  return authedRequest('/api/user-content/themes', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(themes),
   });
 }
 

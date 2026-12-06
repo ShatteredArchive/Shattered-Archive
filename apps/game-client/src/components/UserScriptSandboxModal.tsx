@@ -1559,7 +1559,7 @@ look`,
             ...(indentPx ? { paddingLeft: `${indentPx}px` } : {}),
             ...(isDragOverScript
               ? {
-                  outline: '1px dashed rgba(255,255,255,0.35)',
+                  outline: '1px dashed rgb(var(--sa-ui-tint-rgb, 255 255 255) / 0.35)',
                   outlineOffset: '-2px',
                 }
               : {}),
@@ -1663,9 +1663,9 @@ look`,
             opacity: 0.95,
             ...(isDragOverGroup
               ? {
-                  outline: '1px dashed rgba(255,255,255,0.35)',
+                  outline: '1px dashed rgb(var(--sa-ui-tint-rgb, 255 255 255) / 0.35)',
                   outlineOffset: '-2px',
-                  background: 'rgba(255,255,255,0.05)',
+                  background: 'rgb(var(--sa-ui-tint-rgb, 255 255 255) / 0.05)',
                 }
               : {}),
           }}
@@ -1823,7 +1823,7 @@ look`,
         ) : (
           <div className={styles.body}>
             <div className={styles.listPane}>
-              <div style={{ padding: 8, borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+              <div style={{ padding: 8, borderBottom: '1px solid rgb(var(--sa-ui-tint-rgb, 255 255 255) / 0.08)' }}>
                 <input
                   type="text"
                   value={scriptSearchQuery}
@@ -1834,8 +1834,8 @@ look`,
                     boxSizing: 'border-box',
                     padding: '6px 8px',
                     borderRadius: 4,
-                    border: '1px solid rgba(255,255,255,0.15)',
-                    background: 'rgba(0,0,0,0.2)',
+                    border: '1px solid rgb(var(--sa-ui-tint-rgb, 255 255 255) / 0.15)',
+                    background: 'rgb(var(--sa-ui-shade-rgb, 0 0 0) / 0.2)',
                     color: 'inherit',
                   }}
                 />

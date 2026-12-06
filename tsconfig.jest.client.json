@@ -5,7 +5,7 @@
     "moduleResolution": "node",
     "jsx": "react-jsx",
 
-    "lib": ["DOM", "ES2022"],
+    "lib": ["DOM", "DOM.Iterable", "ES2022"],
     "types": ["jest", "@testing-library/jest-dom"],
 
     "esModuleInterop": true,

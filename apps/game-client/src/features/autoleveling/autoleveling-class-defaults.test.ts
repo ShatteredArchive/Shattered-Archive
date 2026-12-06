@@ -1,7 +1,7 @@
 // apps/game-client/src/features/autoleveling/autoleveling-class-defaults.test.ts
 
 import type { AutoPilotAbility } from './autoleveling-content-types';
-import { BUFF_CATALOG } from './autoleveling-buff-catalog';
+import { BUFF_CATALOG, isStillUnverified } from './autoleveling-buff-catalog';
 import { findUnresolvedPlaceholder } from './autoleveling-command-text';
 import {
   DEFAULT_BUFF_LABELS,
@@ -55,12 +55,57 @@ describe('buffRowFromCatalog', () => {
     expect(entry.suggestVitalsGate!.pct).toBe(70);
   });
 
+  it('seeds Umbral Ward as an out-of-combat, affect-gated cast: the affect name the game sends (log of 2026-11-27) and no tick gate', () => {
+    const entry = BUFF_CATALOG.find((c) => c.label === 'Umbral Ward')!;
+    expect(buffRowFromCatalog(entry, { durationTicks: 24 })).toEqual({
+      label: 'Umbral Ward',
+      cmd: "cast 'umbral ward'",
+      affect: 'umbral ward',
+      combatState: 'out',
+    });
+  });
+
+  it('seeds Unholy Rapture as the bare skill command gated on its affect, not as a cast', () => {
+    expect(buffRowFromCatalog(BUFF_CATALOG.find((c) => c.label === 'Unholy Rapture')!)).toEqual({
+      label: 'Unholy Rapture',
+      cmd: 'unholy rapture',
+      affect: 'unholy rapture',
+    });
+  });
+
+  it('pairs each log-verified Shadowknight and illusion buff with its own affect, keeps labels and commands unique, and pre-fills none of them', () => {
+    const added = ['Umbral Ward', 'Dark Immunity', 'Dark Essence', 'Self Projection', 'Invisibility', 'Unholy Rapture', 'Protection Cold', 'Protection Fire'];
+    for (const label of added) {
+      const entry = BUFF_CATALOG.find((c) => c.label === label)!;
+      expect(entry.affect).toBe(label.toLowerCase());
+      expect(DEFAULT_BUFF_LABELS).not.toContain(label);
+    }
+    expect(new Set(BUFF_CATALOG.map((c) => c.label)).size).toBe(BUFF_CATALOG.length);
+    expect(new Set(BUFF_CATALOG.map((c) => c.cmd)).size).toBe(BUFF_CATALOG.length);
+  });
+
   it('gates an affect-less buff (berserk) on game ticks instead', () => {
     expect(buffRowFromCatalog(BUFF_CATALOG.find((c) => c.label === 'Berserk')!)).toEqual({
       label: 'Berserk',
       cmd: 'berserk',
       refreshTicks: DEFAULT_REFRESH_TICKS,
     });
+  });
+});
+
+describe('isStillUnverified', () => {
+  it('is true only for a flagged row whose command no catalog entry has', () => {
+    expect(isStillUnverified({ cmd: "cast 'mystery'", unverified: true })).toBe(true);
+    // flagged when it was a guess, verified since: the catalog knows the command (spacing and case aside)
+    expect(isStillUnverified({ cmd: "cast 'umbral ward'", unverified: true })).toBe(false);
+    expect(isStillUnverified({ cmd: "  CAST   'Umbral Ward' ", unverified: true })).toBe(false);
+    // a row nobody flagged is never reported
+    expect(isStillUnverified({ cmd: "cast 'mystery'" })).toBe(false);
+    expect(isStillUnverified({ cmd: "cast 'mystery'", unverified: false })).toBe(false);
+  });
+
+  it('treats a flagged row saved without a command as still unverified instead of throwing', () => {
+    expect(isStillUnverified({ cmd: undefined as unknown as string, unverified: true })).toBe(true);
   });
 });
 

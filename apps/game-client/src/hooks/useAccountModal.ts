@@ -15,6 +15,7 @@ import { describeLoadResult, planCloudLoad, savesThatWouldErase } from '../featu
 import { PLUGINS_STORAGE_KEY, writeInstalledPlugins, type InstalledPluginRecord } from './usePlugins';
 import { saveLibraryToCloud, loadLibraryFromCloud } from '../features/library/librarySync';
 import { exportAll as exportAutolevelUserData, importRecords as importAutolevelUserData } from '../features/autoleveling/autoleveling-user-data';
+import { loadThemesFromCloud, prepareThemesForSave } from '../features/hudLayout/customThemeSync';
 
 interface UseAccountModalOptions {
   isOpen: boolean;
@@ -106,17 +107,20 @@ export function useAccountModal({ isOpen, connectionId }: UseAccountModalOptions
       // cloud copy. Look at the cloud first and ask before that can happen.
       // The auto-leveling records are read too, for a different reason: that upload replaces the whole cloud
       // collection, so a device that never loaded (the phone, say) would wipe the other device's edits.
-      const [cloudScripts, cloudPlugins, cloudGlobals, cloudAutolevel] = await Promise.all([
+      // The custom themes are read for the same reason: the upload replaces the cloud collection, so they are merged first.
+      const [cloudScripts, cloudPlugins, cloudGlobals, cloudAutolevel, cloudThemes] = await Promise.all([
         cloudSync.loadScripts(),
         cloudSync.loadPluginConfigs(),
         cloudSync.loadGlobalScripts(),
         cloudSync.loadAutolevelUserData(),
+        cloudSync.loadCustomThemes(),
       ]);
       if (
         cloudScripts.kind === 'unauthenticated' ||
         cloudPlugins.kind === 'unauthenticated' ||
         cloudGlobals.kind === 'unauthenticated' ||
-        cloudAutolevel.kind === 'unauthenticated'
+        cloudAutolevel.kind === 'unauthenticated' ||
+        cloudThemes.kind === 'unauthenticated'
       ) {
         setIsLoggedIn(false);
         setStatus({ kind: 'err', text: 'Your session expired — please log in again.' });
@@ -127,9 +131,10 @@ export function useAccountModal({ isOpen, connectionId }: UseAccountModalOptions
         cloudScripts.kind === 'error' ||
         cloudPlugins.kind === 'error' ||
         cloudGlobals.kind === 'error' ||
-        cloudAutolevel.kind === 'error'
+        cloudAutolevel.kind === 'error' ||
+        cloudThemes.kind === 'error'
       ) {
-        const failed = [cloudScripts, cloudPlugins, cloudGlobals, cloudAutolevel].find((r) => r.kind === 'error');
+        const failed = [cloudScripts, cloudPlugins, cloudGlobals, cloudAutolevel, cloudThemes].find((r) => r.kind === 'error');
         setStatus({
           kind: 'err',
           text: `Save stopped: could not check what is already in the cloud (${failed?.kind === 'error' ? failed.message : 'error'}).`,
@@ -175,12 +180,20 @@ export function useAccountModal({ isOpen, connectionId }: UseAccountModalOptions
         return;
       }
 
-      const [scriptsResult, pluginsResult, globalsResult, libraryResult, autolevelResult] = await Promise.all([
+      // Same rule for the themes: merge the cloud copy into this device, then upload the union (never fewer than either side had).
+      const themePlan = prepareThemesForSave(cloudThemes.data);
+      if (themePlan.kind === 'stop') {
+        setStatus({ kind: 'err', text: themePlan.message });
+        return;
+      }
+
+      const [scriptsResult, pluginsResult, globalsResult, libraryResult, autolevelResult, themesResult] = await Promise.all([
         cloudSync.saveScripts(scripts),
         cloudSync.savePluginConfigs(plugins),
         cloudSync.saveGlobalScripts(normalizeGlobalBuckets(globals)),
         saveLibraryToCloud(connectionId),
         cloudSync.saveAutolevelUserData(autolevelRecords),
+        themePlan.kind === 'ready' ? cloudSync.saveCustomThemes(themePlan.themes) : Promise.resolve(null),
       ]);
 
       if (
@@ -188,7 +201,8 @@ export function useAccountModal({ isOpen, connectionId }: UseAccountModalOptions
         pluginsResult.kind === 'unauthenticated' ||
         globalsResult.kind === 'unauthenticated' ||
         libraryResult.kind === 'unauthenticated' ||
-        autolevelResult.kind === 'unauthenticated'
+        autolevelResult.kind === 'unauthenticated' ||
+        themesResult?.kind === 'unauthenticated'
       ) {
         setIsLoggedIn(false);
         setStatus({ kind: 'err', text: 'Your session expired — please log in again.' });
@@ -214,16 +228,24 @@ export function useAccountModal({ isOpen, connectionId }: UseAccountModalOptions
         setStatus({ kind: 'err', text: `Save failed (auto-leveling data): ${autolevelResult.message}` });
         return;
       }
+      if (themesResult?.kind === 'error') {
+        setStatus({ kind: 'err', text: `Save failed (custom themes): ${themesResult.message}` });
+        return;
+      }
 
       const lib = libraryResult.data;
       // The server omits `count` when it is 0 (it answers `{}`), so a missing count is zero.
       const n = (r: { count?: number } | undefined) => r?.count ?? 0;
+      const themeCount = themesResult?.kind === 'ok' ? n(themesResult.data) : 0;
+      // said only when there are themes, or when they were left out because this browser would not let the client read them
+      const themesText = themeCount > 0 ? `${themeCount} custom theme(s), ` : '';
+      const skippedText = themePlan.kind === 'skip' ? ' Custom themes were left out: this browser would not let the client read its saved themes.' : '';
       setStatus({
         kind: 'ok',
         text:
           `Saved ${n(scriptsResult.data)} script(s), ${n(pluginsResult.data)} plugin config(s), ` +
           `${n(globalsResult.data)} global-script set(s), ${lib.parchment} parchment / ${lib.notes} note(s) / ` +
-          `${lib.books} book(s), and ${n(autolevelResult.data)} auto-leveling record(s) to the cloud.`,
+          `${lib.books} book(s), ${themesText}and ${n(autolevelResult.data)} auto-leveling record(s) to the cloud.${skippedText}`,
       });
     } finally {
       setBusy(false);
@@ -235,18 +257,20 @@ export function useAccountModal({ isOpen, connectionId }: UseAccountModalOptions
     setStatus({ kind: 'info', text: 'Checking what is saved in the cloud…' });
     try {
       // Fetch first, change nothing yet: the confirm below names what will be replaced.
-      const [scriptsResult, pluginsResult, globalsResult, autolevelResult] = await Promise.all([
+      const [scriptsResult, pluginsResult, globalsResult, autolevelResult, themesResult] = await Promise.all([
         cloudSync.loadScripts(),
         cloudSync.loadPluginConfigs(),
         cloudSync.loadGlobalScripts(),
         cloudSync.loadAutolevelUserData(),
+        cloudSync.loadCustomThemes(),
       ]);
 
       if (
         scriptsResult.kind === 'unauthenticated' ||
         pluginsResult.kind === 'unauthenticated' ||
         globalsResult.kind === 'unauthenticated' ||
-        autolevelResult.kind === 'unauthenticated'
+        autolevelResult.kind === 'unauthenticated' ||
+        themesResult.kind === 'unauthenticated'
       ) {
         setIsLoggedIn(false);
         setStatus({ kind: 'err', text: 'Your session expired — please log in again.' });
@@ -266,6 +290,10 @@ export function useAccountModal({ isOpen, connectionId }: UseAccountModalOptions
       }
       if (autolevelResult.kind === 'error') {
         setStatus({ kind: 'err', text: `Load failed (auto-leveling data): ${autolevelResult.message}` });
+        return;
+      }
+      if (themesResult.kind === 'error') {
+        setStatus({ kind: 'err', text: `Load failed (custom themes): ${themesResult.message}` });
         return;
       }
 
@@ -313,6 +341,9 @@ export function useAccountModal({ isOpen, connectionId }: UseAccountModalOptions
       const autolevelRecords = Array.isArray(autolevelResult.data) ? autolevelResult.data : [];
       await importAutolevelUserData(autolevelRecords);
 
+      // Custom themes are merged, never replaced (the newest copy of each wins) and apply at once: they need no reload.
+      const themesLoad = loadThemesFromCloud(themesResult.data);
+
       // Library writings are merge-only and written to IndexedDB by the call itself, so
       // they run after the confirm — a cancelled load must not have touched anything.
       const libraryResult = await loadLibraryFromCloud(connectionId);
@@ -340,7 +371,7 @@ export function useAccountModal({ isOpen, connectionId }: UseAccountModalOptions
         },
         localScripts.length,
       );
-      setStatus({ kind: result.changed ? 'ok' : 'info', text: result.text });
+      setStatus({ kind: result.changed || themesLoad.changed ? 'ok' : 'info', text: themesLoad.text ? `${result.text} ${themesLoad.text}` : result.text });
 
       // Reload only when something was applied: the user script runtime and the IndexedDB
       // hooks pick the new data up on a fresh start. Delayed so the result can be read.

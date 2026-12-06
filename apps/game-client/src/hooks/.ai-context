@@ -7,3 +7,5 @@ Testing useAccountModal: jsdom cannot reload the page, so useAccountModal.test.t
 useCharData compares each packet with the previous state (sameFields) and keeps the old object when nothing changed, so an unchanged char_data packet does not re-render HUD consumers; charDataStore is still updated on every packet. Tests count COMMITTED renders (React may call a component once more before bailing out).
 
 useOpponentStatus is mounted once per HUD consumer (classic StatusBlock, CompactVitalsRow, CompactWidgetSlot), so its staleness clock (setNow every 200 ms) runs only while an enemy line is inside ENEMY_STALE_MS and clears itself when stale; an always-on clock re-rendered every enemy bar 5x/s while idle. Its ts/label/pct handling for event:fighting:opponent is unchanged, and useOpponentStatus.test.ts counts renders to guard the idle case.
+
+useTerminal now also listens to `shatteredarchive:terminal-colors-changed` (features/terminal/terminalColors.ts) and sets xterm `options.theme` on the open terminal; the listener is removed in the same cleanup that disposes the terminal. Test: useTerminal.test.tsx mocks xterm and the font loader.

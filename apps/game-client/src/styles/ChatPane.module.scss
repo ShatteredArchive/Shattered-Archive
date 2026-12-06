@@ -43,7 +43,7 @@ $unread-dot: #ff5252;
   overflow-y: hidden;
 
   scrollbar-width: thin;
-  scrollbar-color: #444 #141414;
+  scrollbar-color: var(--sa-ui-border, #444) var(--sa-ui-bg, #141414);
 }
 
 .chatPills::-webkit-scrollbar {
@@ -51,11 +51,11 @@ $unread-dot: #ff5252;
 }
 
 .chatPills::-webkit-scrollbar-track {
-  background: #141414;
+  background: var(--sa-ui-bg, #141414);
 }
 
 .chatPills::-webkit-scrollbar-thumb {
-  background: #444;
+  background: var(--sa-ui-surface3, #444);
   border-radius: 4px;
 }
 
@@ -90,9 +90,9 @@ $unread-dot: #ff5252;
 
   padding: 3px 10px;
   border-radius: 3px;
-  background: #141414;
+  background: var(--sa-ui-bg, #141414);
 
-  color: #b8b8b8;
+  color: var(--sa-ui-text, #b8b8b8);
   font-size: 0.75rem;
   font-family: inherit;
   cursor: pointer;
@@ -105,14 +105,14 @@ $unread-dot: #ff5252;
 }
 
 .chatPill:hover {
-  background: #1f1f1f;
-  color: #e0e0e0;
+  background: var(--sa-ui-surface2, #1f1f1f);
+  color: var(--sa-ui-text, #e0e0e0);
 }
 
 .chatPillActive {
-  background: #181818;
-  color: #ffffff;
-  border-color: #232323;
+  background: var(--sa-ui-surface1, #181818);
+  color: var(--sa-ui-text, #ffffff);
+  border-color: var(--sa-ui-borderSubtle, #232323);
 }
 
 .chatPill:focus-visible {
@@ -173,11 +173,11 @@ $unread-dot: #ff5252;
   appearance: none;
   -webkit-appearance: none;
 
-  border: 1px solid #232323;
+  border: 1px solid var(--sa-ui-borderSubtle, #232323);
   border-radius: 3px;
-  background: #141414;
+  background: var(--sa-ui-bg, #141414);
 
-  color: #cfcfcf;
+  color: var(--sa-ui-text, #cfcfcf);
   font-size: 0.75rem;
   cursor: pointer;
 
@@ -188,8 +188,8 @@ $unread-dot: #ff5252;
 }
 
 .chatGearButton:hover {
-  background: #1f1f1f;
-  color: #ffffff;
+  background: var(--sa-ui-surface2, #1f1f1f);
+  color: var(--sa-ui-text, #ffffff);
 }
 
 .chatGearButton:focus-visible {
@@ -231,7 +231,7 @@ $unread-dot: #ff5252;
 
   /* match other panel scrollbars */
   scrollbar-width: thin;
-  scrollbar-color: #444 #181818;
+  scrollbar-color: var(--sa-ui-border, #444) var(--sa-ui-surface1, #181818);
 }
 
 .chatScroll::-webkit-scrollbar {
@@ -239,11 +239,11 @@ $unread-dot: #ff5252;
 }
 
 .chatScroll::-webkit-scrollbar-track {
-  background: #181818;
+  background: var(--sa-ui-surface1, #181818);
 }
 
 .chatScroll::-webkit-scrollbar-thumb {
-  background: #444;
+  background: var(--sa-ui-surface3, #444);
   border-radius: 4px;
 }
 
@@ -252,18 +252,18 @@ $unread-dot: #ff5252;
 }
 
 .chatBubble {
-  background: #2a2a2a;
+  background: var(--sa-ui-surface2, #2a2a2a);
   border-radius: 3px;
   padding: 4px 8px;
   font-size: 0.78rem;
-  color: #e0e0e0;
+  color: var(--sa-ui-text, #e0e0e0);
   white-space: pre-wrap;
 }
 
 /* empty / placeholder state */
 .chatEmpty {
   font-size: 0.75rem;
-  color: #777;
+  color: var(--sa-ui-textMuted, #777);
   padding: 4px 6px;
 }
 
@@ -275,14 +275,14 @@ $unread-dot: #ff5252;
 
   padding: 3px 10px;
   border-radius: 4px;
-  border: 1px solid #444;
+  border: 1px solid var(--sa-ui-border, #444);
 
-  background: #202020;
-  color: #f0f0f0;
+  background: var(--sa-ui-surface2, #202020);
+  color: var(--sa-ui-text, #f0f0f0);
   font-size: 0.75rem;
   cursor: pointer;
 
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 2px 6px rgb(var(--sa-ui-shade-rgb, 0 0 0) / 0.6);
   opacity: 0.95;
 
   transition:
@@ -291,7 +291,7 @@ $unread-dot: #ff5252;
 }
 
 .chatJumpToLive:hover {
-  background: #2b2b2b;
+  background: var(--sa-ui-surface2, #2b2b2b);
   transform: translateY(-1px);
 }
 
@@ -319,18 +319,18 @@ $unread-dot: #ff5252;
 
   overflow-y: auto;
 
-  background: #141414;
-  border: 1px solid #232323;
+  background: var(--sa-ui-bg, #141414);
+  border: 1px solid var(--sa-ui-borderSubtle, #232323);
   border-radius: 3px;
 
   padding: 8px;
   box-sizing: border-box;
 
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 6px 18px rgb(var(--sa-ui-shade-rgb, 0 0 0) / 0.65);
 
   /* match other panel scrollbars */
   scrollbar-width: thin;
-  scrollbar-color: #444 #181818;
+  scrollbar-color: var(--sa-ui-border, #444) var(--sa-ui-surface1, #181818);
 }
 
 .chatMenu::-webkit-scrollbar {
@@ -338,11 +338,11 @@ $unread-dot: #ff5252;
 }
 
 .chatMenu::-webkit-scrollbar-track {
-  background: #181818;
+  background: var(--sa-ui-surface1, #181818);
 }
 
 .chatMenu::-webkit-scrollbar-thumb {
-  background: #444;
+  background: var(--sa-ui-surface3, #444);
   border-radius: 4px;
 }
 
@@ -352,7 +352,7 @@ $unread-dot: #ff5252;
   gap: 8px;
 
   font-size: 0.75rem;
-  color: #d6d6d6;
+  color: var(--sa-ui-text, #d6d6d6);
 
   padding: 3px 2px;
 
@@ -362,14 +362,14 @@ $unread-dot: #ff5252;
 
   /* a disabled row stays readable (WCAG AA against the #141414 menu) */
   input:disabled + span {
-    color: #8a8a8a;
+    color: var(--sa-ui-textMuted, #8a8a8a);
   }
 }
 
 /* Why a row is disabled, under it and lined up with its label */
 .chatMenuHint {
   font-size: 0.7rem;
-  color: #9a9a9a;
+  color: var(--sa-ui-textMuted, #9a9a9a);
   padding: 0 2px 4px 22px;
 }
 
@@ -383,12 +383,12 @@ $unread-dot: #ff5252;
 
 .chatMenuDivider {
   height: 1px;
-  background: #232323;
+  background: var(--sa-ui-surface2, #232323);
   margin: 6px 0;
 }
 
 .chatMenuSectionTitle {
   font-size: 0.72rem;
-  color: #9a9a9a;
+  color: var(--sa-ui-textMuted, #9a9a9a);
   margin: 0 0 4px 0;
 }

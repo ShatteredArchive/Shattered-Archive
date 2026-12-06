@@ -27,20 +27,20 @@
 }
 
 .compassBtn {
-  background: #1a1a1a;
-  border: 1px solid #333;
+  background: var(--sa-ui-surface1, #1a1a1a);
+  border: 1px solid var(--sa-ui-border, #333);
   border-radius: 4px;
   font-size: 0.8rem;
-  color: #aaa;
+  color: var(--sa-ui-textMuted, #aaa);
   padding: 4px 0;
   text-align: center;
   cursor: default;
 }
 
 .compassBtnAvailable {
-  color: #fff;
-  border-color: #8bc34a;
-  box-shadow: 0 0 4px rgba(139, 195, 74, 0.7);
+  color: var(--sa-ui-text, #fff);
+  border-color: var(--sa-ui-accent, #8bc34a);
+  box-shadow: 0 0 4px rgb(var(--sa-ui-accent-rgb, 139 195 74) / 0.7);
   cursor: pointer;
 }
 
@@ -52,10 +52,10 @@
 
 .compassCenterBtn {
   flex: 1;
-  background: #1a1a1a;
-  border: 1px solid #333;
+  background: var(--sa-ui-surface1, #1a1a1a);
+  border: 1px solid var(--sa-ui-border, #333);
   font-size: 0.75rem;
-  color: #aaa;
+  color: var(--sa-ui-textMuted, #aaa);
   padding: 0;
   cursor: default;
 }
@@ -101,13 +101,13 @@
 
     padding: 6px 0;
 
-    background: #1a1a1a;
-    border: 1px solid #333;
+    background: var(--sa-ui-surface1, #1a1a1a);
+    border: 1px solid var(--sa-ui-border, #333);
     border-radius: 4px;
 
     font-size: 0.7rem;
     line-height: 1;
-    color: #aaa;
+    color: var(--sa-ui-textMuted, #aaa);
     text-align: center;
     cursor: default;
 
@@ -115,9 +115,9 @@
   }
 
   .mobileWideBtnAvailable {
-    color: #fff;
-    border-color: #8bc34a;
-    box-shadow: 0 0 3px rgba(139, 195, 74, 0.7);
+    color: var(--sa-ui-text, #fff);
+    border-color: var(--sa-ui-accent, #8bc34a);
+    box-shadow: 0 0 3px rgb(var(--sa-ui-accent-rgb, 139 195 74) / 0.7);
   }
 
   .mobileWideBtnDisabled {

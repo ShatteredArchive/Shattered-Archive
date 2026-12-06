@@ -3,8 +3,9 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { CompactLayoutShellNarrow } from './CompactLayoutShellNarrow';
 
+let mockIdentity: { characterName: string; className?: string } = { characterName: 'Aria' };
 jest.mock('../../hooks/useCharacterIdentity', () => ({
-  useCharacterIdentity: () => ({ characterName: 'Aria' }),
+  useCharacterIdentity: () => mockIdentity,
 }));
 jest.mock('./CompactVitalsRow', () => ({ CompactVitalsRow: () => <div>vitals-row</div> }));
 jest.mock('./CompactRoomRow', () => ({ CompactRoomRow: () => <div>room-row</div> }));
@@ -53,8 +54,42 @@ describe('CompactLayoutShellNarrow', () => {
     expect(screen.queryByText('chat-pane')).not.toBeInTheDocument();
   });
 
-  it('shows the Slate & Amber footer label', () => {
+  it('returns to the Chat tab from Affects, hiding the Affects block again', () => {
+    render(<CompactLayoutShellNarrow {...baseProps} />);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Affects' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Chat' }));
+
+    expect(screen.getByText('chat-pane')).toBeInTheDocument();
+    expect(screen.queryByText('affects-block')).not.toBeInTheDocument();
+  });
+
+  it('shows the Slate & Amber footer label when no theme label is passed', () => {
     render(<CompactLayoutShellNarrow {...baseProps} />);
     expect(screen.getByText('Slate & Amber')).toBeInTheDocument();
+  });
+
+  it('shows the label of the theme in use, not Slate & Amber, when one is passed', () => {
+    render(<CompactLayoutShellNarrow {...baseProps} themeLabel="Level 9" />);
+    expect(screen.getByText('Level 9')).toBeInTheDocument();
+    expect(screen.queryByText('Slate & Amber')).not.toBeInTheDocument();
+  });
+
+  describe('terminal panel title', () => {
+    afterEach(() => {
+      mockIdentity = { characterName: 'Aria' };
+    });
+
+    it('puts the class icon before the character name when the class has one', () => {
+      mockIdentity = { characterName: 'Aria', className: 'Warrior' };
+      render(<CompactLayoutShellNarrow {...baseProps} />);
+      expect(screen.getByText('⚔️ Aria')).toBeInTheDocument();
+    });
+
+    it('shows the plain character name when neither class nor race has an icon', () => {
+      mockIdentity = { characterName: 'Aria', className: 'Unlisted class' };
+      render(<CompactLayoutShellNarrow {...baseProps} />);
+      expect(screen.getByText('Aria')).toBeInTheDocument();
+    });
   });
 });

@@ -83,6 +83,18 @@ describe('what arrives from the cloud is checked field by field (L27)', () => {
     expect(rec?.data).toEqual([{ label: 'x', cmd: 'y' }]);
   });
 
+  it('recastAtTicks is kept for a whole number from 0 to 999 and dropped from the row otherwise', () => {
+    const read = (recastAtTicks: unknown) => normalizeRecord({ id: 'b', kind: 'buff', areaSlug: 'a', updatedAt: 1, data: [{ label: 'x', cmd: 'y', recastAtTicks }] })?.data;
+    for (const ok of [0, 1, 999]) expect(read(ok)).toEqual([{ label: 'x', cmd: 'y', recastAtTicks: ok }]);
+    for (const bad of [-1, 1000, 1.5, '2', null, NaN]) expect(read(bad)).toEqual([{ label: 'x', cmd: 'y' }]);
+  });
+
+  it('a buff delay (lagSec) is kept when it is a number from 0 to 60, 0 included, and dropped from the row otherwise', () => {
+    const read = (lagSec: unknown) => normalizeRecord({ id: 'b', kind: 'buff', areaSlug: 'a', updatedAt: 1, data: [{ label: 'x', cmd: 'y', lagSec }] })?.data;
+    for (const ok of [0, 0.5, 3.1, 60]) expect(read(ok)).toEqual([{ label: 'x', cmd: 'y', lagSec: ok }]);
+    for (const bad of [-1, 61, NaN, Infinity, '3', null, true, {}]) expect(read(bad)).toEqual([{ label: 'x', cmd: 'y' }]);
+  });
+
   it('every band floor and both directions are accepted', () => {
     for (const band of [0, 15, 30, 50, 75, 90, 100]) {
       for (const op of ['above', 'below'] as const) {
@@ -122,12 +134,13 @@ describe('buffRowForGate keeps every field that is not specific to the old mode 
     moreConditions: [{ kind: 'vitals', stat: 'hp', op: 'below', pct: 60 }],
     conditionMatch: 'any',
     recastAtTicks: 2,
+    lagSec: 3.1,
   };
   const MODE_FIELDS = ['affect', 'refreshTicks', 'inCombatCmd', 'holdNearLevel', 'recastAtTicks'] as const;
   const COMMON = (Object.keys(FULL) as (keyof BuffRow)[]).filter((k) => !(MODE_FIELDS as readonly string[]).includes(k));
 
   it('there are common fields to check', () => {
-    expect(COMMON.length).toBe(11);
+    expect(COMMON.length).toBe(12);
   });
 
   it.each([
@@ -235,6 +248,37 @@ describe('the wizard config carries the options to the engine actions', () => {
     const all = [...cfg.steps.start.pre, ...cfg.steps.fight.exec];
     expect(all.map((a) => a.kind)).toEqual(['send_every_ticks', 'send', 'send', 'send_cooldown']);
     for (const a of all) expect(a).toMatchObject(gates);
+  });
+
+  it('a recast duration reaches the affect action as atTicks, 0 included, and is absent otherwise', () => {
+    const cfg = draftToConfig(
+      draft({
+        buffs: [
+          { label: 'A', cmd: "cast 'a'", affect: 'a', recastAtTicks: 0 },
+          { label: 'B', cmd: "cast 'b'", affect: 'b', recastAtTicks: 3 },
+          { label: 'C', cmd: "cast 'c'", affect: 'c' },
+        ],
+      }),
+    );
+    expect(cfg.steps.start.pre.map((a) => (a as { atTicks?: number }).atTicks)).toEqual([0, 3, undefined]);
+    expect(cfg.steps.start.pre[2]).not.toHaveProperty('atTicks');
+  });
+
+  it('a buff delay reaches the engine action of every buff kind, 0 included, and is absent when the row has none', () => {
+    const cfg = draftToConfig(
+      draft({
+        buffs: [
+          { label: 'Haste', cmd: "cast 'haste'", affect: 'haste', lagSec: 2.4 },
+          { label: 'Berserk', cmd: 'berserk', refreshTicks: 3, lagSec: 0 },
+          { label: 'Dark Heal', cmd: "cast 'dark heal'", lagSec: 1.5 },
+          { label: 'Armor', cmd: "cast 'armor'", affect: 'armor' },
+        ],
+      }),
+    );
+    const pre = cfg.steps.start.pre;
+    expect(pre.map((a) => a.kind)).toEqual(['if_affect_missing', 'send_every_ticks', 'send', 'if_affect_missing']);
+    expect(pre.map((a) => (a as { lagSec?: number }).lagSec)).toEqual([2.4, 0, 1.5, undefined]);
+    expect(pre[3]).not.toHaveProperty('lagSec');
   });
 
   it('a critical buff carries a switched-off retry', () => {

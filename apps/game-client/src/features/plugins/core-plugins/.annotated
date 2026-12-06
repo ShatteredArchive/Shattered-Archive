@@ -141,8 +141,14 @@ Purpose: (invariant) a close forgets every `gr` check, whois and unconfirmed `gr
 /questbot.plugin.ts (dropped connection)
 Purpose: (relation) `pq stop` and a close share stopBot(); the close also clears lastIsFighting so the first fight of the next session counts. Test: questbot.plugin.drop.test.ts.
 
+/questbot.plugin.ts (Shadow hall paths)
+Purpose: (gotcha) the Eclipse Tower has two portals: `enter mirror` leads to Chamber of Repose (the Shadow hall), `enter orb` to Chamber of Rest (another hall). Every Shadow path goes through the mirror, then `n` to The Umbral Gateway (portal room, only exit south). Gates are always there but shut on some visits: the walks say `open <dir>` before them (Northern Gates, the drawbridge, the tower portcullis). The port paths start at the quest master room and walk back to the recall room first. Test: questbot.plugin.shadowPaths.test.ts. Same arrays live in shatteredarchive-mobile dsl-client/features/scripts/plugins/questbot.plugin.ts: change both.
+
 /respell.plugin.ts (dropped connection)
 Purpose: (decision) a close forgets the last affect list and the recast spacing (owner, 2026-11-26): a spell that wore off while disconnected is NOT recast, which also keeps one character’s spells off the next.
 
 /senderClasses.test.ts
 Purpose: Every core plugin that sends commands must be listed here with how it treats the emergency stop (job, automatic, own-command, reaction); a new sender fails this test until it is classified and, for a job or automatic one, connected.
+
+/questbot-routes.ts
+Purpose: Route ids are the override keys saved in the quest bot's routeOverrides setting (home:key, area:<name>:start, area:<name>:room:<room>); area names contain spaces and colons, so parseRouteId and the longest-id match in pq route set must stay in step. Renaming a path key or an area orphans a user's saved edit (it is then ignored, not an error). Tests: questbot-routes.test.ts, questbot.plugin.routes.test.ts.

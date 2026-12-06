@@ -1,0 +1,69 @@
+{
+  "_comment": "The 16 ANSI colours ansi-to-html writes inline (utils-client/src/ansi-to-html.ts, the xterm default palette) and the darker colour each takes on a LIGHT theme in the opponent label and the chat (plan amendment A36, edge case E24). Same hue, lower lightness, each at least 4.5 to 1 on every surface of every light palette (themeAnsiLight.test.ts). The terminal is not touched: it stays black in every theme.",
+  "colors": [
+    {
+      "from": "#2e3436",
+      "light": "#2e3436"
+    },
+    {
+      "from": "#cc0000",
+      "light": "#850000"
+    },
+    {
+      "from": "#4e9a06",
+      "light": "#244703"
+    },
+    {
+      "from": "#c4a000",
+      "light": "#4c3e00"
+    },
+    {
+      "from": "#3465a4",
+      "light": "#214068"
+    },
+    {
+      "from": "#75507b",
+      "light": "#4f3653"
+    },
+    {
+      "from": "#06989a",
+      "light": "#034647"
+    },
+    {
+      "from": "#d3d7cf",
+      "light": "#3b4136"
+    },
+    {
+      "from": "#555753",
+      "light": "#3d3e3b"
+    },
+    {
+      "from": "#ef2929",
+      "light": "#820a0a"
+    },
+    {
+      "from": "#8ae234",
+      "light": "#28470a"
+    },
+    {
+      "from": "#fce94f",
+      "light": "#463e01"
+    },
+    {
+      "from": "#729fcf",
+      "light": "#214061"
+    },
+    {
+      "from": "#ad7fa8",
+      "light": "#533550"
+    },
+    {
+      "from": "#34e2e2",
+      "light": "#0a4545"
+    },
+    {
+      "from": "#eeeeec",
+      "light": "#3f3f38"
+    }
+  ]
+}

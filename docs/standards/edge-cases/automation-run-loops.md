@@ -96,3 +96,10 @@ applies-when: "autopilot, auto-leveling engine, run loop, round loop, backstop t
 - Required behaviour: a fight with no engage enters through its own path that sets the same state the engage path sets and clears it at the end. The engage path checks the live fighting flag before it sends.
 - Verify: tests where a fight begins from GMCP with no engage (the rows run and no `kill` is sent), where a stale target's death line does not end the new fight, and where `{name}` is dropped from a row.
 - Origin: 2026-12-02_autopilot-auto-assist-mode
+
+### RUNLOOP-14 A setting or a detected line starts a sender by itself
+- Applies when: a toggle, or a recognised game line, enables or sets up a feature that sends game commands (guidance that can also walk, a quest helper, a macro).
+- Edge case: turning on "guide me" or reading a quest line also starts the walk, so the character moves with no click or typed command from the player, and the emergency stop has nothing to hold back.
+- Required behaviour: the setting or the line may set up guidance (a destination, a highlight); starting to send needs the player's own click or typed command, and goes through the job's start path that asks `mayStartAutomation()`.
+- Verify: a test that turns the setting on, feeds the trigger line, and asserts nothing was handed to the send event; a second test that the explicit start sends.
+- Origin: 2026-12-05_goal-route-navigation-on-the-map

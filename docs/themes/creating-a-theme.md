@@ -6,6 +6,15 @@ Read [gotchas.md](./gotchas.md) too, or at minimum skim its headings — most of
 it is "we tried the obvious thing and it broke in a way that isn't obvious
 until it does."
 
+## Two routes
+
+- **A colour theme on the compact layout (the usual case).** Add a palette to `themePalettes.json`, run the
+  generator, add one line to the registry. No shell, no stylesheet to write by hand: the ten generated themes
+  (Level 9 to Jungle Fever) are built this way. Follow
+  [tokens-and-palettes.md](./tokens-and-palettes.md#adding-a-theme-from-a-palette); the rest of this page is background for it.
+- **A theme with its own layout or a hand-written skin.** Sections 1 to 3 below: your own shell component(s), a gated
+  `.theme.scss`, and a registry entry. Slate & Amber and Default are built this way.
+
 ## 1. The contract
 
 Every theme is an entry in `THEME_REGISTRY`
@@ -21,7 +30,9 @@ export interface ThemeDefinition {
   NarrowShellComponent?: React.LazyExoticComponent<React.ComponentType<HudShellBaseProps>>;
   /** Width at/below which NarrowShellComponent (or the fallback) applies. Defaults to 900. */
   narrowBreakpoint?: number;
-  /** Applies this theme's visual skin. Called whenever it becomes active. */
+  /** The terminal's background and foreground under this theme; absent means the default black on light grey. */
+  terminal?: TerminalColors;
+  /** Applies this theme's visual skin and terminal colours. Called whenever it becomes active. */
   loadStyles?: () => void;
   /** Called once whenever this theme becomes the resolved active theme,
    *  AFTER core plugins are registered. For auto-enabling a plugin this
@@ -30,9 +41,12 @@ export interface ThemeDefinition {
 }
 ```
 
-`HudThemeId` is a plain string union in `hudThemeStore.ts`
-(`export type HudThemeId = 'default' | 'slate-amber';`) — adding a theme means
-widening this union too.
+`HudThemeId` is derived from the `HUD_THEME_IDS` list in `hudThemeStore.ts`
+(`export const HUD_THEME_IDS = ['default', 'slate-amber', 'level-9', ...] as const`) — adding a theme means
+appending its id there; `THEME_REGISTRY` is a `Record` over the type, so the compiler
+refuses an id without an entry, and `themeRegistry.test.ts` fails when the id list, the registry and the
+palettes (`themePalettes.json`) are not the same set. An id stored by an older client that is no longer in the list
+falls back to Default.
 
 Every shell component (`ShellComponent` and `NarrowShellComponent`, if you
 have one) implements `HudShellBaseProps`
@@ -47,6 +61,8 @@ export interface HudShellBaseProps {
   autoLevelRunState?: AutoLevelRunState;
   onSightseeRescan?: () => void;
   terminalSlotRef: (el: HTMLDivElement | null) => void;
+  /** The active theme's label; the compact shells print it in their footer row (Slate & Amber when absent). */
+  themeLabel?: string;
 }
 ```
 
@@ -64,7 +80,7 @@ in shape without `MainContainer.tsx` ever needing to know about it.
 
 ### a. Pick an id and label
 
-Add your id to `HudThemeId` in `hudThemeStore.ts`, and pick a display
+Append your id to `HUD_THEME_IDS` in `hudThemeStore.ts`, and pick a display
 `label` for the Settings UI (`GraphicsSettingsModal.tsx`'s Theme `<select>`
 already iterates whatever's in `THEME_REGISTRY` — you don't add a second
 place for this).
@@ -87,8 +103,10 @@ moment someone resizes the window or opens it on a phone.
 
 Both `ShellComponent` and `NarrowShellComponent` should be lazy-loaded
 (`React.lazy(() => import(...))`) so a theme nobody has selected never ships
-its JS/CSS to a user who's on a different one. Verify this held after you're
-done — see §8.
+its JS/CSS to a user who's on a different one. A palette theme uses
+`lazyThemedShell(loadSkin, loadShell)`, which loads the skin stylesheet *before* the shell
+chunk so that no frame shows the shell without its colours. Verify this held after
+you're done — see §3.
 
 ### c. The terminal slot
 
@@ -162,14 +180,19 @@ panel color. See
 [gotchas.md](./gotchas.md#4-a-panels-background-must-match-what-fills-it-or-you-get-a-visible-seam)
 — this produces a genuinely confusing, hard-to-diagnose visual seam.
 
-`loadStyles` in your registry entry just needs to flip the attribute that
-makes your already-loaded CSS take effect:
+`loadStyles` in your registry entry flips the attribute that makes your
+already-loaded CSS take effect and hands the terminal its colours; every theme
+uses the same `applyTheme`:
 
 ```ts
-function setActiveThemeAttribute(id: HudThemeId): void {
-  document.documentElement.setAttribute('data-hud-theme', id);
-}
+loadStyles: () => applyTheme('<your-id>'),
+// applyTheme: document.documentElement.setAttribute('data-hud-theme', id);
+//             setActiveTerminalColors(THEME_REGISTRY[id].terminal ?? DEFAULT_TERMINAL_COLORS);
 ```
+
+If your colours come from tokens, read them as `var(--sa-ui-<token>, <old literal>)` and
+keep the `--sa-ui-` and HUD name layers apart — see
+[tokens-and-palettes.md](./tokens-and-palettes.md#two-name-layers-never-mixed).
 
 Your theme's own `.theme.scss` file should be imported as a side-effect
 import directly in your `ShellComponent` (and `NarrowShellComponent`, if you
@@ -259,15 +282,22 @@ real running app, not by a passing test suite. Before calling a theme done:
 
 1. `pnpm --filter @shatteredarchive/game-client test` — full suite green.
 2. `pnpm --filter @shatteredarchive/game-client exec tsc --noEmit` — clean.
-3. `pnpm --filter @shatteredarchive/game-client build` — inspect the chunk
+3. `pnpm check:theme-skins` and `node scripts/verify-scss-tokens.mjs apps/game-client/src/styles`
+   — the generated skins match the palettes and no tokenised colour changed.
+4. `pnpm --filter @shatteredarchive/game-client build` — inspect the chunk
    list in the output. Your `ShellComponent`/`NarrowShellComponent` should
    each show up as their own small `dist/assets/<Name>-*.js`/`.css` files,
    separate from `main-*.js`. If your theme's code shows up inside
    `main-*.js` instead, something isn't actually lazy-loaded.
-4. **Live, against the real dev server** (`Shattered-AI/tools/browser-test/`
+5. **Live, against the real dev server** (`Shattered-AI/tools/browser-test/`
    — Playwright scripts, allowlisted to `localhost`/`*.shatteredarchive.{com,dev}`;
    never background the dev server yourself, drive whatever the user already
    has running on `:30080`):
+   - For a palette theme, `theme-check.mjs --theme <id> --out <folder> --prefix <name>`
+     runs the cold load, the live switch, both widths, the contrast audit over 25
+     surfaces and the console check in one go, and
+     `theme-computed-snapshot.mjs` proves Default and Slate & Amber did not move
+     (see [tokens-and-palettes.md](./tokens-and-palettes.md#adding-a-theme-from-a-palette)).
    - Load your theme fresh (cold), and via a live switch from another theme
      and back — screenshot both, at desktop and at your narrow breakpoint.
    - Seed some fake state (dispatch `game:char-data`, `game:room-data`,
@@ -293,18 +323,41 @@ a prompt that front-loads the constraints above gets a far better first
 result than "make me a theme." Something like this works well — swap in your
 own visual direction where marked:
 
-> I want to add a new HUD theme to the game client, following the pattern
-> documented in `docs/themes/creating-a-theme.md` and `docs/themes/gotchas.md`
-> — please read both before starting.
+> I want to add a new colour theme to the game client, following
+> `docs/themes/tokens-and-palettes.md` ("Adding a theme from a palette") —
+> please read it, `docs/themes/creating-a-theme.md` and
+> `docs/themes/gotchas.md` before starting.
 >
 > **Theme id/label:** `<your-id>` / "`<Your Display Name>`"
 >
-> **Visual direction:** `<describe the aesthetic you want — e.g. "a
-> high-contrast terminal-green CRT look, sharp corners not rounded, a subtle
-> scanline texture on panels, amber replaced with a phosphor-green accent">`
+> **Visual direction:** `<describe the aesthetic you want — e.g. "warm sand
+> surfaces with deep teal accents, like an old sea chart", and say whether it
+> is a light or a dark theme>`
 >
-> **Layout:** `<"reuse CompactLayoutShell's layout as-is, just reskinned" OR
-> describe a different arrangement — which panels, where, a narrow-viewport
+> Requirements:
+> - Add a palette to `features/hudLayout/themePalettes.json` (every `ui` token and
+>   `hud` key, the terminal black on #e0e0e0 unless I say otherwise) and its id to
+>   `PALETTE_THEME_IDS`; run `pnpm generate:theme-skins`; do not edit a generated
+>   `*.theme.scss` by hand.
+> - Register it with one `generatedTheme(...)` line in `THEME_REGISTRY`, append the id
+>   to `HUD_THEME_IDS`, and add it to `GENERATED_THEMES` in `themeRegistry.test.ts` and
+>   `MainContainer.themeDurability.test.tsx`.
+> - The palette must meet every contrast floor in `themePalettes.test.ts`; if a
+>   colour fails, change its lightness only.
+> - Verify with a real build (the skin lands in its own chunk, not `main-*.css`), the
+>   full game-client test run, and `theme-check.mjs` against the running dev
+>   server; compare Default and Slate & Amber with `theme-computed-snapshot.mjs`.
+> - Don't touch the `default` or `slate-amber` themes or `MainContainer.tsx`'s
+>   shell-selection logic — this should be purely additive.
+
+If the theme needs its own layout instead, use this prompt as a starting point:
+
+> I want to add a new HUD theme with its own layout, following the pattern
+> documented in `docs/themes/creating-a-theme.md` and `docs/themes/gotchas.md`.
+>
+> **Theme id/label:** `<your-id>` / "`<Your Display Name>`"
+>
+> **Layout:** `<describe the arrangement — which panels, where, a narrow-viewport
 > variant or fall back to default's>`
 >
 > Requirements:
@@ -316,8 +369,6 @@ own visual direction where marked:
 >   `styles/hud/themes/<id>.theme.scss` file under
 >   `:root[data-hud-theme='<id>']`, targeting only stable `sa-hud-*` literal
 >   classes and `data-*` attributes — never a CSS-Module hashed class name.
->   Define the palette as `--sa-*`-style custom properties at the top of that
->   block.
 > - Any panel whose content has its own fixed, non-theme-able fill color
 >   (the terminal is always black) must have its own background matching
 >   that fill, not the shared panel background.

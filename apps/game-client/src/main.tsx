@@ -4,6 +4,7 @@ import { connectionIdMigrationReady } from './features/connection/connectionIdMi
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
+import { migrateHighContrastPreference } from './features/accessibility/highContrastMigration';
 import './styles/Global.module.scss';
 
 const root = document.getElementById('root') as HTMLElement;
@@ -35,6 +36,7 @@ if (__SIMULACRUM_ADMIN_LOCAL__) {
 
 // The migration promise never rejects; render regardless of its outcome.
 void connectionIdMigrationReady.then(() => {
+  migrateHighContrastPreference();
   ReactDOM.createRoot(root).render(
     <React.StrictMode>
       <App />

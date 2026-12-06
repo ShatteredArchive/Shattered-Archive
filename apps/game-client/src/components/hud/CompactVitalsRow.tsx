@@ -91,7 +91,7 @@ export const CompactVitalsRow: React.FC = () => {
 
       {isEnemyActive && (
         <div className={`${styles.enemyRow} sa-hud-vitals-enemy-row`}>
-          <span className={styles.enemyLabel} dangerouslySetInnerHTML={{ __html: enemyLabelHtml }} />
+          <span className={styles.enemyLabel} data-ansi="themed" dangerouslySetInnerHTML={{ __html: enemyLabelHtml }} />
           <div className={styles.track}>
             <div className={`${styles.fill} sa-hud-vitals-fill-enemy`} style={{ width: `${enemyUi.pct}%` }} />
           </div>

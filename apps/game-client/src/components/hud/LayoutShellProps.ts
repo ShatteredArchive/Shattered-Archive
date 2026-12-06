@@ -24,4 +24,9 @@ export interface HudShellBaseProps {
    * this silently never shows a terminal at all.
    */
   terminalSlotRef: (el: HTMLDivElement | null) => void;
+  /**
+   * The active theme's label (from the registry). The compact shells are shared by several themes and print it in their footer row;
+   * absent, they print "Slate & Amber", the theme they were built for.
+   */
+  themeLabel?: string;
 }

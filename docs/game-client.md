@@ -486,12 +486,14 @@ The game server connection closed.
 
 ### `shatteredarchive:connection-changed`
 
-**Emitted by:** UI when the active connection/character switches
-**Listened by:** `RuntimeSingleton` → re-hydrates scripts and switches named-var scope
+**Emitted by:** `MainContainer.tsx` (the only emitter), once on mount and again whenever the connection's host or port changes; not on an unrelated re-render. `connectionId` is the same id the per-connection stores are keyed by in that render (`connectionIdForHost`: `dsl-mud` while disconnected and for the DSL game, `host:port` for a custom server). Pinned by `MainContainer.effects.test.tsx`.
+**Listened by:** `RuntimeSingleton` → re-hydrates scripts and switches named-var scope (it reads `connectionId` only; `host` and `port` are there for other listeners)
 
 ```ts
 {
-  connectionId?: string;
+  connectionId: string;
+  host: string; // what the connection reports; empty while not connected
+  port: number; // 0 while not connected
 }
 ```
 
@@ -525,15 +527,16 @@ The game server connection closed.
 
 ### `shatteredarchive:accessibility-updated`
 
-**Emitted by:** Accessibility settings modal (after saving)
-**Listened by:** `RuntimeSingleton` → updates the alias split character
+**Emitted by:** Accessibility settings modal (`AccessibilitySettingsModal.tsx`), once per Save, before the modal closes. Nothing is emitted when the modal is closed without saving (pinned by `MainMenuBar.settings.test.tsx`).
+**Listened by:** `RuntimeSingleton` → updates the alias split character; `useUserCssOverrides` (`useMainContainer.ts`) → re-applies the combined CSS
 
 ```ts
 {
-  commandSplitChar?: string;
-  // ...other accessibility settings fields
+  next: AccessibilitySettings; // the full saved settings, including commandSplitChar
 }
 ```
+
+**Known mismatch (2026-12-04):** the `RuntimeSingleton` listener reads `payload.commandSplitChar` from the top level of the payload, but the modal sends the settings under `next`, so the listener falls back to the split character it was constructed with. Recorded by the work item `2026-11-07_mainmenubar-maincontainer-untested-handlers`; not fixed there.
 
 ---
 

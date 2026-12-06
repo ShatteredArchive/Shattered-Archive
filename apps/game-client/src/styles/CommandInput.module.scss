@@ -21,9 +21,9 @@
   min-width: 0;
   padding: 8px 10px;
   border-radius: 4px;
-  border: 1px solid #444;
-  background: #111;
-  color: #f0f0f0;
+  border: 1px solid var(--sa-ui-border, #444);
+  background: var(--sa-ui-bg, #111);
+  color: var(--sa-ui-text, #f0f0f0);
   font-size: 0.85rem;
   font-family: monospace;
   box-sizing: border-box;
@@ -31,12 +31,17 @@
   transition:
     border-color 120ms ease,
     box-shadow 120ms ease;
+
+  /* The browser paints a placeholder #757575 whatever the theme; on a light --sa-ui-bg that is under 3:1. Same colour until a theme sets textDim. */
+  &::placeholder {
+    color: var(--sa-ui-textDim, #757575); /* theme-added: placeholder token, TH-04 */
+  }
 }
 
 .commandInput:focus {
   outline: none;
-  border-color: #8bc34a;
-  box-shadow: 0 0 0 1px rgba(139, 195, 74, 0.5);
+  border-color: var(--sa-ui-accent, #8bc34a);
+  box-shadow: 0 0 0 1px rgb(var(--sa-ui-accent-rgb, 139 195 74) / 0.5);
 }
 
 .commandInput:disabled {
@@ -66,9 +71,9 @@
   flex-shrink: 0;
   padding: 4px 8px;
   border-radius: 4px;
-  border: 1px solid #555;
-  background: #1a1a1a;
-  color: #f0f0f0;
+  border: 1px solid var(--sa-ui-borderStrong, #555);
+  background: var(--sa-ui-surface1, #1a1a1a);
+  color: var(--sa-ui-text, #f0f0f0);
   font-size: 0.9rem;
   cursor: pointer;
   user-select: none;
@@ -80,7 +85,7 @@
 }
 
 .micButton:hover:not(:disabled) {
-  background: #242424;
+  background: var(--sa-ui-surface2, #242424);
 }
 
 .micButton:disabled {
@@ -121,7 +126,7 @@
   bottom: calc(100% + 4px);
 
   font-size: 0.77rem;
-  color: #ffb3b3;
+  color: var(--sa-ui-danger, #ffb3b3);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -131,7 +136,7 @@
 }
 
 .recordingHintRestarting {
-  color: #ffcf8a;
+  color: var(--sa-ui-warn, #ffcf8a);
 }
 
 /* -------------------------------------------------
@@ -144,7 +149,7 @@
   bottom: calc(100% + 1.35rem);
 
   font-size: 0.77rem;
-  color: #ffdf7a;
+  color: var(--sa-ui-warn, #ffdf7a);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -182,9 +187,9 @@
   flex-shrink: 0;
   padding: 4px 8px;
   border-radius: 4px;
-  border: 1px solid #555;
-  background: #1a1a1a;
-  color: #f0f0f0;
+  border: 1px solid var(--sa-ui-borderStrong, #555);
+  background: var(--sa-ui-surface1, #1a1a1a);
+  color: var(--sa-ui-text, #f0f0f0);
   font-size: 0.9rem;
   cursor: pointer;
   user-select: none;
@@ -196,7 +201,7 @@
 }
 
 .autoLevelButton:hover:not(:disabled) {
-  background: #242424;
+  background: var(--sa-ui-surface2, #242424);
 }
 
 .autoLevelButton:disabled {
@@ -205,8 +210,8 @@
 }
 
 .autoLevelButtonActive {
-  border-color: #8bc34a;
-  box-shadow: 0 0 0 1px rgba(139, 195, 74, 0.45);
+  border-color: var(--sa-ui-accent, #8bc34a);
+  box-shadow: 0 0 0 1px rgb(var(--sa-ui-accent-rgb, 139 195 74) / 0.45);
 }
 
 /* paused state (distinct from active/running) */
@@ -221,8 +226,8 @@
   padding: 4px 8px;
   border-radius: 4px;
   border: 1px solid #7a2a2a;
-  background: #1a1a1a;
-  color: #f0f0f0;
+  background: var(--sa-ui-surface1, #1a1a1a);
+  color: var(--sa-ui-text, #f0f0f0);
   font-size: 0.9rem;
   cursor: pointer;
   user-select: none;
@@ -257,22 +262,22 @@
   right: 0;
   z-index: 200;
   min-width: 160px;
-  background: #1c1c1e;
-  border: 1px solid #444;
+  background: var(--sa-ui-surface1, #1c1c1e);
+  border: 1px solid var(--sa-ui-border, #444);
   border-radius: 6px;
   padding: 8px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 4px 16px rgb(var(--sa-ui-shade-rgb, 0 0 0) / 0.55);
 }
 
 .autoLevelPanelStatus {
   font-size: 0.77rem;
-  color: #aaa;
+  color: var(--sa-ui-textMuted, #aaa);
   white-space: nowrap;
   padding-bottom: 4px;
-  border-bottom: 1px solid #333;
+  border-bottom: 1px solid var(--sa-ui-border, #333);
 }
 
 .autoLevelPanelRow {
@@ -285,9 +290,9 @@
   flex: 1;
   padding: 4px 8px;
   border-radius: 4px;
-  border: 1px solid #555;
-  background: #242424;
-  color: #f0f0f0;
+  border: 1px solid var(--sa-ui-borderStrong, #555);
+  background: var(--sa-ui-surface2, #242424);
+  color: var(--sa-ui-text, #f0f0f0);
   font-size: 0.85rem;
   cursor: pointer;
   user-select: none;
@@ -298,8 +303,8 @@
 }
 
 .autoLevelPanelBtn:hover:not(:disabled) {
-  background: #2e2e2e;
-  border-color: #777;
+  background: var(--sa-ui-surface3, #2e2e2e);
+  border-color: var(--sa-ui-borderStrong, #777);
 }
 
 .autoLevelPanelBtn:disabled {
@@ -309,7 +314,7 @@
 
 .autoLevelPanelBtnStop {
   border-color: #7a2a2a;
-  color: #e57373;
+  color: var(--sa-ui-danger, #e57373);
 }
 
 .autoLevelPanelBtnStop:hover:not(:disabled) {

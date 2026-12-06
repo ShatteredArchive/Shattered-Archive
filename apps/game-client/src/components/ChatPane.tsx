@@ -43,7 +43,7 @@ const ChatPaneView: React.FC<ChatPaneViewProps> = ({ paneId, visible }) => {
       <div ref={scrollRef} className={styles.chatScroll} onScroll={handleScroll}>
         {messages.map((msg) => (
           <div key={msg.id} className={styles.chatRow}>
-            <div className={styles.chatBubble} dangerouslySetInnerHTML={{ __html: msg.html }} />
+            <div className={styles.chatBubble} data-ansi="themed" dangerouslySetInnerHTML={{ __html: msg.html }} />
           </div>
         ))}
 

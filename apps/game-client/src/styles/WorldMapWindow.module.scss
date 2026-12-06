@@ -34,10 +34,10 @@ $chrome-border: rgba(255, 255, 255, 0.22);
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  background: var(--sa-panel-bg, #121212);
+  background: var(--sa-island-bg, var(--sa-panel-bg, #121212));
   color: $text;
   color-scheme: dark;
-  border: 1px solid var(--sa-panel-border, #2b2b2b);
+  border: 1px solid var(--sa-island-border, var(--sa-panel-border, #2b2b2b));
   border-radius: 10px;
   // a second, lighter line and a faint accent ring set the window apart from the dark game behind it
   box-shadow:
@@ -55,7 +55,7 @@ $chrome-border: rgba(255, 255, 255, 0.22);
   padding: 3px 6px 3px 10px;
   min-height: 26px;
   background: rgba(255, 255, 255, 0.05);
-  border-bottom: 1px solid var(--sa-panel-border, #2b2b2b);
+  border-bottom: 1px solid var(--sa-island-border, var(--sa-panel-border, #2b2b2b));
   cursor: grab;
   user-select: none;
   touch-action: none;
@@ -102,7 +102,7 @@ $chrome-border: rgba(255, 255, 255, 0.22);
   }
 
   &:focus-visible {
-    outline: 2px solid var(--sa-accent, #8bc34a);
+    outline: 2px solid var(--sa-island-accent, var(--sa-accent, #8bc34a));
     outline-offset: 1px;
   }
 
@@ -134,7 +134,7 @@ $chrome-border: rgba(255, 255, 255, 0.22);
   }
 
   &:focus-visible {
-    outline: 2px solid var(--sa-accent, #8bc34a);
+    outline: 2px solid var(--sa-island-accent, var(--sa-accent, #8bc34a));
     outline-offset: -2px;
   }
 }
@@ -178,7 +178,7 @@ $chrome-border: rgba(255, 255, 255, 0.22);
   }
 
   :global([data-ghost-floor]:hover) {
-    stroke: var(--sa-accent, #e0a94a);
+    stroke: var(--sa-island-accent, var(--sa-accent, #e0a94a));
     stroke-width: 2;
   }
 
@@ -188,7 +188,7 @@ $chrome-border: rgba(255, 255, 255, 0.22);
 
   // the player's room (set after the picture is drawn)
   :global([data-current='true']) {
-    stroke: var(--sa-accent, #e0a94a);
+    stroke: var(--sa-island-accent, var(--sa-accent, #e0a94a));
     stroke-width: 4;
     fill: #fff3c4;
   }
@@ -240,7 +240,7 @@ $chrome-border: rgba(255, 255, 255, 0.22);
   }
 
   &:focus-visible {
-    outline: 2px solid var(--sa-accent, #8bc34a);
+    outline: 2px solid var(--sa-island-accent, var(--sa-accent, #8bc34a));
     outline-offset: 1px;
   }
 
@@ -283,8 +283,8 @@ $chrome-border: rgba(255, 255, 255, 0.22);
   font-size: 0.75rem;
 
   &[aria-pressed='true'] {
-    background: var(--sa-accent, #8bc34a);
-    border-color: var(--sa-accent, #8bc34a);
+    background: var(--sa-island-accent, var(--sa-accent, #8bc34a));
+    border-color: var(--sa-island-accent, var(--sa-accent, #8bc34a));
     color: #101010;
     font-weight: 700;
   }
@@ -344,12 +344,12 @@ $chrome-border: rgba(255, 255, 255, 0.22);
   }
 
   input:focus-visible {
-    outline: 2px solid var(--sa-accent, #8bc34a);
+    outline: 2px solid var(--sa-island-accent, var(--sa-accent, #8bc34a));
     outline-offset: 1px;
   }
 
   input {
-    accent-color: var(--sa-accent, #8bc34a);
+    accent-color: var(--sa-island-accent, var(--sa-accent, #8bc34a));
   }
 }
 
@@ -364,7 +364,7 @@ $chrome-border: rgba(255, 255, 255, 0.22);
   gap: 10px;
   padding: 2px 10px 3px;
   min-height: 18px;
-  border-top: 1px solid var(--sa-panel-border, #2b2b2b);
+  border-top: 1px solid var(--sa-island-border, var(--sa-panel-border, #2b2b2b));
   background: rgba(255, 255, 255, 0.04);
   font-size: 0.74rem;
   color: $text-dim;
@@ -460,7 +460,7 @@ $chrome-border: rgba(255, 255, 255, 0.22);
   input:focus-visible,
   select:focus-visible,
   button:focus-visible {
-    outline: 2px solid var(--sa-accent, #8bc34a);
+    outline: 2px solid var(--sa-island-accent, var(--sa-accent, #8bc34a));
     outline-offset: 1px;
   }
 
@@ -556,7 +556,7 @@ $chrome-border: rgba(255, 255, 255, 0.22);
   cursor: pointer;
 
   &:focus-visible {
-    outline: 2px solid var(--sa-accent, #8bc34a);
+    outline: 2px solid var(--sa-island-accent, var(--sa-accent, #8bc34a));
     outline-offset: 1px;
   }
 }
@@ -575,7 +575,7 @@ $chrome-border: rgba(255, 255, 255, 0.22);
   cursor: pointer;
 
   &:focus-visible {
-    outline: 2px solid var(--sa-accent, #8bc34a);
+    outline: 2px solid var(--sa-island-accent, var(--sa-accent, #8bc34a));
     outline-offset: 1px;
   }
 }
@@ -678,7 +678,7 @@ $chrome-border: rgba(255, 255, 255, 0.22);
   }
 
   &:focus-visible {
-    outline: 2px solid var(--sa-accent, #8bc34a);
+    outline: 2px solid var(--sa-island-accent, var(--sa-accent, #8bc34a));
     outline-offset: 1px;
   }
 }
@@ -726,7 +726,7 @@ $chrome-border: rgba(255, 255, 255, 0.22);
     }
 
     &:focus-visible {
-      outline: 2px solid var(--sa-accent, #8bc34a);
+      outline: 2px solid var(--sa-island-accent, var(--sa-accent, #8bc34a));
       outline-offset: -2px;
     }
 
@@ -779,7 +779,7 @@ $chrome-border: rgba(255, 255, 255, 0.22);
     }
 
     &:focus-visible {
-      outline: 2px solid var(--sa-accent, #8bc34a);
+      outline: 2px solid var(--sa-island-accent, var(--sa-accent, #8bc34a));
       outline-offset: 1px;
     }
 
@@ -814,7 +814,7 @@ $chrome-border: rgba(255, 255, 255, 0.22);
   font: inherit;
 
   &:focus-visible {
-    outline: 2px solid var(--sa-accent, #8bc34a);
+    outline: 2px solid var(--sa-island-accent, var(--sa-accent, #8bc34a));
     outline-offset: 1px;
   }
 }
@@ -835,7 +835,7 @@ $chrome-border: rgba(255, 255, 255, 0.22);
   }
 
   :global([data-area]:hover) {
-    stroke: var(--sa-accent, #8bc34a);
+    stroke: var(--sa-island-accent, var(--sa-accent, #8bc34a));
     stroke-width: 6;
   }
 
@@ -890,7 +890,7 @@ $chrome-border: rgba(255, 255, 255, 0.22);
   gap: 10px;
   padding: 8px 10px;
   background: #262a31;
-  border: 1px solid var(--sa-accent, #8bc34a);
+  border: 1px solid var(--sa-island-accent, var(--sa-accent, #8bc34a));
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
   color: $text;

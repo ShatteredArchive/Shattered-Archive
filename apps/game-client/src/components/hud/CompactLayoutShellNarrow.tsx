@@ -15,7 +15,8 @@ import AffectsBlock from '../AffectsBlock';
 import { getCharacterIcon } from '../../features/hudLayout/characterIcon';
 import type { HudShellBaseProps } from './LayoutShellProps';
 
-const FOOTER_LABEL = 'Slate & Amber';
+// The label of the theme in use arrives as `themeLabel` (the shell is shared by the generated themes); this is the one it was built for.
+const DEFAULT_FOOTER_LABEL = 'Slate & Amber';
 
 type NarrowTab = 'chat' | 'affects';
 
@@ -43,6 +44,7 @@ export const CompactLayoutShellNarrow: React.FC<HudShellBaseProps> = ({
   autoLevelRunState,
   onSightseeRescan,
   terminalSlotRef,
+  themeLabel,
 }) => {
   const { characterName, raceName, className } = useCharacterIdentity();
   const characterIcon = getCharacterIcon({ raceName, className });
@@ -113,7 +115,7 @@ export const CompactLayoutShellNarrow: React.FC<HudShellBaseProps> = ({
         )}
       </div>
 
-      <div className={`${styles.footerRow} sa-hud-footer-row`}>{FOOTER_LABEL}</div>
+      <div className={`${styles.footerRow} sa-hud-footer-row`}>{themeLabel ?? DEFAULT_FOOTER_LABEL}</div>
     </div>
   );
 };

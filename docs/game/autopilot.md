@@ -171,6 +171,7 @@ Added 2026-11-18 (Phase 13 of the live-test findings; the engine and the control
 | `moreConditions` | up to 8 of `{ kind: 'vitals', stat, op, pct }` or `{ kind: 'enemy', op, band }`, or absent | conditions beyond the row's `vitalsGate` and `enemyGate`, which stay the first of their kind |
 | `conditionMatch` | `any` or absent | `any` = one true condition is enough; absent = all must hold |
 | `recastAtTicks` (affect buffs) | whole number 0..999, or absent | recast while the affect is up once this many ticks or fewer remain; absent = only once it drops |
+| `lagSec` (every buff row) | number 0..60 (0 is real), or absent | the row's **delay**: seconds the game stays busy after this cast. Replaces the catalog's starting delay and anything measured; absent = the larger of those and what the engine learned (see "How long a cast waits for its answer") |
 
 They are stored inside the existing `buff` and `fight` records, so no server change and no new record kind. A value that is not one of the known
 ones is dropped from the row on import (`normalizeRowOptions`); the row and its other fields stay. Switching a buff's recast mode keeps all of
@@ -245,6 +246,15 @@ item buff (a potion) was only used when a row had a separate in-combat command.
   `MAX_CAST_ATTEMPTS` = 3, `RETRY_GAP_MS` = 3 s apart (longer when the ability's learned cooldown is longer), silence counts as a failure only for a spell
   that has an affect or a success line to wait for, then one line "gave up on X after 3 tries". Before every attempt the cast is checked again: affect
   already back (a true-up), a gate no longer holding or the wrong combat state ends it quietly.
+- **How long a cast waits for its answer** (2026-12-04): `CAST_WINDOW_MS` = 3 s **plus the lag the engine has already queued ahead of it**
+  (`lagAllowanceMs` over `recentSends`, the same model the movement wait uses). The cast's own lag is not in the window: on an idle queue every buff is
+  answered in about 0.2 s (416 logs, 21,685 casts); a lag only delays the command behind it. A flat 3 s counted a queued cast as missed and the
+  retry went out as the first one landed, so the buff was cast twice (that day: 79 of 170 casts answered after 3 s, up to 9.5 s; 17 sent twice about 6 s
+  apart). A command's lag (`commandLagMs`) is, in order: the buff row's **delay** (`lagSec`, wins outright, 0 included); else the largest of the buff
+  catalog's starting delay (`BuffCatalogEntry.lagSec`), the learned cooldown and the server-measured lag; else unknown (the model assumes 1 s). It also
+  sets the retry gap. Starting delays, measured from queued casts (answer(B) - answer(A) for casts sent together, minus 0.2 s): 3.1 s for most buffs
+  (sanctuary, armor, bless, haste, pass door, detects, giant strength, self projection, dark essence, umbral ward, dark immunity, invisibility), 4.6 s for shield
+  and stone skin, 6.1 s for frenzy and imbue. Tests: `autoleveling-engine.castwindow.test.ts`.
 - **Item buffs** (`quaff`, `brandish`, `zap`, `recite`, `eat`, `drink`) are re-armed whenever the affect drops: in a fight with the row's in-combat command
   or the buff's own item command, out of a fight (only while a run is going) with the item command. A spell is not recast mid-fight and waits for the
   post-fight recheck as before (a row with a recast duration is the exception: its combat state decides, see "Recasting a buff before it runs out"). Silence is not a failure for an item (potions do not fizzle).
@@ -394,6 +404,8 @@ Added 2026-11-18 (Phase 18); the condition list and the early recast 2026-11-29.
   moves the next one into its slot. It builds at most 9. While the step is open the rows stay in the order they were built; after a reload,
   and in the Review step, they read in storage order (the order does not change what is sent).
 - **recast at [ ] ticks left** (affect-gated buffs only; `recastAtTicks`): empty = only once it drops, 0 is a real value, clamped to 0..999.
+- **delay [ ] s** (every buff row; `lagSec`): seconds the game stays busy after the cast, 0..60 in tenths, 0 is a real value, emptied = absent. The empty box shows
+  what the engine uses (the larger of the catalog's starting delay and the game-measured lag), or "auto" when nobody has measured it.
 - **retry until the affect shows** (affect-gated buffs only; `retryUntilSet`): on by default, stored only as `false`. This is the "retry for affect" prompt the owner asked
   for; its wording is the owner's to review.
 - A command that still has a `<placeholder>` or `{word}` to fill in (other than `{name}`) is flagged under its row ("autopilot will not send it until you replace

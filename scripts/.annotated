@@ -26,3 +26,12 @@ Purpose: Joins three compiled shattered-maps-core files (schema, hierarchy, rend
 
 /check-jest-workers.mjs
 Purpose: Fails when a package.json script, a workflow run line or a Dockerfile RUN line runs jest without --runInBand or --maxWorkers 1-4. Its matching rule is verdict() in .claude/hooks/jest-guard.js (one rule for the Claude hook and this check). Run by a step in .github/workflows/ci-test-coverage.yml and by test:guards. A YAML key other than run: (a step named "Run Jest per app") is a label and is skipped. A person who types a large --maxWorkers on purpose is not guarded: that was an owner decision.
+
+/tokenize-scss-colors.mjs
+Purpose: Rewrites game-client stylesheet colours to var(--sa-ui-<token>, <original literal>) so a theme can recolour them while Default and Slate & Amber stay identical. Roles come from the property (background, color, border, shadow, scrollbar, SCSS variable name) and the lightness of neutral greys; saturated colours are only taken from the "saturated" table of apps/game-client/src/features/hudLayout/themeTokens.json and everything else is printed as left alone. Pure black is never tokenised (the terminal fill and the shade colour). Idempotent. Always run verify-scss-tokens.mjs after --write; the two change together.
+
+/verify-scss-tokens.mjs
+Purpose: The proof for tokenize-scss-colors.mjs: colours read in order after every token is replaced by its fallback must equal the same reading of the file at git HEAD (or --base-dir). Also fails an unknown --sa-ui name, a component stylesheet that SETS a --sa-ui token (only styles/hud/themes/*.theme.scss may) and a skin that sets a name outside themeTokens.json (TH-06). Still correct after earlier phases are committed because both sides are resolved.
+
+/generate-theme-skins.mjs
+Purpose: Writes one GENERATED skin stylesheet per palette (the --sa-* HUD tokens and every --sa-ui-* token, then the shared mixin) into game-client styles/hud/themes/. Every palette value is validated before it is written into CSS, so a bad or hostile value fails with the palette and key named instead of reaching a stylesheet. Slate & Amber is not generated. `--check` writes nothing and also reports a generated file with no palette.

@@ -1,0 +1,81 @@
+// The HUD skin every GENERATED theme shares (scripts/generate-theme-skins.mjs includes it inside `:root[data-hud-theme='<id>']`).
+// It is slateAmber.theme.scss's rule set with its colours read from the --sa-* HUD tokens the generated file sets, so a palette
+// change never touches a rule. Slate & Amber keeps its own hand-written file (its computed colours are the baseline of Phase 1).
+//
+// Edit here, then run `pnpm generate:theme-skins`: the generated files only include this mixin, so they do not change.
+// Selectors are the stable `sa-hud-*` literal classes and data-* attributes the compact shells render, never the hashed module classes.
+@mixin skin {
+
+  // Game-coloured text (the 16 ANSI colours ansi-to-html writes inline) in the opponent label and the chat bubbles, which carry data-ansi='themed'.
+  // On a light theme the generated skin (or the custom theme's style element) sets --sa-ansi-<n> to a darker colour of the same hue
+  // (features/hudLayout/themeAnsiLight.json); on a dark theme the variable is unset, so the fallback is the colour the game sent and nothing
+  // changes. The attribute selectors match the colour at the START of the inline style or after a ';', never inside background-color. The
+  // terminal is not touched (it stays black in every theme). Plan amendment A36, edge case E24.
+  @each $i, $from in (0: '#2e3436', 1: '#cc0000', 2: '#4e9a06', 3: '#c4a000', 4: '#3465a4', 5: '#75507b', 6: '#06989a', 7: '#d3d7cf', 8: '#555753', 9: '#ef2929', 10: '#8ae234', 11: '#fce94f', 12: '#729fcf', 13: '#ad7fa8', 14: '#34e2e2', 15: '#eeeeec') {
+    [data-ansi='themed'] span[style^='color:#{$from}' i],
+    [data-ansi='themed'] span[style*=';color:#{$from}' i] {
+      color: var(--sa-ansi-#{$i}, #{$from}) !important;
+    }
+  }
+  .sa-hud-shell {
+    background: var(--sa-shell-bg);
+  }
+
+  .sa-hud-vitals-row,
+  .sa-hud-room-row,
+  .sa-hud-chat-pane,
+  .sa-hud-affects-panel,
+  .sa-hud-widget-slot {
+    background: var(--sa-panel-bg);
+    border-color: var(--sa-panel-border);
+    border-radius: 8px;
+  }
+
+  // The terminal panel is filled with the terminal's own background (--sa-terminal-bg), not the shared panel colour: xterm's viewport
+  // paints itself, and wherever its row-fit leaves a leftover strip the panel shows through. A different colour there reads as a seam
+  // (docs/themes/gotchas.md 4). The fallback is the black every theme ships today.
+  .sa-hud-terminal-panel {
+    background: var(--sa-terminal-bg, #000);
+    border-color: var(--sa-panel-border);
+    border-radius: 8px;
+  }
+
+  .sa-hud-terminal-title {
+    color: var(--sa-accent);
+    text-shadow: 0 0 6px var(--sa-accent-glow);
+  }
+
+  .sa-hud-vitals-fill-move {
+    background: var(--sa-accent);
+    box-shadow: 0 0 6px 1px var(--sa-accent-glow);
+  }
+
+  .sa-hud-vitals-fill-hp[data-hp-warning='true'] {
+    box-shadow: 0 0 6px 1px color-mix(in srgb, var(--sa-critical) 50%, transparent);
+  }
+
+  .sa-hud-room-exit[data-available='true'] {
+    color: var(--sa-accent);
+    text-shadow: 0 0 5px var(--sa-accent-glow);
+  }
+
+  #game-command-input:focus {
+    border-color: var(--sa-accent) !important;
+    box-shadow: 0 0 8px var(--sa-accent-glow) !important;
+  }
+
+  .sa-hud-widget-slot[data-variant='warning'] {
+    color: var(--sa-warning);
+  }
+
+  .sa-hud-widget-slot[data-variant='critical'] {
+    color: var(--sa-critical);
+  }
+
+  // Narrow-viewport variant only (the Chat/Affects tab strip), which renders only below the theme's narrow breakpoint.
+  .sa-hud-narrow-tab[data-active='true'] {
+    border-color: var(--sa-accent) !important;
+    color: var(--sa-accent);
+    box-shadow: 0 0 5px var(--sa-accent-glow);
+  }
+}

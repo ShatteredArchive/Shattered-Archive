@@ -66,14 +66,14 @@
   flex-shrink: 0;
   padding-top: 2px;
   font-size: 0.7rem;
-  color: #666;
+  color: var(--sa-ui-textDim, #666);
   text-align: center;
 }
 
 .verticalResizer {
   width: 4px;
   cursor: col-resize;
-  background: #252525;
+  background: var(--sa-ui-surface2, #252525);
   flex-shrink: 0;
 }
 
@@ -103,7 +103,7 @@
 .chatResizer {
   height: 4px;
   cursor: row-resize;
-  background: #252525;
+  background: var(--sa-ui-surface2, #252525);
   flex-shrink: 0;
 }
 

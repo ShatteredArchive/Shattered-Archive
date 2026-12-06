@@ -1,10 +1,13 @@
 File Index
 
 /worldIndexFixture.ts
-Purpose: Placeholder areas and rooms plus makeIndex(): a WorldIndex whose state a test fixes, with jest spies for loadRooms / reloadRooms / refresh. No real world data.
+Purpose: Placeholder areas and rooms plus makeIndex(): a WorldIndex whose state a test fixes, with jest spies for loadRooms / reloadRooms / refresh. No real world data. (gotcha) It uses the `jest` global for its spies, so it may only be imported from test files; importing it from production code would break the build. Its areas and rooms are placeholders, one area (gamma.are) has a parse error and no vnum range on purpose, to exercise the "unreadable area" and "no range" branches of the picker and the Server tab.
 
 /simulacrumAdminFlagOn.ts
 Purpose: (relation) tests for the Simulacrum Admin feature that import code behind __SIMULACRUM_ADMIN_LOCAL__ must set the flag on through this file; jest.config.cjs keeps it false globally so a forgotten import fails loudly instead of testing a production build with the panel in it.
 
-/worldIndexFixture.ts
-Purpose: (gotcha) uses the `jest` global for its spies, so it may only be imported from test files; importing it from production code would break the build. Its areas and rooms are placeholders, one area (gamma.are) has a parse error and no vnum range on purpose, to exercise the "unreadable area" and "no range" branches of the picker and the Server tab.
+/mainContainerHarness.tsx
+Purpose: (gotcha) import it FIRST in a test of MainContainer: it registers the jest.mock stubs before MainContainer loads. It replaces useMainContainer, useUserCssOverrides and usePlugins, and a stub that builds its jest.fn() inside its own factory makes new spies on every render, so a test could never assert on one (it could only check that a menu item's text exists). The spies and flags therefore live in the exported handles mockMain, mockStyle and mockPlugins (like mockConn): flip a flag before render to show a modal that is opened, assert on the spies, and call resetMainContainerHarness() in beforeEach (it also resets mockConn and mockPluginConnectionIds). The three shell stubs put the page's terminalSlotRef on their text element, so the page's hoisted terminal (the `terminal-stub` text) really sits inside whichever shell is showing; a test of the terminal hand-off reads it from there.
+
+/windowStub.tsx
+Purpose: (relation) windowStubModule(label) stands in for a window MainContainer renders (a dialog named `<label>-stub` with a `close-<label>-stub` button), for tests of the page's own wiring. Use it from a jest.mock factory through `require('../testing/windowStub')`, because the factory runs while the test file's imports are still loading and cannot see its own consts. Example: pages/MainContainer.menu.test.tsx.

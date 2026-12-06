@@ -33,9 +33,9 @@
   padding: 4px 10px;
   font-size: 0.75rem;
   background: rgba(10, 10, 10, 0.85);
-  border: 1px solid #555;
+  border: 1px solid var(--sa-ui-borderStrong, #555);
   border-radius: 4px;
-  color: #eee;
+  color: var(--sa-ui-text, #eee);
   cursor: pointer;
 }
 
@@ -45,7 +45,7 @@
 
 .playAreaTerminal :global(.xterm-viewport) {
   scrollbar-width: thin;
-  scrollbar-color: #555 #111;
+  scrollbar-color: var(--sa-ui-borderStrong, #555) var(--sa-ui-bg, #111);
 }
 
 .playAreaTerminal :global(.xterm-viewport::-webkit-scrollbar) {
@@ -53,16 +53,16 @@
 }
 
 .playAreaTerminal :global(.xterm-viewport::-webkit-scrollbar-track) {
-  background: #111;
+  background: var(--sa-ui-bg, #111);
 }
 
 .playAreaTerminal :global(.xterm-viewport::-webkit-scrollbar-thumb) {
-  background: #555;
+  background: var(--sa-ui-surface3, #555);
   border-radius: 4px;
 }
 
 .playAreaTerminal :global(.xterm-viewport::-webkit-scrollbar-thumb:hover) {
-  background: #777;
+  background: var(--sa-ui-strong, #777);
 }
 
 /*

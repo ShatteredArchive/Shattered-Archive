@@ -218,7 +218,8 @@ test('the includes/ folder (also mounted by production) is scanned, and the Copi
   assert.deepEqual(checkSourceFiles(root).map((p) => p.file), ['deploy/nginx/includes/security-headers-scripting-dev.conf']);
 });
 
-const read = (rel) => fs.readFileSync(path.join(repoRoot, rel), 'utf8');
+// a Windows checkout (core.autocrlf) turns the compose files into CRLF; the patterns below are written for LF
+const read = (rel) => fs.readFileSync(path.join(repoRoot, rel), 'utf8').replace(/\r\n/g, '\n');
 
 test('copilot-server exists only in the experimental compose, under the copilot profile, with no published port (L2)', () => {
   const experimental = read('deploy/docker-compose.shattered-archive-experimental.yml');
