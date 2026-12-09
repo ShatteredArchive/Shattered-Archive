@@ -9,16 +9,24 @@
 
 import {
   EMPTY_LOCATOR_STATE,
+  exitMask,
+  isExitVariant,
   locate,
+  lookAlikeShare,
+  pinBack,
+  trailDepth,
   type Direction,
   type LocatedRoom,
   type LocatorState,
   type MapFile,
   type Room,
+  type TrailFollow,
+  type TrailStep,
 } from '@shatteredarchive/shattered-maps-core';
 import { exitsToSet } from '../movement/classifyMovement';
 import type { ApiError, LoadedArea, SearchHit, WorldMapApi } from './api';
 import type { WorldLearnedLinks } from './position/learnedLinks';
+import type { WorldRoomVariants } from './position/roomVariants';
 
 export interface Observation {
   title: string;
@@ -52,6 +60,8 @@ export type Location =
 export interface ObserveOptions {
   /** True when a newer arrival is already waiting: the site is then not searched for this one. */
   skipSearch?: () => boolean;
+  /** True when a newer arrival is already waiting: the trail is then followed for that one instead. */
+  hurried?: () => boolean;
 }
 
 export interface WorldMapSession {
@@ -82,6 +92,10 @@ function roomsOf(map: MapFile): Room[] {
 interface AreaIndex {
   rooms: Map<string, Room>;
   links: Map<string, MapFile['links'][number]>;
+  /** The kind of the part of the area each room is in. */
+  kinds: Map<string, string>;
+  /** How many moves back are worth following here; worked out when first asked. */
+  depth?: number;
 }
 
 const indexes = new WeakMap<LoadedArea, AreaIndex>();
@@ -92,10 +106,28 @@ function indexOf(area: LoadedArea): AreaIndex {
     index = {
       rooms: new Map(roomsOf(area.map).map((r) => [r.id, r])),
       links: new Map(area.map.links.map((l) => [l.id, l])),
+      kinds: new Map(
+        area.map.continents
+          .flatMap((c) => c.areas.flatMap((a) => a.subzones))
+          .flatMap((s) => s.rooms.map((r) => [r.id, s.kind] as const)),
+      ),
     };
     indexes.set(area, index);
   }
   return index;
+}
+
+function depthOf(index: AreaIndex): number {
+  index.depth ??= trailDepth(
+    lookAlikeShare(
+      [...index.rooms.values()].map((r) => ({
+        title: r.title,
+        mask: exitMask(exitsOf(r)),
+        ...(r.description === undefined ? {} : { description: r.description }),
+      })),
+    ),
+  );
+  return index.depth;
 }
 
 /** The rooms of an area with this title. */
@@ -131,7 +163,18 @@ interface Pool {
   rooms: Room[];
 }
 
-export function createWorldMapSession(api: WorldMapApi, learned?: WorldLearnedLinks): WorldMapSession {
+export interface SessionMemory {
+  /** The exit lists rooms have shown: told to the locator, and added to from a room only it can be. */
+  variants?: WorldRoomVariants;
+  /** `YYYY-MM-DD`; the clock, injected. */
+  today?: () => string;
+}
+
+export function createWorldMapSession(
+  api: WorldMapApi,
+  learned?: WorldLearnedLinks,
+  { variants, today = () => new Date().toISOString().slice(0, 10) }: SessionMemory = {},
+): WorldMapSession {
   /** The area the player was last placed in. */
   let last: LoadedArea | null = null;
   let state: LocatorState = EMPTY_LOCATOR_STATE;
@@ -165,6 +208,28 @@ export function createWorldMapSession(api: WorldMapApi, learned?: WorldLearnedLi
       if (link && link.to !== null) return { to: link.to, state: link.state };
     }
     return undefined;
+  }
+
+  /** The area, of those seen, that holds a room. */
+  function holder(roomId: string): AreaIndex | undefined {
+    return [...seen.values()].map(indexOf).find((index) => index.rooms.has(roomId));
+  }
+
+  /**
+   * The walk behind a position that has just become sure: each room it must have been in teaches where an exit leads (where the map is not
+   * certain of it) and what the room shows.
+   */
+  function learnTrail(trail: readonly TrailStep[], end: string, follow: TrailFollow, day: string): void {
+    const pinned = pinBack(trail, end, follow);
+    for (let i = 0; i < pinned.length - 1; i += 1) {
+      const { room: from, step } = pinned[i];
+      const next = pinned[i + 1];
+      const move = next.step.move as Direction;
+      if (!next.step.stay && linkOf([...seen.values()], from, move)?.state !== 'confirmed')
+        learned?.set(from, move, next.room);
+      const room = holder(from)?.rooms.get(from);
+      if (room && isExitVariant(step.exits, exitsOf(room))) variants?.see(from, exitMask(step.exits), day);
+    }
   }
 
   /** The move can only have left the area: then its rooms of this title are not the ones to compare. */
@@ -279,7 +344,7 @@ export function createWorldMapSession(api: WorldMapApi, learned?: WorldLearnedLi
         lose();
         return { status: 'unmapped' };
       }
-      await learned?.load();
+      await Promise.all([learned?.load(), variants?.load()]);
       if (stale()) return null;
 
       // 1. the area the player was last in: no request
@@ -301,50 +366,79 @@ export function createWorldMapSession(api: WorldMapApi, learned?: WorldLearnedLi
 
       for (const pool of pools) seen.set(pool.area.id, pool.area);
       const links = [...context, ...pools.map((p) => p.area)];
+      const day = today();
+      const seenExits = [...exits];
+      const lookups = {
+        link: (from: string, dir: Direction) => linkOf(links, from, dir) ?? linkOf([...seen.values()], from, dir),
+        learned: (from: string, dir: Direction) => {
+          const to = learned?.get(from, dir);
+          return to !== undefined && known(to) ? to : undefined;
+        },
+        depthFor: (roomIds: readonly string[]) =>
+          Math.max(4, ...roomIds.map((id) => holder(id)).map((index) => (index ? depthOf(index) : 4))),
+        kindOf: (roomId: string) => holder(roomId)?.kinds.get(roomId),
+      };
       const out = locate(
         state,
         {
-          exits: [...exits],
+          exits: seenExits,
           move,
           changed: observation.changed ?? true,
+          hurried: options.hurried?.() === true,
           ...(observation.description === undefined ? {} : { description: observation.description }),
         },
         pools.flatMap((p) =>
-          p.rooms.map((r) => ({
-            id: r.id,
-            exits: exitsOf(r),
-            ...(r.description === undefined ? {} : { description: r.description }),
-          })),
+          p.rooms.map((r) => {
+            const shown = variants?.get(r.id, day);
+            return {
+              id: r.id,
+              exits: exitsOf(r),
+              ...(r.description === undefined ? {} : { description: r.description }),
+              ...(shown === undefined ? {} : { variants: shown }),
+            };
+          }),
         ),
-        {
-          link: (from, dir) => linkOf(links, from, dir),
-          learned: (from, dir) => {
-            const to = learned?.get(from, dir);
-            return to !== undefined && known(to) ? to : undefined;
-          },
-        },
+        lookups,
       );
+
+      if (variants && out.result.kind === 'unique') {
+        // the only room that can be meant: what it shows is its own, even where the map says otherwise
+        const id = out.result.rooms[0].id;
+        const room = pools.flatMap((p) => p.rooms).find((r) => r.id === id) as Room;
+        if (isExitVariant(seenExits, exitsOf(room))) variants.see(id, exitMask(seenExits), day);
+      }
 
       const sure = out.result.sure ? out.result.rooms[0].id : null;
       learn(sureRoom, move, sure, out.result.rooms);
+      if (sure !== null && sureRoom === null) {
+        const follow: TrailFollow = (from, dir) => {
+          const to = lookups.learned(from, dir) ?? lookups.link(from, dir)?.to;
+          return to === undefined ? undefined : { to, trust: 1 };
+        };
+        learnTrail(out.state.trail ?? [], sure, follow, day);
+      }
       state = out.state;
       sureRoom = sure;
 
       const candidates = new Set(out.result.rooms.map((r) => r.id));
       const holding = pools.filter((p) => p.rooms.some((r) => candidates.has(r.id)));
       context = holding.map((p) => p.area);
-      if (holding.length > 1) {
+      // a sure answer is in one area, whatever small chance is left of another
+      const shown = sure === null ? holding : holding.filter((p) => p.rooms.some((r) => r.id === sure));
+      if (shown.length > 1) {
         last = null; // the next room is looked for in every area that has it, not only where the player was
         return {
           status: 'ambiguous',
-          areas: holding.map((p) => ({
+          areas: shown.map((p) => ({
             id: p.area.id,
             name: p.area.name,
             count: p.rooms.filter((r) => candidates.has(r.id)).length,
           })),
         };
       }
-      return located(holding[0].area, out.result.rooms, out.result.sure, exits);
+      const here = new Set(shown[0].rooms.map((r) => r.id));
+      const listed = out.result.rooms.filter((r) => here.has(r.id));
+      return located(shown[0].area, listed, out.result.sure, exits);
     },
   };
 }

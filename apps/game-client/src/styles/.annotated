@@ -29,3 +29,12 @@ Purpose: Deliberately NOT tokenised by the theme work (--sa-ui-*): the picture, 
 
 /MapRoomModal.module.scss (2026-12-05)
 Purpose: The `.terminal` text colour and scrollbar carry `theme-keep:` comments: the text area is the terminal look (black, light text) under every theme.
+
+/MapRoutePanel.module.scss (2026-12-06)
+Purpose: Holds only the route body's own look (the fold, the details, the steps); the window chrome is RouteWindow.module.scss, and the route options screen uses this file too. Dark like the windows: its text and border values are repeated here, not tokenised.
+
+/RouteWindow.module.scss (2026-12-06)
+Purpose: Pins `color-scheme: dark` like WorldMapWindow.module.scss, so both are listed in DARK_ISLANDS of tokenizedStyles.test.ts (TH-02): a new dark window needs adding there. The footer is a wrapping flex row so the status text and the buttons stay inside at the smallest size.
+
+/RouteWindow.module.scss (short window)
+Purpose: .window is a SIZE CONTAINER; the @container (max-height: 150px) rules here and in MapRoutePanel.module.scss belong together: they keep the next step visible and the bottom row (with Stop) inside a short window. RouteWindow.tsx has its own matching SHORT_HEIGHT for the walk line: change the three together. Checked by the route work item's walking script (jsdom applies no container query).

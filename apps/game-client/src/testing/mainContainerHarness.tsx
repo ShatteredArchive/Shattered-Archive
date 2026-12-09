@@ -274,6 +274,18 @@ jest.mock('../components/CopilotWindow', () => ({
     ) : null,
 }));
 
+// Likewise for the route window: only the page's wiring of it is under test (the menu item, the shared open state, the lazy render, closing it).
+jest.mock('../components/RouteWindow', () => ({
+  __esModule: true,
+  default: () => (
+    <div role="dialog" aria-label="route-window-stub">
+      <button onClick={() => jest.requireActual('../features/worldmap/route/routeWindow').sharedRouteWindow().close()}>
+        close-route-stub
+      </button>
+    </div>
+  ),
+}));
+
 // Likewise for the world map window: only MainContainer's wiring of it is under test (the menu handler, the open state, the lazy render and closing).
 jest.mock('../components/WorldMapWindow', () => ({
   __esModule: true,

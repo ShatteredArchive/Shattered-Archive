@@ -89,7 +89,7 @@ every step): with the window closed nothing is drawn, and the site is asked only
 | `features/worldmap/session.ts` | places the player: the map rooms with the arriving title, narrowed by the shared locator (core `locate/`) from the walk so far; each with a confidence |
 | `features/worldmap/position/positionService.ts` | the one owner of the position: takes every room arrival once, in order, with its move and printed text |
 | `features/worldmap/position/roomTextBuffer.ts`, `learnedLinks.ts` | the text printed before an arrival; where the player's own walking showed an exit to lead (`learned\|world\|room\|dir`) |
-| `features/worldmap/useWorldMap.ts` | the shared client, session and position service; the hook the window reads the position with |
+| `features/worldmap/useWorldMap.ts` | the shared client, session, position service and per-world route service; the hooks the window reads the position and the route with (`useWorldMap`, `useRoute`) |
 | `features/worldmap/viewport.ts` | the pan/zoom geometry (pure): zoom around a point, fit a rectangle, centre, where to put the view after a redraw |
 | `features/worldmap/settings.ts` | what the window remembers: other floors shown, labels, fog (an old saved tile choice is ignored: every room is an octagon) |
 | `components/WorldMapWindow.tsx`, `styles/WorldMapWindow.module.scss` | the window; opened from `MainMenuBar.tsx`, mounted lazily by `MainContainer.tsx` |

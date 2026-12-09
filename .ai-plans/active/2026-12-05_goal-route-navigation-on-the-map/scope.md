@@ -115,3 +115,63 @@ Nothing here is asked for beyond the item: no new map areas or mapping of unmapp
 | 4 | **Gatepost data comes from the C# service** (its continents and areas, which carry the gateposts), **plus the gateposts the user has successfully reached with `cast gate`, `cast portal` or `cast nexus`.** A gatepost is offered as a shortcut once the player has such a success recorded. Taken as the owner's wording: the success record is learned from the game, per character. |
 
 What decision 4 adds to the unknowns: Portal and Nexus are different from Gate (a lasting portal that is entered, a "lost" power source, crossing continents), so a success with each is a different line in the game text and a different state (a portal exists until it fades). Whether a success with one spell makes a gatepost usable with the other, whether the power source is something the client can see the player has, how the success is recognised in the game's lines, and which of the three spells the route should cast, are not decided. A route through an ocean-crossing gate is only possible with Portal or Nexus (the Gate text says it cannot cross oceans).
+
+## Added scope (owner, 2026-12-06): pinpoint position accuracy
+
+The owner asked, while this work is planned, for the position locator to pinpoint the room as often as it can be determined, using the rooms moved through and their descriptions (Gahboom Hill and Verminasia as test areas), possibly a longer trail (15 to 20 rooms) and hashes of rooms as a "sameness" indicator, measured per area (more for mazes and areas of repeated rooms, fewer for unique ones), with the room storage able to track new data, and with changes to rooms (seasonal events, permanent cataclysms) handled by weights and self-healing. The dot on the map must not lag during quick movement.
+
+### What was measured (counts only; read-only, 2026-12-06, release/dev @ 36a603ea)
+
+Inputs: 418 game-server log files, 79,625 arrivals on the map; the map published by the local site (392 areas, 24,358 live rooms). Scratch scripts only; nothing was changed in the repo.
+
+| Fact | Count |
+|---|---|
+| Sure positions today, all play | 51,119 of 79,625 (64.2%); one candidate 67,260 (84.5%); contradicted moves 2,218 |
+| Earlier "sure" claims a later view could check, and how many it disproved | 121 of 28,153 (0.43%) |
+| Arrivals where the room text carried a description | 97% to 100% in the five areas looked at |
+| Printed description found whole among the map rooms of the title | 100% in Gahboom Hill and Algoron Threadworks, 97% in Verminasia |
+| Gahboom Hill: arrivals · sure | 7,873 · 28.4% |
+| Gahboom Hill: arrivals where title, exits and description leave one room | 4,645 of 5,172 that carried a description and share a title (90%) |
+| Gahboom Hill: arrivals where one room is found but trust is held at 0.6 because its exits differ from what the game showed | about 3,500 (45%), over 20 distinct rooms |
+| Verminasia: arrivals · sure | 6,783 · 64.8%; 94% are one room by title and description, 2,088 held at 0.6 over 15 distinct rooms for exits the map lists and the game did not show |
+| Algoron Threadworks: arrivals · sure | 12,241 · 77.2% |
+| Cause of the exit differences | stable per room, not random: the map lists exits the game did not show (no door, `confirmed` or `candidate` links) and the game shows exits the map lacks |
+| "Sure" needs exactly one candidate | a room carrying 98% of the weight is not sure while a 2% candidate is left |
+| A different description after a move is not counted as a changed view | the "view unchanged" cap (UNSETTLED_TRUST_CAP) applies; 354 more arrivals on the map count as changed when it is |
+| Static check on the map alone, share of random walks whose last room is the only one matching the trail of length 0, 4, 8, 16 | Gahboom Hill 81 · 97 · 99 · 100%; Verminasia 85 · 98 · 99 · 100%; Verminasia Housing District 49 · 95 · 98 · 100%; Algoron Threadworks 46 · 91 · 98 · 100%; The Spirit World 26 · 72 · 87 · 94% |
+| Upper bound of three cheap changes together (exit list differences no longer lower trust, "sure" means the top room at 95% or more, a changed description counts as a changed view), tried in a scratch copy | sure 76.0% of arrivals (from 64.2%); checkable wrong claims 128 of 31,902 (0.40%); Verminasia 64.8 to 95.5%; Gahboom Hill 28.4 to 58.9%; Algoron Threadworks 77.2 to 90.0%; Verminasia Palace 63.9 to 79.1%; The Spirit World 57.7 to 55.8% |
+
+The "wrong" count is the same proxy the earlier review used (a later one-title room that the map's links say the claim cannot have led to); neither the logs nor the map hold room numbers, so it is not ground truth. The upper bound treats every exit difference as harmless, which learned variants only approach.
+
+### Affected areas added
+
+| Area | Role | Kind | Evidence |
+|---|---|---|---|
+| `services/shattered-maps-core/src/locate/locator.ts` (268 lines), `replay.ts` (383), `roomText.ts`, `cases.json` | The rules that place the player; the replay that measures them; shared cases | change | read 2026-12-06 |
+| `apps/game-client/src/features/worldmap/session.ts` (`observe`, `learn`), `position/positionService.ts`, `position/learnedLinks.ts` | Supplies rooms and links to the locator, keeps learned links, the one owner of arrivals | change; new store beside `learnedLinks.ts` | `session.ts:134-350`, `learnedLinks.ts:21-64` |
+| `shatteredarchive-mobile/dsl-client/features/world-map/locate/` and `position/` | Generated copies of the core locator and ports of the session and position service; parity script `scripts/check-locator-parity.mjs` and the shared `cases.json` | change (generated copy; the phone app itself is not otherwise touched) | `docs/shattered-maps/locating.md` "On the phone" |
+| `docs/shattered-maps/locating.md`, `services/shattered-maps-core/src/.ai-context` | The rules are documented and annotated with a "change a rule only with a replay" warning | change | read |
+
+### Data touched added
+
+| Data | Class | Read/Write/Store/Send/Log | Change in handling |
+|---|---|---|---|
+| Per room: exit lists and description hashes the player has seen, with counts and last-seen days | Personal (gameplay state, per world, no character name) | Store (browser storage, beside the learned links) | New; local only, per world, never synced or logged (owner, 2026-12-06) |
+| Recent trail of arrivals (view hashes, moves, candidate room ids) | Personal (gameplay state) | Memory only | New; dropped on disconnect or world change |
+| Replay report per area | Internal | Counts only | New option; no title, description or name is kept in the report |
+
+### Risks and unknowns added
+
+13. **A rule that raises "sure" overall can be confidently wrong in a look-alike area** (MAPID-02, MAPID-03). Every change is judged on the test areas and on all play, by wrong "sure" calls, with the odd and even log days compared.
+14. **Why the game shows fewer or more exits than the map lists** is not established (a hidden exit seen only with a power, a door, a mapped exit the game does not print). Learned variants make the difference harmless without knowing the cause; the cause stays unknown.
+15. **A seasonal or permanent room change** is not in any data this work has; the weights and decay are chosen, not measured, until the owner has played through a change.
+16. **Quick movement.** The extra work must stay off the quick path; the budget and the burst test are in the plan (MAPID-09). The real feel on a real connection is the owner's to confirm.
+17. **The phone copy** of the locator is generated; a core change needs the parity script run and the phone repo's copy updated, which is a change in a second repository that the owner commits.
+18. **Maze, teleport and loop subzones** shuffle exits, so following links through them is not valid; only views can be compared there.
+
+### Decisions made (owner, 2026-12-06)
+
+| # | Decision |
+|---|---|
+| 5 | **Learned room data stays local, per world**, like the learned links. Sharing variants into the published map as proposals, and cloud backup of them, are out of scope. |
+| 6 | **New classifiers** MAPID-08 (learned facts need evidence and decay) and MAPID-09 (locator work per arrival is bounded) were approved for the catalog. |

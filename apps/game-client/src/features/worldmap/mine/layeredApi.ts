@@ -8,8 +8,24 @@
 //   getLook:  a layer room is described from the layer alone (its id is never sent to the site), any other room by the site.
 // The published map is never changed. Merged areas are remembered per published version and layer version.
 
-import { layoutUnplaced, layerOfArea, layerRooms, mergeLayer, searchLayer, type MapFile } from '@shatteredarchive/shattered-maps-core';
-import type { ApiResult, LoadedArea, RoomArea, RoomLook, SearchHit, SearchResult, WorldMapApi, WorldMapIndex } from '../api';
+import {
+  layoutUnplaced,
+  layerOfArea,
+  layerRooms,
+  mergeLayer,
+  searchLayer,
+  type MapFile,
+} from '@shatteredarchive/shattered-maps-core';
+import type {
+  ApiResult,
+  LoadedArea,
+  RoomArea,
+  RoomLook,
+  SearchHit,
+  SearchResult,
+  WorldMapApi,
+  WorldMapIndex,
+} from '../api';
 import type { LayerStore } from './layerStore';
 
 export const LAYER_VERSION_ID = 'mine';
@@ -57,16 +73,35 @@ function ownLook(layer: MapFile, roomId: string): RoomLook | null {
       for (const subzone of area.subzones) {
         const room = subzone.rooms.find((r) => r.id === roomId);
         if (room)
-          return { roomId, title: room.title, ...(room.description ? { rawDescription: room.description } : {}), source: 'mine' };
+          return {
+            roomId,
+            title: room.title,
+            ...(room.description ? { rawDescription: room.description } : {}),
+            source: 'mine',
+          };
       }
   return null;
 }
 
 export function withLayer(base: WorldMapApi, store: LayerStore, world: string): WorldMapApi {
   const merged = new Map<string, { key: string; area: LoadedArea }>();
+  const routeAreas = base.getRouteAreas?.bind(base);
 
   return {
     checkFresh: (signal) => base.checkFresh(signal),
+
+    // the route reads what the site says about areas; the player's own rooms add none of it
+    getAreaLinks: base.getAreaLinks?.bind(base),
+    getAreaMeta: base.getAreaMeta?.bind(base),
+    // the site does not know the player's own rooms: with any of them its "no way" is not the last word, so it is answered as "cannot say"
+    getRouteAreas:
+      routeAreas &&
+      (async (query, signal) => {
+        const result = await routeAreas(query, signal);
+        if (result.ok && !result.value.found && (await store.get(world)).continents.length > 0)
+          return { ok: false, error: { kind: 'http', status: 404, message: 'The site does not know your own rooms.' } };
+        return result;
+      }),
 
     async getIndex(signal): Promise<ApiResult<WorldMapIndex>> {
       const result = await base.getIndex(signal);

@@ -18,12 +18,14 @@ export interface MapAreaPickerProps {
   view: BrowseView;
   onView: (view: BrowseView) => void;
   onPick: (area: LoadedArea) => void;
+  /** Go to an area (every room of it is a goal): offered on each area of the list when given. */
+  onGo?: (area: LoadedArea) => void;
   onClose: () => void;
 }
 
 type Listing = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; index: WorldMapIndex };
 
-const MapAreaPicker: React.FC<MapAreaPickerProps> = ({ api, currentId, view, onView, onPick, onClose }) => {
+const MapAreaPicker: React.FC<MapAreaPickerProps> = ({ api, currentId, view, onView, onPick, onGo, onClose }) => {
   const [listing, setListing] = React.useState<Listing>({ state: 'loading' });
   const [filter, setFilter] = React.useState('');
   const [problem, setProblem] = React.useState('');
@@ -41,14 +43,14 @@ const MapAreaPicker: React.FC<MapAreaPickerProps> = ({ api, currentId, view, onV
     };
   }, [api]);
 
-  const choose = async (areaId: string): Promise<void> => {
+  const choose = async (areaId: string, then: (area: LoadedArea) => void = onPick): Promise<void> => {
     picking.current?.abort();
     const mine = new AbortController();
     picking.current = mine;
     setProblem('');
     const loaded = await api.getArea(areaId, mine.signal);
     if (mine.signal.aborted) return;
-    if (loaded.ok) onPick(loaded.value);
+    if (loaded.ok) then(loaded.value);
     else setProblem('That area could not be loaded.');
   };
 
@@ -93,10 +95,21 @@ const MapAreaPicker: React.FC<MapAreaPickerProps> = ({ api, currentId, view, onV
             <h4>{group.name}</h4>
             <ul>
               {group.areas.map((area) => (
-                <li key={area.id}>
+                <li key={area.id} className={styles.foundRow}>
                   <button type="button" aria-current={area.id === currentId} onClick={() => void choose(area.id)}>
                     {area.name}
                   </button>
+                  {onGo && (
+                    <button
+                      type="button"
+                      className={styles.goButton}
+                      aria-label={`Go to ${area.name}`}
+                      title="Go to the nearest room of this area"
+                      onClick={() => void choose(area.id, onGo)}
+                    >
+                      Go
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

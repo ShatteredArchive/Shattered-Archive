@@ -1,14 +1,19 @@
 // The quest bot's Shadow clan hall paths: recall lands on "A Dusty Trail near a Stone Wall" and the hall is Chamber of Repose
 // behind the Eclipse Tower's MIRROR (the orb leads to a different hall). Every step below was walked in the game logs
-// (2026-08 .. 2026-12-06); the gates (Northern Gates, the drawbridge, the tower's portcullis) are sometimes shut, hence the opens.
+// (2026-04 .. 2026-12-06); the tower's door and the gate south of the trail's end are sometimes shut, hence the opens.
 import type { PluginRuntimeApi } from '@shatteredarchive/types-client';
 import { createQuestBotPlugin } from './questbot.plugin';
 
 const RECALL_TO_TOWER = ['s', 'e', 'e', 'e', 's', 's', 's', 's', 's', 's', 'open west', 'w', 'u', 'enter mirror'];
-// two gates on the way (Dusty Trail Leading to Northern Gates, and the drawbridge): each is open on some visits and shut on others
-const QUEST_MASTER_FROM_RECALL = ['s', 'open south', 's', 's', 's', 'open south', 's', 'w', 'n', 'n', 'nw'];
-const QUEST_MASTER_TO_RECALL = ['se', 's', 's', 'e', 'open north', 'n', 'n', 'n', 'open north', 'n', 'n'];
-const QUEST_MASTER_TO_PORTAL_ROOM = [...QUEST_MASTER_TO_RECALL, ...RECALL_TO_TOWER, 'n'];
+// Recall -> trail's end (gate south of it, sometimes shut) -> Northern Gates -> King's Way -> west, south round the moat, east, in by
+// Palace Gates -> Room of Holy Ceremony. Going south at King's Way is the drawbridge, which leads into the palace (2026-12-06 log).
+const QUEST_MASTER_FROM_RECALL = [
+  ...['s', 'open south', 's', 's', 'w', 'w', 'w', 's', 's', 's', 's', 's', 's', 'e', 'e', 'e', 's', 's', 'w', 's'],
+  ...['e', 'e', 'n', 'n', 'n', 'w'],
+];
+// Quest master -> out through the city and the east gate to the Eclipse Tower, then up and through the mirror.
+const QUEST_MASTER_TO_TOWER = ['se', 's', 's', 's', 's', 'e', 'e', 'e', 'e', 'e', 's'];
+const QUEST_MASTER_TO_PORTAL_ROOM = [...QUEST_MASTER_TO_TOWER, 'open west', 'w', 'u', 'enter mirror', 'n'];
 
 function setup() {
   const plugin = createQuestBotPlugin();
@@ -31,7 +36,7 @@ function setup() {
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
-it('walks from recall to the quest master through the drawbridge gate, then asks for the quest', () => {
+it('walks from recall to the quest master the long way round the moat, then asks for the quest', () => {
   const bot = setup();
   bot.alias('pq start');
 

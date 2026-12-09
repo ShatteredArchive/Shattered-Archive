@@ -52,3 +52,17 @@ applies-when: "world map, room identity, room graph, fixtures, transient content
 - Required behaviour: such an edge leaves only the search's start rooms and costs what it costs to use; reaching it from elsewhere is a new search from the new position.
 - Verify: a test with a shortcut and a long route asserting the shortcut appears only as the first step, and a test that moves the start and sees it offered again.
 - Origin: 2026-12-05_goal-route-navigation-on-the-map
+
+### MAPID-08 A fact learned from play is stored as certain and never fades, or is deleted by one contradiction
+- Applies when: the client keeps what the player's own walking showed about the map (an exit list a room prints, a description a room prints, a link between rooms) and uses it to tell rooms apart.
+- Edge case: a variant seen once, or only during an event, is kept for good and later makes a right room look wrong; or one mis-placed arrival deletes a fact seen a hundred times; or a permanent change to the world (a rebuilt room) never wins because the old fact has no way to lose weight.
+- Required behaviour: every learned fact carries a count and the last days it was seen, and counts only when the identity behind it was certain (a unique match or a trail-confirmed room); a contradiction lowers its weight and never deletes or overwrites it in one step; weight fades with the days since it was last seen, so a seasonal variant fades and a permanent change wins after repeated sightings on separate days; the number kept per room is capped and the lightest is dropped first.
+- Verify: tests with a variant seen once, a seasonal variant that stops being seen, a permanent change seen on three separate days, and one contradiction against a well-seen fact; each asserts the weight and that the base map data is never rewritten.
+- Origin: 2026-12-05_goal-route-navigation-on-the-map
+
+### MAPID-09 Locator work grows with movement history and makes the dot lag
+- Applies when: the position rules keep a trail, re-run over earlier arrivals, or compare many candidates per arrival.
+- Edge case: a look-alike area (a maze, a street of identical rooms) makes every arrival walk the whole trail through every candidate, so quick movement queues up and the dot trails the player.
+- Required behaviour: the extra work has hard caps on steps, candidates and time; it runs only when the quick answer is not sure; the quick answer is published first and a refinement replaces it; work over budget is abandoned and the quick answer stands; nothing in the quick path allocates per room of the area.
+- Verify: a burst test of many arrivals in a look-alike area against a time budget, a test that the caps are reached and the quick answer still stands, and a test that a sure arrival runs none of the extra work.
+- Origin: 2026-12-05_goal-route-navigation-on-the-map

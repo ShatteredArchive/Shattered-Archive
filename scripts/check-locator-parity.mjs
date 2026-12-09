@@ -4,7 +4,7 @@
  *
  *   node scripts/check-locator-parity.mjs [--write] [--mobile <dsl-client folder>]
  *
- * The copies are the core sources with one line changed (where the schema is imported from) and a header saying where they came from; the shared
+ * The copies are the core sources with their imports pointed at the phone's own files and a header saying where they came from; the shared
  * cases (cases.json) are copied whole, so both apps run the same walks. Without --write nothing changes and a difference exits 1. With no phone
  * repository next to this one there is nothing to check, which is said and is not a failure.
  */
@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const SOURCE = path.join(here, '..', 'services', 'shattered-maps-core', 'src', 'locate');
 const DEFAULT_MOBILE = path.join(here, '..', '..', 'shatteredarchive-mobile', 'dsl-client');
-export const FILES = ['locator.ts', 'roomText.ts', 'cases.json'];
+export const FILES = ['fingerprint.ts', 'locator.ts', 'roomText.ts', 'trail.ts', 'cases.json'];
 const TARGET = path.join('features', 'world-map', 'locate');
 
 export const header = (name) =>
@@ -26,8 +26,11 @@ export const header = (name) =>
 export function copyOf(name, source) {
   const text = source.replace(/\r\n/g, '\n');
   if (!name.endsWith('.ts')) return text;
-  const moved = text.replace(/ from '\.\.\/schema\.js';/g, " from './schema';");
-  const left = /^import .* from '(?!\.\/schema')[^']*';/m.exec(moved);
+  const here = FILES.filter((file) => file.endsWith('.ts')).map((file) => file.slice(0, -3));
+  const moved = text
+    .replace(/ from '\.\.\/schema\.js';/g, " from './schema';")
+    .replace(new RegExp(` from '\\./(${here.join('|')})\\.js';`, 'g'), " from './$1';");
+  const left = new RegExp(`^import .* from '(?!\\./(?:schema|${here.join('|')})')[^']*';`, 'm').exec(moved);
   if (left) throw new Error(`${name}: an import the phone copy cannot resolve: ${left[0]}`);
   return header(name) + moved;
 }

@@ -10,12 +10,24 @@ import { currentScope } from './fog/identity';
 import { withLayer } from './mine/layeredApi';
 import { sharedLayerStore, sharedMineKv } from './mine/shared';
 import { createLearnedLinks } from './position/learnedLinks';
+import { createRoomVariants } from './position/roomVariants';
 import {
   createPositionService,
   type PositionService,
   type SetHereResult,
   type WorldMapView,
 } from './position/positionService';
+import { sharedDestination, type Destination } from './route/destination';
+import { createQuestGuide, type QuestGuide } from './route/questGuide';
+import { createTaleGuide, type TaleGuide } from './route/taleGuide';
+import { getLevelProgress } from '../charData/levelProgressStore';
+import { loadAreaMeta } from './route/areaMeta';
+import { createGateDetector, type GateDetector } from './route/gateDetect';
+import { createGateStore, type GateStore } from './route/gateRecords';
+import { createRouteService, type RouteService, type RouteState } from './route/routeService';
+import { sharedRouteSettings, type RouteSettings } from './route/routeSettings';
+import { createRouteWalker, type RouteWalker } from './route/routeWalker';
+import { sharedRouteWindow } from './route/routeWindow';
 import { createWorldMapSession, type WorldMapSession } from './session';
 import { activeMapWorld, subscribeMapWorld, type MapWorld } from './world';
 
@@ -25,6 +37,8 @@ export type { WorldMapView } from './position/positionService';
 const apis = new Map<string, WorldMapApi>();
 const sessions = new Map<string, WorldMapSession>();
 let positions: PositionService | undefined;
+const routes = new Map<string, RouteService>();
+const walkers = new Map<string, RouteWalker>();
 
 /** One client for the whole page per world: the areas it has read stay in memory while the map window is closed and opened. */
 export function sharedWorldMapApi(world: MapWorld = activeMapWorld()): WorldMapApi {
@@ -45,7 +59,9 @@ export function sharedWorldMapApi(world: MapWorld = activeMapWorld()): WorldMapA
 export function sharedWorldMapSession(world: MapWorld = activeMapWorld()): WorldMapSession {
   let session = sessions.get(world.id);
   if (session === undefined) {
-    session = createWorldMapSession(sharedWorldMapApi(world), createLearnedLinks(sharedMineKv(), world.id));
+    session = createWorldMapSession(sharedWorldMapApi(world), createLearnedLinks(sharedMineKv(), world.id), {
+      variants: createRoomVariants(sharedMineKv(), world.id),
+    });
     sessions.set(world.id, session);
   }
   return session;
@@ -70,11 +86,104 @@ export function sharedPositionService(): PositionService {
   return positions;
 }
 
-/** Test-only: forget the shared clients, sessions and service so one test cannot see another's areas. */
+/** One route service per world, over that world's client, destination and options. It computes only while its world is the one shown. */
+export function sharedRouteService(world: MapWorld = activeMapWorld()): RouteService {
+  let service = routes.get(world.id);
+  if (service === undefined) {
+    service = createRouteService({
+      world: world.id,
+      position: sharedPositionService(),
+      destination: sharedDestination(world.id),
+      settings: sharedRouteSettings(world.id),
+      api: () => sharedWorldMapApi(world),
+      active: () => activeMapWorld().id === world.id,
+      watchWorld: subscribeMapWorld,
+      gates: {
+        list: () => sharedGateStore().list(currentScope(world.id)),
+        subscribe: (listener) => sharedGateStore().subscribe(listener),
+      },
+      level: () => getLevelProgress().level,
+    });
+    routes.set(world.id, service);
+  }
+  return service;
+}
+
+/** One walker per world, over that world's route and destination. Only the player's press of Walk starts it. */
+export function sharedRouteWalker(world: MapWorld = activeMapWorld()): RouteWalker {
+  let walker = walkers.get(world.id);
+  if (walker === undefined) {
+    walker = createRouteWalker({
+      world: world.id,
+      route: sharedRouteService(world),
+      destination: sharedDestination(world.id),
+      watchWorld: subscribeMapWorld,
+    });
+    walkers.set(world.id, walker);
+  }
+  return walker;
+}
+
+let quests: QuestGuide | undefined;
+
+/** The one quest listener of the page, for whichever world is shown when the line arrives. The app binds it for its whole life. */
+export function sharedQuestGuide(): QuestGuide {
+  quests ??= createQuestGuide({
+    api: () => sharedWorldMapApi(),
+    settings: () => sharedRouteSettings(activeMapWorld().id),
+    destination: () => sharedDestination(activeMapWorld().id),
+    show: () => sharedRouteWindow().open(),
+  });
+  return quests;
+}
+
+let tales: TaleGuide | undefined;
+
+/** The one tale being followed on the page. The app binds it for its whole life, so arrivals count with the route window closed. */
+export function sharedTaleGuide(): TaleGuide {
+  tales ??= createTaleGuide({
+    world: () => activeMapWorld().id,
+    watchWorld: subscribeMapWorld,
+    api: () => sharedWorldMapApi(),
+    settings: () => sharedRouteSettings(activeMapWorld().id),
+    destination: () => sharedDestination(activeMapWorld().id),
+    position: sharedPositionService(),
+    show: () => sharedRouteWindow().open(),
+  });
+  return tales;
+}
+
+let gates: GateStore | undefined;
+let detector: GateDetector | undefined;
+
+/** The gates, portals and nexuses recorded in this browser. */
+export function sharedGateStore(): GateStore {
+  gates ??= createGateStore(sharedMineKv());
+  return gates;
+}
+
+/** The one listener that learns them. The app binds it for its whole life: a cast can be made with no map or route window open. */
+export function sharedGateDetector(): GateDetector {
+  detector ??= createGateDetector({
+    store: sharedGateStore(),
+    position: sharedPositionService(),
+    scope: () => currentScope(activeMapWorld().id),
+    facts: () => loadAreaMeta(sharedWorldMapApi(), new AbortController().signal),
+  });
+  return detector;
+}
+
+/** Test-only: forget the shared clients, sessions and services so one test cannot see another's areas. */
 export function __resetWorldMapSessionForTests(): void {
   apis.clear();
   sessions.clear();
   positions = undefined;
+  routes.clear();
+  walkers.clear();
+  quests = undefined;
+  tales = undefined;
+  gates = undefined;
+  detector = undefined;
 }
 
 export interface WorldMapPosition {
@@ -95,4 +204,33 @@ export function useWorldMapPosition(session?: WorldMapSession): WorldMapPosition
 /** Where the player is. */
 export function useWorldMap(session?: WorldMapSession): WorldMapView {
   return useWorldMapPosition(session).view;
+}
+
+export interface WorldMapRoute {
+  state: RouteState;
+  /** Choose where to go. False when the destination is not usable (no room). */
+  setDestination(destination: Destination): boolean;
+  clearDestination(): void;
+  /** What the route must go round and may use, for the world shown. */
+  settings: RouteSettings;
+  setSettings(patch: Partial<RouteSettings>): void;
+  resetSettings(): void;
+}
+
+/** The route to the destination chosen for the world shown. The hook binds the service while a component uses it. */
+export function useRoute(): WorldMapRoute {
+  const world = activeMapWorld();
+  const service = sharedRouteService(world);
+  useEffect(() => service.bind(), [service]);
+  const state = useSyncExternalStore(service.subscribe, service.get, service.get);
+  const setDestination = useCallback(
+    (destination: Destination) => sharedDestination(world.id).set(destination),
+    [world.id],
+  );
+  const clearDestination = useCallback(() => sharedDestination(world.id).clear(), [world.id]);
+  const options = sharedRouteSettings(world.id);
+  const settings = useSyncExternalStore(options.subscribe, options.get, options.get);
+  const setSettings = useCallback((patch: Partial<RouteSettings>) => options.set(patch), [options]);
+  const resetSettings = useCallback(() => options.reset(), [options]);
+  return { state, setDestination, clearDestination, settings, setSettings, resetSettings };
 }

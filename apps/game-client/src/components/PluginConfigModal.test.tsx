@@ -293,6 +293,22 @@ describe('PluginConfigModal — the quest bot Routes field', () => {
     expect(onSave).toHaveBeenLastCalledWith('questbot', { homeLocation: 'shadow' });
   });
 
+  it('an area walk shows its door opens, and an edit to it is saved under the area route id', () => {
+    const { onSave } = renderQuestBot();
+
+    fireEvent.change(screen.getByLabelText('Route group'), { target: { value: 'area:gahboom hill' } });
+    fireEvent.change(screen.getByLabelText('Route'), { target: { value: 'area:gahboom hill:room:a long bare hallway' } });
+    expect(commands().value).toBe('open e\ne\ne\ne\ne\ne');
+
+    fireEvent.change(commands(), { target: { value: 'open e\ne' } });
+    press('Save');
+
+    expect(onSave).toHaveBeenLastCalledWith('questbot', {
+      homeLocation: 'shadow',
+      routeOverrides: JSON.stringify({ 'area:gahboom hill:room:a long bare hallway': ['open e', 'e'] }),
+    });
+  });
+
   it('shows an edit that was saved earlier, and Cancel after a further edit stores nothing', () => {
     const { onSave } = renderQuestBot({ homeLocation: 'shadow', routeOverrides: JSON.stringify({ 'shadow:quest_master': ['w'] }) });
     expect(commands().value).toBe('w');
@@ -301,5 +317,92 @@ describe('PluginConfigModal — the quest bot Routes field', () => {
     fireEvent.change(commands(), { target: { value: 'e' } });
     press('Cancel');
     expect(onSave).not.toHaveBeenCalled();
+  });
+});
+
+// The remaining field types and the backdrop: each edit lands in what Save hands over, keys typed in a field never
+// reach the game behind it, and a drag that starts inside the dialog does not close it.
+describe('PluginConfigModal — field types and the backdrop', () => {
+  const renderQuestBot = (initialUserConfig: Record<string, unknown> = {}) => {
+    const onSave = jest.fn();
+    const onClose = jest.fn();
+    render(<PluginConfigModal isOpen onClose={onClose} connectionId="test-conn" pluginId="questbot" initialUserConfig={initialUserConfig} onSave={onSave} isEnabled />);
+    return { onSave, onClose };
+  };
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const backdrop = () => document.body.querySelector('[style*="z-index"]') as HTMLElement;
+
+  it('a text setting, a switch, a list choice and a text area are each stored when edited', () => {
+    const { onSave } = renderQuestBot();
+
+    fireEvent.change(screen.getByPlaceholderText('gem pouch'), { target: { value: 'sack' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Auto-restart' }));
+    fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'shadow' } });
+    fireEvent.change(screen.getByPlaceholderText(/example area/), { target: { value: '[{}]' } });
+    press('Save');
+
+    expect(onSave).toHaveBeenCalledWith('questbot', { gemPouch: 'sack', autoRestart: false, homeLocation: 'shadow', customAreas: '[{}]' });
+  });
+
+  it('keys typed into a field, switch, list or text area stay in the dialog (no game hotkey fires)', () => {
+    renderQuestBot();
+    const behind = jest.fn();
+    document.addEventListener('keyup', behind);
+    document.addEventListener('keydown', behind);
+    try {
+      const home = screen.getAllByRole('combobox')[0];
+      for (const el of [screen.getByPlaceholderText('gem pouch'), screen.getByRole('checkbox', { name: 'Auto-restart' }), home, screen.getByPlaceholderText(/example area/)]) {
+        fireEvent.keyDown(el, { key: 'a' });
+        fireEvent.keyUp(el, { key: 'a' });
+      }
+      expect(behind).not.toHaveBeenCalled();
+    } finally {
+      document.removeEventListener('keyup', behind);
+      document.removeEventListener('keydown', behind);
+    }
+  });
+
+  it('a number setting keeps its keys in the dialog too', () => {
+    const onSave = jest.fn();
+    render(<PluginConfigModal isOpen onClose={jest.fn()} connectionId="test-conn" pluginId="roller" initialUserConfig={{ minStr: 5 }} onSave={onSave} isEnabled />);
+    const behind = jest.fn();
+    document.addEventListener('keyup', behind);
+    document.addEventListener('keydown', behind);
+    try {
+      const input = screen.getAllByRole('spinbutton')[1] as HTMLInputElement;
+      fireEvent.keyDown(input, { key: '7' });
+      fireEvent.keyUp(input, { key: '7' });
+      expect(behind).not.toHaveBeenCalled();
+    } finally {
+      document.removeEventListener('keyup', behind);
+      document.removeEventListener('keydown', behind);
+    }
+  });
+
+  it('clicking the backdrop itself closes the dialog; clicking inside it does not', () => {
+    const { onClose } = renderQuestBot();
+
+    fireEvent.pointerDown(screen.getByText(/Configure:/));
+    fireEvent.click(screen.getByText(/Configure:/));
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(backdrop());
+    fireEvent.click(backdrop());
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('a press that starts inside the dialog and is released on the backdrop (a drag) does not close it', () => {
+    const { onClose } = renderQuestBot();
+
+    fireEvent.pointerDown(screen.getByText(/Configure:/));
+    fireEvent.click(backdrop());
+
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('the ✕ button closes it', () => {
+    const { onClose } = renderQuestBot();
+    press('✕');
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

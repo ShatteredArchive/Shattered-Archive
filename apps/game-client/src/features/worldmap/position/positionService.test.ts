@@ -158,6 +158,57 @@ describe('position service: one arrival, one step', () => {
     expect(manual.calls[1].observation).toMatchObject({ changed: false, move: null, description: 'Dusty.' });
   });
 
+  it('counts another description under the same room data as a changed view, and a prompt as nothing', async () => {
+    const manual = manualSession();
+    make(manual);
+    const described = (words: string) => {
+      text(`Cell\r\n  ${words}\r\n [Exits: north]\r\n`);
+      enter('Cell');
+    };
+    const answer = async (i: number) => {
+      await settle();
+      manual.calls[i].resolve({ status: 'unmapped' });
+      await settle();
+    };
+    described('Fresh straw.');
+    await answer(0);
+    enter('Cell'); // the prompt repeats the room data with no text
+    described('A puddle.'); // the same room data, another text
+    await answer(1);
+    described('a  puddle.');
+    await answer(2);
+    enter('Cell', ['east']); // new room data without text: the old text says nothing about it
+    await answer(3);
+    text('Cell\r\n  Fresh straw.\r\n [Exits: east]\r\n');
+    enter('Cell', ['east']);
+    await answer(4);
+    expect(manual.calls.map((c) => c.observation.changed)).toEqual([true, true, false, true, false]);
+  });
+
+  it('tells the session to follow the trail only for the last of the arrivals that wait', async () => {
+    const hurried: (boolean | undefined)[] = [];
+    const release: (() => void)[] = [];
+    const session = {
+      observe: jest.fn(async (_seen: unknown, _signal: unknown, options?: { hurried?: () => boolean }) => {
+        await new Promise<void>((resolve) => release.push(resolve));
+        hurried.push(options?.hurried?.());
+        return { status: 'unmapped' as const };
+      }),
+      setHere: jest.fn(),
+      reset: jest.fn(),
+    };
+    make(manualSession(), () => session);
+    enter('One');
+    enter('Two');
+    enter('Three');
+    for (let i = 0; i < 3; i += 1) {
+      await settle();
+      release[i]();
+      await settle();
+    }
+    expect(hurried).toEqual([true, true, false]);
+  });
+
   it('tries again on a repeat while the map could not be used', async () => {
     const manual = manualSession();
     make(manual);
@@ -351,7 +402,10 @@ describe('position service: I am here', () => {
     manual.calls[0].resolve(located('h1'));
     await settle();
     service.onPlaced(() => roomsListener?.()); // a listener of this very publish makes the map start over
-    await expect(service.setHere(area, 'h2')).resolves.toEqual({ ok: false, message: 'The map started over. Try again.' });
+    await expect(service.setHere(area, 'h2')).resolves.toEqual({
+      ok: false,
+      message: 'The map started over. Try again.',
+    });
     expect(manual.session.setHere).toHaveBeenCalledWith(area, 'h2');
   });
 

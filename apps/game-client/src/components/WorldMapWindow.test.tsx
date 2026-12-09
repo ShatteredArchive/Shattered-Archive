@@ -271,6 +271,17 @@ describe('WorldMapWindow: following the player', () => {
     expect(statusLine()).toContain('One of 2 rooms (the biggest chance is the tightest dot)');
   });
 
+  it('says "You are here" when sure, with the unlikely room still marked', async () => {
+    const rooms = [
+      { id: 'r1', confidence: 0.97 },
+      { id: 'r2', confidence: 0.03 },
+    ];
+    await open({ ...here(town(), ['r1', 'r2']), rooms, sure: true } as Location);
+    expect(statusLine()).toContain('You are here');
+    expect(statusLine()).not.toContain('One of');
+    expect(picture().querySelectorAll('[data-current="true"]')).toHaveLength(2);
+  });
+
   it('says "probably" when only the title matched', async () => {
     await open(here(town(), ['r1'], 0, false));
     expect(statusLine()).toContain('You are probably here');

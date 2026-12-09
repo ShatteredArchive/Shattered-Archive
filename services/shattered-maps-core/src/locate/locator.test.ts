@@ -1,5 +1,6 @@
 import type { Direction, LinkState } from '../schema.js';
 import {
+  DEFAULT_RULES,
   EMPTY_LOCATOR_STATE,
   exitFit,
   locate,
@@ -248,5 +249,79 @@ describe('locate: following the player', () => {
     locate(previous, view({ move: 'E' }), corridor, lookups(line));
     locate(previous, view({ changed: false }), corridor, lookups(line));
     expect(previous).toEqual(copy);
+  });
+});
+
+describe('locate with other rules', () => {
+  const links: Links = { x: { E: ['a'] } };
+  const before = state({ x: 1 });
+  const stood = view({ move: 'E', changed: false });
+
+  it('gives the same answer with the default rules as with none', () => {
+    expect(locate(before, stood, corridor, lookups(links), DEFAULT_RULES)).toEqual(
+      locate(before, stood, corridor, lookups(links)),
+    );
+  });
+
+  it('reads the numbers it is given', () => {
+    expect(locate(before, stood, corridor, lookups(links)).result.sure).toBe(false);
+    const rules = { ...DEFAULT_RULES, unsettledTrustCap: 1 };
+    expect(locate(before, stood, corridor, lookups(links), rules).result).toMatchObject({
+      sure: true,
+      rooms: [{ id: 'a', confidence: 1 }],
+    });
+    expect(exitFit(['E'], ['E', 'W'], { ...DEFAULT_RULES, fitSubset: 0.5 })).toBe(0.5);
+  });
+});
+
+describe('locate with exit lists a room has shown before', () => {
+  const hut = (weight: number, mask = 4): LocatorMatch => ({ ...room('hut'), variants: [{ mask, weight }] });
+  const shut = view({ exits: ['E'] });
+
+  it('is sure of the only room when the list is heavy enough', () => {
+    expect(locate(EMPTY_LOCATOR_STATE, shut, [hut(2)], lookups()).result).toMatchObject({
+      kind: 'unique',
+      sure: true,
+      rooms: [{ id: 'hut', confidence: 1 }],
+    });
+  });
+
+  it('is not sure when the list is light, is another list, or the room has none', () => {
+    for (const match of [hut(1.9), hut(9, 64), room('hut')]) {
+      const { result } = locate(EMPTY_LOCATOR_STATE, shut, [match], lookups());
+      expect(result.sure).toBe(false);
+      expect(result.rooms[0].confidence).toBeCloseTo(0.36);
+    }
+  });
+
+  it('does not lift a room that is one of several', () => {
+    const { result } = locate(EMPTY_LOCATOR_STATE, shut, [hut(5), room('other')], lookups());
+    expect(result.sure).toBe(false);
+    expect(result.rooms.map((r) => r.id)).toEqual(['hut', 'other']);
+  });
+});
+
+describe('locate: sure from the weights', () => {
+  const links: Links = { a: { E: ['x'] }, b: { E: ['y'] } };
+  const rooms = [room('x'), room('y')];
+  const split = (a: number, b: number) => locate(state({ a, b }), view({ move: 'E' }), rooms, lookups(links)).result;
+
+  it('is sure when nearly all the weight is on one room, and still lists the other', () => {
+    expect(split(0.97, 0.03)).toMatchObject({ sure: true, rooms: [{ id: 'x' }, { id: 'y' }] });
+  });
+
+  it('is not sure when the other room keeps a tenth, or half', () => {
+    expect(split(0.9, 0.1).sure).toBe(false);
+    expect(split(0.5, 0.5)).toMatchObject({ sure: false, rooms: [{ confidence: 0.5 }, { confidence: 0.5 }] });
+  });
+
+  it('drops a room that carries next to nothing, and keeps the likeliest even when every room is that light', () => {
+    expect(ids(split(0.99, 0.01).rooms)).toEqual(['x']);
+    const many = Array.from({ length: 60 }, (_, i) => room(`m${i}`));
+    const from = state(Object.fromEntries(many.map((_, i) => [`p${i}`, 1 / 60])));
+    const wide: Links = Object.fromEntries(many.map((m, i) => [`p${i}`, { E: [m.id] }]));
+    const out = locate(from, view({ move: 'E' }), many, lookups(wide)).result;
+    expect(out.rooms).toHaveLength(60);
+    expect(out.sure).toBe(false);
   });
 });

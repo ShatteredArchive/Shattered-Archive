@@ -11,3 +11,6 @@ Purpose: (gotcha) import it FIRST in a test of MainContainer: it registers the j
 
 /windowStub.tsx
 Purpose: (relation) windowStubModule(label) stands in for a window MainContainer renders (a dialog named `<label>-stub` with a `close-<label>-stub` button), for tests of the page's own wiring. Use it from a jest.mock factory through `require('../testing/windowStub')`, because the factory runs while the test file's imports are still loading and cannot see its own consts. Example: pages/MainContainer.menu.test.tsx.
+
+/mainContainerHarness.tsx (route window, 2026-12-06)
+Purpose: (gotcha) RouteWindow is stubbed here like the map window (a dialog named route-window-stub), and its close button closes the REAL shared store (routeWindow.ts is module-level and outlives a test), so the page's open/close wiring is tested against the store, not against a mock flag.

@@ -66,9 +66,12 @@ export interface RenderView {
   /**
    * What lies past exits that leave the area, by the id of the room an exit lands in. For each such exit of the drawn floor (not up or down) a
    * faded tile is drawn one cell out (`data-beyond`, a click goes there like the arrow), with the room's name, its area's name written apart
-   * and its continent's when given; up to two rooms further on follow it. A cell already taken is left alone: the arrow is then all there is.
+   * and its continent's when given; up to `beyondDepth` rooms further on follow it, each named under its tile. A cell already taken is left
+   * alone: the arrow is then all there is.
    */
   beyond?: readonly BeyondRoom[];
+  /** How many rooms are drawn past the first one beyond the area: 0 to 6, default 2. */
+  beyondDepth?: number;
 }
 
 /** A room past the edge of the area shown. */
@@ -78,8 +81,10 @@ export interface BeyondRoom {
   areaName: string;
   /** Give it only when the room is on another continent than the area shown. */
   continentName?: string;
-  /** The rooms reached from there, in order, each by the exit that leads on from the one before. At most two are drawn. */
-  next?: readonly { dir: Direction; title: string }[];
+  /** The rooms reached from there, in order, each by the exit that leads on from the one before. At most `beyondDepth` are drawn. A `route` one is on the way the player is going: drawn in the route's colour. */
+  next?: readonly { dir: Direction; title: string; route?: boolean }[];
+  /** This room is on the way the player is going: its tile and the line to it are drawn in the route's colour. */
+  route?: boolean;
 }
 
 interface Palette {
@@ -124,8 +129,12 @@ const PALETTES: Readonly<Record<'light' | 'dark', Palette>> = {
   },
 };
 
-/** The most rooms drawn past the first one beyond the area. */
-const MAX_BEYOND_FURTHER = 2;
+/** The colour of the route, for the rooms past the edge that are on it (the viewer draws the route inside the area with the same colour). */
+const ROUTE_COLOR = '#ff9f1c';
+
+/** The rooms drawn past the first one beyond the area when the view does not say, and the most it may ask for. */
+const DEFAULT_BEYOND_FURTHER = 2;
+const MAX_BEYOND_FURTHER = 6;
 
 /** One step on the grid the way an exit points; none for up and down. */
 function step(dir: Direction): { dx: number; dy: number } {
@@ -569,7 +578,11 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
   const palette = PALETTES[view.theme === 'dark' ? 'dark' : 'light'];
   // The rooms past the area's edge, each given a free cell: the first one step out of the exit, the further ones on from it.
   const beyondById = new Map((view.beyond ?? []).map((room) => [room.id, room] as const));
-  const beyond: { link: Link; room: BeyondRoom; cx: number; cy: number; further: { title: string; cx: number; cy: number }[] }[] = [];
+  const furtherWanted =
+    view.beyondDepth !== undefined && Number.isFinite(view.beyondDepth)
+      ? Math.min(MAX_BEYOND_FURTHER, Math.max(0, Math.round(view.beyondDepth)))
+      : DEFAULT_BEYOND_FURTHER;
+  const beyond: { link: Link; room: BeyondRoom; cx: number; cy: number; further: { title: string; cx: number; cy: number; route: boolean }[] }[] = [];
   if (beyondById.size > 0) {
     const taken = new Set(occupied);
     const free = (cx: number, cy: number): boolean => !taken.has(`${Math.round(cx)},${Math.round(cy)}`);
@@ -582,14 +595,15 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
       let cx = from.x + dx;
       let cy = from.y + dy;
       take(cx, cy);
-      const further: { title: string; cx: number; cy: number }[] = [];
-      for (const next of (room.next ?? []).slice(0, MAX_BEYOND_FURTHER)) {
+      const further: { title: string; cx: number; cy: number; route: boolean }[] = [];
+      for (const next of (room.next ?? []).slice(0, furtherWanted)) {
         const on = step(next.dir);
         if ((on.dx === 0 && on.dy === 0) || !free(cx + on.dx, cy + on.dy)) break;
         cx += on.dx;
         cy += on.dy;
         take(cx, cy);
-        further.push({ title: next.title, cx, cy });
+        // the way carries on only from a first room that is itself on the route
+        further.push({ title: next.title, cx, cy, route: room.route === true && next.route === true });
       }
       beyond.push({ link, room, cx: from.x + dx, cy: from.y + dy, further });
     }
@@ -752,7 +766,7 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
     const nameLines = labels ? wrapLabel(room.title, LABEL_CHARS, LABEL_LINES) : [];
     nameLines.forEach((line, i) => {
       texts.push(
-        `<text x="${n(p.x)}" y="${n(p.y + size + 13 + nameDrop + i * 12)}" text-anchor="middle" font-size="10" font-family="sans-serif" fill="${palette.label}" stroke="${palette.halo}" stroke-width="3" stroke-linejoin="round" paint-order="stroke" pointer-events="none">${escapeXml(line)}</text>`,
+        `<text data-name-of="${escapeXml(room.id)}" x="${n(p.x)}" y="${n(p.y + size + 13 + nameDrop + i * 12)}" text-anchor="middle" font-size="10" font-family="sans-serif" fill="${palette.label}" stroke="${palette.halo}" stroke-width="3" stroke-linejoin="round" paint-order="stroke" pointer-events="none">${escapeXml(line)}</text>`,
       );
     });
     // The pills of a maze room, in the band under its name (or just under the tile when names are off).
@@ -847,8 +861,10 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
   });
   // The rooms past the area's edge: an inactive tile (a click goes there, as the arrow does) with the room's name, the area's written apart.
   const beyondLayer: string[] = [];
-  const faded = (cx: number, cy: number, scale: number): string =>
-    `<polygon points="${octagon(cx, cy, size * scale)}" fill="${palette.tile}" stroke="${palette.stroke}" stroke-width="1" stroke-dasharray="3 3"/>`;
+  const faded = (cx: number, cy: number, scale: number, route = false): string =>
+    `<polygon points="${octagon(cx, cy, size * scale)}" fill="${palette.tile}" stroke="${route ? ROUTE_COLOR : palette.stroke}" stroke-width="${route ? 2 : 1}" stroke-dasharray="3 3"${route ? ' data-beyond-route="true"' : ''}/>`;
+  const connector = (x1: number, y1: number, x2: number, y2: number, route: boolean): string =>
+    `<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke="${route ? ROUTE_COLOR : palette.candidate}" stroke-width="${route ? 2 : 1}" stroke-dasharray="2 4"/>`;
   const caption = (cx: number, top: number, text: string, fill: string, extra: string, maxLines: number): { svg: string; height: number } => {
     const wrapped = wrapLabel(text, LABEL_CHARS, maxLines);
     return {
@@ -865,18 +881,20 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
     const p = place(cx, cy);
     const from = at.get(link.from) as { x: number; y: number };
     const parts = [
-      `<line x1="${n(from.x)}" y1="${n(from.y)}" x2="${n(p.x)}" y2="${n(p.y)}" stroke="${palette.candidate}" stroke-width="1" stroke-dasharray="2 4"/>`,
+      connector(from.x, from.y, p.x, p.y, room.route === true),
     ];
     let previous = p;
     for (const next of further) {
       const q = place(next.cx, next.cy);
       parts.push(
-        `<line x1="${n(previous.x)}" y1="${n(previous.y)}" x2="${n(q.x)}" y2="${n(q.y)}" stroke="${palette.candidate}" stroke-width="1" stroke-dasharray="2 4"/>`,
-        `<g opacity="0.6">${faded(q.x, q.y, 0.6)}<title>${escapeXml(next.title)}</title></g>`,
+        connector(previous.x, previous.y, q.x, q.y, next.route),
+        `<g opacity="0.6">${faded(q.x, q.y, 0.6, next.route)}<title>${escapeXml(next.title)}</title></g>`,
       );
+      // its name sits under its tile, outside the fainter group, so it stays as readable as the first room's
+      if (labels && next.title !== '') parts.push(caption(q.x, q.y + size * 0.6 + 11, next.title, palette.label, ' data-beyond-further="true"', 2).svg);
       previous = q;
     }
-    parts.push(faded(p.x, p.y, 1));
+    parts.push(faded(p.x, p.y, 1, room.route === true));
     if (labels) {
       let top = p.y + size + 11;
       const name = caption(p.x, top, room.title, palette.label, '', 2);

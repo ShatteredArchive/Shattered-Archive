@@ -35,6 +35,18 @@ describe('MainMenuBar: the Map item', () => {
     expect(onOpenMap).toHaveBeenCalledTimes(1);
   });
 
+  it('has a Route item beside the Map item that opens the route window, and none without a handler', () => {
+    const { unmount } = render(<MainMenuBar {...props} onOpenMap={jest.fn()} />);
+    expect(screen.queryByText('Route…')).toBeNull();
+    unmount();
+    const onOpenRoute = jest.fn();
+    render(<MainMenuBar {...props} onOpenMap={jest.fn()} onOpenRoute={onOpenRoute} />);
+    fireEvent.click(screen.getByText('Route…'));
+    expect(onOpenRoute).toHaveBeenCalledTimes(1);
+    const text = document.body.textContent ?? '';
+    expect(text.indexOf('Map…')).toBeLessThan(text.indexOf('Route…'));
+  });
+
   it('sits in the Game menu after Equipment and before Autopilot', () => {
     render(<MainMenuBar {...props} onOpenMap={jest.fn()} />);
     const text = document.body.textContent ?? '';

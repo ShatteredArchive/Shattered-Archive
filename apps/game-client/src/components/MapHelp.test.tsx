@@ -52,6 +52,48 @@ describe('MapHelp', () => {
     expect(item).toHaveTextContent('Erase my backup…');
   });
 
+  it('explains Walk: what ends it and when it stops by itself', () => {
+    render(<MapHelp onBack={() => undefined} />);
+    const text = document.body.textContent ?? '';
+    for (const words of ['Stop, the emergency stop or closing the route window ends it', 'before a door (open it, then press Walk again)', 'when you move yourself']) {
+      expect(text).toContain(words);
+    }
+  });
+
+  it('explains quest guidance: how it is turned on, what sets it, and that nothing walks', () => {
+    render(<MapHelp onBack={() => undefined} />);
+    const item = screen.getByText('Guide me for quests').closest('li');
+    expect(item).toHaveTextContent('off to begin with');
+    expect(item).toHaveTextContent('pq info');
+    expect(item).toHaveTextContent('Nothing walks');
+  });
+
+  it('explains going somewhere: how to choose a destination, the route window, the options, and that the route moves nothing by itself', () => {
+    render(<MapHelp onBack={() => undefined} />);
+    expect(screen.getByRole('heading', { name: 'Going somewhere (Route)' })).toBeInTheDocument();
+    const text = document.body.textContent ?? '';
+    for (const words of ['then press Route in the route window', 'beside a match in the room search', 'beside an area in the area list', 'Clear forgets the destination', 'a room you have not seen is not named', 'It moves nothing unless you press Walk']) {
+      expect(text).toContain(words);
+    }
+    expect(text).not.toContain('Go here');
+  });
+
+  it('explains the route window: its own window, moved and resized, and open without the map', () => {
+    render(<MapHelp onBack={() => undefined} />);
+    const text = document.body.textContent ?? '';
+    for (const words of ['its own window, not part of the map', 'Game > Route…', 'Drag it by its title to move it', 'it stays open when the map is closed', 'Steps unfolds the rest']) {
+      expect(text).toContain(words);
+    }
+  });
+
+  it('explains the dimming and the route kept past an area’s edge', () => {
+    render(<MapHelp onBack={() => undefined} />);
+    const text = document.body.textContent ?? '';
+    for (const words of ['its rooms are coloured orange and everything else is dimmed', 'the dimming goes when the route does', "Past an area's edge the route's own path is kept"]) {
+      expect(text).toContain(words);
+    }
+  });
+
   it('calls onBack from its Back button', () => {
     const onBack = jest.fn();
     render(<MapHelp onBack={onBack} />);

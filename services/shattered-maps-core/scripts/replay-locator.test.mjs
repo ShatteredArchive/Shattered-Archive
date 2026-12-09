@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { logFiles, parseArgs, run } from './replay-locator.mjs';
+import { areaTable, logFiles, parseArgs, run } from './replay-locator.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.join(here, '..', 'dist', 'index.js');
@@ -101,5 +101,47 @@ test(
     assert.equal(report.sure, 1);
     assert.equal(report.unreadable, 1);
     assert.equal(JSON.stringify(report).includes('Quiet Cell'), false);
+    assert.equal('areas' in report || 'halves' in report, false, 'the default output is the one from before');
+
+    const args = { logs: logDir, map: mapDir, targets: ['h:1'] };
+    const chosen = await run({ ...args, areas: ['a1', 'none'] }, core);
+    assert.deepEqual(Object.keys(chosen.areas), ['a1']);
+    assert.equal(chosen.areas.a1.odd.sure, 1); // the first of January
+    assert.equal(chosen.areas.a1.even.arrivals, 0);
+
+    const perArea = await run({ ...args, perArea: true }, core);
+    const text = areaTable(perArea, new Map([['a1', 'Cells']]));
+    assert.match(text, /\| all play \| all \| 1 \| 0\.0% \| 100\.0% \| 100\.0% \| 0 \| 0 \/ 0 \(-\) \|/);
+    assert.match(text, /\| Cells \(a1\) \| odd \| 1 \|/);
+    assert.match(text, /\| Cells \(a1\) \| even \| 0 \| - \|/);
+    assert.equal(text.includes('Quiet Cell'), false);
+
+    const rules = path.join(dir, 'rules.json');
+    fs.writeFileSync(rules, JSON.stringify({ sureConfidence: 2 }));
+    assert.equal((await run({ ...args, rules }, core)).sure, 0);
+    fs.writeFileSync(rules, JSON.stringify({ sureness: 2 }));
+    await assert.rejects(run({ ...args, rules }, core), /unknown rule: sureness/);
+    fs.writeFileSync(rules, '{ not json');
+    await assert.rejects(run({ ...args, rules }, core), /--rules .*rules\.json/);
   },
 );
+
+test('parseArgs reads the per-area switches, the area list and the rules file', () => {
+  const args = parseArgs([
+    '--logs',
+    'a',
+    '--map',
+    'b',
+    '--per-area',
+    '--description-changes',
+    '--areas',
+    'x,y,',
+    '--rules',
+    'r.json',
+  ]);
+  assert.equal(args.perArea, true);
+  assert.equal(args.descriptionChanges, true);
+  assert.deepEqual(args.areas, ['x', 'y']);
+  assert.equal(args.rules, 'r.json');
+  assert.throws(() => parseArgs(['--logs', 'a', '--map', 'b', '--rules']), /--rules needs a value/);
+});

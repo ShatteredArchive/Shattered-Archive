@@ -203,16 +203,21 @@ const shadowHallExitToRecall = [
   'w',
   'n',
 ];
-// Recall (A Dusty Trail near a Stone Wall) -> Room of Holy Ceremony, walking: Dusty Trail Leading to Northern Gates, Northern Gates,
-// King's Way, the drawbridge, Palace Gates, Temple Courtyard, Temple of Darkness. Two gates are on the way (south of the trail's
-// end, and the drawbridge); each is sometimes open, sometimes shut, and `open` on an open one does no harm.
-const shadowQuestMasterFromRecall = ['s', 'open south', 's', 's', 's', 'open south', 's', 'w', 'n', 'n', 'nw'];
-// The same walk back: quest master -> recall room (the same two gates).
-const shadowQuestMasterToRecall = ['se', 's', 's', 'e', 'open north', 'n', 'n', 'n', 'open north', 'n', 'n'];
-// Quest master -> hall -> The Umbral Gateway, the portal room (its only walking exit is south).
+// Recall (A Dusty Trail near a Stone Wall) -> Room of Holy Ceremony: one step south to Dusty Trail Leading to Northern Gates (the old
+// recall room), through Northern Gates to King's Way, then the LONG way: west along King's Way, south round the moat, east, and in
+// by Palace Gates to the temple. Do NOT go south at King's Way: that is the drawbridge, and it leads into the palace (Palace Gates
+// there is a different room, whose west door is the stable hands' quarters). Walked 33 times in the logs (2026-04 .. 2026-12-06) with
+// no door on it but the gate south of the trail's end, which is sometimes shut; `open` on an open one does no harm.
+const shadowQuestMasterFromRecall = [
+  ...['s', 'open south', 's', 's'], // recall -> trail's end -> (gate) -> Northern Gates -> King's Way
+  ...['w', 'w', 'w', 's', 's', 's', 's', 's', 's'], // west along King's Way, south round the moat
+  ...['e', 'e', 'e', 's', 's', 'w', 's'], // east, then to Palace Gates and in
+  ...['e', 'e', 'n', 'n', 'n', 'w'], // Temple Courtyard -> Temple of Darkness -> Room of Holy Ceremony
+];
+// Quest master -> The Umbral Gateway, the portal room (its only walking exit is south): out through the city and the east gate to the
+// Eclipse Tower (walked ~200 times), then up and through the mirror, as from the recall room.
 const shadowQuestMasterToPortalRoom = [
-  ...shadowQuestMasterToRecall,
-  ...shadowHallFromRecall,
+  ...['se', 's', 's', 's', 's', 'e', 'e', 'e', 'e', 'e', 's'],
   ...eclipseTowerEntranceToResting,
   'n',
 ];
@@ -696,6 +701,7 @@ const QUEST_AREAS: Record<string, QuestArea> = {
       'e',
       's',
       'e',
+      'open n',
       'n',
       'n',
       'n',
@@ -714,20 +720,60 @@ const QUEST_AREAS: Record<string, QuestArea> = {
       'sw',
       's',
       'e',
+      'open n',
       'n',
+      'open n',
       'n',
+      'open n',
       'n',
+      'open n',
       'n',
+      'open n',
       'n',
+      'open n',
       'n',
       'd',
     ],
     walk_paths: {
-      'philosophy guild': ['e', 'e', 'e', 'e', 'e', 'e', 'n', 'w', 'w', 'w', 'w', 'w', 's'],
-      'an uneven, hot corridor': ['d', 'n', 'n', 'se', 'se', 'e', 'nw', 'nw', 'e', 'e', 's', 's', 'e'],
+      'philosophy guild': ['open e', 'e', 'e', 'e', 'e', 'e', 'e', 'n', 'w', 'w', 'w', 'w', 'w', 's'],
+      'an uneven, hot corridor': [
+        'd',
+        'open n',
+        'n',
+        'n',
+        'se',
+        'se',
+        'e',
+        'nw',
+        'nw',
+        'e',
+        'e',
+        'open s',
+        's',
+        'open s',
+        's',
+        'e',
+      ],
       'a stone slab platform in fling-fall cavern': ['d'],
-      'a room of mirrors': ['w', 'w', 'w', 'nw', 's', 'nw', 'e', 'sw', 'ne', 'n'],
-      'a long bare hallway': ['e', 'e', 'e', 'e', 'e'],
+      'a room of mirrors': [
+        'open w',
+        'w',
+        'open w',
+        'w',
+        'open w',
+        'w',
+        'nw',
+        'open s',
+        's',
+        'nw',
+        'open e',
+        'e',
+        'sw',
+        'ne',
+        'open n',
+        'n',
+      ],
+      'a long bare hallway': ['open e', 'e', 'e', 'e', 'e', 'e'],
     },
   },
   'elemental planes': {

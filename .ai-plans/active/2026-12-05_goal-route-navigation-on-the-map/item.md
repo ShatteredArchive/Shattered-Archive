@@ -3,7 +3,7 @@ type: proposal
 title: Set a destination on the map and be guided there by the fastest route (with avoid options, and auto-use for the task master and tales)
 slug: 2026-12-05_goal-route-navigation-on-the-map
 created: 2026-12-05
-state: proposed
+state: active
 data-classification: personal
 ---
 
@@ -27,6 +27,14 @@ As the owner stated it:
 
 4. Added by the owner after capture: the ability to allow **gate posts** as part of a route. They can **check the user's level** and **whether or not
    the user has ever succeeded** (at using them), to help with **shortcuts**, and the user can **use or avoid shortcuts**.
+
+5. Added by the owner on 2026-12-06: **improve the accuracy of "which room am I in"** where possible, with Gahboom Hill and Verminasia as test
+   areas. Rooms may share names and exits but differ in description, and the longer tail of movement (the rooms moved through, their descriptions and
+   how the player moved into them) can often pinpoint the room very accurately. Ideas given: expand the room tracker to 15 to 20 rooms; hashes of the
+   rooms as a "sameness" indicator; measure by area (more history for mazes and areas of many repeated rooms, less for very unique areas); other
+   strategies welcome. The goal is "pinpoint accuracy as often as possible, when it can be determined", with very high performance during quick
+   movement (the map must not look like it lags). The underlying room storage may track new data, bearing in mind that rooms are edited temporarily
+   (seasonal events such as Christmas) or for good (cataclysms): it is about weights of the surrounding rooms, with self-healing.
 
 The primary goal: a user sets a room (or area) as a destination and is guided there as efficiently as possible.
 

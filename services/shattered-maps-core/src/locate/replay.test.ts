@@ -1,5 +1,6 @@
 import type { Direction, Link, MapFile, Room } from '../schema.js';
-import { createLocatorReplay, isReplayLogFile, type LocatorReplay } from './replay.js';
+import { DEFAULT_RULES } from './locator.js';
+import { createLocatorReplay, isReplayLogFile, locatorRules, type LocatorReplay } from './replay.js';
 
 const TARGET = 'game.example:4000';
 
@@ -278,5 +279,192 @@ describe('locator replay', () => {
     const report = replay(lines);
     expect(report.arrivals).toBe(422);
     expect(report.sureContradicted).toBe(0);
+  });
+});
+
+describe('locator replay by area and by half of the days', () => {
+  const none = {
+    arrivals: 0,
+    described: 0,
+    one: 0,
+    sure: 0,
+    contradicted: 0,
+    refined: 0,
+    capped: 0,
+    sureChecked: 0,
+    sureContradicted: 0,
+  };
+  const on = (day: number, line: string): string =>
+    line.replace(/"timestamp":"2026-01-01/, `"timestamp":"2026-01-0${day}`);
+
+  it('counts an arrival in its area, in the half of its day, and checks its claim there', () => {
+    clock = 0;
+    const report = replay([
+      ...walkToCorridor(),
+      type('e'),
+      passage(),
+      type('n'),
+      roomData('The Shrine', ['south']),
+      roomData('Nowhere', []),
+    ]);
+    expect(report.halves.even).toEqual(none);
+    expect(report.halves.odd).toEqual({ ...none, arrivals: 4, one: 4, sure: 4, sureChecked: 2, sureContradicted: 2 });
+    // the two wrong claims were made in the first area; the off-map room is counted nowhere
+    expect(Object.keys(report.areas).sort()).toEqual(['area1', 'area2']);
+    expect(report.areas.area1.odd).toEqual({
+      ...none,
+      arrivals: 3,
+      one: 3,
+      sure: 3,
+      sureChecked: 2,
+      sureContradicted: 2,
+    });
+    expect(report.areas.area2.odd).toEqual({ ...none, arrivals: 1, one: 1, sure: 1 });
+    expect(report.areas.area1.even).toEqual(none);
+  });
+
+  it('keeps odd and even days apart, and says when a description was read', () => {
+    const map = mapOf([
+      { id: 'a', title: 'Cell', to: {}, description: 'Straw.' },
+      { id: 'b', title: 'Cell', to: {}, description: 'Water.' },
+    ]);
+    clock = 0;
+    const run = createLocatorReplay(map, { targets: [TARGET] });
+    for (const line of [connect(), raw('Cell\r\n  Straw.\r\n [Exits: none]\r\n'), roomData('Cell', [])]) run.line(line);
+    for (const line of [connect(), roomData('Cell', [])]) run.line(on(2, line));
+    const report = run.report();
+    expect(report.areas.area1.odd).toEqual({ ...none, arrivals: 1, described: 1, one: 1, sure: 1 });
+    expect(report.areas.area1.even).toEqual({ ...none, arrivals: 1 });
+    // the report is a copy: later lines do not change it
+    run.line(roomData('Cell', ['east']));
+    expect(report.areas.area1.even.arrivals).toBe(1);
+  });
+
+  it('counts an arrival in no area when its rooms are in two and none is sure', () => {
+    const map = mapOf([
+      { id: 'here', title: 'Twin', to: {} },
+      { id: 'there', title: 'Twin', to: {}, area: 'area2' },
+    ]);
+    const report = replay([connect(), roomData('Twin', [])], map);
+    expect(report.areas).toEqual({});
+    expect(report.halves.odd.arrivals).toBe(1);
+  });
+
+  it('counts a different description as a changed view only when asked to', () => {
+    const map = mapOf([
+      { id: 'a', title: 'Cell', to: {}, description: 'Straw.' },
+      { id: 'b', title: 'Cell', to: {}, description: 'Water.' },
+    ]);
+    const lines = (): string[] => {
+      clock = 0;
+      return [
+        connect(),
+        raw('Cell\r\n  Straw.\r\n [Exits: none]\r\n'),
+        roomData('Cell', []),
+        roomData('Cell', []), // a prompt: no text, so nothing changed
+        raw('Cell\r\n  Water.\r\n [Exits: none]\r\n'),
+        roomData('Cell', []),
+        raw('Cell\r\n  water. \r\n [Exits: none]\r\n'),
+        roomData('Cell', []), // the same text in other letters
+        roomData('Cell', ['east']), // new data without text: the old text is forgotten
+        raw('Cell\r\n  Straw.\r\n [Exits: none]\r\n'),
+        roomData('Cell', ['east']),
+      ];
+    };
+    const count = (descriptionChanges: boolean): number => {
+      const run = createLocatorReplay(map, { targets: [TARGET], descriptionChanges });
+      for (const line of lines()) run.line(line);
+      return run.report().arrivals;
+    };
+    expect(count(false)).toBe(2);
+    expect(count(true)).toBe(3);
+    expect(replay(lines(), map).arrivals).toBe(2);
+  });
+
+  it('uses the rules it is given', () => {
+    const run = createLocatorReplay(MAP, { targets: [TARGET], rules: locatorRules({ sureConfidence: 2 }) });
+    for (const line of walkToCorridor()) run.line(line);
+    expect(run.report().sure).toBe(0);
+  });
+});
+
+describe('locatorRules', () => {
+  it('is the defaults with the given numbers in their place', () => {
+    const rules = locatorRules({ unsettledTrustCap: 1, linkTrust: { conflict: 0.2 } });
+    expect(rules).toEqual({
+      ...DEFAULT_RULES,
+      unsettledTrustCap: 1,
+      linkTrust: { ...DEFAULT_RULES.linkTrust, conflict: 0.2 },
+    });
+    expect(DEFAULT_RULES.linkTrust.conflict).toBe(0.5);
+  });
+
+  it('refuses what the locator does not have', () => {
+    expect(() => locatorRules(null)).toThrow('rules must be an object');
+    expect(() => locatorRules([1])).toThrow('rules must be an object');
+    expect(() => locatorRules({ nope: 1 })).toThrow('unknown rule: nope');
+    expect(() => locatorRules({ linkTrust: { nope: 1 } })).toThrow('unknown rule: linkTrust.nope');
+    expect(() => locatorRules({ linkTrust: 1 })).toThrow('rule linkTrust must be an object');
+    expect(() => locatorRules({ trustStep: '1' })).toThrow('rule trustStep must be a number');
+    expect(() => locatorRules({ trustStep: Infinity })).toThrow('rule trustStep must be a number');
+  });
+});
+
+describe('locator replay with the exit lists rooms have shown', () => {
+  const map = mapOf([{ id: 'a', title: 'Cell', to: { E: null, W: null } }]);
+  const visit = (day: number, exits: string[]): string[] =>
+    [connect(), roomData('Cell', exits)].map((line) =>
+      line.replace(/"timestamp":"2026-01-01/, `"timestamp":"2026-01-0${day}`),
+    );
+  const sure = (variants: boolean, exits: string[]): number => {
+    const run = createLocatorReplay(map, { targets: [TARGET], variants });
+    for (let day = 1; day <= 3; day += 1) for (const line of visit(day, exits)) run.line(line);
+    return run.report().sure;
+  };
+
+  it('is sure once a room has shown the same other list on two days, only when asked to count them', () => {
+    expect(sure(true, ['east'])).toBe(1); // the third day: the first two taught it
+    expect(sure(false, ['east'])).toBe(0);
+  });
+
+  it('never learns a list that is neither within the map’s nor holds it', () => {
+    expect(sure(true, ['north'])).toBe(0);
+  });
+});
+
+describe('locator replay with the trail', () => {
+  // look-alike halls in a row behind one gate
+  const halls = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
+  const map = mapOf([
+    { id: 'door', title: 'The Door', to: { E: 'h1' } },
+    ...halls.map((id, i) => ({ id, title: 'Hall', to: { E: halls[i + 1] ?? null } })),
+    { id: 'old', title: 'Hall', aliasOf: 'h1' },
+  ]);
+  const lines = (): string[] => [
+    connect(),
+    roomData('The Door', ['east']),
+    ...[1, 2, 3, 4].flatMap(() => [type('e'), roomData('Hall', ['east'], `s${clock}`)]),
+  ];
+  const run = (trail: boolean) => {
+    clock = 0;
+    const replayed = createLocatorReplay(map, { targets: [TARGET], trail });
+    for (const line of lines()) replayed.line(line);
+    return replayed.report();
+  };
+
+  it('follows the trail only when asked to, and counts the arrivals it answered', () => {
+    const without = run(false);
+    expect(without).toMatchObject({ refined: 0, capped: 0, sure: 1 });
+    const with_ = run(true);
+    expect(with_.refined).toBeGreaterThan(0);
+    expect(with_.sure).toBeGreaterThan(without.sure);
+    expect(with_.halves.odd.refined).toBe(with_.refined);
+  });
+
+  it('counts the arrivals where the trail met a bound', () => {
+    clock = 0;
+    const replayed = createLocatorReplay(map, { targets: [TARGET], trail: true, rules: locatorRules({ maxWork: 1 }) });
+    for (const line of lines()) replayed.line(line);
+    expect(replayed.report().capped).toBeGreaterThan(0);
   });
 });

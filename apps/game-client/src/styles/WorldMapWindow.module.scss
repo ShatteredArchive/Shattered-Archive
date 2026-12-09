@@ -158,6 +158,44 @@ $chrome-border: rgba(255, 255, 255, 0.22);
     fill: #2e8b99;
   }
 
+  // the way to the destination (a route line is drawn over it) and the destination itself
+  :global([data-route]) {
+    stroke: #ff9f1c;
+    stroke-width: 2.5;
+  }
+
+  :global([data-destination]) {
+    stroke: #ff4081;
+    stroke-width: 5;
+  }
+
+  // a route on the picture: its rooms are coloured and the rest is dimmed (the names less than the tiles, so they stay readable)
+  :global(svg[data-route-active]) {
+    [data-layer='tiles'] [data-room][data-route] {
+      fill: #7a4a0e;
+    }
+
+    [data-layer='links'] {
+      opacity: 0.3;
+    }
+
+    [data-layer='tiles'] [data-room]:not([data-route]) {
+      opacity: 0.35;
+    }
+
+    [data-name-of]:not([data-route-name]) {
+      opacity: 0.55;
+    }
+
+    [data-layer='beyond'] > g {
+      opacity: 0.4;
+    }
+
+    [data-layer='beyond'] > g:has([data-beyond-route]) {
+      opacity: 0.95;
+    }
+  }
+
   // peeking through the fog: what fog hides is a little faded with a broken outline (the outline tells it from the faint other floors)
   :global([data-unvisited]) {
     opacity: 0.65;
@@ -359,9 +397,10 @@ $chrome-border: rgba(255, 255, 255, 0.22);
 
 .status {
   display: flex;
+  flex-wrap: wrap; /* at the smallest window the buttons drop to a second line instead of squeezing the sentence to one letter a line */
   align-items: baseline;
   justify-content: space-between;
-  gap: 10px;
+  gap: 2px 10px;
   padding: 2px 10px 3px;
   min-height: 18px;
   border-top: 1px solid var(--sa-island-border, var(--sa-panel-border, #2b2b2b));
@@ -372,7 +411,7 @@ $chrome-border: rgba(255, 255, 255, 0.22);
 
 /* The sentence wraps rather than being cut off: at the default width "One of N rooms (…)" needs two lines. */
 .statusText {
-  flex: 1;
+  flex: 1 1 9rem;
   min-width: 0;
   overflow-wrap: anywhere;
   line-height: 1.3;

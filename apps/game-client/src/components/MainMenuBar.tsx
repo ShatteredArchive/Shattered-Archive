@@ -21,6 +21,8 @@ interface MainMenuBarProps {
   onOpenScriptingHelp: () => void;
   /** The world map window (a production feature: always given by the page; without it there is no menu item). */
   onOpenMap?: () => void;
+  /** The route window, which works without the map window being open (given by the page; without it there is no menu item). */
+  onOpenRoute?: () => void;
   /** Local-only Copilot. Given only in a flagged build; without it (and always in production) there is no menu item. */
   onOpenCopilot?: () => void;
   /** Local-only Copilot: true while its switch is off, so the menu says so (Copilot starts off). */
@@ -42,6 +44,7 @@ export const MainMenuBar: React.FC<MainMenuBarProps> = ({
   onOpenCreatureLore,
   onOpenScriptingHelp,
   onOpenMap,
+  onOpenRoute,
   onOpenCopilot,
   copilotOff,
   onOpenSimulacrumAdmin,
@@ -197,6 +200,19 @@ export const MainMenuBar: React.FC<MainMenuBarProps> = ({
                 }}
               >
                 Map…
+              </div>
+            )}
+
+            {onOpenRoute && (
+              <div
+                className={styles.subMenuItem}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  closeAllMenus();
+                  onOpenRoute();
+                }}
+              >
+                Route…
               </div>
             )}
 

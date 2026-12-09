@@ -61,6 +61,14 @@ const KEYS: { title: string; rows: [string, React.ReactNode][] }[] = [
     ],
   },
   {
+    title: 'Route',
+    rows: [
+      ['The way to your destination', line('#ff9f1c')],
+      ['Your destination, ringed', <rect key="m" x="7" y="1" width="12" height="12" rx="3" fill="none" stroke="#ff4081" strokeWidth="2.5" />],
+      ['A room off the route is dimmed while a route is shown', <circle key="m" cx="13" cy="7" r="5" fill="#3a3f4b" fillOpacity="0.45" />],
+    ],
+  },
+  {
     title: 'You',
     rows: [
       ['Where you are (smaller is surer)', <circle key="m" cx="13" cy="7" r="5" fill="#e5252a" stroke="#fff" strokeWidth="1.5" />],

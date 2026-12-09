@@ -5,8 +5,12 @@
  *   pnpm --filter @shatteredarchive/shattered-maps-core build
  *   node services/shattered-maps-core/scripts/replay-locator.mjs --logs <game-server log folder> --map <published map folder>
  *        [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--target host:port ...]
+ *        [--per-area] [--areas <id,id>] [--rules <json file>] [--description-changes] [--variants] [--trail]
  *
  * `--logs` is searched at any depth for `server.log-<day>.jsonl`; `--map` is a folder of `<area id>.json.gz` files with `manifest.json`.
+ * `--per-area` prints a table (all play, then each area, odd and even days apart) instead of the JSON; `--areas` limits it to those areas
+ * and, without `--per-area`, adds their counts to the JSON. `--rules` is a JSON file with some of the `LocatorRules` numbers.
+ * `--variants`, `--description-changes` and `--trail` play the log as the game client does with what it learns and counts as a changed view.
  */
 /* global console, process */
 import fs from 'node:fs';
@@ -17,16 +21,28 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_TARGET = 'dsl-mud.org:4000';
+const VALUE_FLAGS = ['--logs', '--map', '--from', '--to', '--target', '--areas', '--rules'];
+const SWITCHES = {
+  '--per-area': 'perArea',
+  '--description-changes': 'descriptionChanges',
+  '--variants': 'variants',
+  '--trail': 'trail',
+};
 
 export function parseArgs(argv) {
   const args = { targets: [] };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--') continue; // pnpm passes a literal --
-    if (!['--logs', '--map', '--from', '--to', '--target'].includes(arg)) throw new Error(`unknown argument: ${arg}`);
+    if (Object.hasOwn(SWITCHES, arg)) {
+      args[SWITCHES[arg]] = true;
+      continue;
+    }
+    if (!VALUE_FLAGS.includes(arg)) throw new Error(`unknown argument: ${arg}`);
     const value = argv[(i += 1)];
     if (value === undefined) throw new Error(`${arg} needs a value`);
     if (arg === '--target') args.targets.push(value);
+    else if (arg === '--areas') args.areas = value.split(',').filter((id) => id !== '');
     else args[arg.slice(2)] = value;
   }
   if (!args.logs || !args.map) throw new Error('--logs <folder> and --map <published folder> are required');
@@ -55,24 +71,72 @@ export function logFiles(folder, isLogFile, from, to) {
   return found.sort((a, b) => a.day.localeCompare(b.day) || a.file.localeCompare(b.file));
 }
 
+function manifestOf(folder) {
+  return JSON.parse(fs.readFileSync(path.join(folder, 'manifest.json'), 'utf8'));
+}
+
 /** The published area files named by the folder's manifest, merged into one map. */
 export function publishedMap(folder, mergeSlices) {
-  const manifest = JSON.parse(fs.readFileSync(path.join(folder, 'manifest.json'), 'utf8'));
   return mergeSlices(
-    manifest.areas.map((area) =>
+    manifestOf(folder).areas.map((area) =>
       JSON.parse(gunzipSync(fs.readFileSync(path.join(folder, area.file))).toString('utf8')),
     ),
   );
 }
 
+function readRules(file, locatorRules) {
+  let partial;
+  try {
+    partial = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    throw new Error(`--rules ${file}: ${error instanceof Error ? error.message : error}`);
+  }
+  return locatorRules(partial);
+}
+
 export async function run(args, core) {
-  const replay = core.createLocatorReplay(publishedMap(args.map, core.mergeSlices), { targets: args.targets });
+  const options = { targets: args.targets };
+  if (args.rules !== undefined) options.rules = readRules(args.rules, core.locatorRules);
+  if (args.descriptionChanges) options.descriptionChanges = true;
+  if (args.variants) options.variants = true;
+  if (args.trail) options.trail = true;
+  const replay = core.createLocatorReplay(publishedMap(args.map, core.mergeSlices), options);
   const files = logFiles(args.logs, core.isReplayLogFile, args.from, args.to);
   for (const { file } of files) {
     const lines = createInterface({ input: fs.createReadStream(file, 'utf8'), crlfDelay: Infinity });
     for await (const line of lines) replay.line(line);
   }
-  return { files: files.length, ...replay.report() };
+  const { halves, areas, ...counts } = replay.report();
+  const report = { files: files.length, ...counts };
+  if (!args.perArea && args.areas === undefined) return report;
+  const wanted = args.areas ?? Object.keys(areas);
+  const chosen = Object.fromEntries(wanted.filter((id) => areas[id]).map((id) => [id, areas[id]]));
+  return { ...report, halves, areas: chosen };
+}
+
+const percent = (part, whole) => (whole === 0 ? '-' : `${((100 * part) / whole).toFixed(1)}%`);
+
+/** All play, then the areas (the most arrivals first), each with its two halves and their sum. Counts and percentages only. */
+export function areaTable(report, names) {
+  const lines = [
+    '| Area | Days | Arrivals | Described | One candidate | Sure | Contradicted | Wrong / checked sure | Trail answered / capped |',
+    '|---|---|---|---|---|---|---|---|---|',
+  ];
+  const sum = ({ odd, even }) => Object.fromEntries(Object.keys(odd).map((key) => [key, odd[key] + even[key]]));
+  const add = (label, halves) => {
+    for (const [days, c] of [['all', sum(halves)], ...Object.entries(halves)]) {
+      lines.push(
+        `| ${label} | ${days} | ${c.arrivals} | ${percent(c.described, c.arrivals)} | ${percent(c.one, c.arrivals)} | ` +
+          `${percent(c.sure, c.arrivals)} | ${c.contradicted} | ${c.sureContradicted} / ${c.sureChecked} (${percent(c.sureContradicted, c.sureChecked)}) | ` +
+          `${percent(c.refined, c.arrivals)} / ${percent(c.capped, c.arrivals)} |`,
+      );
+    }
+  };
+  add('all play', report.halves);
+  const arrivals = (halves) => halves.odd.arrivals + halves.even.arrivals;
+  for (const [id, halves] of Object.entries(report.areas).sort((a, b) => arrivals(b[1]) - arrivals(a[1])))
+    add(`${names.get(id) ?? id} (${id})`, halves);
+  return lines.join('\n');
 }
 
 async function main() {
@@ -81,7 +145,12 @@ async function main() {
   if (!fs.existsSync(distEntry))
     throw new Error('the package is not built: run `pnpm --filter @shatteredarchive/shattered-maps-core build` first');
   const report = await run(args, await import(pathToFileURL(distEntry).href));
-  console.log(JSON.stringify(report, null, 2));
+  if (!args.perArea) {
+    console.log(JSON.stringify(report, null, 2));
+    return;
+  }
+  const names = new Map(manifestOf(args.map).areas.map((area) => [area.id, area.name]));
+  console.log(areaTable(report, names));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

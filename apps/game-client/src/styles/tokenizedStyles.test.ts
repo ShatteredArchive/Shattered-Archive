@@ -46,9 +46,9 @@ describe('tokenised stylesheets', () => {
 
   // The world map window is a dark island: its picture must equal the renderer's label halo and every overlay is drawn over that dark
   // picture (plan amendment A15), so its color-scheme stays dark in every theme. Nothing else may pin a scheme (edge case TH-02).
-  const DARK_ISLANDS = ['WorldMapWindow.module.scss'];
+  const DARK_ISLANDS = ['WorldMapWindow.module.scss', 'RouteWindow.module.scss']; // the route window is the map window's own dark chrome in a window of its own
 
-  it('every color-scheme in the stylesheets reads the theme scheme token, except the dark-island map window (TH-02)', () => {
+  it('every color-scheme in the stylesheets reads the theme scheme token, except the dark-island map and route windows (TH-02)', () => {
     const pinned: string[] = [];
     for (const file of files) {
       const name = path.basename(file);

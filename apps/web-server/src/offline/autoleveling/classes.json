@@ -31251,6 +31251,12 @@
           "durationTicks": 6
         },
         {
+          "name": "Double Up",
+          "type": "skill",
+          "level": 6,
+          "groups": []
+        },
+        {
           "name": "Fast Healing",
           "type": "skill",
           "level": 6,
@@ -31466,6 +31472,12 @@
           "groups": []
         },
         {
+          "name": "Canvas Drop",
+          "type": "skill",
+          "level": 16,
+          "groups": []
+        },
+        {
           "name": "Create Tree",
           "type": "spell",
           "level": 16,
@@ -31520,6 +31532,12 @@
           "level": 18,
           "groups": [],
           "durationTicks": 10
+        },
+        {
+          "name": "Clinch",
+          "type": "skill",
+          "level": 18,
+          "groups": []
         },
         {
           "name": "Fireproof",
@@ -31696,6 +31714,18 @@
           ]
         },
         {
+          "name": "Forward Fury",
+          "type": "skill",
+          "level": 24,
+          "groups": []
+        },
+        {
+          "name": "Skyhook",
+          "type": "skill",
+          "level": 24,
+          "groups": []
+        },
+        {
           "name": "Pick Lock",
           "type": "skill",
           "level": 25,
@@ -31779,6 +31809,12 @@
           ]
         },
         {
+          "name": "Hail Mary",
+          "type": "skill",
+          "level": 30,
+          "groups": []
+        },
+        {
           "name": "Proximity Dispel",
           "type": "spell",
           "level": 30,
@@ -31852,6 +31888,12 @@
           "groups": [
             "Transportation"
           ]
+        },
+        {
+          "name": "Final Bell",
+          "type": "skill",
+          "level": 40,
+          "groups": []
         },
         {
           "name": "Portal",

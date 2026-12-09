@@ -17,6 +17,9 @@
 //   - An exit that leaves the area is an arrow you can click: the neighbouring area opens at that room, and Reset view comes back. The room it
 //     lands in is drawn faintly past the edge with its name and area, and clicks the same way.
 //   - A selected room has a Description button, which opens its text in a popup (MapRoomModal).
+//   - Route: the fastest way to a destination is drawn over the picture (a line and a ring). It is written in the route window (RouteWindow), a window
+//     of its own that the toolbar button opens and shuts; this window only offers the selected room or area to it (route/candidate.ts), and Go on a
+//     search match or an area row sets the destination at once. The route comes from the route service (features/worldmap/route).
 //
 // The picture is the shared renderer's SVG put in with dangerouslySetInnerHTML ON PURPOSE: renderSvg escapes every string it writes (titles come
 // from game text), writes no script, style sheet or external reference. Nothing else from the map is written as markup. See docs/shattered-maps/surfaces.md.
@@ -55,7 +58,18 @@ import MapLegend from './MapLegend';
 import MapRoomModal from './MapRoomModal';
 import MapRoomSearch, { type PickedMatches } from './MapRoomSearch';
 import MapTutorialCard from './MapTutorialCard';
-import { sharedWorldMapApi, useWorldMapPosition, type WorldMapView } from '../features/worldmap/useWorldMap';
+import {
+  sharedWorldMapApi,
+  useRoute,
+  useWorldMapPosition,
+  type WorldMapRoute,
+  type WorldMapView,
+} from '../features/worldmap/useWorldMap';
+import { sharedCandidate, type CandidateStore } from '../features/worldmap/route/candidate';
+import { withRouteBeyond } from '../features/worldmap/route/routeBeyond';
+import type { Destination } from '../features/worldmap/route/destination';
+import { areaDestination, roomDestination } from '../features/worldmap/route/destinations';
+import { sharedRouteWindow, useRouteWindowOpen, type RouteWindowStore } from '../features/worldmap/route/routeWindow';
 import { busiestMatch, marksNote, matchFloors } from '../features/worldmap/search';
 import { useActiveMapWorld, type MapWorld } from '../features/worldmap/world';
 import {
@@ -162,10 +176,10 @@ function statusText(
   switch (l.status) {
     case 'located':
       return `${
-        l.roomIds.length > 1
-          ? `One of ${l.roomIds.length} rooms (the biggest chance is the tightest dot)`
-          : l.sure
-            ? 'You are here'
+        l.sure
+          ? 'You are here'
+          : l.roomIds.length > 1
+            ? `One of ${l.roomIds.length} rooms (the biggest chance is the tightest dot)`
             : 'You are probably here'
       }${floor}`;
     case 'unmapped':
@@ -196,6 +210,11 @@ export interface WorldMapWindowProps {
   visits?: VisitStore;
   /** The cloud backup's calls (tests give fakes; the page uses the site's). */
   backup?: BackupApi;
+  /** The route and its options (tests give their own; the page uses the shared service). */
+  route?: WorldMapRoute;
+  /** Where the selected room is offered to the route window, and the route window's open state (tests give their own). */
+  candidate?: CandidateStore;
+  routeWindow?: RouteWindowStore;
 }
 
 // Keyed by the world: when the client moves to another game (a local-only build can) the window starts over on that world's map, never
@@ -213,6 +232,9 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
   layers: injectedLayers,
   visits: injectedVisits,
   backup: injectedBackup,
+  route: injectedRoute,
+  candidate: injectedCandidate,
+  routeWindow: injectedRouteWindow,
   world,
 }) => {
   const api = React.useMemo(() => injectedApi ?? sharedWorldMapApi(world), [injectedApi, world]);
@@ -220,6 +242,11 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
   const store = React.useMemo(() => injectedSettings ?? sharedSettings(), [injectedSettings]);
   const prefs: MapSettings = React.useSyncExternalStore(store.subscribe, store.get);
   const { view, setHere } = useWorldMapPosition(session);
+  const sharedRoute = useRoute();
+  const route = injectedRoute ?? sharedRoute;
+  const candidates = React.useMemo(() => injectedCandidate ?? sharedCandidate(), [injectedCandidate]);
+  const routeWindow = injectedRouteWindow ?? sharedRouteWindow();
+  const routeWindowOpen = useRouteWindowOpen(routeWindow);
   const initial = React.useMemo(() => defaultGeometry(), []);
   const panel = useFloatingPanel({ storageKey: 'shatteredarchive:worldmap:window:v1', initial, limits: LIMITS });
   const { x, y, width, height } = panel.geometry;
@@ -245,7 +272,7 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
   // the add-a-room panel: opened for the room the player stands in (filled from their history) or empty, to type a room in by hand
   const [adding, setAdding] = React.useState<{ observed: Observed | null } | null>(null);
   const [helpOpen, setHelpOpen] = React.useState(false);
-  // the legend, the area list and the room search lie over the picture; one at a time
+  // the legend, the area list, the room search and the route lie over the picture; one at a time
   const [panelOpen, setPanelOpen] = React.useState<'legend' | 'areas' | 'rooms' | null>(null);
   // the rooms a search found in the area it opened, ringed while that area is shown
   const [marks, setMarks] = React.useState<{ areaId: string; ids: ReadonlySet<string>; q: string } | null>(null);
@@ -256,7 +283,9 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
     const room = getRoomData();
     const title = String(room?.room ?? '').trim();
     setMenuOpen(false);
-    setAdding({ observed: forThisRoom && title !== '' ? { title, exits: room?.exits ?? [], sector: room?.sector } : null });
+    setAdding({
+      observed: forThisRoom && title !== '' ? { title, exits: room?.exits ?? [], sector: room?.sector } : null,
+    });
   };
 
   // the player walked into another area: stop looking at the one that was clicked, and follow again
@@ -313,6 +342,10 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
     [visited, player],
   );
 
+  // the route as the picture needs it: the rooms past the area's edge carry its path on (routeBeyond.ts)
+  const routeSummary = route.state.phase === 'route' || route.state.phase === 'tentative' ? route.state.route : null;
+  const routeAt = route.state.phase === 'route' ? route.state.at : 0;
+
   const html = React.useMemo(() => {
     if (area === null || z === null) return null;
     const slice = sliceMap(area.map, 'area', area.id);
@@ -324,12 +357,20 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
       align: 'slice',
       ghosts: GHOSTS_BY_MODE[prefs.floors],
       theme: 'dark',
-      beyond: area.beyond,
+      // the rooms past the edge reach as far as the renderer draws; the route's own path is put on them (the site lists two or four)
+      beyond: withRouteBeyond(
+        area.beyond ?? [],
+        routeSummary,
+        routeAt,
+        new Set(slice.rooms.map((r) => r.id)),
+        searchable,
+      ),
+      beyondDepth: 6,
       ...(picked ? { trace: picked.id } : {}), // the selected room's tangled exits are drawn out
       ...(visited ? { certainty: visited } : {}), // a less sure visit is drawn fainter
     });
     return { __html: svg };
-  }, [area, z, prefs.labels, prefs.floors, visited, picked]);
+  }, [area, z, prefs.labels, prefs.floors, visited, picked, routeSummary, routeAt, searchable]);
 
   // ---- pan and zoom ----
   const viewportRef = React.useRef<HTMLDivElement>(null);
@@ -474,9 +515,85 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
     }
   }, [html, shownMarks]);
 
+  // The route: the rooms still ahead carry data-route, the goal is ringed (data-destination), and a line runs through the centres of rooms that are
+  // drawn side by side. Only the drawn floor has rooms to mark, so a route that leaves it is drawn in pieces. The line takes no pointer events, a
+  // tile under it still gets its click; nothing here moves the view.
+  const routeState = route.state;
+  const ahead = React.useMemo(
+    () =>
+      routeState.phase === 'route'
+        ? routeState.route.rooms.slice(routeState.at)
+        : routeState.phase === 'tentative'
+          ? routeState.route.rooms
+          : [],
+    [routeState],
+  );
+  const ringed = React.useMemo(() => {
+    if (routeState.phase === 'route' || routeState.phase === 'tentative') return [routeState.route.goal];
+    // a whole area as the goal is not ringed room by room
+    return 'destination' in routeState && routeState.destination.roomIds.length <= 20
+      ? routeState.destination.roomIds
+      : [];
+  }, [routeState]);
+  const unsure = routeState.phase === 'tentative';
+  React.useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || html === null) return;
+    stage.querySelectorAll('[data-route-line]').forEach((el) => el.remove());
+    const onRoute = new Set(ahead);
+    const goals = new Set(ringed);
+    const centres = new Map<string, Point>();
+    const svg = stage.querySelector('svg');
+    // the names of the rooms on the route stay bright while the rest of the picture is dimmed (the dimming itself is in the stylesheet)
+    for (const el of Array.from(stage.querySelectorAll('[data-name-of]'))) {
+      if (onRoute.has(String(el.getAttribute('data-name-of')))) el.setAttribute('data-route-name', 'true');
+      else el.removeAttribute('data-route-name');
+    }
+    for (const el of Array.from(stage.querySelectorAll('[data-room]'))) {
+      const id = String(el.getAttribute('data-room'));
+      if (onRoute.has(id)) {
+        el.setAttribute('data-route', 'true');
+        // the renderer always writes a tile's points
+        centres.set(id, polygonCenter(el.getAttribute('points')) as Point);
+      } else el.removeAttribute('data-route');
+      if (goals.has(id)) el.setAttribute('data-destination', 'true');
+      else el.removeAttribute('data-destination');
+    }
+    // with a room of the route on the picture the rest is dimmed to cut the noise; with none there is nothing to stand out, so nothing is dimmed
+    svg?.toggleAttribute('data-route-active', centres.size > 0);
+    if (!svg || centres.size < 2) return;
+    const labels = svg.querySelector('g[data-layer="labels"]');
+    const draw = (run: Point[]): void => {
+      if (run.length < 2) return;
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      line.setAttribute('points', run.map((p) => `${p.x},${p.y}`).join(' '));
+      line.setAttribute('fill', 'none');
+      line.setAttribute('stroke', '#ff9f1c');
+      line.setAttribute('stroke-width', '5');
+      line.setAttribute('stroke-linecap', 'round');
+      line.setAttribute('stroke-linejoin', 'round');
+      if (unsure) line.setAttribute('stroke-dasharray', '2 9');
+      line.setAttribute('opacity', '0.9');
+      line.setAttribute('pointer-events', 'none');
+      line.setAttribute('data-route-line', 'true');
+      svg.insertBefore(line, labels);
+    };
+    let run: Point[] = [];
+    for (const id of ahead) {
+      const centre = centres.get(id);
+      if (centre) run.push(centre);
+      else {
+        draw(run);
+        run = [];
+      }
+    }
+    draw(run);
+  }, [html, ahead, ringed, unsure]);
+
   // Peeking: the rooms fog would hide are marked, so they are drawn dimmed and can be told from the visited ones.
   const unvisited = React.useCallback(
-    (roomId: string): boolean => peeking && visited !== null && !visited.has(roomId) && !player?.roomIds.includes(roomId),
+    (roomId: string): boolean =>
+      peeking && visited !== null && !visited.has(roomId) && !player?.roomIds.includes(roomId),
     [peeking, visited, player],
   );
   React.useLayoutEffect(() => {
@@ -693,6 +810,34 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
     setViewing({ area: loaded, roomId: target });
   };
 
+  // The selected room (or, looking at an area with no room selected, that area) is what the route window's Route button would go to.
+  React.useEffect(() => {
+    if (picked && area) {
+      candidates.set({
+        key: `room:${picked.id}`,
+        label: picked.title,
+        kind: 'room',
+        build: () => roomDestination(picked, area.id),
+      });
+    } else if (viewing) {
+      candidates.set({
+        key: `area:${viewing.area.id}`,
+        label: viewing.area.name,
+        kind: 'area',
+        build: () => areaDestination(viewing.area),
+      });
+    } else candidates.set(null);
+  }, [picked, area, viewing, candidates]);
+  React.useEffect(() => () => candidates.set(null), [candidates]);
+
+  /** Set the destination and open the route window. The service says it when the destination is refused (it never is for these builders). */
+  const goTo = (destination: Destination | null): void => {
+    if (destination === null) return setNotice('That area has no room to go to.');
+    route.setDestination(destination);
+    setPanelOpen(null); // the search or the list gives way, so the line over the picture is what is seen
+    routeWindow.open();
+  };
+
   // Escape closes the innermost thing first (help, the add-room flow, the menu), then the window; the same from the window stack
   // (the focus anywhere on the page) as from inside the window
   const escape = (): void => {
@@ -747,7 +892,8 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
     }
   };
 
-  const away = viewing !== null || (!following && player !== null) || floorPick !== null || peeking || shownMarks !== null;
+  const away =
+    viewing !== null || (!following && player !== null) || floorPick !== null || peeking || shownMarks !== null;
   const showFloors = floors.length > 1 && html !== null;
 
   const mapWindow = (
@@ -780,7 +926,16 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
           aria-expanded={panelOpen === 'rooms'}
           onClick={() => setPanelOpen((open) => (open === 'rooms' ? null : 'rooms'))}
         >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
             <circle cx="10" cy="10" r="7" />
             <path d="M15.5 15.5 21 21" />
           </svg>
@@ -794,7 +949,17 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
             title={`Fog of war: ${FOG_LABELS[prefs.fog]}`}
             onClick={() => setMenuOpen(true)}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
               <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
               <circle cx="12" cy="12" r="3" />
             </svg>
@@ -937,13 +1102,42 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
           <button
             type="button"
             className={styles.control}
+            aria-label="Route"
+            title="The way to your destination"
+            aria-expanded={routeWindowOpen}
+            data-active={route.state.phase !== 'idle'}
+            onClick={routeWindow.toggle}
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <circle cx="6" cy="18" r="2.5" fill="currentColor" />
+              <circle cx="18" cy="6" r="2.5" />
+              <path d="M6 15.5C6 8 18 14 18 8.5" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className={styles.control}
             aria-label="Legend"
             title="What the marks mean"
             aria-expanded={panelOpen === 'legend'}
             onClick={() => setPanelOpen((open) => (open === 'legend' ? null : 'legend'))}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M3 6h3M10 6h11M3 12h3M10 12h11M3 18h3M10 18h11" stroke="currentColor" strokeWidth="2.5" fill="none" />
+              <path
+                d="M3 6h3M10 6h11M3 12h3M10 12h11M3 18h3M10 18h11"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                fill="none"
+              />
             </svg>
           </button>
         </div>
@@ -956,6 +1150,7 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
             view={prefs.browse}
             onView={(browse) => store.set({ browse })}
             onClose={() => setPanelOpen(null)}
+            onGo={(loaded) => goTo(areaDestination(loaded))}
             onPick={(loaded) => {
               // looked at like an area reached through an exit: Reset view comes back to the player
               setPanelOpen(null);
@@ -969,7 +1164,13 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
           />
         )}
         {panelOpen === 'rooms' && (
-          <MapRoomSearch api={api} visible={searchable} onPick={showMatches} onClose={() => setPanelOpen(null)} />
+          <MapRoomSearch
+            api={api}
+            visible={searchable}
+            onPick={showMatches}
+            onGo={goTo}
+            onClose={() => setPanelOpen(null)}
+          />
         )}
         {showTutorial && <MapTutorialCard onDone={() => store.set({ tutorialSeen: true })} />}
 
@@ -1054,7 +1255,11 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
                 : statusText(view, player, viewing, z))}
         </span>
         {picked && (
-          <button type="button" className={styles.addButton} onClick={() => setReading({ id: picked.id, title: picked.title })}>
+          <button
+            type="button"
+            className={styles.addButton}
+            onClick={() => setReading({ id: picked.id, title: picked.title })}
+          >
             Description
           </button>
         )}
@@ -1090,7 +1295,13 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
     <>
       {mapWindow}
       {reading && (
-        <MapRoomModal api={api} roomId={reading.id} title={reading.title} history={world.id === 'dsl'} onClose={() => setReading(null)} />
+        <MapRoomModal
+          api={api}
+          roomId={reading.id}
+          title={reading.title}
+          history={world.id === 'dsl'}
+          onClose={() => setReading(null)}
+        />
       )}
     </>
   );

@@ -16,6 +16,12 @@ describe('commandsFromText / textFromCommands', () => {
     expect(commandsFromText('  s \r\n\r\nopen south\n  \n c fly ')).toEqual(['s', 'open south', 'c fly']);
   });
 
+  it('treats missing text as no commands', () => {
+    expect(commandsFromText(undefined as unknown as string)).toEqual([]);
+    expect(commandsFromText(null as unknown as string)).toEqual([]);
+    expect(commandsFromText('')).toEqual([]);
+  });
+
   it('writes the commands back one per line, and an empty route as empty text', () => {
     expect(textFromCommands(['s', 'open south'])).toBe('s\nopen south');
     expect(textFromCommands([])).toBe('');

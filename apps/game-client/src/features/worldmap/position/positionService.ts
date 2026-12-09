@@ -5,10 +5,12 @@
 // recorder and "I am here" only read or ask this service, so one arrival is never followed twice. It works whether or not the map is open:
 // with nobody subscribed nothing is drawn, and the session asks the site only for what it does not already hold.
 //
+// A description that differs from the one printed last makes the view a changed one (the movement tracker only compares room data).
+//
 // Arrivals are never cancelled by a newer one (each is a step of the walk). If more than MAX_QUEUED wait, the walk is given up and the
 // newest room is matched afresh. A dropped connection, another map world or a change to the player's own rooms starts again too.
 
-import { readRoomText, roomViewLines, type Direction } from '@shatteredarchive/shattered-maps-core';
+import { hashText, readRoomText, roomViewLines, type Direction } from '@shatteredarchive/shattered-maps-core';
 import type { RoomDataPayload } from '../../../hooks/useCompassBlock';
 import { subscribeSession } from '../../connection/sessionGate';
 import { ListenEvent } from '../../event-emitter/event-dispatcher';
@@ -75,6 +77,8 @@ export function createPositionService(deps: PositionServiceDeps): PositionServic
   let controller = new AbortController();
   /** The last room was answered, so a repeat of the same room data adds nothing. */
   let settled = false;
+  /** What stands for the description printed last in the room data shown now. */
+  let lastText: number | null = null;
   /** The title of the room the player is in, for "I am here" and the loading line. */
   let currentTitle = '';
   let used: WorldMapSession | null = null;
@@ -98,6 +102,7 @@ export function createPositionService(deps: PositionServiceDeps): PositionServic
     generation += 1;
     running = false;
     settled = false;
+    lastText = null;
     queue = [];
     controller.abort();
     controller = new AbortController();
@@ -136,6 +141,11 @@ export function createPositionService(deps: PositionServiceDeps): PositionServic
     // the game repeats the room data before every prompt: with nothing new to read there is nothing to do
     const repeat = arrival.move === null && !arrival.changed && description === undefined;
     if (queue.length >= MAX_QUEUED) forget();
+    // another description under the same title and exits is another view: a neighbour that looks alike in the room data only
+    const text = description === undefined ? null : hashText(description);
+    const changed = arrival.changed || (text !== null && lastText !== null && text !== lastText);
+    // new room data without a text leaves nothing to compare with: the old text belongs to the view before it
+    lastText = text ?? (arrival.changed ? null : lastText);
 
     enqueue(async (mine) => {
       if (repeat && settled) return;
@@ -149,11 +159,11 @@ export function createPositionService(deps: PositionServiceDeps): PositionServic
             title,
             exits: arrival.room.exits ?? [],
             move: arrival.move,
-            changed: arrival.changed,
+            changed,
             ...(description === undefined ? {} : { description }),
           },
           controller.signal,
-          { skipSearch: () => queue.length > 0 },
+          { skipSearch: () => queue.length > 0, hurried: () => queue.length > 0 },
         );
         if (mine !== generation) return;
         if (location === null) settled = false;

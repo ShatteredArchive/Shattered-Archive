@@ -178,6 +178,30 @@ describe('PluginRoutesField', () => {
     expect(screen.getByText('Default')).toBeInTheDocument();
   });
 
+  it('a field with no groups at all says so and offers nothing to pick', () => {
+    render(<PluginRoutesField field={{ ...FIELD, groups: [], routes: [] }} value="{}" onChange={jest.fn()} />);
+    expect(screen.getByText('No routes.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Route group').querySelectorAll('option')).toHaveLength(0);
+  });
+
+  it('switching to a group that has no routes shows "No routes.", and switching back restores the editor', () => {
+    render(
+      <PluginRoutesField
+        field={{ ...FIELD, groups: [...FIELD.groups, { id: 'empty', label: 'Hall: Empty' }] }}
+        value="{}"
+        focusGroup="shadow"
+        onChange={jest.fn()}
+      />,
+    );
+
+    fireEvent.change(group(), { target: { value: 'empty' } });
+    expect(screen.getByText('No routes.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Route commands, one per line')).toBeNull();
+
+    fireEvent.change(group(), { target: { value: 'shadow' } });
+    expect(commands().value).toBe('s\nopen south\ns');
+  });
+
   it('with no routes in the group says so instead of showing an editor', () => {
     render(
       <PluginRoutesField
