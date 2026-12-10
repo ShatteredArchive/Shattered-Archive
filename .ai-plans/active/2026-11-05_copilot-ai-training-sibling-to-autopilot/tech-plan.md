@@ -1300,13 +1300,35 @@ Tests:       the helper's parsing and the session-log writer (unit); a dry run a
 Exit gate:   lint · tests · docs.
 State on exit: a session can start. A live session needs the local model (GPU) and is begun with the owner's go.
 
-### [ ] Phase 36 — Training sessions on the Simulacrum  (A46; deferred: the owner's go and the model, see Phase 39)
+### [ ] Phase 36 — Training sessions on the Simulacrum  (A46; re-boxed in A60, 2026-12-10; deferred: the owner's go and the model)
+Goal:        Copilot's decisions in the seven areas have been exercised against the live Simulacrum, corrected against the merc-mud source, and the lessons are written down.
+Depends on:  Phase 35, Phase 39 box 39.1 (the pilot's first live run), the owner's go for the model run
+Workflow:    D4 and D6 (read only: no change to either)
+
+Work
+- [ ] 36.1 Start conditions, all the owner's: Copilot server on (it is), the Simulacrum connected with the throwaway character, the local model loaded on the GPU (one model at a time in 16 GB). deferred: the owner's go; I start none of the three.
+- [ ] 36.2 Sessions as `.claude/skills/copilot-train/SKILL.md` describes, with the visible pilot, until each focus area (navigating, interacting, fighting for levels, inventory, buffs and maladictions, healing, stats) has entries in the session log (`lib/sessionLog.mjs` `summarize`). Training needs the focus row on Training (A57): in AI agent focus nothing is asked of the trainer.
+- [ ] 36.3 Lessons stay in the trainer's own ledger (`trainer: claude`, `world: sandbox`) as proposals for the owner; none is copied to the DSL world and none is accepted into the owner's ledger by me.
+- [ ] 36.4 Each gap that a lesson cannot fix (Copilot behaves wrongly against the source) becomes a tested fix: a new box here, added by an amendment, with its test and edge-case ids.
+- [ ] 36.5 Docs: `docs/copilot/claude-training.md` updated with what the real sessions showed, or "checked, still accurate".
+
+Sign-off
+- [ ] 36.S Exit gate: the session log, the lessons and the fixes recorded in test-results.md · tests of every touched package green · doc-impact 0 unresolved
+
+State on exit: a first body of Simulacrum-only training exists.
+
+<details>
+<summary>Original Phase 36 text before A60 (kept)</summary>
+
+#### Original heading (kept): Phase 36 — Training sessions on the Simulacrum  (A46; deferred: the owner's go and the model, see Phase 39)
 Goal:        Copilot's decisions in the seven areas have been exercised against the live Simulacrum, corrected against the merc-mud source, and the lessons are written down.
 Depends on:  Phase 35, the owner's go for the model run
 Changes:
 - Sessions as the skill describes; findings and lessons in the sandbox world only, as proposals for the owner; gaps found become tested fixes.
 Exit gate:   the session log, the lessons and the fixes recorded in `test-results.md`.
 State on exit: a first body of Simulacrum-only training exists.
+
+</details>
 
 ### [x] Phase 37 — Fog of war on the map (a game setting, off by default)  (A48, A52)
 Built (A52, owner's answers: record always, in this browser, per account and character and world): core `src/fog.ts` (`applyFog`: visible rooms only, an exit to an unseen room becomes the `?` stub, `conflictTo` dropped); game-client `features/worldmap/fog/` (`visits` store in IndexedDB, `identity`, `visitRecorder` bound once in `MainContainer` and recording ONLY when the map session is certain: one room, same exits; `useVisited`); setting `fog` (`off`|`user`|`character`, default off) in `settings.ts`; the window draws the fogged copy, the gear has the three-way choice, a small eye in the header shows while fog is on. Limits found: the site's device tokens are opaque, so with no account id in the token the user level is everything this browser has seen (a real account id is a prerequisite of Phase 44); the window has no room search or "go to", so those parts of the plan text had nothing to hide. Tests and checks: see `test-results.md` "Phase 37". The original plan text follows.
@@ -1335,7 +1357,36 @@ Tests:       extractor on a fixture repo with two commits (the later one adds a 
 Exit gate:   archive-mcp build · tests · lint-experts · docs.
 State on exit: a question the DSL experts cannot settle gets a labelled ROM reference answer.
 
-### [ ] Phase 39 — Deferred live verification (everything closed out without being run)  (A51)
+### [ ] Phase 39 — Deferred live verification (everything closed out without being run)  (A51; re-boxed in A60, 2026-12-10)
+Goal:        Nothing that was skipped in a closed phase is forgotten: each item below is verified for real, started by the owner or with the owner's go, and recorded in test-results.md with what it showed.
+Depends on:  the owner: the Copilot server on and Copilot switched on in the window (the server is up and healthy, learning off, not connected, as probed 2026-12-10), the Simulacrum running (up and healthy), the test account signed in, and for the model items the local model on the GPU (not started by me)
+Workflow:    none
+
+Work (each box is owner-run or needs the owner's go; none is ticked unless it was run and recorded. Retired and re-pointed items are explained in A59)
+- [ ] 39.1 The training pilot (`.claude/skills/copilot-train/scripts/pilot.mjs`, `lib/ui.mjs`, `lib/simulacrum.mjs`): a first run in a VISIBLE window against the live Simulacrum: sign-in, connection, ROM prompts, the Copilot window, the training switch, reading a card, applying approve, correct and reject; fix what the real pages show. Pre-checked 2026-12-10 without running it: every label `lib/ui.mjs` uses (the dialog "Copilot", the switch, "Claude training", "Suggestions" list, "Suggestion <command>", "Command to send instead", "Why", "Send correction", the "Copilot…" menu entry) still exists in `CopilotWindow.tsx`, `CopilotSettings.tsx`, `CopilotReview.tsx` and `MainMenuBar.tsx`; the helpers' unit tests pass (6/6); the character file is created on first use. deferred: the owner's go and the model.
+- [ ] 39.2 A live Claude training session end to end (this is Phase 36): suggestions, answers with merc-mud references, the trainer's ledger and lessons, the banner, training turning itself off when the connection closes; the live accept path of `POST /training` with a real Simulacrum connection. deferred: after 39.1.
+- [ ] 39.3 Fight safety (Phase 33) live: Copilot with the real model in the Simulacrum: the `consider` replacement, the held fight, the flee made by code, a suggestion dropped when the fight moved on; and the same in the DSL read-only with the archive lookup (no fight started by the pilot). deferred: the model.
+- [ ] 39.4 Phase 29f: Copilot against the Simulacrum with the audited map loaded (movement evidence live). deferred: the model.
+- [ ] 39.5 Phase 32: the MUD Builder's own web page photographed beside the map (needs a sign-in); the Simulacrum map opened by the owner in the window, the C# page and the mobile screen. deferred: the owner.
+- [ ] 39.6 Phase 40, DSL placement (re-pointed, A59): the owner opens the map in their own client on the DSL and on the Simulacrum and confirms the window places them, or names the room it does not know. The placement code was rebuilt after this was written (position service, learned links, room variants), so this runs against the current client. The accuracy of the dot on the real connection is also box 14.8 of `.ai-plans-completed/2026-12-05_goal-route-navigation-on-the-map`: one run answers both. deferred: the owner.
+- [ ] 39.7 Phase 40 (A52), add-room flow: the Copilot walked layer as the history source on the live server (Copilot on, real walked rooms; `GET /world/near` answered by the real `WorldMemory`); the DSL add flow on the owner's client (a room from the owner's logs that the audited map lacks); the IndexedDB store with a very large trail (tens of thousands of titles; the read-once design is untested at that size; the visit record at that size was run 2026-11-12). `layeredApi` changed after this was written (commits 4507b563 and 8c25b32a), so run it on the current build. deferred: the owner.
+- [ ] 39.8 Phase 37 (A52), fog on the real DSL (re-pointed, A59): the visit recorder's request load on the real DSL site over an hour of play (count the map requests per hour and confirm they are cache hits after the first area), and fog on the owner's own client with their real characters. The Simulacrum measurement of 2026-11-12 (55 rooms entered, 10 requests) was taken on the OLD recorder: the visit store and recorder were rewritten since (round-2 Phase 5), so measure the new one. Whether the site now gives an account id (the user level was per browser until then) is to be re-checked first. deferred: the owner.
+- [ ] 39.9 Phase 43: the first real run of the three jobs on the owner's logs (one full scan, then a second run that reads only what is new), with the timing before and after. deferred: the owner (DSL repo, writes into the owner's data).
+- [ ] 39.10 Phase 42: the hint tiers with the real local model (`COPILOT_HINTS_LOCAL=1`, GPU, owner's go); the instant tier through `COPILOT_ARCHIVE_URL` on the live site; `hint` and `hint:teach` typed in the owner's real client; a first Claude answer to a real `hint:` ticket; improving the C# word list itself (recall 32%) and re-running `evaluate.mjs`. deferred: the owner and the model.
+- [ ] 39.11 Phase 44 (A53): the backup against the owner's real account and a real DSL world (about 24,000 rooms: time of one Sync now, the restore writes of `addMany` on a slow disk); the table `user_map_visits` is created by the next production start of the site (the owner's deploy). The Android sync command that was "not built" is RETIRED here: the phone has fog, visit recording and backup (round-2 Phase 20). deferred: the owner.
+- [ ] 39.12 Phase 38: rebuild the archive-mcp container (the owner's go), run `live-check.mjs --local-only`, ask a real ROM mechanics question through `archive_ask` to see the fallback fire; the owner confirms the sphere of `merc-rom`. Not verified 2026-12-10: whether the running `shattered_mcp` container was rebuilt since. deferred: the owner's go.
+- [ ] 39.13 Phases 28, 29d, 29e, owner checks never run by me: the 29 sphere confirmations (owner); publishing the audited map to production (owner; the local `wwwroot` publish is done, see A56 and `.ai-plans-completed/2026-11-18_world-map-extensions-round-2/review-and-publish.md`). The "mobile screen on a device" part is RETIRED here: the phone screen was driven on the emulator (Phase 47) and rebuilt by round-2 Phases 19-21. deferred: the owner.
+- [ ] 39.14 Map viewers (the A56 note of 2026-11-14, re-pointed, A59): the game window and the phone now have pan or zoom by touch or mouse, the continent picture and the list or map switch (round-2 Phases 7, 11, 18, 19-21; `MapContinentView.test.tsx`): RETIRED. STILL OPEN: the Mapper (`shattered-maps-client`) was not changed by round 2 and lacks the continent lines, pan/zoom and trace-on-select; the one-way arrow in the Mapper and phone legends (unverified); a second terrain pass after more walking and a check of a few terrain colours against the game (owner). deferred: the owner decides whether the Mapper gets these at all.
+
+Sign-off
+- [ ] 39.S Exit gate: each item above run and recorded in test-results.md with what it showed (a failing item becomes a fix phase); retired items stay listed here with the amendment that retired them; all tests of the touched packages green; doc-impact 0 unresolved
+
+State on exit: no skipped verification is left open.
+
+<details>
+<summary>Original Phase 39 text before A60 (kept)</summary>
+
+#### Original heading (kept): Phase 39 — Deferred live verification (everything closed out without being run)  (A51)
 Goal:        Nothing that was skipped in a closed phase is forgotten: each item below is verified for real, started by the owner or with the owner's go, and recorded.
 Depends on:  the owner: the Copilot server on, the Simulacrum running, the test account signed in, and (for the model items) the local model on the GPU
 Items:
@@ -1356,6 +1407,8 @@ Exit gate:   each item run and recorded in test-results.md with what it showed; 
 State on exit: no skipped verification is left open.
 
 - (added 2026-11-14, A56) Map viewers other than the website page: pan/zoom by drag and wheel, clicking a staircase / chip / exit out of the area, and drawing the trace of the selected room are done on the C# page only; the game-client window, the Mapper and the phone page draw the new marks but do not do these yet. The terrain tool has been run on the owner's logs once (33% of the DSL rooms); a second pass after more walking, and checking a few terrain colours against the game, are the owner's. Tangled rooms keep their maze/purple tile, so their terrain is not shown.
+
+</details>
 
 ### [x] Phase 40 — The map places you, and you can add and classify a room  (A51, A52, owner priority)
 Goal:        When the player is in a room the logs know, the map window finds it (DSL and Simulacrum); when it truly is not on the map, the owner can add it from their game history with suggested neighbours, and give it a sub-area (zone), an area, a continent and a world.
@@ -1401,7 +1454,30 @@ Goal:        The mobile world map screen is run on emulator-5554 against the loc
 Changes:     none in the app unless the run finds a defect; a debug build rebuilt and installed (the owner's word: reinstall as often as needed), my own Metro on 8083 behind a small flag-adding proxy on 8082 (outside the repository).
 Done: uninstalled the release build, rebuilt the debug APK (it lacked a native module the current JS needs), installed it, Metro 8083 behind a flag-adding proxy on 8082, the app's dev host set through run-as; More > World map lists the 391 local areas, an area opens on its busiest floor, and the Great Library draws the new maze look. A stale renderer on the phone (the site caches the script for a day) is fixed in the app with a ten-minute version query (mobile 1,073 tests). Shots: `phase-47_*.png`, `showcase_17`.
 
-### [ ] Phase 31 — Final: full checks, documentation, indexes, showcase
+### [ ] Phase 31 — Final: full checks, documentation, indexes, showcase  (re-boxed in A60, 2026-12-10)
+Goal:        Every touched package passes its full checks with coverage, documentation is complete and verified by the check script, and the showcase set exists and is named to the convention.
+Depends on:  Phases 1-30, 32-35, 37-38, 40-47. Phases 36 and 39 are owner-run live verification: this phase may run before them, but the Plan sign-off needs them ticked too.
+Workflow:    none (a sweep); the After diagrams D1-D20 are checked against their docs in 31.4
+
+Work
+- [ ] 31.1 Full run with coverage for every touched package: ShatteredArchive `copilot-core`, `copilot-server`, `shattered-maps-core`, `shattered-maps-client`, `game-client` (the WHOLE suite, not the Copilot subset), `merc-area`, `mud-builder-*`; Shattered-AI `archive-mcp` and the qwen CLI; Shattered-Story scripts; DSL C# tests (`Server.Dsl.Tests`, `Server.Jobs.Tests`); mobile. Each: build, typecheck, lint, test (through the package script, `--runInBand`), coverage of the code this plan added. Baseline of 2026-12-10 (a partial run, not the gate): copilot-core 663/663, copilot-server 1084/1084, shattered-maps-core 820/820, game-client Copilot suites 387/387 (26 suites), copilot-train 6/6.
+- [ ] 31.2 Guards and production shape: `pnpm check:local-only`, `check:manifests`, `check:private-names`, `test:guards`, `Server/scripts/verify-prod-output.mjs`, Shattered-AI gates `--all`; a production-shape build of the game-client (no Copilot string), of the C# project, and a `docker build` per changed Dockerfile. Baseline 2026-12-10: local-only OK, manifests OK (32 projects), private-names OK (1157 names, 3000 files).
+- [ ] 31.3 Documentation impact: `node scripts/check-doc-impact.mjs <this item folder>` reports 0 unresolved. Note (2026-12-10): the check reads the whole working tree, so it currently lists dozens of docs because of other items' uncommitted edits (`session.ts`, `locator.ts`, `replay.ts`, `WorldMapWindow.tsx`); run it after those land, or record each path as `unrelated change: <item>`.
+- [ ] 31.4 Documentation sweep: `docs/copilot/*`, `docs/shattered-maps/*`, DSL `docs/copilot/user-guide.md`, `docs/game-client.md`, `docs/deploy.md`, Shattered-AI `doc/copilot-spheres.md`; every D-number D1-D20 appears in its named doc (D20 in `docs/copilot/README.md`); every new folder has `.ai-context` / `.annotated`. Added by A57 and A58: `docs/copilot/client.md` ("The focus: Training or AI agent", already written) and `docs/copilot/trust-and-approval.md` describe the focus and the emergency-stop reason, `CopilotHelp.tsx` and the DSL user guide mention the focus row (check, update if not).
+- [ ] 31.5 Showcase: `showcase_NN_<name>.png` through `saveShowcase`, copied to `screenshots/showcase/`. Missing from `screenshots/showcase/` today: the Copilot window with review cards, a correction, the settings tab, and the focus row (Training and AI agent). Naming to fix: two files start `showcase_03` (`showcase_03-window-minimum-size.png`, `showcase_03_csharp-map.png`), three use `showcase_copilot-switch_NN` and three (01 to 03) use a hyphen after the number; rename to a unique `showcase_NN_<name>` and update the references in `test-results.md`.
+- [ ] 31.6 API check, one end-to-end pass: synthetic walk -> suggestions -> correction with a why -> ticket -> bundle -> finding -> acceptance -> metrics; world memory -> candidates -> Maps app -> audited slice -> C# API -> three surfaces.
+- [ ] 31.7 Scope unknowns carried to the owner as a short list in `test-results.md` (policy standing of automated play, MUD operators, live-model results, which sphere artifacts were accepted).
+- [ ] 31.8 Indexes refreshed in every touched folder; item folder ready for `/pr-review`. Tests: none new; any red test is fixed here, whoever broke it.
+
+Sign-off
+- [ ] 31.S Exit gate verified and recorded in test-results.md (<date>): build · typecheck · lint · all tests of the touched packages · coverage of new code · API and UI checks done · the doc-impact check reports 0 unresolved · D1-D20 match the behaviour as built
+
+State on exit: ready for sign-off; the owner's own testing (including the live model and the real game) comes next.
+
+<details>
+<summary>Original Phase 31 text before A60 (kept)</summary>
+
+#### Original heading (kept): Phase 31 — Final: full checks, documentation, indexes, showcase
 Goal:        Every touched package passes its full checks with coverage, documentation is complete, and the showcase set exists.
 Depends on:  Phases 1-30, 32-47
 Changes:
@@ -1417,6 +1493,8 @@ Diagrams:    D20 (end to end) -> `docs/copilot/README.md`; the sweep also checks
 Index/docs:  all indexes refreshed; item folder ready for `/pr-review`.
 Exit gate:   everything above green, no skipped test, screenshots present, documentation present.
 State on exit: ready for sign-off; the owner's own testing (including the live model and the real game) comes next.
+
+</details>
 
 ## Risks and rollback
 
@@ -1505,6 +1583,45 @@ Original: Phase 30 redirects the beta URL and removes the 7 MB view. The owner's
 - **Octagons, no hexagons (owner, later the same day: "we shouldn't be using hexagons, but octagons: N, NE, E, SE, S, SW, W, NW, U, D"; asked, answer: remove it everywhere):** maze, loop, teleport and tangled rooms are coloured octagons; the hexagon layout and its Tiles setting are gone from the website page, the game-client window (an old saved layout is ignored) and the phone page, and continent areas are boxes. The Mapper's neutral view was already octagon-only; its classic DslMapper editor and the Mapper file export keep their own hex code (a separate editor and format, not the shared viewer).
 - Original plan text kept; no catalog classifier proposed (the lessons are layout-specific).
 
+### A57 — The Training / AI agent focus is part of the plan (built 2026-11-14, recorded 2026-12-10)
+Original: Phase 13 (review) and Phase 14 (auto-approval) have one mode; Phase 34 adds Claude training. Nothing names a focus.
+- **What exists:** a focus row above the tabs (`components/CopilotFocus.tsx`, `features/copilot/focus.ts`, key `copilot.focus.v1`, per browser, followed across tabs, tests in `CopilotFocus.test.tsx` and `autoApprove.test.ts`). **Training** (default): every suggestion waits for approve, correct or reject; `autoApprove` never sends by itself; tickets are still filed. **AI agent**: `decide` in copilot-core applies unchanged (rule enabled for the sphere and kind, at least 20 of the owner's answers in the bucket, confidence at or over the threshold). The hard floor and every command the classifier cannot place never run by themselves in either focus.
+- **Owner decisions (2026-11-14):** the 20-answer earned-confidence gate is KEPT in AI agent focus (Training is how a bucket earns it); switching to AI agent asks "Let Copilot run commands by itself?" once per browser session (`copilot.focus.confirmed.v1` in sessionStorage); switching back to Training never asks and stops a command about to be sent, because `createAutoApprover` reads the focus again just before it sends (`autoApprove.ts:122`, anchor `options.focus() === 'training'`).
+- **Effect on later phases:** Phase 14's auto-approval only runs in AI agent focus; Phase 34's Claude training and Phase 36's sessions run in Training focus; the help (Phase 41) and the user guide must describe the row (box 31.4). Documented in `docs/copilot/client.md` ("The focus: Training or AI agent").
+- No new classifier proposed.
+
+### A58 — The player's emergency stop reaches auto-approval (built 2026-11-27 under another item, recorded 2026-12-10)
+Original: Phase 14's auto-approval decides by `decide` and the gate only. Item `.ai-plans-completed/2026-11-27_automation-emergency-stop` added a second hold.
+- **What exists:** `createAutoApprover` takes `held` (`isEmergencyStopHeld`) and answers `{ kind: 'ask', reason: 'emergency-stop' }` while the stop holds (`autoApprove.ts:123`, anchor `options.held()`); the owner's own Approve is not affected. `CopilotReview.tsx` registers `onEmergencyStop('copilot', ...)` so Copilot counts as running automation only when the focus is not Training and at least one rule is enabled. Documented in `docs/copilot/client.md` and `docs/game/emergency-stop.md`.
+- **After** (the order of the checks at the point where a suggestion would run by itself; D5 covers what comes before it; CHANGED = added by A57 or A58):
+```mermaid
+flowchart TD
+  S["Suggestion"] --> P["decide in copilot-core: stale, hard floor, class, confidence, rule, 20 answers"]
+  P -->|"ask"| ASK["Stays for the owner"]
+  P -->|"escalate"| T["File a ticket"]
+  P -->|"auto"| F{"CHANGED A57: focus is Training?"}
+  F -->|"yes"| ASK
+  F -->|"no"| H{"CHANGED A58: emergency stop held?"}
+  H -->|"yes"| ASK
+  H -->|"no"| G["Command gate: send, or refuse and record"]
+  G --> R["Record the auto decision with its rule"]
+```
+- No new classifier proposed. The change was tested under its own item; this plan's Phase 31 only re-runs the suites.
+
+### A59 — The map scope moved to other items; what that retires from Phase 39 (2026-12-10)
+Original: Phases 28, 29, 37, 40, 44 and the A56 notes describe the map as this plan built it, and Phase 39 lists what was left to check.
+- **Done by other items, now completed:** `.ai-plans-completed/2026-11-18_world-map-extensions-round-2` (21 phases: position confidence and the locator, fog with confidence and its backup, game window chrome and peek, continent picture and list or map switch on the web client, phone position, fog, backup and search) and `.ai-plans-completed/2026-12-05_goal-route-navigation-on-the-map` (route service, position accuracy, destinations). Still active elsewhere: `2026-11-19_realistic-world-and-continent-maps`.
+- **Phases whose text is now history, not the design:** 37 (the visit store and recorder were rewritten: `fog/visits.ts`, `fog/visitRecorder.ts`), 40 (placement now runs through `position/positionService.ts`, `learnedLinks.ts`, `roomVariants.ts`; `mine/layeredApi.ts` changed), 44 (the phone now has the backup), 28/29 (viewer parity). Their original text stays; the current behaviour is in `docs/shattered-maps/*` (`surfaces.md`, `locating.md`, `finding-and-browsing.md`, `route-guide.md`) and in those items' test results.
+- **Phase 39 consequences (applied in the re-boxed phase):** RETIRED 39.11 (Android sync command), the device part of 39.13, and the viewer-parity part of 39.14; RE-POINTED 39.6, 39.7, 39.8 to the current code, with 39.6 sharing one live run with box 14.8 of the route item. Everything else is unchanged.
+- **Working tree note:** `apps/game-client/src/features/worldmap/`, `services/shattered-maps-core/src/locate/` and `docs/shattered-maps/` carry uncommitted edits that belong to those items, not to this plan; Phase 31 must not claim or revert them.
+
+### A60 — The open phases are re-boxed to the current skill format, and a Plan sign-off is added (2026-12-10)
+Original: the plan predates the Work / Sign-off box format, so outstanding work was readable only from prose, and it has no closing checklist.
+- **Re-boxed:** Phases 31, 36 and 39 (the only unticked phases) now carry numbered Work boxes, a Sign-off box and a State on exit; their original text is kept in a collapsed block under each. The 44 ticked phases are untouched (their status is already final). The plan's `## Workflow diagrams` section (D1-D20) stays as this plan's workflow section; A58 adds the one changed workflow since (the order of the auto-approval checks).
+- **Evidence of 2026-12-10** (HEAD 8c25b32a plus other items' uncommitted work; recorded in test-results.md): copilot-core 663/663 (26 suites), copilot-server 1084/1084 (64), shattered-maps-core 820/820 (44), game-client Copilot suites 387/387 (26), `copilot-train` helpers 6/6; `check:local-only`, `check:manifests` (32 projects) and `check:private-names` OK. Not run: the whole game-client suite, typecheck, lint, C#, mobile, archive-mcp, any production-shape build (all Phase 31).
+- **Skills:** `copilot-train` and `copilot-teach` are unchanged since 2026-11-12 (committed in 4dccb9b8); no change to either is needed. The planning skills moved to the box format and the doc-impact check, which is why this amendment exists.
+- **Plan sign-off block added** at the end; the item stays `active`.
+
 ## Progress log
 
 - 2026-11-06 — plan written against `a565d53`; standards `csharp.md`, `scss.md` created, `typescript.md` and `javascript.md` extended; nine classifiers added to the catalog (user-approved).
@@ -1575,3 +1692,11 @@ Original: Phase 30 redirects the beta URL and removes the 7 MB view. The owner's
 - 2026-11-14 — A56 follow-up, mobile parity (owner: bring the phone to parity, deploy to the emulator, screenshot, then the production phone): the phone's map page (`shatteredarchive-mobile`, `features/world-map/html.ts` and `WorldMapScreen.tsx`) now does what the website page does by touch: floors by Down / Up buttons (no select), Fit and Key buttons, the tapped room ringed with its exits traced in colour (`view.trace`), stairs, chips and out-of-area arrows that go to their room (an exit into another area is resolved with `/api/world-map/room/{id}` and opened with the room chosen), and a continent picture (a Map button on each continent; the areas as boxes with the exits between them, from `placement` and the manifest's `areaLinks` that the index now carries to the app). The page, the screen and the API client are at 100% coverage in their jest suites; the app's whole suite passed (82 suites, 1136 tests). Found while capturing on the emulator: tapping the middle of a continent box did nothing (the area name text caught the tap) — fixed in the renderer (`pointer-events="none"` on the name, a test, and a website check, `maps-human-review.mjs` now 28/28). Emulator build: a debug variant with its JS bundled and `EXPO_PUBLIC_WORLD_MAP_API=http://10.0.2.2:5000` (a new build-time override in `api.ts`, never set in a normal build) so no Metro was needed; screenshots in `shatteredarchive-mobile/docs/screenshots/world-map--*.png`. The game window and the Mapper still lack the continent lines, pan/zoom by touch or mouse and trace-on-select (Phase 39).
 - 2026-11-14 — A56 follow-up (owner: a toggleable red "you are here" dot, on by default when the place is known, a simple icon button near Centre on me): the game window draws a red dot (`data-you-are-here`) on the middle of the player's room, on every room that looks alike and fainter when the place is only probable; `MapSettings.here` (default true, kept with the other map settings) and a Show where I am button (red-dotted icon, red edge when on) under Centre on me. The dot is its own layout effect (so toggling does not move the view) and is absent while another area is looked at or when no room is known. Help and user guide updated. The website page, the Mapper and the phone do not know where the player is, so they have no dot.
 - 2026-11-18 — A56 follow-up, production map wiring (owner: "my world map does not appear to be published when deployed with prod"; item 1 of the proposed `2026-11-18_world-map-extensions-round-2`): cause found — production reads the map only from `wwwroot/data/world-map` of its build output (the prod compose mounts nothing and sets no `WORLD_MAP_DIR`; the image is a copy of the prebuilt `net8.0`), and that folder had never been created in the DSL repo, so the index answered `available: false`. Decision (asked, owner chose "Publish into wwwroot"): published the current local layer (391 areas, 24,358 rooms, `versionId 9f932136ab4d0122`, the new layout with `areaLinks`) into `Server/Server.Web.Public/wwwroot/data/world-map` with `publish-audited.mjs` (uncommitted; the commit and the production deploy are the owner's), and `verify-prod-output.mjs` now fails when a production-shaped output carries no audited manifest or lacks an area file it names (`scanPublishedMap`, 6 new tests; the real check passes: "carries the published world map (391 areas)"). Not verified: that a running production site answers the map (no production access from here; after the owner's deploy, `GET https://shatteredarchive.com/api/world-map/index` should return `available: true`).
+
+- 2026-12-10 — Re-evaluation against the current repo and skills (`/tech-plan`, HEAD 8c25b32a): amendments A57 (Training / AI agent focus), A58 (emergency stop in auto-approval), A59 (map scope moved to other items; Phase 39 items retired or re-pointed), A60 (Phases 31, 36, 39 re-boxed). Tests of the Copilot packages re-run green (counts in A60 and test-results.md). Open work: Phase 31 (final sweep and showcase), Phase 36 (training sessions) and Phase 39 (14 owner-run checks), and the Plan sign-off. Nothing was started that needs the owner (no model, no live session, no container rebuild).
+
+## Plan sign-off
+- [ ] Every phase above is ticked (work, sign-off and heading boxes): open are Phases 31, 36 and 39
+- [ ] `node scripts/check-doc-impact.mjs <item folder>` reports 0 unresolved
+- [ ] The After diagrams (D1-D20 and the A58 diagram) are in the developer docs (`docs/copilot/`, `docs/shattered-maps/`) and match the built behaviour
+- [ ] Owner sign-off recorded: Signed off by the user on <yyyy-mm-dd>

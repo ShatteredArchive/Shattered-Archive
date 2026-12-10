@@ -219,4 +219,25 @@ title bar to move it** and **drag its bottom-right corner to resize it**; it rem
 - Click a room to see its name and exits at the bottom. The line at the bottom also says **"… is not on the map yet"**, **The map is offline** or **No map has been published yet** when that is so;
   it never stops the game. The credit line names the people whose map data it is.
 
+### Get me there: the route guide
+
+Pick a place and the map draws the fastest way to it from the room you are in. Nothing moves your character unless you press **Walk**.
+
+- **Choose a destination.** Select a room on the map and press **Route** in the route window, or press **Go** beside a match in **Find a room** (beside an area, it goes to the nearest of its
+  matches), or beside an area in the area list. The way is drawn in orange and the destination is ringed in pink; the rest of the picture is dimmed so the way stands out.
+- **The route window** is a window of its own (the route button on the map, or **Game > Route…**): drag it by its title, resize it by its corner; it stays open when the map is closed. It shows the next
+  step in large text and **Steps** unfolds the rest. **Clear** forgets the destination, and arriving clears it too. A destination is not kept across a reload.
+- **Options** (the gear in the route window): go round water, the ocean, the air, mazes (on to begin with), dangerous areas and kingdoms you choose; go through locked doors. When no way exists the window
+  names the option that is in the way.
+- **It follows you.** It finds a new way if you leave the route. When the map cannot tell which room you are in it says so and shows the way from the likeliest one; select your room and press **I am here**.
+- **Walk** moves your character along the route one room at a time. **Stop**, the emergency stop, or closing the route window ends it. It also stops by itself, saying why, before a door (open it, then press Walk again), when a move fails,
+  when a fight starts, when you move yourself, or when the map is no longer sure where you are.
+- **Quests.** Turn on **Guide me for quests** (off to begin with) and when a quest master says where to look, or you type **pq info**, that room becomes the destination and the route window opens.
+- **Tales.** The route options list the tales that have their places written down, with **Follow** for each. A followed tale makes its first step the destination; at each step press **Next step**, or turn on **Go on to the
+  next tale step when I arrive**. Tales that are not mapped yet are counted, not listed.
+- **Gate shortcuts.** Cast gate, portal or nexus at a creature and arrive there, and the client remembers it (in this browser only). **Use them as shortcuts** lets a route start with one; **Forget** removes one. A Gate is
+  only offered for a creature at most three levels above you, and not across an ocean to another continent.
+- **Forget what the map learned** (the gear in the map window, it asks first). The map learns from your walking which exits lead where and which other exit lists and descriptions a room shows (a season, a changed room);
+  this throws it away for this game. Your visited rooms and the rooms you added stay.
+
 The map window also has a small blue **(i)** in its title bar: it opens a short help for the map (where you are, moving around, the settings, fog of war and your own rooms) over the picture; **← Back to the map**, the (i) again or Escape closes it.

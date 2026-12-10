@@ -3,6 +3,13 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import ScriptingHelpModal from './ScriptingHelpModal';
+import {
+  AUTOMATION_HOLD_EVENT,
+  AUTOMATION_RELEASE_EVENT,
+  CLEAR_STACK_EVENT,
+  DEFAULT_HOLD_TIMEOUT_MS,
+  MAX_HOLD_TIMEOUT_MS,
+} from '../features/automationWait/automationWait';
 
 // jsdom has neither of these; the modal uses them to follow and to jump between sections.
 beforeAll(() => {
@@ -96,5 +103,25 @@ describe('ScriptingHelpModal — Auto Leveling tips', () => {
     expect(text).toContain('Nothing walks');
     expect(text).toContain("Turn on the game's autoassist");
     expect(text).toContain('Rest rules and the lap wait are not used');
+  });
+});
+
+describe('ScriptingHelpModal — clear-stack and holds', () => {
+  it('documents the exact event names the client listens for and dispatches', () => {
+    render(<ScriptingHelpModal isOpen onClose={jest.fn()} />);
+    const heading = screen.getByText('Cancelling and waiting: clear-stack and holds');
+    expect(heading).toBeInTheDocument();
+
+    const sample = Array.from(document.querySelectorAll('pre'))
+      .map((p) => p.textContent ?? '')
+      .find((c) => c.includes(CLEAR_STACK_EVENT));
+
+    expect(sample).toBeDefined();
+    expect(sample).toContain(AUTOMATION_HOLD_EVENT);
+    expect(sample).toContain(AUTOMATION_RELEASE_EVENT);
+    expect(sample).toContain('cancelled: true makes QuestBot stop');
+    // the documented ceilings match the registry
+    expect(sample).toContain(String(DEFAULT_HOLD_TIMEOUT_MS));
+    expect(sample).toContain(String(MAX_HOLD_TIMEOUT_MS));
   });
 });

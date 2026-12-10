@@ -423,6 +423,22 @@ doAfter(10000, "alias", "ks")`}</pre>
               can change the binding under Accessibility → Command input.
             </div>
 
+            {/* ── Clear-stack event and automation holds ── */}
+            <h4 className={styles.subHeading}>Cancelling and waiting: clear-stack and holds</h4>
+            <p>
+              A script that sends commands over time (a buff run, a chain of casts) can drop its queued work when you type{' '}
+              <code>~</code> or <code>~~</code>, and tell the quest bot to wait until it is done. Both are window events:
+            </p>
+            <pre className={styles.code}>{`// You typed ~ or ~~ (typed input only). detail: { emergency: true } for ~~
+window.addEventListener('shatteredarchive:clear-stack', (e) => { /* drop queued work */ });
+
+// Work in progress: automation that waits (QuestBot's start alias) holds off until every hold is released.
+// A hold never released ends by itself after timeoutMs (default 120000, at most 600000).
+window.dispatchEvent(new CustomEvent('shatteredarchive:automation-hold',
+  { detail: { key: 'buffs', label: 'buffs', timeoutMs: 90000 } }));
+window.dispatchEvent(new CustomEvent('shatteredarchive:automation-release',
+  { detail: { key: 'buffs', cancelled: false } }));  // cancelled: true makes QuestBot stop instead of walking`}</pre>
+
             {/* ── Repeater prefixes ── */}
             <h4 className={styles.subHeading}>Repeat prefixes</h4>
             <p>

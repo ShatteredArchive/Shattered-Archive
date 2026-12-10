@@ -679,6 +679,8 @@ haste | {B | {Y
 
 **Purpose:** Automates the full quest cycle: runs an optional start alias, walks to the quest master, requests a quest, parses the assignment, navigates to the area, collects the item, turns it in, optionally buys a gem (and, above a QP threshold, an egg), rests, and repeats. Stops automatically on combat and can auto-resume once it clears. Per-quest and per-area stats are tracked in IndexedDB. Adapted from QuestBot.lua.
 
+The quest master's "Look in the general vicinity of AREA for ROOM!" line is also read by the map's Route Guide (not a plugin: `features/worldmap/route/`, see [docs/shattered-maps/route-guide.md](../shattered-maps/route-guide.md)): with its option "Guide me for quests" on, that room becomes the route destination. It only sets a destination; this plugin and its walking are untouched.
+
 **Configuration:**
 
 | Field | Type | Description |

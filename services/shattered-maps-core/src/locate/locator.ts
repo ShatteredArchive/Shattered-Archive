@@ -17,7 +17,7 @@
  */
 
 import { DIRECTIONS, type Direction, type LinkState } from '../schema.js';
-import { exitMask, normalizeDescription } from './fingerprint.js';
+import { exitMask, hashText, normalizeDescription } from './fingerprint.js';
 import { MAX_STEP_IDS, pushStep, reanchor, type TrailFollow, type TrailStep } from './trail.js';
 
 /** A map room whose title is the one the game showed. */
@@ -27,6 +27,8 @@ export interface LocatorMatch {
   description?: string;
   /** Other exit lists this room has shown, and how much each is believed. */
   variants?: readonly { mask: number; weight: number }[];
+  /** Other descriptions this room has printed (a season, a rebuilt room), as `hashText`, and how much each is believed. */
+  texts?: readonly { hash: number; weight: number }[];
 }
 
 export interface LocatorView {
@@ -199,14 +201,19 @@ export function exitFit(
 function byDescription(
   matches: readonly LocatorMatch[],
   description: string | undefined,
-  prefixLength: number,
+  rules: Readonly<LocatorRules>,
 ): readonly LocatorMatch[] {
   const wanted = normalizeDescription(description);
   if (wanted === '') return matches;
-  const whole = matches.filter((m) => normalizeDescription(m.description) === wanted);
+  const hash = hashText(wanted);
+  const whole = matches.filter(
+    (m) =>
+      normalizeDescription(m.description) === wanted ||
+      m.texts?.some((t) => t.hash === hash && t.weight >= rules.variantTrust) === true,
+  );
   if (whole.length > 0) return whole;
-  const start = wanted.slice(0, prefixLength);
-  const prefix = matches.filter((m) => normalizeDescription(m.description).slice(0, prefixLength) === start);
+  const start = wanted.slice(0, rules.descriptionPrefix);
+  const prefix = matches.filter((m) => normalizeDescription(m.description).slice(0, rules.descriptionPrefix) === start);
   return prefix.length > 0 ? prefix : matches;
 }
 
@@ -321,7 +328,7 @@ const SHUFFLES: ReadonlySet<string> = new Set(['maze', 'teleport', 'loop']);
 
 /** What the trail records of an arrival: the rooms of the title that fit what was shown best. */
 function stepOf(view: LocatorView, matches: readonly LocatorMatch[], rules: Readonly<LocatorRules>): TrailStep {
-  const pool = byDescription(matches, view.description, rules.descriptionPrefix);
+  const pool = byDescription(matches, view.description, rules);
   const fits = pool.map((m) => exitFit(view.exits, m.exits, rules, m.variants));
   const best = Math.max(...fits);
   const ids = pool.filter((_, i) => fits[i] === best).map((m) => m.id);
@@ -419,7 +426,7 @@ function quickly(
   lookups: LocatorLookups,
   rules: Readonly<LocatorRules>,
 ): { state: LocatorState; result: LocatorResult } {
-  const pool = byDescription(matches, view.description, rules.descriptionPrefix);
+  const pool = byDescription(matches, view.description, rules);
   const fits = new Map(pool.map((m) => [m.id, exitFit(view.exits, m.exits, rules)] as const));
 
   if (pool.length === 0) {

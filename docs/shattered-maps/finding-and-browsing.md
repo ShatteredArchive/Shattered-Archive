@@ -30,7 +30,7 @@ flowchart TD
 |---|---|
 | `features/worldmap/search.ts` | following the pages, the fog filter, grouping, which floor to open |
 | `components/MapRoomSearch.tsx` | the panel (the magnifier in the title bar) |
-| `components/WorldMapWindow.tsx` | opens the chosen area, rings the matches (`data-match`), the status line |
+| `components/WorldMapWindow.tsx` | opens the chosen area, rings the matches (`data-match`), the status line; a **Go** beside a match or an area sets the route destination from the matches the panel already holds (never a second request; see [route-guide.md](route-guide.md)) |
 
 - At most 500 matches are listed and at most 20 result pages (2,000 matches) are read. With fog on most matches may be hidden, so the pages are
   followed past the 500th match looked at; what is still beyond the limit is said, not shown.

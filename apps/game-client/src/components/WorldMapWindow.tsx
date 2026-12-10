@@ -48,6 +48,7 @@ import { useVisited } from '../features/worldmap/fog/useVisited';
 import type { VisitStore } from '../features/worldmap/fog/visits';
 import type { BackupApi } from '../features/worldmap/sync/backup';
 import MapBackupSection from './MapBackupSection';
+import MapForgetSection from './MapForgetSection';
 import MapWorldPicker from './MapWorldPicker';
 import { getRoomData } from '../features/room/roomDataStore';
 import AddRoomPanel from './AddRoomPanel';
@@ -1223,6 +1224,7 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
             <button type="button" className={styles.menuAction} onClick={() => openAdd(false)}>
               Add a room by hand…
             </button>
+            <MapForgetSection session={session} />
             <MapBackupSection world={world.id} visits={injectedVisits} layers={injectedLayers} api={injectedBackup} />
           </div>
         )}

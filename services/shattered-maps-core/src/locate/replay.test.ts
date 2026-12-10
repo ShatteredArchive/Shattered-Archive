@@ -432,6 +432,39 @@ describe('locator replay with the exit lists rooms have shown', () => {
   });
 });
 
+describe('locator replay with the descriptions rooms have shown', () => {
+  // the replay learns from a room that is the only one of its title (as the client does from a unique answer), and an answer
+  // with its text is never made worse by what it learned
+  const map = mapOf([
+    { id: 'a', title: 'Cell', to: { E: null }, description: 'Straw.' },
+    { id: 'plain', title: 'Hall', to: { E: null } },
+  ]);
+  const visit = (day: number, title: string, text: string | null): string[] =>
+    [
+      connect(),
+      ...(text === null ? [] : [raw(`${title}\r\n  ${text}\r\n [Exits: none]\r\n`)]),
+      roomData(title, ['east']),
+    ].map((line) => line.replace(/"timestamp":"2026-01-01/, `"timestamp":"2026-01-0${day}`));
+  const answered = (variants: boolean): { one: number; sure: number } => {
+    const run = createLocatorReplay(map, { targets: [TARGET], variants });
+    for (const day of [1, 2, 3])
+      for (const line of [
+        ...visit(day, 'Cell', 'Snow.'), // another text than the map's: counted
+        ...visit(day, 'Cell', null), // no text: nothing to count
+        ...visit(day, 'Cell', 'Straw.'), // the map's own: not counted
+        ...visit(day, 'Hall', 'Dusty.'), // a room with no text of its own to differ from: not counted
+      ])
+        run.line(line);
+    const { locator, sure } = run.report();
+    return { one: locator.one, sure };
+  };
+
+  it('answers the same with the texts counted as without', () => {
+    expect(answered(true)).toEqual(answered(false));
+    expect(answered(true).sure).toBeGreaterThan(0);
+  });
+});
+
 describe('locator replay with the trail', () => {
   // look-alike halls in a row behind one gate
   const halls = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'];

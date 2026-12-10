@@ -204,19 +204,90 @@ describe('walking the route', () => {
 });
 
 describe('doors and shortcuts', () => {
-  it('stops before a door, and the next press of Walk goes through it', () => {
+  const closed = (cmd: string, reasonLine = 'The gate is closed.'): void =>
+    void DispatchEvent('shatteredarchive:movement-failed', { cmd, reasonLine });
+
+  it('walks into a mapped door like any other move, since the map cannot say whether it is shut now', () => {
     const doored = summary([step('a', 'b', 'n'), step('b', 'c', 'e', { door: 'door' })]);
     state = onRoute(0, doored);
     walker.start();
     arriveAt(1);
     settle();
-    expect(sent).toEqual(['n']);
-    expect(walker.get().notice).toBe('Walk stopped: door ahead (e). Open it, then press Walk.');
-    expect(walker.get().blocked).toBeNull();
-
-    expect(walker.start()).toBe(true);
     expect(sent).toEqual(['n', 'e']);
+    expect(walker.get().walking).toBe(true);
     expect(walker.get().notice).toBeNull();
+  });
+
+  it('opens a way the game says is closed and tries the same move once more, taking both echoes as its own', () => {
+    walker.start();
+    closed('n');
+    expect(sent).toEqual(['n', 'open n', 'n']);
+    expect(echoed).toEqual(['The gate is closed. Opening it (open n) and trying once more.']);
+    // the connection reports our two lines once each; neither counts as the player moving
+    DispatchEvent('shatteredarchive:command-sent', { text: 'open n' });
+    DispatchEvent('shatteredarchive:command-sent', { text: 'n' });
+    expect(walker.get().walking).toBe(true);
+    // the retried move arrives, and the walk goes on with the next step
+    arriveAt(1);
+    settle();
+    expect(sent).toEqual(['n', 'open n', 'n', 'e']);
+  });
+
+  it('ends the walk when the way is still shut after opening it, and does not loop', () => {
+    walker.start();
+    closed('n');
+    closed('n', 'The gate is closed.');
+    expect(sent).toEqual(['n', 'open n', 'n']);
+    expect(walker.get().walking).toBe(false);
+    expect(walker.get().notice).toBe('Walk stopped: the way is still shut after opening it. The gate is closed.');
+  });
+
+  it('allows one opening for each room the walk leaves, not one for the whole walk', () => {
+    walker.start();
+    closed('n');
+    arriveAt(1);
+    settle();
+    closed('e', 'The door is closed.');
+    expect(sent).toEqual(['n', 'open n', 'n', 'e', 'open e', 'e']);
+    expect(walker.get().walking).toBe(true);
+  });
+
+  it('does not try to open for a move the walk did not send, or a refusal that is not a shut way', () => {
+    walker.start();
+    closed('w');
+    expect(sent).toEqual(['n']);
+    expect(walker.get().walking).toBe(true);
+    closed('n', 'The gate is locked.');
+    expect(walker.get().notice).toBe('Walk stopped: the move failed. The gate is locked.');
+    expect(sent).toEqual(['n']);
+  });
+
+  it('does not try to open for a shortcut cast', () => {
+    const cast = step('a', 'c', 'cast gate x', {
+      dir: null,
+      shortcut: { spell: 'gate', label: 'gate', command: 'cast gate x' },
+    });
+    state = onRoute(0, summary([cast, step('c', 'd', 's')]));
+    walker.start();
+    closed('cast gate x');
+    expect(sent).toEqual(['cast gate x']);
+    expect(walker.get().notice).toBe('Walk stopped: the move failed. The gate is closed.');
+  });
+
+  it('ends the walk when the retried move is never placed', () => {
+    walker.start();
+    closed('n');
+    jest.advanceTimersByTime(STEP_TIMEOUT_MS);
+    expect(walker.get().notice).toBe('Walk stopped: the move was not confirmed. Type look, then press Walk.');
+  });
+
+  it('the emergency stop during the retry sends nothing more', () => {
+    walker.start();
+    closed('n');
+    engageEmergencyStop();
+    jest.advanceTimersByTime(STEP_TIMEOUT_MS);
+    expect(sent).toEqual(['n', 'open n', 'n']);
+    expect(walker.get().walking).toBe(false);
   });
 
   const jump = (command: string, then?: string): RouteStep =>
@@ -398,8 +469,8 @@ describe('stopping', () => {
     walker.start();
     DispatchEvent('shatteredarchive:movement-failed', { cmd: 'w', reasonLine: 'Alas, you cannot go that way.' });
     expect(walker.get().walking).toBe(true);
-    DispatchEvent('shatteredarchive:movement-failed', { cmd: 'n', reasonLine: 'The gate is closed.' });
-    expect(walker.get().notice).toBe('Walk stopped: the move failed. The gate is closed.');
+    DispatchEvent('shatteredarchive:movement-failed', { cmd: 'n', reasonLine: 'Alas, you cannot go that way.' });
+    expect(walker.get().notice).toBe('Walk stopped: the move failed. Alas, you cannot go that way.');
     nothingMoreIsSent();
   });
 

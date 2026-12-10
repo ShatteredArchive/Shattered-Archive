@@ -27,6 +27,7 @@ function manualSession() {
     ),
     setHere: jest.fn(() => null),
     reset: jest.fn(),
+    forget: jest.fn(async () => undefined),
   };
   return { session, pending };
 }
@@ -52,7 +53,12 @@ describe('useWorldMap', () => {
     const { session, pending } = manualSession();
     const { result } = renderHook(() => useWorldMap(session));
     expect(result.current).toEqual({ phase: 'loading', title: 'Market Square' });
-    expect(pending[0].observation).toEqual({ title: 'Market Square', exits: ['north', 'east'], move: null, changed: true });
+    expect(pending[0].observation).toEqual({
+      title: 'Market Square',
+      exits: ['north', 'east'],
+      move: null,
+      changed: true,
+    });
     await act(async () => pending[0].resolve(unmapped));
     expect(result.current).toEqual({ phase: 'done', title: 'Market Square', location: unmapped });
   });
@@ -132,7 +138,7 @@ describe('one client and one session per world', () => {
     __resetMapWorldsForTests();
   });
 
-  it('a world\'s areas never reach another world\'s window: each world has its own client and session, kept until reset', () => {
+  it("a world's areas never reach another world's window: each world has its own client and session, kept until reset", () => {
     __resetWorldMapSessionForTests();
     const dsl = sharedWorldMapApi();
     const dslSession = sharedWorldMapSession();
@@ -145,7 +151,7 @@ describe('one client and one session per world', () => {
     expect(sharedWorldMapSession(DSL_WORLD)).toBe(dslSession);
   });
 
-  it('with no world given the client of the world being shown is used, and it asks that world\'s route', async () => {
+  it("with no world given the client of the world being shown is used, and it asks that world's route", async () => {
     const fetched: string[] = [];
     const realFetch = global.fetch;
     global.fetch = jest.fn(async (url: RequestInfo | URL) => {
@@ -161,11 +167,14 @@ describe('one client and one session per world', () => {
     } finally {
       global.fetch = realFetch;
     }
-    expect(fetched.filter((u) => u.includes('/index'))).toEqual(['https://site.test/api/world-map/other/index', 'https://site.test/api/world-map/index']);
+    expect(fetched.filter((u) => u.includes('/index'))).toEqual([
+      'https://site.test/api/world-map/other/index',
+      'https://site.test/api/world-map/index',
+    ]);
   });
 });
 
-describe('useWorldMap and the player\'s own rooms', () => {
+describe("useWorldMap and the player's own rooms", () => {
   it('forgets the last area and looks at the room again when a room is added in the active world, not when one is added in another', async () => {
     const { __resetSharedMineForTests, sharedLayerStore } = await import('./mine/shared');
     __resetSharedMineForTests();
@@ -174,7 +183,13 @@ describe('useWorldMap and the player\'s own rooms', () => {
     const { result } = renderHook(() => useWorldMap(session));
     await act(async () => pending[0].resolve(unmapped));
     expect(result.current).toMatchObject({ phase: 'done', location: unmapped });
-    const room = { title: 'The House of Arms', place: { continent: 'C', area: 'A', subzone: 'S' }, exits: {}, source: 'manual' as const, at: '2026-11-12' };
+    const room = {
+      title: 'The House of Arms',
+      place: { continent: 'C', area: 'A', subzone: 'S' },
+      exits: {},
+      source: 'manual' as const,
+      at: '2026-11-12',
+    };
 
     await act(async () => void (await sharedLayerStore().add('elsewhere', room)));
     expect(session.reset).not.toHaveBeenCalled();

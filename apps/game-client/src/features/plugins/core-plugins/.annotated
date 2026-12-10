@@ -141,6 +141,9 @@ Purpose: (invariant) a close forgets every `gr` check, whois and unconfirmed `gr
 /questbot.plugin.ts (dropped connection)
 Purpose: (relation) `pq stop` and a close share stopBot(); the close also clears lastIsFighting so the first fight of the next session counts. Test: questbot.plugin.drop.test.ts.
 
+/questbot.plugin.ts (buff wait)
+Purpose: (invariant) the start alias may hold the automation (automationWait): the bot waits in state buffing, and a stop, a fight, a close, a new cycle or the emergency stop drops the wait, so a late release cannot restart it; a cancelled release stops the bot instead of walking half buffed. Test: questbot.plugin.buffWait.test.ts.
+
 /questbot.plugin.ts (Shadow hall paths)
 Purpose: (gotcha) the Eclipse Tower has two portals: `enter mirror` leads to Chamber of Repose (the Shadow hall), `enter orb` to Chamber of Rest (another hall). Every Shadow path goes through the mirror, then `n` to The Umbral Gateway (portal room, only exit south). Gates are always there but shut on some visits: the walks say `open <dir>` before them (the gate south of the trail's end, the tower door). The quest master walk goes the LONG way round the moat (west at King's Way, south, east, in by Palace Gates); south at King's Way is the drawbridge and leads into the palace (a log run of 2026-12-06 derailed there). The port paths go from the quest master straight out the east gate to the tower (walked ~200 times), not back via the recall room. Test: questbot.plugin.shadowPaths.test.ts. Same arrays live in shatteredarchive-mobile dsl-client/features/scripts/plugins/questbot.plugin.ts: change both.
 

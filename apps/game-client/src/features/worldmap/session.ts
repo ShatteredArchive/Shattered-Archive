@@ -10,9 +10,11 @@
 import {
   EMPTY_LOCATOR_STATE,
   exitMask,
+  hashText,
   isExitVariant,
   locate,
   lookAlikeShare,
+  normalizeDescription,
   pinBack,
   trailDepth,
   type Direction,
@@ -71,6 +73,8 @@ export interface WorldMapSession {
   setHere(area: LoadedArea, roomId: string): Location | null;
   /** Forget the walk and the last area (a new character, a reconnect). */
   reset(): void;
+  /** Also forget what was learned in this world: the links walked and what rooms have shown. */
+  forget(): Promise<void>;
 }
 
 /** The most areas a title search may name before the session stops loading them to compare. */
@@ -215,6 +219,20 @@ export function createWorldMapSession(
     return [...seen.values()].map(indexOf).find((index) => index.rooms.has(roomId));
   }
 
+  /** A description other than the map's, printed in a room only it can be: counted, for a room that has one of its own to differ from. */
+  function learnText(id: string, room: Room | undefined, printed: string | undefined, day: string): void {
+    const text = normalizeDescription(printed);
+    if (
+      !variants ||
+      !room ||
+      text === '' ||
+      room.description === undefined ||
+      normalizeDescription(room.description) === text
+    )
+      return;
+    variants.seeText(id, hashText(text), day);
+  }
+
   /**
    * The walk behind a position that has just become sure: each room it must have been in teaches where an exit leads (where the map is not
    * certain of it) and what the room shows.
@@ -229,6 +247,7 @@ export function createWorldMapSession(
         learned?.set(from, move, next.room);
       const room = holder(from)?.rooms.get(from);
       if (room && isExitVariant(step.exits, exitsOf(room))) variants?.see(from, exitMask(step.exits), day);
+      learnText(from, room, step.description, day);
     }
   }
 
@@ -310,17 +329,24 @@ export function createWorldMapSession(
     if (sure !== null) learned.set(from, move, sure);
     else {
       const was = learned.get(from, move);
-      if (was !== undefined && !rooms.some((r) => r.id === was)) learned.remove(from, move);
+      if (was !== undefined && !rooms.some((r) => r.id === was)) learned.contradict(from, move);
     }
   }
 
+  function reset(): void {
+    generation += 1;
+    last = null;
+    current = null;
+    searches.clear();
+    lose();
+  }
+
   return {
-    reset() {
-      generation += 1;
-      last = null;
-      current = null;
-      searches.clear();
-      lose();
+    reset,
+
+    async forget() {
+      reset();
+      await Promise.all([learned?.forget(), variants?.forget()]);
     },
 
     setHere(area, roomId) {
@@ -390,11 +416,13 @@ export function createWorldMapSession(
         pools.flatMap((p) =>
           p.rooms.map((r) => {
             const shown = variants?.get(r.id, day);
+            const said = variants?.texts(r.id, day);
             return {
               id: r.id,
               exits: exitsOf(r),
               ...(r.description === undefined ? {} : { description: r.description }),
               ...(shown === undefined ? {} : { variants: shown }),
+              ...(said === undefined ? {} : { texts: said }),
             };
           }),
         ),
@@ -406,6 +434,7 @@ export function createWorldMapSession(
         const id = out.result.rooms[0].id;
         const room = pools.flatMap((p) => p.rooms).find((r) => r.id === id) as Room;
         if (isExitVariant(seenExits, exitsOf(room))) variants.see(id, exitMask(seenExits), day);
+        learnText(id, room, observation.description, day);
       }
 
       const sure = out.result.sure ? out.result.rooms[0].id : null;

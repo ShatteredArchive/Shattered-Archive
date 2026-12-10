@@ -14,7 +14,7 @@
 import { buildIndex } from '../hierarchy.js';
 import { normalizeTitle } from '../identity.js';
 import { isDirection, type Direction, type LinkState, type MapFile } from '../schema.js';
-import { exitMask, normalizeDescription } from './fingerprint.js';
+import { exitMask, hashText, normalizeDescription } from './fingerprint.js';
 import {
   DEFAULT_RULES,
   EMPTY_LOCATOR_STATE,
@@ -262,12 +262,22 @@ export function createLocatorReplay(map: MapFile, options: ReplayOptions): Locat
   }
   /** What each room has shown, kept across connections as the client keeps it. */
   const sightings = new Map<string, ExitSighting[]>();
+  /** The same for descriptions (the hash takes the place of the exit mask). */
+  const texts = new Map<string, ExitSighting[]>();
 
   function withVariants(rows: RoomRow[], day: string): RoomRow[] {
-    if (sightings.size === 0) return rows;
+    if (sightings.size === 0 && texts.size === 0) return rows;
     return rows.map((row) => {
       const list = sightings.get(row.id);
-      return list === undefined ? row : { ...row, variants: variantsFor(list, day) };
+      const said = texts.get(row.id);
+      if (list === undefined && said === undefined) return row;
+      return {
+        ...row,
+        ...(list === undefined ? {} : { variants: variantsFor(list, day) }),
+        ...(said === undefined
+          ? {}
+          : { texts: variantsFor(said, day).map((v) => ({ hash: v.mask, weight: v.weight })) }),
+      };
     });
   }
 
@@ -443,6 +453,14 @@ export function createLocatorReplay(map: MapFile, options: ReplayOptions): Locat
       const known = rows.find((r) => r.id === id) as RoomRow;
       if (isExitVariant(exits, known.exits))
         sightings.set(id, seeVariant(sightings.get(id) ?? [], exitMask(exits), day));
+      const printedText = read.description === undefined ? '' : normalizeDescription(read.description);
+      // only a room that has a description of its own to differ from
+      if (
+        printedText !== '' &&
+        known.description !== undefined &&
+        normalizeDescription(known.description) !== printedText
+      )
+        texts.set(id, seeVariant(texts.get(id) ?? [], hashText(printedText), day));
     }
 
     // before the arrival filter: a `look` prints the room again, and its text counts even when nothing moved

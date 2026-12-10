@@ -78,7 +78,9 @@ Purpose: Plain-text help articles for the blue (i). Keep CopilotHelp in step wit
 
 MapBackupSection.tsx: the "Cloud backup" part of the map gear; the logic and the result wording are in features/worldmap/sync/backup.ts, and the text in MapHelp.tsx and docs/shattered-maps/user-guide.md must keep saying that nothing is sent until Sync now is pressed.
 
-WorldMapWindow.tsx: the gear renders MapBackupSection last (after Add a room by hand) and forwards visits, layers and the new `backup` prop; WorldMapWindow.test.tsx has the sync and erase paths through the window, MapBackupSection.test.tsx the section alone.
+MapForgetSection.tsx: "Forget what the map learned" in the gear; asks inline and names what it clears (learned links, other exit lists and descriptions) and what it keeps (visits, added rooms). Escape closes the gear and so the question; the work is `session.forget()` in features/worldmap/session.ts.
+
+WorldMapWindow.tsx: the gear renders MapForgetSection after Add a room by hand, then MapBackupSection last, and forwards visits, layers and the new `backup` prop; WorldMapWindow.test.tsx has the sync and erase paths through the window, MapBackupSection.test.tsx the section alone.
 
 MapHelp.tsx: the Mazes and tangled exits section describes what the core renderer draws (the round and square chips on a room's edge, the line drawn for the selected room, amber and purple hexagons, the IN / OUT / END / 1-WAY labels); keep it, docs/shattered-maps/user-guide.md and the C# page legend saying the same. The window's own test counts room names as the dark texts (fill #222), because the exit chips now write their glyph inside a group.
 

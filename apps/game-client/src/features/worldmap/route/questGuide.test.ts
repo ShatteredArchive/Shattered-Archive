@@ -220,3 +220,72 @@ describe('guiding to a quest', () => {
     off();
   });
 });
+
+describe('ending the quest route', () => {
+  const stolen = (item: string): string =>
+    `The Royal Taskmaster of Verminasia says 'Vile thieves have stolen ${item} from the royal treasury!'\r\n`;
+
+  it('clears a quest destination when the quest item is picked up, and sends nothing', async () => {
+    const sent = jest.fn();
+    const off = ListenEvent('shatteredarchive:send-command', sent, { key: 'test::sent-end' });
+    await heard(line('Algoron', 'A Hallway'));
+    expect(destination.get()?.source).toBe('quest');
+    await heard('You get the Crown Jewels.\r\n');
+    expect(destination.get()).toBeNull();
+    expect(sent).not.toHaveBeenCalled();
+    off();
+  });
+
+  it('learns an item it does not know from the quest master, and clears when that is picked up', async () => {
+    await heard(stolen('a Jade idol'));
+    await heard(line('Algoron', 'A Hallway'));
+    await heard('You get a rusty dagger.\r\n');
+    expect(destination.get()?.source).toBe('quest');
+    await heard('You get a Jade idol.\r\n');
+    expect(destination.get()).toBeNull();
+  });
+
+  it('clears a quest destination when the item is handed in, or the quest master congratulates', async () => {
+    await heard(line('Algoron', 'A Hallway'));
+    await heard('You hand the Crown Jewels to The Royal Taskmaster of Verminasia.\r\n');
+    expect(destination.get()).toBeNull();
+    await heard(line('Algoron', 'The Bank'));
+    expect(destination.get()?.source).toBe('quest');
+    await heard("The Royal Taskmaster of Verminasia says 'Congratulations on completing the quest!'\r\n");
+    expect(destination.get()).toBeNull();
+  });
+
+  it('leaves a destination the player chose alone, and clears a quest one even with guidance off', async () => {
+    destination.set({ roomIds: ['r3'], label: 'The Bank', source: 'map' });
+    await heard('You get the Crown Jewels.\r\n');
+    expect(destination.get()?.source).toBe('map');
+
+    destination.set({ roomIds: ['r3'], label: 'The Bank', source: 'quest' });
+    guideOn = false;
+    await heard('You get the Crown Jewels.\r\n');
+    expect(destination.get()).toBeNull();
+  });
+
+  it('drops a lookup still in flight when the item is picked up, so a late answer sets nothing', async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    api.getIndex.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    DispatchEvent('shatteredarchive:raw-data', { text: line('Algoron', 'A Hallway') });
+    DispatchEvent('shatteredarchive:raw-data', { text: 'You get the Crown Jewels.\r\n' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    finish({ ok: true, value: index });
+    await guide.whenSettled();
+    expect(destination.get()).toBeNull();
+    expect(shown).toBe(0);
+  });
+
+  it('forgets the item when the connection drops, so the next quest starts clean', async () => {
+    const stopGate = startSessionGate();
+    DispatchEvent('game:remote-server:open', { host: 'test', port: 1 });
+    await heard(stolen('a Jade idol'));
+    DispatchEvent('game:remote-server:close', {});
+    await heard(line('Algoron', 'A Hallway'));
+    await heard('You get a Jade idol.\r\n');
+    expect(destination.get()?.source).toBe('quest');
+    stopGate();
+  });
+});

@@ -29,6 +29,7 @@ import {
   resetStats,
 } from './questbot-stats-idb';
 import { mayStartAutomation } from '../../emergencyStop/emergencyStop';
+import { automationHoldLabels, hasAutomationHolds, whenAutomationClear } from '../../automationWait/automationWait';
 import { persistPluginConfigPatch } from '../pluginConfigPersist';
 import { applyAreaOverrides, applyHallOverrides, buildRouteCatalog } from './questbot-routes';
 import {
@@ -1097,7 +1098,7 @@ const ROUTE_CATALOG = buildRouteCatalog(
 
 // ── State ─────────────────────────────────────────────────────────────────────
 
-type BotState = 'idle' | 'requesting' | 'capturing' | 'navigating' | 'combing' | 'turning-in';
+type BotState = 'idle' | 'buffing' | 'requesting' | 'capturing' | 'navigating' | 'combing' | 'turning-in';
 
 // ── Plugin factory ─────────────────────────────────────────────────────────────
 
@@ -1113,6 +1114,8 @@ export function createQuestBotPlugin(): IPluginModule {
   let combatResumeTimerId: ReturnType<typeof setTimeout> | null = null;
   let preCombatState: BotState = 'idle';
   let navRetryTimerId: ReturnType<typeof setTimeout> | null = null;
+  // Set while the start alias holds the automation (buffs being cast): calling it drops the wait so a late release cannot restart the bot.
+  let buffWaitDrop: (() => void) | null = null;
   let questArea: string | null = null;
   let questRoom: string | null = null;
   let questAttemptCount = 0;
@@ -1128,6 +1131,13 @@ export function createQuestBotPlugin(): IPluginModule {
 
   function walk(api: PluginRuntimeApi, cmds: string[]): void {
     for (const cmd of cmds) api.sendCommand(cmd);
+  }
+
+  function dropBuffWait(): void {
+    if (buffWaitDrop) {
+      buffWaitDrop();
+      buffWaitDrop = null;
+    }
   }
 
   function disableKnockdownTriggers(api: PluginRuntimeApi): void {
@@ -1335,10 +1345,45 @@ export function createQuestBotPlugin(): IPluginModule {
     questAttemptCount++;
     debug(api, `Quest attempt ${questAttemptCount} of 3`);
 
+    dropBuffWait(); // a new cycle replaces a wait still pending from the last one
+
     const startAlias = String(api.getConfig().startAlias ?? '').trim();
     if (startAlias) {
       debug(api, `Running start alias: ${startAlias}`);
       runAlias(api, startAlias);
+    }
+
+    // A start alias that casts over time (the buff script) holds the automation for as long as it works; the walk starts when it is done.
+    if (hasAutomationHolds()) {
+      state = 'buffing';
+      api.writeTerminal?.(`{C[QuestBot] Waiting for ${automationHoldLabels().join(', ')} to finish before the quest...{x\n`);
+      buffWaitDrop = whenAutomationClear((outcome) => {
+        buffWaitDrop = null;
+        if (!running) return;
+        if (outcome.cancelled) {
+          stopBot(api);
+          api.writeTerminal?.(`{Y[QuestBot] The buffs were cancelled, so the quest was not started. Type pq start to go again.{x\n`);
+          return;
+        }
+        if (outcome.timedOut) {
+          api.writeTerminal?.(`{Y[QuestBot] The buffs did not report done in time. Carrying on with the quest.{x\n`);
+        }
+        beginQuestWalk(api, fromRecall);
+      });
+      return;
+    }
+
+    beginQuestWalk(api, fromRecall);
+  }
+
+  /** The walk to the quest master and the request, once the start alias (and anything it held the automation for) is done. */
+  function beginQuestWalk(api: PluginRuntimeApi, fromRecall: boolean): void {
+    const paths = getPaths(api);
+    if (!paths) {
+      api.writeTerminal?.(`{R[QuestBot] No paths for home location "${api.getConfig().homeLocation}"{x\n`);
+      running = false;
+      state = 'idle';
+      return;
     }
 
     state = 'requesting';
@@ -1505,6 +1550,7 @@ export function createQuestBotPlugin(): IPluginModule {
   function stopBot(api: PluginRuntimeApi): void {
     running = false;
     state = 'idle';
+    dropBuffWait();
     combatBreakPending = false;
     if (combatResumeTimerId !== null) {
       clearTimeout(combatResumeTimerId);
@@ -1527,7 +1573,7 @@ export function createQuestBotPlugin(): IPluginModule {
 
   /** Running, or waiting to carry on by itself after a fight or a failed request. */
   function isActive(): boolean {
-    return running || combatBreakPending || navRetryTimerId !== null || combatResumeTimerId !== null;
+    return running || combatBreakPending || navRetryTimerId !== null || combatResumeTimerId !== null || buffWaitDrop !== null;
   }
 
   function onEmergencyStop(api: PluginRuntimeApi): boolean {
@@ -1557,6 +1603,7 @@ export function createQuestBotPlugin(): IPluginModule {
       if (running) {
         running = false;
         state = 'idle';
+        dropBuffWait();
         if (navRetryTimerId !== null) {
           clearTimeout(navRetryTimerId);
           navRetryTimerId = null;
@@ -1831,6 +1878,7 @@ export function createQuestBotPlugin(): IPluginModule {
           running = false;
           preCombatState = state;
           state = 'idle';
+          dropBuffWait(); // the cycle restarts (and runs the start alias again) when the fight is over
           combatBreakPending = true;
           fleedDuringCombat = false;
           if (combatResumeTimerId !== null) {

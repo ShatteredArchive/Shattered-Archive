@@ -673,3 +673,22 @@ Continent follow-up (A56): core 591 tests pass (render.ts, hierarchy.ts, autoLay
 Mobile parity (A56): `shatteredarchive-mobile/dsl-client` jest for features/world-map and WorldMapScreen 147 tests pass at 100% statements/branches/functions/lines for api.ts, html.ts, storage.ts and WorldMapScreen.tsx; the whole app suite passed (82 suites, 1136 tests) before the last additions; `tsc --noEmit` clean; eslint: 0 errors (warnings are the old require() imports in the tests). Core 593 tests pass (render.ts 100%). Emulator (emulator-5554 only): debug variant with bundled JS against the local site; checked by hand with screenshots: the list with Map buttons, the Arkane continent picture, tapping a box opens the area in the same page, the area with Down/Up and the floor name, the Great Library fitted, a maze room tapped (ring, coloured lines, panel), the Key. Screenshots: `shatteredarchive-mobile/docs/screenshots/world-map--{local-list,area-busiest-floor,area-maze,maze-trace,continent,key}.png` (README table updated).
 
 Here dot (A56): game-client jest for WorldMapWindow, settings, viewport, MapHelp pass (WorldMapWindow.tsx, settings.ts, viewport.ts at 100%), eslint clean, `pnpm typecheck` clean; game-client container rebuilt (standing go); `playwright/map-here-dot.mjs` 7/7 on the real DSL map (button beside Centre on me, dot on by default and red, on the middle of the room, off by the button, kept after a reload, back on); looked at showcase_23_map-here-dot.png.
+
+## Re-evaluation against the current repo and skills (2026-12-10; A57-A60; no code changed)
+
+Baseline: HEAD 8c25b32a on `feature/Autopilot-and-more`, plus other items' uncommitted work in `features/worldmap/`, `shattered-maps-core/src/locate/` and `docs/shattered-maps/`.
+
+Commands and results (each through the package script, `--runInBand`; filtered output):
+- `pnpm --filter @shatteredarchive/copilot-core test`: 26 suites, 663 tests passed.
+- `pnpm --filter @shatteredarchive/copilot-server test`: 64 suites, 1084 tests passed.
+- `pnpm --filter @shatteredarchive/shattered-maps-core test`: 44 suites, 820 tests passed.
+- game-client, Copilot files only (`features/copilot`, `components/Copilot*`, `MainMenuBar.copilot`): 26 suites, 387 tests passed.
+- `node --test .claude/skills/copilot-train/scripts/train.test.mjs`: 6 of 6 passed.
+- `node scripts/check-local-only.mjs`: OK. `node scripts/check-workspace-manifests.mjs`: OK (32 workspace projects). `node scripts/check-private-names.mjs`: OK (1157 names, 3000 files).
+- `node scripts/check-doc-impact.mjs <this folder>`: lists dozens of docs, almost all because of other items' uncommitted edits (`session.ts`, `locator.ts`, `replay.ts`, `WorldMapWindow.tsx`); not a result for this item. To be re-run in Phase 31 (box 31.3).
+
+Skills: `copilot-train` and `copilot-teach` are unchanged since 2026-11-12 (committed in 4dccb9b8). Every label the pilot's `lib/ui.mjs` clicks or reads still exists in `CopilotWindow.tsx`, `CopilotSettings.tsx`, `CopilotReview.tsx` and `MainMenuBar.tsx`.
+
+Live probes (read only): `GET https://copilot.shatteredarchive.dev/state` answers (connected false, learning false); `copilot-server`, `simulacrum-server`, `game-client` and `shattered_mcp` containers are up. Nothing was started, no model was loaded, no pilot run, no container rebuilt.
+
+Skipped verification: the whole game-client suite, typecheck, lint, C# tests, mobile tests, archive-mcp tests, production-shape builds (all Phase 31); every live item of Phases 36 and 39 (owner's go and model).

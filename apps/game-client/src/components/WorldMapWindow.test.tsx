@@ -1357,6 +1357,37 @@ describe('WorldMapWindow: erasing the cloud backup from the gear', () => {
   });
 });
 
+describe('WorldMapWindow: forgetting what the map learned from the gear', () => {
+  const opened = async () => {
+    setRoomData({ room: 'Somewhere', exits: [] });
+    const session = sessionOf(here(town(), ['r1']));
+    const forget = jest.fn(async () => undefined);
+    (session as unknown as { forget: jest.Mock }).forget = forget;
+    render(<WorldMapWindow isOpen onClose={onClose} session={session} api={makeApi()} settings={store} />);
+    await waitFor(() => expect(session.observe).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: 'Map settings' }));
+    return forget;
+  };
+
+  it('asks first, then forgets through the window’s own session', async () => {
+    const forget = await opened();
+    fireEvent.click(screen.getByRole('button', { name: 'Forget what the map learned…' }));
+    expect(forget).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, forget them' }));
+    await waitFor(() => expect(screen.getByTestId('map-forget-result')).toHaveTextContent('Forgotten.'));
+    expect(forget).toHaveBeenCalledTimes(1);
+  });
+
+  it('Escape closes the gear and with it the question, and nothing is forgotten', async () => {
+    const forget = await opened();
+    fireEvent.click(screen.getByRole('button', { name: 'Forget what the map learned…' }));
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.queryByRole('button', { name: 'Yes, forget them' })).toBeNull();
+    expect(forget).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
 describe('WorldMapWindow: choosing the map by hand (only where a build has more than one world)', () => {
   const other = { id: 'other', label: 'Other game', mapPrefix: '/api/world-map/other' };
   afterEach(() => act(() => __resetMapWorldsForTests()));

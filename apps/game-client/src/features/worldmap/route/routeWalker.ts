@@ -6,9 +6,11 @@
 //   starting   only the player's own press of Walk starts it (RUNLOOP-14): a sure position, a character in the game, no fight.
 //   shortcuts  a recorded gate is its own step: the lines that worked before, byte for byte; if nothing moves, the route drops it for this destination.
 //   following  it decides on the route service's state, which moves on the position service's one placed arrival, never on a raw message (C12).
-//   stopping   anything doubtful ends the walk with one line saying why; Walk carries on from wherever the player then is. A move is never resent.
+//   stopping   anything doubtful ends the walk with one line saying why; Walk carries on from wherever the player then is. A move is never resent,
+//              with one exception: a move the game refuses with "The <thing> is closed." is answered by `open <direction>` and the same move, once.
 //
-// A door: the map keeps recording the door after it is opened, so the walk stops before one and the next press of Walk goes through it.
+// A door: the map keeps recording a door after it is opened, so it cannot say whether one is shut now, and a gate the map does not list can be shut
+// too. The walk therefore just moves; a shut way is opened and tried once, and one that stays shut (locked) ends the walk with a line.
 
 import type { RouteStep } from '@shatteredarchive/shattered-maps-core';
 import { getCharData } from '../../charData/charDataStore';
@@ -59,6 +61,11 @@ export interface RouteWalker {
   stop(): void;
 }
 
+/** The game's refusal of a move through a shut door or gate; the keyword varies (door, gate, bridgegate, boulder ...). */
+const CLOSED_WAY = /^The .+ is closed\.$/;
+/** The moves the route sends, which `open` takes as they are. */
+const OPENABLE = /^(?:n|ne|e|se|s|sw|w|nw|u|d)$/;
+
 const sendToGame = (command: string): void => DispatchEvent('shatteredarchive:send-command', { cmd: command });
 
 const writeLine = (line: string): void =>
@@ -89,6 +96,8 @@ export function createRouteWalker(deps: RouteWalkerDeps): RouteWalker {
   /** The step in flight: the room it was sent from, and the lines of ours the game connection has not taken yet. */
   let pending: { from: string; command: string; unsent: string[] } | null = null;
   let heading: Destination | null = null;
+  /** The room whose way out this walk has already tried to open: a way that stays shut ends the walk instead of looping. */
+  let openedFrom: string | null = null;
   let snapshot: WalkState = { walking: false, blocked: null, notice: null };
 
   function blockedReason(): string | null {
@@ -119,6 +128,7 @@ export function createRouteWalker(deps: RouteWalkerDeps): RouteWalker {
     clearTimer();
     pending = null;
     heading = null;
+    openedFrom = null;
     walking = false;
     const releases = walk;
     walk = [];
@@ -128,7 +138,7 @@ export function createRouteWalker(deps: RouteWalkerDeps): RouteWalker {
     publish();
   }
 
-  function sendStep(first: boolean): void {
+  function sendStep(): void {
     clearTimer();
     // a fight needs no check here: its data ends the walk as it arrives, which the settling pause leaves time for
     if (session() !== 'live') return end('the connection is not in the game.');
@@ -136,12 +146,26 @@ export function createRouteWalker(deps: RouteWalkerDeps): RouteWalker {
     if (next === null) return end('there is no route to follow.');
     const { step, from } = next;
     if (step.shortcut !== null) return sendShortcut(step.command, step.shortcut.then, from);
-    if (!first && step.door !== null) {
-      return end(`door ahead (${step.command}). Open it, then press Walk.`);
-    }
     pending = { from, command: step.command, unsent: [step.command] };
     timer = setTimeout(() => end('the move was not confirmed. Type look, then press Walk.'), STEP_TIMEOUT_MS);
     send(step.command);
+  }
+
+  /** The game refused our move: a shut way is opened and tried once, anything else ends the walk. */
+  function onMoveFailed(reason: string | undefined): void {
+    const why = (reason ?? '').trim();
+    if (pending !== null && CLOSED_WAY.test(why) && OPENABLE.test(pending.command)) {
+      if (openedFrom === pending.from) return end(`the way is still shut after opening it. ${why}`);
+      const { from, command } = pending;
+      openedFrom = from;
+      clearTimer();
+      pending = { from, command, unsent: [`open ${command}`, command] };
+      timer = setTimeout(() => end('the move was not confirmed. Type look, then press Walk.'), STEP_TIMEOUT_MS);
+      echo(`${why} Opening it (open ${command}) and trying once more.`);
+      for (const line of [`open ${command}`, command]) if (pending !== null) send(line);
+      return;
+    }
+    end(`the move failed. ${why}`.trim());
   }
 
   /** The cast, and for a portal or nexus the line that goes through it: the game holds the second until the first is done. */
@@ -166,7 +190,7 @@ export function createRouteWalker(deps: RouteWalkerDeps): RouteWalker {
         if (state.route.rooms[state.at] === pending.from) return; // not moved yet
         clearTimer();
         pending = null;
-        timer = setTimeout(() => sendStep(false), SETTLE_MS);
+        timer = setTimeout(() => sendStep(), SETTLE_MS);
         return;
       }
       case 'searching':
@@ -226,15 +250,13 @@ export function createRouteWalker(deps: RouteWalkerDeps): RouteWalker {
       ListenEvent<{ cmd?: string; reasonLine?: string }>(
         'shatteredarchive:movement-failed',
         (payload) => {
-          if (pending !== null && payload?.cmd === pending.command) {
-            end(`the move failed. ${payload.reasonLine ?? ''}`.trim());
-          }
+          if (pending !== null && payload?.cmd === pending.command) onMoveFailed(payload.reasonLine);
         },
         { key: key('movement-failed') },
       ),
     ];
     publish();
-    sendStep(true);
+    sendStep();
     return true;
   }
 

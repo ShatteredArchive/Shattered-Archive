@@ -9,6 +9,7 @@ import {
   type LocatorState,
   type LocatorView,
 } from './locator.js';
+import { hashText, normalizeDescription } from './fingerprint.js';
 
 type Links = Record<string, Partial<Record<Direction, [string, LinkState?]>>>;
 
@@ -93,6 +94,36 @@ describe('locate: one view alone', () => {
     const matches = [room('a', ['E', 'W'], `${start} old ending`), room('b', ['E', 'W'], 'something else')];
     const out = locate(EMPTY_LOCATOR_STATE, view({ description: `${start} new ending` }), matches, lookups());
     expect(ids(out.result.rooms)).toEqual(['a']);
+  });
+
+  describe('a description the room has printed before', () => {
+    const snow = 'Snow covers the floor.';
+    const hash = hashText(normalizeDescription(snow));
+    const two = (weight: number) => [
+      { ...room('a', ['E', 'W'], 'A wet wall.'), texts: [{ hash, weight }] },
+      room('b', ['E', 'W'], 'A dry wall.'),
+    ];
+
+    it('counts as a whole match once seen on enough days', () => {
+      const out = locate(EMPTY_LOCATOR_STATE, view({ description: snow }), two(DEFAULT_RULES.variantTrust), lookups());
+      expect(ids(out.result.rooms)).toEqual(['a']);
+    });
+
+    it('counts for nothing when seen on too few days, and every room stays', () => {
+      const out = locate(
+        EMPTY_LOCATOR_STATE,
+        view({ description: snow }),
+        two(DEFAULT_RULES.variantTrust - 0.5),
+        lookups(),
+      );
+      expect(ids(out.result.rooms)).toEqual(['a', 'b']);
+    });
+
+    it('never counts for a room whose remembered text is another one', () => {
+      const other = [{ ...room('a', ['E', 'W'], 'A wet wall.'), texts: [{ hash: hash + 1, weight: 5 }] }, room('b')];
+      const out = locate(EMPTY_LOCATOR_STATE, view({ description: snow }), other, lookups());
+      expect(ids(out.result.rooms)).toEqual(['a', 'b']);
+    });
   });
 
   it('ignores a description no room carries', () => {

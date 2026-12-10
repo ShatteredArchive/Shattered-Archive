@@ -67,3 +67,11 @@ gains one maintained routing system instead of per-home step lists.
 - `apps/game-client/src/features/plugins/core-plugins/questbot.plugin.ts` and its `.annotated`
 - `apps/game-client/src/features/autoleveling/`
 - Mobile copy: `shatteredarchive-mobile` `dsl-client/.../questbot.plugin.ts`
+
+## Observations carried in (2026-12-09)
+
+From the owner's use of the route guide and QuestBot together. The plugin is still not patched (decision above); the route-side parts were done in the route feature.
+
+- Done in the route feature (not the plugin): a quest destination is cleared when the item is picked up, handed in, or the quest master congratulates (`route/questGuide.ts`); the route walker no longer stops at a mapped door and answers a "The <thing> is closed." refusal with `open <direction>` and one retry.
+- For the Quest tool: after the pickup, route to the quest master (the route guide does not know the quest master room; QuestBot's per-home `quest_master` paths do), and open shut gates the map does not list when walking to the area. The plugin's hand-written lists still walk into a shut gate (the gate south of the recall trail's end is the logged example).
+- A wrong-way walk was reported with no log; it is probably the position locator (goal-route plan Phase 13) rather than the pathfinder, and is unconfirmed.

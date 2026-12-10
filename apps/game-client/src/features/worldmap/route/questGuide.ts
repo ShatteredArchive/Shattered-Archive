@@ -1,7 +1,8 @@
 // apps/game-client/src/features/worldmap/route/questGuide.ts
 //
 // "Guide me for quests": when it is on and the quest master names a place, that place becomes the destination and the route window opens. It only ever
-// sets a destination: nothing here walks or sends, and the quest bot plugin is not touched (RUNLOOP-14). Bound by the app for its whole life, because the
+// sets or clears a destination: nothing here walks or sends, and the quest bot plugin is not touched (RUNLOOP-14). A quest destination ends when the
+// item is picked up ("You get ...") or handed in; it is cleared whether or not "guide me" is on, since an old goal is wrong either way. Bound by the app for its whole life, because the
 // line can arrive with no map or route window open.
 //
 // The area is matched by name (case and article aside); every room of the quest's title in it is a goal, and the route takes the nearest. An area the map
@@ -13,14 +14,14 @@ import type { WorldMapApi } from '../api';
 import { createRoomTextBuffer } from '../position/roomTextBuffer';
 import type { Destination, DestinationStore } from './destination';
 import { areaByName, areaDestination, roomsTitled } from './destinations';
-import { parseQuestLine, type QuestPlace } from './questLine';
+import { isQuestHandIn, isQuestItemPickup, parseQuestLine, parseStolenItem, type QuestPlace } from './questLine';
 import type { RouteSettingsStore } from './routeSettings';
 
 export interface QuestGuideDeps {
   /** Read when a line arrives: the world shown then. */
   api: () => WorldMapApi;
   settings: () => Pick<RouteSettingsStore, 'get'>;
-  destination: () => Pick<DestinationStore, 'set'>;
+  destination: () => Pick<DestinationStore, 'get' | 'set' | 'clear'>;
   /** Shows the route window. */
   show: () => void;
   echo?: (line: string) => void;
@@ -75,7 +76,19 @@ export function createQuestGuide(deps: QuestGuideDeps): QuestGuide {
     deps.show();
   }
 
+  /** The quest item the quest master named for the quest being run, to know its pickup line. */
+  let stolen: string | null = null;
+
+  /** The quest's route is over: the item is in hand (the way to it is no use) or the quest is handed in. Another kind of destination is not touched. */
+  function endQuestRoute(): void {
+    controller?.abort();
+    if (deps.destination().get()?.source === 'quest') deps.destination().clear();
+  }
+
   function onLine(line: string): void {
+    const item = parseStolenItem(line);
+    if (item !== null) stolen = item;
+    if (isQuestItemPickup(line, stolen) || isQuestHandIn(line)) return endQuestRoute();
     const places = parseQuestLine(line);
     if (places === null || !deps.settings().get().guideQuests) return;
     controller?.abort();
@@ -102,6 +115,7 @@ export function createQuestGuide(deps: QuestGuideDeps): QuestGuide {
         subscribeSession((change) => {
           if (change.state !== 'down') return;
           buffer.clear();
+          stolen = null;
           controller?.abort();
         }),
       ];

@@ -107,6 +107,17 @@ const MapHelp: React.FC<MapHelpProps> = ({ onBack }) => (
         <strong>Guide me for quests</strong>, in the route options (off to begin with): when a quest master says where to look, or you type{' '}
         <strong>pq info</strong>, that room becomes the destination and the route window opens. Nothing walks.
       </li>
+      <li>
+        <strong>Tales</strong>, in the route options: a tale that has its places written down can be followed. <strong>Follow</strong> makes its first
+        step the destination; arriving at a step makes the next one the destination when{' '}
+        <strong>Go on to the next tale step when I arrive</strong> is on, otherwise press <strong>Next step</strong>. Choosing another destination ends the
+        following. Tales that are not mapped yet are counted, not listed, and nothing walks.
+      </li>
+      <li>
+        <strong>Gateposts I have used</strong>, in the route options: when you cast gate, portal or nexus at a creature and arrive there, the client
+        remembers it, in this browser only, and a route may start with it (<strong>Use them as shortcuts</strong>). A Gate is only offered for a creature at most
+        three levels above you and not across an ocean to another continent. <strong>Forget</strong> removes one.
+      </li>
     </ul>
 
     <h4>Mazes and tangled exits</h4>
@@ -125,6 +136,11 @@ const MapHelp: React.FC<MapHelpProps> = ({ onBack }) => (
     <h4>Settings (the gear)</h4>
     <ul>
       <li>Other floors, room names on or off.</li>
+      <li>
+        <strong>Forget what the map learned</strong> (it asks first): the map learns from your walking which exits lead where, and which other exit lists and
+        descriptions a room shows (a season, a changed room). This throws that away for this game, so the map finds you from the published map alone again.
+        Your visited rooms and the rooms you added stay.
+      </li>
       <li>
         <strong>Fog of war</strong> (off by default): show only the rooms your account, or the character you play, has actually visited. A small eye in the
         title bar shows it is on. You can switch it off at any time. A room the map is less sure you were in is drawn fainter; it turns solid once the

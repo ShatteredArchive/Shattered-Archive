@@ -1,5 +1,5 @@
 // apps/game-client/src/features/worldmap/route/questLine.test.ts
-import { parseQuestLine } from './questLine';
+import { isQuestHandIn, isQuestItemPickup, parseQuestLine, parseStolenItem } from './questLine';
 
 const ESC = String.fromCharCode(27);
 const said = (words: string, who = 'The Royal Taskmaster of Verminasia'): string => `${who} says '${words}'`;
@@ -56,5 +56,41 @@ describe('parseQuestLine', () => {
     ['ordinary text', 'The wind blows.'],
   ])('is null for %s', (_, line) => {
     expect(parseQuestLine(line)).toBeNull();
+  });
+});
+
+describe('the end of a quest', () => {
+  it('reads the stolen item from the quest master, colour codes and a prompt aside', () => {
+    expect(parseStolenItem(said('Vile thieves have stolen the Crown Jewels from the royal treasury!'))).toBe('the crown jewels');
+    expect(
+      parseStolenItem(`<20hp 30m 40mv> ${said(`${ESC}[1;33mVile thieves have stolen a Jade idol from the royal treasury!${ESC}[0m`)}`),
+    ).toBe('a jade idol');
+    expect(parseStolenItem("A guard says 'Vile thieves have stolen a Jade idol from the royal treasury!'")).toBeNull();
+    expect(parseStolenItem('Vile thieves have stolen a Jade idol from the royal treasury!')).toBeNull();
+    expect(parseStolenItem(said('Look in the general vicinity of Algoron for A Hallway!'))).toBeNull();
+  });
+
+  it('knows the pickup of the five known items, and of the item the quest master named', () => {
+    expect(isQuestItemPickup('You get the Crown Jewels.', null)).toBe(true);
+    expect(isQuestItemPickup("You get the King's sceptre.", null)).toBe(true);
+    expect(isQuestItemPickup('You get a Blue diamond shard.', null)).toBe(true);
+    expect(isQuestItemPickup(`${ESC}[1mYou get a bright green emerald.${ESC}[0m`, null)).toBe(true);
+    expect(isQuestItemPickup('You get a Jade idol.', null)).toBe(false);
+    expect(isQuestItemPickup('You get a Jade idol.', 'a jade idol')).toBe(true);
+  });
+
+  it('does not take another thing picked up, a pickup from a container, or someone else getting it', () => {
+    expect(isQuestItemPickup('You get a rusty dagger.', 'a jade idol')).toBe(false);
+    expect(isQuestItemPickup('You get the Crown Jewels from a chest.', null)).toBe(false);
+    expect(isQuestItemPickup('Bob gets the Crown Jewels.', null)).toBe(false);
+    expect(isQuestItemPickup('You get the Crown Jewels.', 'something else')).toBe(true);
+  });
+
+  it('knows the item handed in, and the congratulation that stands in for it', () => {
+    expect(isQuestHandIn('You hand the Crown Jewels to The Royal Taskmaster of Verminasia.')).toBe(true);
+    expect(isQuestHandIn('<1hp 1m 1mv> You hand a Jade idol to The Bishop of New Thalos.')).toBe(true);
+    expect(isQuestHandIn(said('Congratulations on completing the quest!'))).toBe(true);
+    expect(isQuestHandIn('Bob hands the Crown Jewels to The Royal Taskmaster.')).toBe(false);
+    expect(isQuestHandIn(said('Look in the general vicinity of Algoron for A Hallway!'))).toBe(false);
   });
 });

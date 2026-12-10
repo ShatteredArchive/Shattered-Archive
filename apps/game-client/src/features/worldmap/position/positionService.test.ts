@@ -196,6 +196,7 @@ describe('position service: one arrival, one step', () => {
       }),
       setHere: jest.fn(),
       reset: jest.fn(),
+      forget: jest.fn(),
     };
     make(manualSession(), () => session);
     enter('One');

@@ -1,4 +1,4 @@
-import type { MapFile, Room } from '@shatteredarchive/shattered-maps-core';
+import { hashText, normalizeDescription, type MapFile, type Room } from '@shatteredarchive/shattered-maps-core';
 import type { ApiError, ApiResult, LoadedArea, SearchHit, SearchResult, WorldMapApi, WorldMapIndex } from './api';
 import { memoryKvStore } from '../autoleveling/autoleveling-idb';
 import { createLayerStore } from './mine/layerStore';
@@ -390,7 +390,8 @@ function memoryLinks(start: Record<string, string> = {}) {
     load: jest.fn(async () => undefined),
     get: (from: string, dir: string) => stored.get(`${from}|${dir}`),
     set: jest.fn((from: string, dir: string, to: string) => void stored.set(`${from}|${dir}`, to)),
-    remove: jest.fn((from: string, dir: string) => void stored.delete(`${from}|${dir}`)),
+    contradict: jest.fn((from: string, dir: string) => void stored.delete(`${from}|${dir}`)),
+    forget: jest.fn(async () => void stored.clear()),
   };
   return { stored, links: links as typeof links & WorldLearnedLinks };
 }
@@ -564,7 +565,7 @@ describe('observe: learned links', () => {
     await session.observe(gate, signal());
     // the exit now shows the end of the walk, which no corridor is
     await session.observe({ title: 'End', exits: ['W', 'N'], move: 'E' }, signal());
-    expect(links.remove).toHaveBeenCalledWith('gate', 'E');
+    expect(links.contradict).toHaveBeenCalledWith('gate', 'E');
     expect(stored.has('gate|E')).toBe(false);
   });
 
@@ -573,7 +574,7 @@ describe('observe: learned links', () => {
     const session = createWorldMapSession(walkApi(), links);
     await session.observe(gate, signal());
     await session.observe({ ...corridor, move: 'E', changed: false }, signal()); // the view did not change: not sure
-    expect(links.remove).not.toHaveBeenCalled();
+    expect(links.contradict).not.toHaveBeenCalled();
   });
 });
 
@@ -664,6 +665,67 @@ describe('observe: the exit lists rooms have shown', () => {
   });
 });
 
+describe('observe: the descriptions rooms have shown', () => {
+  const hall = area('town', 'Old Town', [
+    room('hall', 'A Hall', ['E'], { description: 'Bare stone walls.' }),
+    room('bare', 'A Bare Room', ['E']),
+  ]);
+  const api = () =>
+    fakeApi({
+      search: (q) =>
+        searchHits(
+          q === 'A Hall' ? hit('hall', 'A Hall', 'town', 'Old Town') : hit('bare', 'A Bare Room', 'town', 'Old Town'),
+        )(q),
+      areas: { town: hall },
+    });
+
+  it('counts a printed description that differs from the map’s, for a room that has one', async () => {
+    const variants = createRoomVariants(memoryKvStore(), 'dsl');
+    const seen = jest.spyOn(variants, 'seeText');
+    const session = createWorldMapSession(api(), undefined, { variants, today: () => '2026-03-01' });
+    await session.observe({ title: 'A Hall', exits: ['east'], description: 'Snow covers the stone floor.' }, signal());
+    expect(seen).toHaveBeenCalledTimes(1);
+    expect(seen).toHaveBeenCalledWith('hall', expect.any(Number), '2026-03-01');
+    // the next arrival carries what was learned to the locator, and the room is still the one found
+    const again = await session.observe(
+      { title: 'A Hall', exits: ['east'], description: 'Snow covers the stone floor.' },
+      signal(),
+    );
+    expect(again).toMatchObject({ roomIds: ['hall'] });
+    expect(seen).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts nothing for the map’s own text, an empty text, or a room with no description of its own', async () => {
+    const variants = createRoomVariants(memoryKvStore(), 'dsl');
+    const seen = jest.spyOn(variants, 'seeText');
+    const session = createWorldMapSession(api(), undefined, { variants });
+    await session.observe({ title: 'A Hall', exits: ['east'], description: '  Bare   stone walls. ' }, signal());
+    await session.observe({ title: 'A Hall', exits: ['east'], description: '   ' }, signal());
+    await session.observe({ title: 'A Bare Room', exits: ['east'], description: 'Something else.' }, signal());
+    expect(seen).not.toHaveBeenCalled();
+  });
+});
+
+describe('forget', () => {
+  it('clears the learned links and the room variants, and the next arrival starts from the map alone', async () => {
+    const { links } = memoryLinks({ 'gate|E': 'c2' });
+    const variants = createRoomVariants(memoryKvStore(), 'dsl');
+    const clear = jest.spyOn(variants, 'forget');
+    const session = createWorldMapSession(walkApi(), links, { variants });
+    await session.observe(gate, signal());
+    await session.forget();
+    expect(links.forget).toHaveBeenCalledTimes(1);
+    expect(clear).toHaveBeenCalledTimes(1);
+    // the position is lost too, so a step is not followed from the old room
+    expect(await session.observe({ ...corridor, move: 'E' }, signal())).not.toMatchObject({ roomIds: ['c2'] });
+  });
+
+  it('works for a session that learns nothing', async () => {
+    const session = createWorldMapSession(walkApi());
+    await expect(session.forget()).resolves.toBeUndefined();
+  });
+});
+
 describe('observe: sure with a little chance left elsewhere', () => {
   it('places the player in the area of the sure room and lists only its rooms', async () => {
     const a = area('a', 'Area A', [room('a1', 'Start', ['N']), room('a2', 'Ford', ['S'])], [link('a1', 'N', 'a2')]);
@@ -731,5 +793,24 @@ describe('observe: the trail of the walk', () => {
     expect(await session.observe(along, signal())).toMatchObject({ roomIds: ['c4'], sure: true });
     // the gate showed an exit the map does not list: counted again from the walk
     expect(see).toHaveBeenCalledWith('gate', expect.any(Number), '2026-03-01');
+  });
+
+  it('counts the description a pinned room printed when it differs from the map’s own, and no other', async () => {
+    const variants = createRoomVariants(memoryKvStore(), 'dsl');
+    const seen = jest.spyOn(variants, 'seeText');
+    const places = row();
+    const rooms = places.map.continents[0].areas[0].subzones[0].rooms;
+    for (const r of rooms) r.description = r.id === 'gate' ? 'An iron gate.' : 'Cold stone.';
+    const session = createWorldMapSession(walkApi({ row: places }), undefined, { variants, today: () => '2026-03-01' });
+    await session.observe({ title: 'Row Gate', exits: ['E'], description: 'An iron gate.' }, signal());
+    const warm = { ...along, description: 'Warm wood.' };
+    for (let i = 0; i < 2; i += 1) await session.observe(warm, signal());
+    expect(await session.observe(warm, signal())).toMatchObject({ roomIds: ['c3'], sure: true });
+    const hash = hashText(normalizeDescription('Warm wood.'));
+    const told = seen.mock.calls.map(([id]) => id);
+    // c1 and c2 are the rooms only that walk can have passed; the gate printed the map's own text
+    expect(told).toEqual(['c1', 'c2']);
+    expect(told).not.toContain('gate');
+    expect(seen).toHaveBeenCalledWith('c1', hash, '2026-03-01');
   });
 });

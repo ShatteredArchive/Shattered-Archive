@@ -63,5 +63,8 @@ Purpose: (gotcha) its socket listeners need keys of their own: the dispatcher ke
 /useGameCommand.ts
 Purpose: The only place the emergency stop is matched and engaged (typed input only, RUNLOOP-08): stoppers run first, then the queue flush and doAfter cancel, then the clear command and the rest; the line is never logged. Tests: useGameCommand.emergencyStop.test.tsx.
 
+/useGameCommand.ts (clear-stack)
+Purpose: (relation) a typed ~ or ~~ dispatches shatteredarchive:clear-stack just before the clear command is sent, so a script can drop its own queued work; typed input only, never from the alias path. Test: useGameCommand.clearStack.test.tsx.
+
 /useTerminal.ts
 Purpose: Builds the xterm terminal with the active theme's colours (getActiveTerminalColors) and repaints it when the theme changes; the listener is removed with the terminal in cleanup. Tests: useTerminal.test.tsx.

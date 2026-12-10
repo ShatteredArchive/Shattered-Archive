@@ -7,6 +7,7 @@ import { getAccessibilitySettings } from '../features/accessibility/accessibilit
 import { OutboundQueue } from '../features/commands/outbound-queue';
 import { DispatchEvent } from '../features/event-emitter/event-dispatcher';
 import { engageEmergencyStop } from '../features/emergencyStop/emergencyStop';
+import { CLEAR_STACK_EVENT } from '../features/automationWait/automationWait';
 import { matchEmergencyStop } from '../features/emergencyStop/matchEmergencyStop';
 import { dslToAnsi } from '../features/chat/dsl-to-ansi';
 
@@ -117,6 +118,9 @@ export function useGameCommand(options: UseGameCommandOptions): UseGameCommandRe
     if (action.flushQueue) {
       queue.flushPending();
       RuntimeSingleton.Runtime?.cancelDoAfterTimers();
+      // Typed input only (RUNLOOP-08): scripts hook this to drop their own queued work (a buff run, a cast chain) before the
+      // clear-stack command goes to the game.
+      DispatchEvent(CLEAR_STACK_EVENT, { emergency: stopLines !== null });
     }
 
     for (const line of action.lines) {

@@ -100,3 +100,50 @@ describe('createRoomVariants', () => {
     expect(warn).toHaveBeenCalledWith('[worldMap] what rooms have shown could not be removed');
   });
 });
+
+describe('createRoomVariants: descriptions', () => {
+  it('counts a printed description like an exit list, per room, and keeps both in one row', async () => {
+    const kv = memoryKvStore();
+    const store = createRoomVariants(kv, 'dsl');
+    await store.load();
+    expect(store.texts('r1', '2026-03-01')).toBeUndefined();
+    store.seeText('r1', 777, '2026-03-01');
+    store.see('r1', 4, '2026-03-01');
+    store.seeText('r1', 777, '2026-03-02');
+    await settle();
+    expect(store.texts('r1', '2026-03-02')).toEqual([{ hash: 777, weight: 2 }]);
+    expect(store.texts('r1', '2026-06-01')).toEqual([{ hash: 777, weight: 0.5 }]);
+    expect(store.get('r1', '2026-03-02')).toEqual([{ mask: 4, weight: 1 }]);
+
+    const again = createRoomVariants(kv, 'dsl');
+    await again.load();
+    expect(again.texts('r1', '2026-03-02')).toEqual([{ hash: 777, weight: 2 }]);
+  });
+
+  it('reads a row that has only descriptions, adds early sightings to stored ones, and keeps five at most', async () => {
+    const kv = memoryKvStore();
+    await kv.set(`${VARIANT_PREFIX}dsl|r1`, { v: 1, texts: [row(9, ['2026-03-01'])] });
+    await kv.set(`${VARIANT_PREFIX}dsl|r2`, { v: 1, texts: [{ mask: 'x' }] });
+    const store = createRoomVariants(kv, 'dsl');
+    store.seeText('r1', 9, '2026-03-02');
+    await store.load();
+    expect(store.texts('r1', '2026-03-02')).toEqual([{ hash: 9, weight: 2 }]);
+    expect(store.get('r1', '2026-03-02')).toEqual([]);
+    expect(store.texts('r2', '2026-03-02')).toBeUndefined();
+    for (let hash = 100; hash < 108; hash += 1) store.seeText('r3', hash, '2026-03-02');
+    expect(store.texts('r3', '2026-03-02')).toHaveLength(5);
+  });
+});
+
+describe('createRoomVariants: counts made before the read finished', () => {
+  it('adds a description or exit list seen early to the stored, fuller ones', async () => {
+    const kv = memoryKvStore();
+    await kv.set(`${VARIANT_PREFIX}dsl|r1`, { v: 1, exits: [row(3, ['2026-03-01'])], texts: [row(9, ['2026-03-01'])] });
+    const store = createRoomVariants(kv, 'dsl');
+    store.seeText('r1', 9, '2026-03-02');
+    store.see('r1', 3, '2026-03-02');
+    await store.load();
+    expect(store.texts('r1', '2026-03-02')).toEqual([{ hash: 9, weight: 2 }]);
+    expect(store.get('r1', '2026-03-02')).toEqual([{ mask: 3, weight: 2 }]);
+  });
+});
