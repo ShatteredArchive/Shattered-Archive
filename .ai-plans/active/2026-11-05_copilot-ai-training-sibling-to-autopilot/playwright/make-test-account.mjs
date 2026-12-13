@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 
 const BASE = 'https://auth.shatteredarchive.dev';
 const OUT = process.argv[2];
-const USERNAME = 'copilot-test';
+const USERNAME = process.argv[3] ?? 'copilot-test'; // second argument: another throwaway account (for example copilot-builder)
 
 const questions = JSON.parse(fs.readFileSync('C:/Projects/ShatteredArchive/apps/auth-server/data/dsl-questions.json', 'utf8'));
 const list = Array.isArray(questions) ? questions : questions.questions;

@@ -1,5 +1,7 @@
 import type { Decision, EscalationTicket, JsonlStore, Suggestion } from '@shatteredarchive/copilot-core';
+import { normalizeCommand } from './commandText.js';
 import type { Producer } from './producer.js';
+import type { Rejections } from './rejections.js';
 import type { Situation } from './situation.js';
 
 export interface SuggestionServiceDeps {
@@ -7,6 +9,8 @@ export interface SuggestionServiceDeps {
   /** The situation right now, or undefined when nothing should be proposed (not connected, nobody logged in, the feed is stale). */
   situation: () => Situation | undefined;
   tickets: JsonlStore<EscalationTicket>;
+  /** Told what was rejected or corrected, so the producer does not offer it again in the same situation. */
+  rejections?: Rejections;
   now: () => number;
   /** How long a suggestion stays current (default 60 s). */
   ttlMs?: number;
@@ -134,6 +138,10 @@ export class SuggestionService {
    */
   answered(decision: Decision): void {
     if (decision.outcome === 'refused') return;
+    const answered = this.known.get(decision.suggestionId);
+    // a "correction" to the same command is not a no
+    const no = decision.outcome === 'rejected' || (decision.outcome === 'corrected' && answered !== undefined && normalizeCommand(decision.command ?? '') !== normalizeCommand(answered.command));
+    if (answered !== undefined && no) this.deps.rejections?.note(answered.situationKey, answered.command);
     if (this.latest?.suggestion.id === decision.suggestionId) this.latest = undefined;
   }
 

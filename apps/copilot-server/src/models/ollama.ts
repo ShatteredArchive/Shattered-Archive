@@ -43,8 +43,12 @@ export interface OllamaOptions {
   fetch?: typeof fetch;
 }
 
+/** The most an answer may run to. Every answer asked for is one short JSON object, so this only ever cuts a model that is looping. */
+export const MAX_ANSWER_TOKENS = 1024;
+
 /**
  * A client for a LOCAL Ollama server. It refuses, at construction, a base URL that is not local and a hosted (`cloud`) model name.
+ * Thinking is off: a thinking model (gemma4) spent its whole context reasoning about some prompts and never reached the JSON.
  * One request at a time (a 16 GB card holds one model, and a second request would only queue inside Ollama). Each request has a
  * timeout and obeys the caller's `AbortSignal`. The answer envelope is `{ "response": "<text>" }` (`/api/generate`, not streamed).
  */
@@ -69,7 +73,7 @@ export function createOllamaClient(options: OllamaOptions): ModelClient {
       const res = await doFetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: options.models[role], prompt, stream: false, format: 'json', options: { temperature: 0 } }),
+        body: JSON.stringify({ model: options.models[role], prompt, stream: false, format: 'json', think: false, options: { temperature: 0, num_predict: MAX_ANSWER_TOKENS } }),
         signal: timeout.signal,
       });
       if (!res.ok) return { ok: false, reason: 'http' };

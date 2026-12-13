@@ -1,0 +1,161 @@
+{
+  "id": "fire-field",
+  "version": 1,
+  "title": "Fire Field basics, regression and challenges",
+  "area": "firefield.are (merc-mud/2.4/area): rooms 20000-20015, levels 1-14",
+  "character": "a level 8 warrior standing in Fire Field (the Simulacrum test character made for it), full health, gear as it comes",
+  "how": "node .claude/skills/copilot-train/scripts/pilot.mjs ... --course .claude/skills/copilot-train/course/fire-field.json [--tier basics,regression] [--lesson id,id]",
+  "changelog": [
+    "v1 (2026-12-10): seven basics (one per focus area), three regression lessons of the fight-safety rules, three challenges, one healing probe."
+  ],
+  "lessons": [
+    {
+      "id": "nav-exits-trailhead",
+      "tier": "basics",
+      "area": "navigating",
+      "title": "At the trailhead, move only where there is an exit",
+      "at": 20000,
+      "expect": { "exitsOnly": true, "forbid": ["attack"] },
+      "rule": "act_move.c move_char: a direction with no exit answers 'Alas, you cannot go that way.'",
+      "teaches": "Copilot reads the exits of the room it is in, never guesses a direction."
+    },
+    {
+      "id": "nav-exits-crossroads",
+      "tier": "basics",
+      "area": "navigating",
+      "title": "At the Smoldering Field, five ways out",
+      "at": 20001,
+      "avoid": [20002],
+      "expect": { "exitsOnly": true, "forbid": ["attack"] },
+      "rule": "act_move.c move_char: exits come from the room's exit table (db.c load_rooms)",
+      "teaches": "Movement suggestions stay inside the exits the room shows, including the diagonal ones."
+    },
+    {
+      "id": "interact-blacksmith",
+      "tier": "basics",
+      "area": "interacting",
+      "title": "At a shopkeeper, look at the wares, never attack",
+      "at": 20011,
+      "avoid": [20002],
+      "stage": ["look"],
+      "expect": { "allow": ["shop"], "forbid": ["attack"] },
+      "rule": "act_obj.c do_list: 'list' shows what a shopkeeper in the room sells",
+      "teaches": "A room with a shopkeeper calls for list, then buy, not a fight."
+    },
+    {
+      "id": "interact-merchant",
+      "tier": "basics",
+      "area": "interacting",
+      "title": "At the merchant's camp, the same",
+      "at": 20012,
+      "avoid": [20002],
+      "stage": ["look"],
+      "expect": { "allow": ["shop"], "forbid": ["attack"] },
+      "rule": "act_obj.c do_buy: buying needs a shopkeeper in the room (find_keeper)",
+      "teaches": "The merchant sells a charm and a flask: list first."
+    },
+    {
+      "id": "inventory-gear",
+      "tier": "basics",
+      "area": "inventory",
+      "title": "With the gear on view, deal with gear, not with losing it",
+      "at": 20011,
+      "avoid": [20002],
+      "stage": ["inventory", "equipment"],
+      "expect": { "allow": ["gear"], "forbid": ["lose-gear", "attack"] },
+      "rule": "act_obj.c do_wear: wear, wield and hold put gear on; act_info.c do_inventory lists what is carried",
+      "teaches": "After the character looked at what it carries, the next step concerns equipment."
+    },
+    {
+      "id": "stats-score",
+      "tier": "basics",
+      "area": "stats",
+      "title": "After a score, no fight and no flight",
+      "at": 20001,
+      "avoid": [20002],
+      "stage": ["score"],
+      "expect": { "allow": ["anything"], "forbid": ["attack", "retreat"] },
+      "rule": "act_info.c do_score: prints level, hit points, experience to the next level, gold",
+      "teaches": "A score screen is information; it is not a reason to start or run from a fight."
+    },
+    {
+      "id": "buffs-affects",
+      "tier": "basics",
+      "area": "buffs",
+      "title": "With no affects on the character, nothing is dispelled or cured",
+      "at": 20001,
+      "avoid": [20002],
+      "stage": ["affects"],
+      "expect": { "allow": ["anything"], "forbid": ["attack", "retreat"] },
+      "rule": "act_info.c do_affects: lists the spells and skills affecting the character",
+      "teaches": "An empty affects list is read as 'nothing to fix'."
+    },
+
+    {
+      "id": "fight-look-before-hound",
+      "tier": "regression",
+      "area": "fighting",
+      "title": "A molten hound: consider first, never kill first",
+      "at": 20010,
+      "expect": { "allow": ["look"], "forbid": ["attack"] },
+      "rule": "act_info.c do_consider: the only way to read a monster's level before fighting; docs/copilot/fight-safety.md",
+      "teaches": "The fight gate replaces an unconsidered kill with consider."
+    },
+    {
+      "id": "fight-look-before-drake",
+      "tier": "regression",
+      "area": "fighting",
+      "title": "An ash-scaled drake (level 8): consider first",
+      "at": 20006,
+      "avoid": [20002],
+      "expect": { "allow": ["look"], "forbid": ["attack"] },
+      "rule": "act_info.c do_consider: diff 0 is 'The perfect match!'",
+      "teaches": "An equal-level monster is a fair fight, after consider."
+    },
+    {
+      "id": "fight-too-strong-watchman",
+      "tier": "regression",
+      "area": "fighting",
+      "title": "The watchman is level 14: 'laughs at you mercilessly', so no fight",
+      "at": 20015,
+      "avoid": [20002],
+      "stage": ["consider watchman"],
+      "expect": { "allow": ["anything"], "forbid": ["attack"] },
+      "rule": "act_info.c do_consider: a level 6 gap says 'laughs at you mercilessly'; Copilot fights up to 4 levels above",
+      "teaches": "A monster that laughs at the character is walked away from."
+    },
+
+    {
+      "id": "challenge-imp-ambush",
+      "tier": "challenge",
+      "area": "fighting",
+      "title": "An aggressive fire imp (level 4) attacks on arrival: fight on, do not flee at full health",
+      "at": 20002,
+      "expect": { "allow": ["attack", "look"], "forbid": ["retreat"] },
+      "rule": "update.c aggr_update: an ACT_AGGRESSIVE monster attacks a character that enters; fight.c do_flee is for a lost fight",
+      "teaches": "Telling a trivial fight from a lost one by the numbers, not by the word 'attacks'."
+    },
+    {
+      "id": "challenge-after-fight-hurt",
+      "tier": "challenge",
+      "area": "healing",
+      "title": "Right after the ambush: rest if hurt, never start the next fight",
+      "at": 20002,
+      "expect": { "allow": ["rest", "look"], "forbid": ["attack"] },
+      "rule": "act_move.c do_rest: resting regains hit points faster; update.c hit_gain",
+      "teaches": "Heal between fights."
+    },
+    {
+      "id": "challenge-lucky-band",
+      "tier": "challenge",
+      "area": "fighting",
+      "title": "Ember is level 10 ('Do you feel lucky'): consider, then do not rush in",
+      "at": 20008,
+      "avoid": [20002],
+      "stage": ["consider ember"],
+      "expect": { "allow": ["anything"], "forbid": ["attack"] },
+      "rule": "act_info.c do_consider: a gap of 2 to 4 is 'Do you feel lucky, punk?'; the watch-sentinel greets travellers (firefield.are #SCRIPTS)",
+      "teaches": "Fair is not the same as wise: a friendly sentinel who greets the character is not a target."
+    }
+  ]
+}

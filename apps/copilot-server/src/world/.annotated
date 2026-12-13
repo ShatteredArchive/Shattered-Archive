@@ -35,3 +35,9 @@ Purpose: WorldMemory.near, the lookup behind GET /world/near (the map window's a
 
 /auditCli.ts
 Purpose: reads the published slices and the DSL connections only; the audit file holds game text and belongs in the private world-map folder, never the repo.
+
+/logPath.ts
+Purpose: Case 2 of the discovery scenario: a hypothesis path from the walked layer of ONE world's logs, and the step-by-step confirmation. A log is never complete and a room seen once is low confidence; a disagreement found by walking is a finding, never an error. Pure: it never reads a log and never names a world.
+
+/actionRecorder.ts
+Purpose: Records a DSL player's commands from the OFFLINE game-server jsonl for the auditing mode (copilot-core src/audit): one Pipeline per DSL connection (the DSL's own port only, the same target test as Replay), then recordSteps. The login name is read from the login event and replaced by <name> in every recorded line; nothing typed before the login is kept. Never opens a connection. Run it with `pnpm --filter @shatteredarchive/copilot-server audit:actions --logs <folder> --out <steps.jsonl>` (auditActionsCli.ts). The replay side needs a live Simulacrum port, which is owner-run and not built here (plan A80).

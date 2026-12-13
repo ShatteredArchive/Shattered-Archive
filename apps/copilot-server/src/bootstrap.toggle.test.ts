@@ -82,12 +82,12 @@ describe('startServer: switching Copilot off and on in the middle of a session',
     const base = `http://127.0.0.1:${started.config.port}`;
     expect(await commands(base)).toEqual([]); // off at the start
 
-    // 1. switched on mid-session: connected, the character, the room, and a suggestion for it (the fake model proposes `look`)
+    // 1. switched on mid-session: connected, the character, the room, and a suggestion for it (the fake model proposes `score`)
     await control(base, true);
-    await until(async () => (await commands(base)).includes('look'));
+    await until(async () => (await commands(base)).includes('score'));
     expect(await json(base, '/state')).toMatchObject({ connected: true, learning: true, room: { name: 'Market Square' } });
     expect(((await json(base, '/characters')).characters as unknown[]).length).toBe(1);
-    expect(await commands(base)).toContain('look');
+    expect(await commands(base)).toContain('score');
     expect(JSON.stringify(await json(base, '/state'))).not.toContain('PRIVATE-BEFORE-ON');
     expect(started.pipeline.recent().some((event) => event.type === 'lines')).toBe(false);
 
@@ -108,8 +108,8 @@ describe('startServer: switching Copilot off and on in the middle of a session',
     // the character is registered a moment after the room is known
     await until(async () => ((await json(base, '/characters')).characters as unknown[]).length === 2);
     expect(((await json(base, '/characters')).characters as unknown[]).length).toBe(2);
-    await until(async () => (await commands(base)).includes('look'));
-    expect(await commands(base)).toContain('look');
+    await until(async () => (await commands(base)).includes('score'));
+    expect(await commands(base)).toContain('score');
     expect(started.pipeline.recent().some((event) => event.type === 'lines')).toBe(false);
 
     // 5. off, the connection closes while off, on: it is not connected, and nothing is offered

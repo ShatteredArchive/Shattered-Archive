@@ -132,7 +132,7 @@ describe('CopilotWindow', () => {
   });
 
   it('lists what the server suggests and answers through the gate it was given, posting to the same server', async () => {
-    const suggestion = { id: 's1', character: 'Agate-F', createdAt: 5, mode: 'exploration', sphere: 'world', kind: 'move', command: 'north', rationale: 'The only exit.', confidence: 0.8, confidenceSource: 'model', situationKey: 'k' };
+    const suggestion = { id: 's1', character: 'Agate-F', createdAt: 5, mode: 'exploration', sphere: 'world', kind: 'move', command: 'north', rationale: 'The only exit.', confidence: 0.8, confidenceSource: 'model', situationKey: 'k', world: 'dsl' };
     const posts: { url: string; body: unknown }[] = [];
     globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
       const path = new URL(String(url)).pathname;
@@ -155,7 +155,7 @@ describe('CopilotWindow', () => {
   });
 
   it('switches between the suggestions and the settings, and the list keeps its state behind the settings', async () => {
-    const suggestion = { id: 's1', character: 'Agate-F', createdAt: 5, mode: 'exploration', sphere: 'world', kind: 'move', command: 'north', rationale: 'The only exit.', confidence: 0.8, confidenceSource: 'model', situationKey: 'k' };
+    const suggestion = { id: 's1', character: 'Agate-F', createdAt: 5, mode: 'exploration', sphere: 'world', kind: 'move', command: 'north', rationale: 'The only exit.', confidence: 0.8, confidenceSource: 'model', situationKey: 'k', world: 'dsl' };
     globalThis.fetch = (async (url: unknown) => {
       const path = new URL(String(url)).pathname;
       const body = path === '/suggestions' ? { suggestions: [suggestion] } : path === '/tickets' ? { tickets: [] } : path === '/stats/buckets' ? { buckets: {} } : stateBody;
@@ -180,7 +180,7 @@ describe('CopilotWindow', () => {
   });
 
   it('in Training a rule that is on runs nothing by itself: the suggestion waits for the owner', async () => {
-    const suggestion = { id: 's1', character: 'Agate-F', createdAt: 5, mode: 'exploration', sphere: 'world', kind: 'move', command: 'north', rationale: 'The only exit.', confidence: 0.99, confidenceSource: 'model', situationKey: 'exploration:hall' };
+    const suggestion = { id: 's1', character: 'Agate-F', createdAt: 5, mode: 'exploration', sphere: 'world', kind: 'move', command: 'north', rationale: 'The only exit.', confidence: 0.99, confidenceSource: 'model', situationKey: 'exploration:hall', world: 'dsl' };
     let listed: unknown[] = [];
     globalThis.fetch = (async (url: unknown) => {
       const path = new URL(String(url)).pathname;
@@ -205,7 +205,7 @@ describe('CopilotWindow', () => {
 
   it('runs a suggestion by itself once the owner switched its rule on in the settings and enough answers back it', async () => {
     getCopilotRuntime().focus.set('agent'); // the AI agent drives; in Training the same rule would run nothing
-    const suggestion = { id: 's1', character: 'Agate-F', createdAt: 5, mode: 'exploration', sphere: 'world', kind: 'move', command: 'north', rationale: 'The only exit.', confidence: 0.95, confidenceSource: 'model', situationKey: 'k' };
+    const suggestion = { id: 's1', character: 'Agate-F', createdAt: 5, mode: 'exploration', sphere: 'world', kind: 'move', command: 'north', rationale: 'The only exit.', confidence: 0.95, confidenceSource: 'model', situationKey: 'k', world: 'dsl' };
     let listed: unknown[] = [];
     const posts: { url: string; body: Record<string, unknown> }[] = [];
     globalThis.fetch = (async (url: unknown, init?: RequestInit) => {

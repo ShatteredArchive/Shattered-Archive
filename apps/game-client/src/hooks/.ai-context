@@ -9,3 +9,5 @@ useCharData compares each packet with the previous state (sameFields) and keeps 
 useOpponentStatus is mounted once per HUD consumer (classic StatusBlock, CompactVitalsRow, CompactWidgetSlot), so its staleness clock (setNow every 200 ms) runs only while an enemy line is inside ENEMY_STALE_MS and clears itself when stale; an always-on clock re-rendered every enemy bar 5x/s while idle. Its ts/label/pct handling for event:fighting:opponent is unchanged, and useOpponentStatus.test.ts counts renders to guard the idle case.
 
 useTerminal now also listens to `shatteredarchive:terminal-colors-changed` (features/terminal/terminalColors.ts) and sets xterm `options.theme` on the open terminal; the listener is removed in the same cleanup that disposes the terminal. Test: useTerminal.test.tsx mocks xterm and the font loader.
+
+useTerminal must re-fit through ShatteredArchiveTerminal.Instance.Fit(), never fitAddon.fit(): the singleton is what honours a fixed line width. Its initial font size and line height come from features/terminal/terminalFont.ts; later changes are applied by the singleton, not here.

@@ -229,7 +229,7 @@ describe('startServer', () => {
       // the add-room flow's lookup: the DSL's walked rooms by title, the Simulacrum's memory (empty here) and a world nobody has
       const near = (await get(base2, '/world/near?title=hall%20of%20lanterns&exits=N')).body;
       expect(near.rooms).toEqual([expect.objectContaining({ id: hall.id, sameExits: true, exits: [expect.objectContaining({ dir: 'N', toTitle: 'Quiet Study' })] })]);
-      expect((await get(base2, '/world/near?title=Hall&world=sandbox')).body).toEqual({ rooms: [] });
+      expect((await get(base2, '/world/near?title=Hall&world=sandbox')).body).toEqual({ world: 'sandbox', rooms: [] });
       expect((await get(base2, '/world/near?title=Hall&world=elsewhere')).status).toBe(404);
 
       // the hint tiers: nothing is known about a room (a character is playing, so a ticket is filed), then the owner teaches it, then the learned tier answers at once and the rule survives a restart
@@ -393,10 +393,10 @@ describe('startServer', () => {
       type Offered = { id: string; command: string; kind: string; character: string; confidence: number | null };
       const offered = async (): Promise<Offered[]> => (await get(base, '/suggestions')).body.suggestions as Offered[];
 
-      await until(async () => (await offered()).some((s) => s.command === 'look'));
+      await until(async () => (await offered()).some((s) => s.command === 'score'));
       const list = await offered();
-      expect(list.map((s) => s.command).sort()).toEqual(['look', 'whoisic Velmora']); // the registry offer and the model's own
-      const look = list.find((s) => s.command === 'look') as Offered;
+      expect(list.map((s) => s.command).sort()).toEqual(['score', 'whoisic Velmora']); // the registry offer and the model's own
+      const look = list.find((s) => s.command === 'score') as Offered;
       expect(look).toMatchObject({ kind: 'info', confidence: 0.9 });
       expect(look.character).toMatch(/^[A-Za-z]+-U$/);
 
@@ -457,8 +457,8 @@ describe('startServer', () => {
       expect((await get(base, '/training')).body).toMatchObject({ enabled: true, world: 'sandbox' });
 
       const offered = async () => (await get(base, '/suggestions')).body.suggestions as { id: string; command: string; character: string }[];
-      await until(async () => (await offered()).some((s) => s.command === 'look'));
-      const look = (await offered()).find((s) => s.command === 'look') as { id: string; character: string };
+      await until(async () => (await offered()).some((s) => s.command === 'score'));
+      const look = (await offered()).find((s) => s.command === 'score') as { id: string; character: string };
       const correction = { id: 'd-t1', suggestionId: look.id, character: look.character, at: Date.now(), outcome: 'corrected', command: 'drop torch', why: 'The torch is spent (act_obj.c do_drop)' };
       expect((await post('/decisions', correction)).status).toBe(201);
 

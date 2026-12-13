@@ -6,6 +6,7 @@ import {
   type Suggestion,
   type Sphere,
 } from '@shatteredarchive/copilot-core';
+import { COMMANDS, GOALS, PRIMER } from './knowledge.js';
 import type { Route } from './router.js';
 import type { Situation } from './situation.js';
 
@@ -13,6 +14,8 @@ const MAX_COMMAND = 200;
 const MAX_RATIONALE = 500;
 /** Any control character, including a line break: a command that holds one could be two commands. */
 const CONTROL = /[\u0000-\u001f\u007f]/;
+/** A line that is only the game's status prompt, `<364hp 100m 412mv>`. */
+const STATUS_PROMPT = /^<[^<>]*>$/;
 
 /** The fight in progress as the monitor sees it, in a few lines (numbers are estimates from the game's own words, never exact). */
 export function describeFight(situation: Situation): string[] {
@@ -41,13 +44,19 @@ function describe(situation: Situation): string[] {
     ...describeFight(situation),
     'RECENT TEXT:',
     ...(situation.lines.length > 0 ? situation.lines.map((line) => `> ${line}`) : ['> (none)']),
+    // Copilot switched on in the middle of a session has the room's name and exits but none of its text
+    ...(game.room !== undefined && situation.lines.every((line) => STATUS_PROMPT.test(line)) ? ['(The room has not been shown to you yet: "look" shows it.)'] : []),
+    ...(situation.sent !== undefined && situation.sent.length > 0
+      ? [`YOU JUST TYPED (oldest first): ${situation.sent.join(', ')}. The text above already shows what came of it.`]
+      : []),
   ];
 }
 
 const SCHEMA = [
   'Answer with ONE JSON object and nothing else:',
-  `{"command": "<one game command, no ';' and no line break>", "kind": "<one of: ${ACTION_KINDS.join(', ')}>", "sphere": "<your sphere>", "rationale": "<one sentence>", "confidence": <number from 0 to 1>}`,
+  `{"command": "<exactly what is typed into the game, for example: n, or: get all corpse; one command, no ';' and no line break>", "kind": "<one of: ${ACTION_KINDS.join(', ')}>", "sphere": "<your sphere>", "rationale": "<one sentence>", "confidence": <number from 0 to 1>}`,
   'If this situation does not belong to your sphere, answer {"wrongSphere": "<world|fighting|interaction|things>"} instead.',
+  '"kind" only labels your command and is never part of it.',
   'Rate your own confidence honestly; when you do not know what to do, give a low number.',
   'Never attack a creature you have not identified: a fight command is only for a monster the archive knows or that `consider` has answered for.',
 ].join('\n');
@@ -55,12 +64,18 @@ const SCHEMA = [
 /** The prompt for the watcher role. Names in `situation.lines` are already replaced; the prompt carries no raw log. */
 export function buildWatcherPrompt(situation: Situation, route: Route): string {
   return [
-    'You are the watcher of a local game-playing assistant. Propose the single next command for the player.',
+    'You are the watcher of a local game-playing assistant for a text MUD. Propose the single next command for the player.',
+    'COMMANDS OF THIS GAME:',
+    ...COMMANDS.map((c) => `- ${c}`),
+    'HOW THE GAME WORKS:',
+    ...PRIMER.map((p) => `- ${p}`),
+    `GOAL: ${GOALS[situation.mode]}`,
     `SPHERE: ${route.sphere}`,
     ...describe(situation),
     ...(route.facts.length > 0 ? ['FACTS FROM THE ARCHIVE:', ...route.facts.map((f) => `- ${f}`)] : []),
     ...(route.lessons.length > 0 ? ['RULES THE OWNER TAUGHT FOR THIS SITUATION:', ...route.lessons.map((l) => `- ${l.rule}`)] : []),
     ...(route.hints !== undefined && route.hints.length > 0 ? ['HINTS FOR THIS ROOM (what is worth trying here; the fastest source that knew is named; check before acting):', ...route.hints.map((h) => `- ${h}`)] : []),
+    ...(route.rejected !== undefined && route.rejected.length > 0 ? ['REJECTED HERE RECENTLY (the player said no: do not propose these again):', ...route.rejected.map((c) => `- ${c}`)] : []),
     SCHEMA,
   ].join('\n');
 }

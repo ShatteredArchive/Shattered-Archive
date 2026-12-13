@@ -4,6 +4,11 @@ import type { FitAddon } from '@xterm/addon-fit';
 import { ListenEvent } from '../event-emitter/event-dispatcher';
 import { StripAnsi } from '@shatteredarchive/utils-client';
 import { shouldOmitLine } from '../userScripts/triggerOmitStore';
+import { getTerminalWidth, TERMINAL_WIDTH_CHANGED_EVENT } from './terminalWidth';
+import { TERMINAL_FONT_CHANGED_EVENT, type TerminalFont } from './terminalFont';
+
+// The width xterm and FitAddon reserve for the vertical scrollbar when none is configured.
+const SCROLLBAR_PX = 14;
 
 export type WriteTerminalPayload = {
   rawText: string; // required for writes
@@ -67,33 +72,45 @@ export class ShatteredArchiveTerminal {
     if (!f || !t) return;
 
     try {
-      f.fit();
-
-      // xterm renders its own overlay scrollbar widget (.scrollbar.vertical) inside
-      // .xterm-scrollable-element. FitAddon measures the full clientWidth of that element,
-      // which includes the area the scrollbar covers — so the rightmost columns end up
-      // hidden behind it. We correct by shrinking cols by the scrollbar's column width.
-      const core = (t as any)._core;
-      const el = t.element;
-      const scrollbarEl: HTMLElement | null = el
-        ? (el.querySelector('.xterm-scrollable-element > .scrollbar.vertical') ??
-          el.querySelector('.scrollbar.vertical'))
-        : null;
-      const scrollbarW = scrollbarEl ? scrollbarEl.offsetWidth || 0 : 0;
-
-      if (scrollbarW > 0 && core) {
-        const cellW: number =
-          core._renderService?.dimensions?.css?.cell?.width ?? core._renderService?.dimensions?.actualCellWidth ?? 0;
-        if (cellW > 0) {
-          const colsToRemove = Math.ceil(scrollbarW / cellW);
-          const correctedCols = Math.max(2, t.cols - colsToRemove);
-          if (correctedCols !== t.cols) {
-            t.resize(correctedCols, t.rows);
-          }
-        }
+      const width = getTerminalWidth();
+      if (width !== 'full') {
+        this.fitFixedCols(t, width);
+        return;
       }
+
+      this.releaseFixedCols(t);
+      // FitAddon already leaves room for the scrollbar: taking columns off again here would waste two.
+      f.fit();
     } catch {
       // ignore
+    }
+  }
+
+  /** Exactly `cols` columns whatever the pane's width; a pane narrower than that scrolls sideways. */
+  private fitFixedCols(t: XTerm, cols: number): void {
+    const el = t.element;
+    const pane = el?.parentElement;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const cell = (t as any)._core?._renderService?.dimensions?.css?.cell;
+    if (!el || !pane || !cell?.width || !cell?.height) return;
+
+    // Width first: the horizontal scrollbar it may bring takes height away from the rows.
+    el.style.minWidth = `${Math.ceil(cols * cell.width) + SCROLLBAR_PX}px`;
+    pane.style.overflowX = 'auto';
+
+    const rows = Math.max(1, Math.floor(pane.clientHeight / cell.height));
+    if (t.cols !== cols || t.rows !== rows) t.resize(cols, rows);
+  }
+
+  private releaseFixedCols(t: XTerm): void {
+    const el = t.element;
+    if (!el?.style.minWidth) return;
+
+    el.style.minWidth = '';
+    const pane = el.parentElement;
+    if (pane) {
+      pane.style.overflowX = '';
+      pane.scrollLeft = 0;
     }
   }
 
@@ -193,6 +210,22 @@ export class ShatteredArchiveTerminal {
       console.log('shatteredarchive:write-console', {
         cleanText,
       });
+    });
+
+    ListenEvent(TERMINAL_WIDTH_CHANGED_EVENT, () => {
+      this.Fit();
+      this.refreshAll();
+    });
+
+    ListenEvent<{ font: TerminalFont }>(TERMINAL_FONT_CHANGED_EVENT, ({ font }) => {
+      const t = this.term;
+      if (!t) return;
+
+      // A new cell size, so the columns and rows that fit change with it.
+      t.options.fontSize = font.fontSize;
+      t.options.lineHeight = font.lineHeight;
+      this.Fit();
+      this.refreshAll();
     });
 
     ShatteredArchiveTerminal._windowEventsRegistered = true;

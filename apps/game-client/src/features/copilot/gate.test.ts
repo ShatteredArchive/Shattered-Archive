@@ -1,5 +1,5 @@
 import { DispatchEvent, ListenEvent } from '../event-emitter/event-dispatcher';
-import { createCommandGate } from './gate';
+import { createCommandGate, guardGate } from './gate';
 
 function setup(options: { status?: string; typingWindowMs?: number; keepRefusals?: number; isEnabled?: () => boolean } = {}) {
   let clock = 100_000;
@@ -134,6 +134,38 @@ describe('trackUserTyping', () => {
     DispatchEvent('shatteredarchive:user-typing', {});
     expect(t.gate.send('look').ok).toBe(false);
     stopTracking();
+    t.stop();
+  });
+});
+
+describe('guardGate (A78: Copilot reads one game, this browser is connected to another)', () => {
+  it('refuses every command while the two connections differ, and sends nothing', () => {
+    const t = setup();
+    let mismatch = true;
+    const guarded = guardGate(t.gate, () => mismatch);
+    expect(guarded.send('look')).toEqual({ ok: false, reason: 'world-mismatch' });
+    expect(t.sent).toEqual([]); // nothing was queued: it does not leak out when they agree again
+    mismatch = false;
+    expect(t.sent).toEqual([]);
+    t.stop();
+  });
+
+  it('passes the command to the gate it wraps, with that gate\'s own rules, once they agree', () => {
+    const t = setup({ status: 'running' });
+    const guarded = guardGate(t.gate, () => false);
+    expect(guarded.send('look')).toEqual({ ok: false, reason: 'autopilot-running' });
+    t.setStatus('idle');
+    expect(guarded.send('look')).toEqual({ ok: true });
+    expect(t.sent).toEqual(['look']);
+    t.stop();
+  });
+
+  it('keeps the rest of the gate (refusals, typing) as it was', () => {
+    const t = setup();
+    const guarded = guardGate(t.gate, () => false);
+    expect(guarded.refusals).toBe(t.gate.refusals);
+    guarded.noteUserTyped(100_000);
+    expect(guarded.send('look')).toEqual({ ok: false, reason: 'user-typing' });
     t.stop();
   });
 });

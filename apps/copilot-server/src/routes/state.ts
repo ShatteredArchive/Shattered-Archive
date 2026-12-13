@@ -1,6 +1,7 @@
 import { isStale, lastEventAge, type GameState, type Vitals } from '@shatteredarchive/copilot-core';
 import type { FeedCounters } from '../tail/pipeline.js';
 import type { TailStats } from '../tail/tailer.js';
+import type { LogSource } from '../logSource.js';
 
 /** The answer of `GET /state`: what Copilot currently knows about the game, in numbers and a room title. Never log text. */
 export interface StateView {
@@ -15,6 +16,8 @@ export interface StateView {
   inFight: boolean;
   /** Whether the server is reading the game logs (the owner's Copilot switch). Off at every start. */
   learning: boolean;
+  /** Which game-log folder is followed: the production game's (`dsl`) or the Simulacrum's (`sandbox`). `dsl` at every start. */
+  logSource: LogSource;
   room: { name: string; sector: string; exits: string[] } | null;
   vitals: Vitals | null;
   feed: FeedCounters;
@@ -25,7 +28,7 @@ export interface StateView {
  * Builds the response from the game state and the counters. Only the fields above are copied, one by one: a new field on the game
  * state (or any raw text) can never reach the response without a change here.
  */
-export function buildStateView(game: GameState, now: number, staleLimitMs: number, feed: FeedCounters, tail: TailStats, learning = false): StateView {
+export function buildStateView(game: GameState, now: number, staleLimitMs: number, feed: FeedCounters, tail: TailStats, learning = false, logSource: LogSource = 'dsl'): StateView {
   const age = lastEventAge(game, now);
   return {
     connected: game.connected,
@@ -35,6 +38,7 @@ export function buildStateView(game: GameState, now: number, staleLimitMs: numbe
     lastTextAgeSeconds: game.lastTextAt === undefined ? null : Math.round(Math.max(0, now - game.lastTextAt) / 1000),
     inFight: game.inFight,
     learning,
+    logSource,
     room: game.room === undefined ? null : { name: game.room.name, sector: game.room.sector, exits: [...game.room.exits] },
     vitals: game.vitals === undefined ? null : { ...game.vitals },
     feed: { ...feed },

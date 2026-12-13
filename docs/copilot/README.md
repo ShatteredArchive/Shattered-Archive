@@ -6,7 +6,7 @@ short "why") or rejects them. Corrections and anything the local agent cannot un
 teaching session turns into written artifacts (expert fixes, persona proposals, map corrections). The value of Copilot is
 the data and artifacts it produces; the Copilot code itself never ships.
 
-This page is the entry point. It describes what exists now; each later phase adds its own page next to this one.
+This page is the entry point; the pages next to it are listed under "Pages" below.
 
 ## The one rule: nothing Copilot reaches production
 
@@ -27,8 +27,9 @@ flowchart LR
   FILES[".env files in the build context"] -.->|"never read for the flag"| ENV
 ```
 
-Status: gates 1 and 2 and the guard scripts exist (gate 2: the `copilot-server` service, its nginx template, CSP override and alias,
-see [server-api.md](server-api.md)). Gate 3 and `Server/scripts/verify-prod-output.mjs` arrive with the C# map phases.
+Status: all three gates and the guard scripts exist (gate 2: the `copilot-server` service, its nginx template, CSP override and alias,
+see [server-api.md](server-api.md); gate 3: the `CopilotLocal` property of `Server.Web.Public.csproj`, proved by
+`Server/scripts/verify-prod-output.mjs` in the DSL repo, which builds both shapes and scans them).
 
 ### Gate 1: the client build constant
 
@@ -65,15 +66,16 @@ Adding or removing a workspace project means updating the `package.json` COPY li
 
 | Path | Role | Status |
 |---|---|---|
-| `services/copilot-core` | pure logic shared by the client and the server: contracts now, then colour conversion, log parsing, policy, ledger, privacy scrubbing | contracts only |
-| `apps/copilot-server` | the local server (dev compose only, port 65100): health, decisions, tickets, the log tailer, `GET /state`, the character registry, and the model adapters, suggestion producer and correction path (local models only, see [models.md](models.md)), and the teaching side: audit bundles, findings, the owner's acceptance and the training counts ([teacher-loop.md](teacher-loop.md), persona proposals in [persona-feedback.md](persona-feedback.md)) | skeleton, ledger routes, log tailer, character registry, suggestions (fakes only) |
-| `apps/game-client/src/features/copilot` | the flag-gated client side: API client, settings, command gate, Autopilot link ([client.md](client.md)); the window comes next | plumbing, no UI |
+| `services/copilot-core` | pure logic shared by the client and the server: contracts, colour conversion, log parsing, the reducer, the action classifier, trust policy and confidence, the ledger records, privacy scrubbing, fight safety | built |
+| `apps/copilot-server` | the local server (dev compose only, port 65100): health, decisions, tickets, the log tailer, `GET /state`, the character registry, and the model adapters, suggestion producer and correction path (local models only, see [models.md](models.md)), and the teaching side: audit bundles, findings, the owner's acceptance and the training counts ([teacher-loop.md](teacher-loop.md), persona proposals in [persona-feedback.md](persona-feedback.md)) | built; the live model runs are Phase 39 of the plan |
+| `apps/game-client/src/features/copilot`, `apps/game-client/src/components/Copilot*.tsx` | the flag-gated client side: API client, settings, command gate, Autopilot link, the floating window with the on/off switch, the Training / AI agent focus row, suggestion review (approve, correct with a why, reject), auto-approval settings, Claude training mode, help ([client.md](client.md), [trust-and-approval.md](trust-and-approval.md), [claude-training.md](claude-training.md)) | built |
 | `C:/Projects/Shattered-AI/tools/archive-mcp` (sibling repo) | the experts Copilot asks: the sphere map (`experts/spheres.json`, every expert in one of the four spheres, enforced by the lint) and the `interaction` expert (`archive_interaction`: what to try in a room, from the local `/api/agent/room-hints`); see `doc/copilot-spheres.md` there | sphere map and interaction expert exist |
-| `apps/copilot-server/src/world` | the world memory: room views from the log become a candidate map layer (rooms, exits with evidence, what rooms usually hold) and the confidence of a movement suggestion ([world-memory.md](world-memory.md)) | built (Phase 20), nothing publishes it |
-| `apps/copilot-server/src/hints`, `suggest/hintFacts.ts`, `docs/userscripts/room-hints` | hints for what to try in a room from the fastest tier that knows: what the owner or Claude taught, the word list, the local model (off unless allowed), then a ticket for Claude; Copilot asks them for every situation ([hints.md](hints.md)) | built (Phase 42), live runs in Phase 39 |
-| `services/copilot-core/src/fight`, `apps/copilot-server/src/fight` | fight safety: never start a fight before the monster is looked up in the archive (else `consider`d), and follow a fight in progress by code, with the flee made without a model ([fight-safety.md](fight-safety.md)) | built (Phase 33) |
-| `services/shattered-maps-core` | the neutral world-map model: schema, identity and link evidence, room baseline, slices, export, SVG renderer, strict validator ([docs/shattered-maps/schema.md](../shattered-maps/schema.md)) | built (Phase 19), no producer and no UI yet |
-| `apps/shattered-maps-client` | the map app | planned |
+| `apps/copilot-server/src/world` | the world memory: room views from the log become a candidate map layer (rooms, exits with evidence, what rooms usually hold) and the confidence of a movement suggestion ([world-memory.md](world-memory.md)) | built; candidates are served only by the local shape of the C# site |
+| `apps/copilot-server/src/hints`, `suggest/hintFacts.ts`, `docs/userscripts/room-hints` | hints for what to try in a room from the fastest tier that knows: what the owner or Claude taught, the word list, the local model (off unless allowed), then a ticket for Claude; Copilot asks them for every situation ([hints.md](hints.md)) | built, live model runs still to do |
+| `services/copilot-core/src/fight`, `apps/copilot-server/src/fight` | fight safety: never start a fight before the monster is looked up in the archive (else `consider`d), and follow a fight in progress by code, with the flee made without a model ([fight-safety.md](fight-safety.md)) | built |
+| `services/shattered-maps-core` | the neutral world-map model: schema, identity and link evidence, room baseline, slices, export, SVG renderer, strict validator, publisher, locator, layout ([docs/shattered-maps/schema.md](../shattered-maps/schema.md)) | built, used by the C# site, the game window, the Mapper and the phone |
+| `apps/shattered-maps-client` | the Mapper: the viewer and curation tool for the candidate layer, and the Builder export ([docs/shattered-maps/app.md](../shattered-maps/app.md)) | built, dev stack at `maps.shatteredarchive.dev` |
+| `.claude/skills/copilot-teach`, `.claude/skills/copilot-train` | the two Claude sessions: teaching (audit the open tickets, write findings) and training (a visible Playwright pilot answers suggestions on the Simulacrum against the merc-mud source) | built; the first live training run is Phase 39 of the plan |
 
 ### `copilot-core` contracts
 
@@ -89,7 +91,62 @@ Adding or removing a workspace project means updating the `package.json` COPY li
 The package is pure: no file system, network, timer or clock (its `tsconfig.json` sets `types: []`), so the same code runs in the
 browser and in Node.
 
+## End to end
+
+Who talks to whom from play to a published map. The server side of it (walk, suggestion, correction, ticket, bundle, finding, acceptance, counts, candidate map) is proved in one pass over real HTTP by `apps/copilot-server/src/bootstrap.endToEnd.test.ts`; the audited map to the C# API and the three surfaces is proved by the publisher, API and renderer tests listed in [docs/shattered-maps](../shattered-maps/). The focus row (Training by default) decides whether a suggestion ever runs without the
+owner: in Training every suggestion waits, in AI agent only a rule the owner enabled, with 20 or more of the owner's answers in its
+bucket, can run one, and never while the player's emergency stop holds (see [client.md](client.md) and
+[trust-and-approval.md](trust-and-approval.md) for the order of those checks).
+
+```mermaid
+sequenceDiagram
+  actor Owner
+  participant Cl as game-client
+  participant MUD as DSL MUD
+  participant Srv as copilot-server and local agent
+  participant Cld as Claude teacher session
+  participant Mp as Shattered-Maps
+  participant Bld as MUD Builder
+  participant Sim as simulacrum
+  participant Api as C# map API
+  Owner->>Cl: plays
+  Cl->>MUD: commands
+  MUD-->>Srv: game logs, tailed
+  Srv-->>Cl: suggested commands
+  Owner->>Cl: approves or corrects with a why
+  Cl->>Srv: decisions and notes
+  Srv->>Srv: understand the correction or open a ticket
+  Srv->>Srv: world memory builds the candidate map
+  Owner->>Cld: starts a teaching session
+  Cld->>Srv: scrubbed bundle
+  Cld-->>Srv: findings and artifacts
+  Cld->>Mp: audited map corrections
+  Owner->>Mp: reviews candidates
+  Mp->>Bld: export preview
+  Owner->>Bld: commits the area
+  Bld->>Sim: area loaded
+  Mp->>Api: audited map file published with the C# data
+  Api-->>Cl: map slices for the map window
+```
+
+## Pages
+
+| Page | Holds |
+|---|---|
+| [client.md](client.md) | the window, the switch, the focus row, review, settings, the command gate |
+| [trust-and-approval.md](trust-and-approval.md) | the order of the policy checks, the hard floor, earned confidence |
+| [server-api.md](server-api.md) | the routes of `copilot-server` and the suggestion to command flow |
+| [connection-labels.md](connection-labels.md) | which game every answer and send belongs to: the `world` fields, the window's "Receiving from / Sending to" line, the send block on a mismatch |
+| [needs.md](needs.md) | hunger and thirst: the fixed steps the code proposes on the Simulacrum, and the checks on the model |
+| [auditing.md](auditing.md) | auditing mode: record what happened on the DSL from offline logs, replay it on the Simulacrum, report the differences; the steps, the verdicts and the limits |
+| [log-pipeline.md](log-pipeline.md), [characters.md](characters.md), [models.md](models.md) | log tailing and reduction, the character registry, the model adapters |
+| [teacher-loop.md](teacher-loop.md), [persona-feedback.md](persona-feedback.md), [hints.md](hints.md) | tickets, findings and graduation, persona proposals, the hint tiers |
+| [world-memory.md](world-memory.md), [fight-safety.md](fight-safety.md) | the candidate map and walked evidence, looking up before a fight |
+| [claude-training.md](claude-training.md) | Claude as trainer on the Simulacrum, with its gates |
+
+The map side is in [docs/shattered-maps](../shattered-maps/).
+
 ## Tests
 
-- `pnpm --filter @shatteredarchive/copilot-core test` (contracts: the marker value, the sphere/mode/floor lists, the guards).
-- `pnpm test:guards` for the two guard scripts.
+- `pnpm --filter @shatteredarchive/copilot-core test`, `pnpm --filter @shatteredarchive/copilot-server test`, `pnpm --filter @shatteredarchive/shattered-maps-core test` and `pnpm --filter game-client test` (the Copilot files are under `features/copilot` and `components/Copilot*`).
+- `pnpm test:guards` for the guard scripts, which also run the `copilot-train` helpers.

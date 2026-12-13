@@ -12,7 +12,8 @@ the box nothing runs by itself.
 
 - **Everything defaults to ask.** Every rule is off until the owner turns it on, per sphere and action kind, with a confidence threshold.
 - **The hard floor is never automatic**, whatever is stored or configured: losing or spending items or gold, speaking to other players,
-  anything irreversible or character-ending, and player-kill. Copilot never starts player-kill on its own.
+  anything irreversible or character-ending, and player-kill. Copilot never starts player-kill on its own. The one exception is the
+  permission profile below, which exists only on the verified Simulacrum in Claude's training mode.
 - **Starting a fight is allowed only with full knowledge of the target.** A fight against a known mob can run once the agent knows the
   mob's level, that the character can kill it, and why it is attacking. If any of those is unknown, or the target is unknown, the owner
   is prompted.
@@ -29,7 +30,9 @@ flowchart TD
   K --> A{"Text feed stale?"}
   A -->|"yes"| ASK["ASK"]
   A -->|"no"| B{"On the hard floor? Spend or lose, speak, irreversible, PK"}
-  B -->|"yes"| ASK
+  B -->|"yes"| B2{"Profile lifts the floor? The Simulacrum, both sides agree, Claude training on"}
+  B2 -->|"no"| ASK
+  B2 -->|"yes"| C
   B -->|"no"| C{"Command recognised?"}
   C -->|"no"| ESC["ASK and open an escalation ticket"]
   C -->|"yes"| C2{"Fight start with the level, kill-ability and reason all known?"}
@@ -54,8 +57,32 @@ flowchart TD
 | `escalate` | ask the owner **and** file an escalation ticket, because the agent did not understand the situation |
 
 Each answer carries a stable reason code: `stale`, `floor`, `unknown-class`, `unknown-target`, `no-confidence`, `very-low-confidence`,
-`no-rule`, `insufficient-samples`, `below-threshold`, `rule-allows`. Staleness is checked first, so a floor command on a stale feed
-reports `stale`; both ask.
+`no-rule`, `insufficient-samples`, `below-threshold`, `rule-allows`, `profile-allows`. Staleness is checked first, so a floor command
+on a stale feed reports `stale`; both ask.
+
+## The Simulacrum permission profile (plan A69, A77)
+
+On the Simulacrum, in Claude's training mode, Copilot may speak, destroy, spend and kill without the owner. Owner decision 2026-12-11: **only in
+training mode**, so ordinary Simulacrum play still asks. Everything else is unchanged and nothing a player can switch widens it: the profile
+is derived, never stored.
+
+- **What it is.** `PermissionProfile { world: dsl | sandbox | unknown, training }` in `copilot-core/src/policy/profile.ts`. It lifts the floor only
+  for `world === 'sandbox' && training === true`; the default is `unknown` and no profile at all keeps the floor, so every caller that does not
+  pass one behaves as before.
+- **Both sides must agree.** The server reads the world from its own connection router (`GET /training` reports it, and training turns itself off
+  when the connection is not the Simulacrum's); the browser reads its own socket (`features/copilot/connectionWorld.ts`, the same host and port
+  gate Simulacrum Admin uses). `agreedWorld(server, client)` is `sandbox` only when both say so; a disagreement, a missing reading or a late page
+  load is `unknown`.
+- **What changes in `decide`.** A floor kind with a lifting profile passes the floor check and then still meets every later check (stale feed,
+  unknown class, unknown fight target, a missing or very low rating, an unknown sphere). It needs no rule and no history (a rule for a floor kind
+  cannot exist: `normalizeSettings` drops it) and returns `auto` with reason `profile-allows` and rule id `<sphere>:<kind>`.
+- **What stays the same.** The Training focus still asks for everything, the emergency stop still holds, and the owner's own Approve of a
+  suggestion works as it always did. On the DSL nothing changes.
+- **Enforced at the server too.** `POST /decisions` answers 403 for a decision recorded as `auto` for a floor kind unless the server itself
+  reports the Simulacrum with training on; the profile is read there, never from the request, so a spoofed body changes nothing.
+- **Always visible.** While the profile is on the Copilot window shows "Simulacrum: Copilot may speak, destroy, spend and kill" under the header.
+- **Never in production.** The banner text is a dist needle in `scripts/check-local-only.mjs`, so a production bundle or image that carries the
+  profile fails the guard.
 
 The command is **classified again inside `decide`**. The kind the producer attached can only make the result stricter, never looser: a
 `drop all` labelled `move` is still `spend-or-lose`, and a `north` labelled `speak` is treated as `speak`. A rule for a kind that is
@@ -176,12 +203,31 @@ flowchart TD
   same suggestion listed again files nothing new. Escalation does not depend on any rule being on.
 - **No fight target is known to the client yet**, so a fight start is always `fight-start-unknown`: it asks and files a ticket. The
   settings panel says so on the `fight-start-known` rows.
+- **The focus decides first, after `decide`.** In **Training** (the default, `copilot.focus.v1`) an `auto` answer is turned into
+  `ask` with reason `training`: nothing runs by itself, whatever the rules say, and escalation tickets are still filed. Only in **AI
+  agent** focus does an `auto` answer reach the command gate. The focus is read again just before the send, so switching back to
+  Training stops a command that was about to run (`options.focus()` in `createAutoApprover`; see [client.md](client.md), "The focus").
 - **Closing the window stops it.** Its signal is aborted, and anything not yet sent is not sent. Auto-approval does not run with the
   window closed; the owner can see everything that runs.
 - A command run by a rule leaves the list at once (the card is dismissed), so it cannot be approved a second time by hand.
 - **The player's emergency stop holds it** (typed `~~`, `docs/game/emergency-stop.md`). `held` is read after the server's answers, where
   the focus is read: a suggestion that would have run is left on the card (`ask`, reason `emergency-stop`) until the player resumes, and
   that one is not retried. The owner's own Approve still sends.
+
+The order of the checks at the point where a suggestion would run by itself (the part before it is the diagram above):
+
+```mermaid
+flowchart TD
+  S["Suggestion"] --> P["decide in copilot-core: stale, hard floor, class, confidence, rule, 20 answers"]
+  P -->|"ask"| ASK["Stays for the owner"]
+  P -->|"escalate"| T["File a ticket"]
+  P -->|"auto"| F{"Focus is Training?"}
+  F -->|"yes"| ASK
+  F -->|"no"| H{"Emergency stop held?"}
+  H -->|"yes"| ASK
+  H -->|"no"| G["Command gate: send, or refuse and record"]
+  G --> R["Record the auto decision with its rule"]
+```
 
 ## The settings panel (`components/CopilotSettings.tsx`)
 

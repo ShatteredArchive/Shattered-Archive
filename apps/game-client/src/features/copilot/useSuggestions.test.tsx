@@ -52,6 +52,29 @@ describe('useSuggestions', () => {
     unmount();
   });
 
+  // A78: a suggestion made for the other game is never listed, and the world is read at each poll
+  it('lists only the suggestions made for the game this browser is connected to', async () => {
+    const dsl = { ...make('d', 1), world: 'dsl' as const };
+    const sandbox = { ...make('s', 2), world: 'sandbox' as const };
+    const { api } = fakeApi({ suggestions: () => ({ ok: true, value: [dsl, sandbox] }) });
+    let here: 'dsl' | 'sandbox' | 'unknown' = 'sandbox';
+    const sending = (): 'dsl' | 'sandbox' | 'unknown' => here;
+    const { result, unmount } = renderHook(() => useSuggestions(api, 5, sending));
+    await waitFor(() => expect(result.current.suggestions.map((x) => x.id)).toEqual(['s']));
+    here = 'dsl';
+    await waitFor(() => expect(result.current.suggestions.map((x) => x.id)).toEqual(['d']));
+    unmount();
+  });
+
+  it('lists everything while this browser has no connection to compare with', async () => {
+    const dsl = { ...make('d', 1), world: 'dsl' as const };
+    const sandbox = { ...make('s', 2), world: 'sandbox' as const };
+    const { api } = fakeApi({ suggestions: () => ({ ok: true, value: [dsl, sandbox] }) });
+    const { result, unmount } = renderHook(() => useSuggestions(api, 5, () => 'unknown'));
+    await waitFor(() => expect(result.current.suggestions).toHaveLength(2));
+    unmount();
+  });
+
   it('keeps the last list and marks it stale while the server is unreachable, then recovers', async () => {
     let up = true;
     const { api } = fakeApi({

@@ -46,3 +46,5 @@ export * from './locate/replay.js';
 export * from './route/graph.js';
 export * from './route/findRoute.js';
 export * from './route/steps.js';
+export * from './discover/index.js';
+export * from './maybe.js';

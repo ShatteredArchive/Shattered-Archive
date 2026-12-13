@@ -199,6 +199,15 @@ describe('validateSuggestion', () => {
     expect(validateSuggestion({ ...suggestion, extra: 1 }).ok).toBe(false);
     expect(validateSuggestion(7).ok).toBe(false);
   });
+
+  it('carries the connection world when it is given, and keeps a suggestion without one valid (A78)', () => {
+    expect(validateSuggestion({ ...suggestion, world: 'sandbox' })).toEqual({ ok: true, value: { ...suggestion, world: 'sandbox' } });
+    expect(validateSuggestion({ ...suggestion, world: 'dsl' })).toEqual({ ok: true, value: { ...suggestion, world: 'dsl' } });
+    const without = validateSuggestion(suggestion);
+    expect(without.ok && 'world' in without.value).toBe(false);
+    expect(validateSuggestion({ ...suggestion, world: 'simulacrum' }).ok).toBe(false);
+    expect(validateSuggestion({ ...suggestion, world: 5 }).ok).toBe(false);
+  });
 });
 
 describe('persona-feedback tickets', () => {

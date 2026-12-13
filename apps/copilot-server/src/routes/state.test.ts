@@ -80,4 +80,10 @@ describe('buildStateView: learning', () => {
     expect(buildStateView(p.game, T0, 60_000, p.counters, tail).learning).toBe(false);
     expect(buildStateView(p.game, T0, 60_000, p.counters, tail, true).learning).toBe(true);
   });
+
+  it('says which game-log folder is followed: the production game unless told otherwise', async () => {
+    const p = new Pipeline();
+    expect(buildStateView(p.game, T0, 60_000, p.counters, tail).logSource).toBe('dsl');
+    expect(buildStateView(p.game, T0, 60_000, p.counters, tail, true, 'sandbox').logSource).toBe('sandbox');
+  });
 });

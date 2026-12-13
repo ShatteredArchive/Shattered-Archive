@@ -12,6 +12,7 @@ import { normalizeTitle, mintId } from '../identity.js';
 import { buildIndex } from '../hierarchy.js';
 import { layoutUnplaced } from '../layout.js';
 import { trimDashes } from '../trimDashes.js';
+import { COPILOT_LINK_CONFIDENCE } from '../maybe.js';
 import {
   cloneJson,
   DIRECTIONS,
@@ -43,8 +44,8 @@ export interface AddRoomSpec {
   place: Place;
   /** Direction -> the room the exit leads to (a published or layer room id), or `null` when the target is not known. */
   exits: Partial<Record<Direction, string | null>>;
-  /** `walked`: sourced from the player's game history; `manual`: typed in. */
-  source: 'walked' | 'manual';
+  /** `walked`: sourced from the player's game history; `manual`: typed in; `copilot`: proposed by Copilot from its own walking, shown as a "maybe" until confirmed. */
+  source: 'walked' | 'manual' | 'copilot';
   /** `YYYY-MM-DD` or a UTC timestamp. */
   at: string;
 }
@@ -131,7 +132,7 @@ export function addRoomToLayer(
       dir,
       to,
       state: to === null ? 'unknown-target' : 'candidate',
-      confidence: to === null ? 0 : 0.6,
+      confidence: to === null ? 0 : spec.source === 'copilot' ? COPILOT_LINK_CONFIDENCE : 0.6,
       // the layer is a file of its own: a target that is not one of its rooms (a published room) counts as outside it, as the strict reader requires
       offPage: to !== null && !inLayer.has(to),
       traversals: 0,

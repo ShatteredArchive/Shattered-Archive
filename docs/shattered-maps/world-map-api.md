@@ -266,3 +266,22 @@ dotnet test C:\Projects\DSL\Server\Server.Dsl.Tests
 production build has no such route: they answer 404 there, even when the variable is set (`playwright/prod-no-sandbox.mjs`, run through the
 scratch-site harness, checks this on a real production build). The DSL's `/api/world-map/area/walked`, `/search` and the rest never see a
 Simulacrum room. Details: [worlds.md](worlds.md).
+
+## Route planning for either world (production shape too)
+
+`GET /api/world-route/{world}/route-areas` (`WorldRouteController`, not under `Controllers/Copilot`, so **a production build has it**) takes the same query as
+`/api/world-map/route-areas` (`from`, `to` or `toArea`, `sectors`, `kinds`, `avoid`, `locked`, `via`) and answers for the world in the path: `dsl` or
+`sandbox` (the Simulacrum). The rules are `WorldMapApi.RouteAreas`, one code path; `WorldRouteService` only picks which map it reads from a table of
+worlds, so no branch in the route logic names a world. The header `X-Map-World` repeats the world.
+
+| Request | Answer |
+|---------|--------|
+| a world that is not in the table (`merc`, empty, `dsl/../sandbox`) | 404 `{ "error": "No such world." }`, no map read |
+| `sandbox` where the server has no Simulacrum map (the production compose sets no `SANDBOX_WORLD_MAP_DIR`) | 200 `{ "world": "sandbox", "available": false, "found": false, "cost": 0, "areas": [] }`: never an error, never the DSL's map |
+| a room that is not on THAT world's map | 404 `No such room in the world map.`, even when the other world has the id |
+| a malformed query | 400, the same text for every world |
+
+The Simulacrum's data stays where it was: `SimulacrumMapSource` reads `SANDBOX_WORLD_MAP_DIR` once and both this route and the local-only
+`SandboxWorldMapController` use that one map. `verify-prod-output.mjs` no longer forbids the variable's NAME in a production dll (the route reads it) but
+requires `WorldRouteController` in the web dll and `SimulacrumMapSource`, `WorldRouteService` and the variable in `Server.Dsl.dll` in both shapes; the map
+controller, the `world-map/sandbox` route text and a production compose file that names the variable or folder are still failures.

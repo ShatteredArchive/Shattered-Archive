@@ -38,6 +38,7 @@ The row under the title has four levels, from large to small: **Continent**, **A
 | a short line ending in **?** | the exit exists but where it goes is not known (a **gap**) |
 | a short line ending in **→** | the exit leads to a room outside this picture (it **leaves the page**) |
 | ▲ or ▼ on a tile | the room has an exit up or down |
+| a tile with diagonal amber stripes and a dashed outline | a **maybe** room: Copilot found it while exploring and nobody has confirmed it yet. It is yours alone until it is approved, and a room the map already knows is never replaced by one |
 
 Under the picture, the counts tell you how many gaps, conflicts and exits leaving the page there are, and "Gaps and conflicts" lists them: pick one
 to see its room.

@@ -20,6 +20,8 @@ describe('commandsFromHints', () => {
     expect(commandsFromHints(hints)).toEqual({
       commands: ['enter orb', 'look fountain', 'look in gate'],
       notes: ['an unlisted object is here (a blank-indent line)', '1 command struck off: the logs show the game rejecting them'],
+      proven: expect.any(Array),
+      guesses: expect.any(Array),
     });
   });
 
@@ -27,9 +29,49 @@ describe('commandsFromHints', () => {
     const many = { hints: { candidates: [{ commands: Array.from({ length: 20 }, (_, i) => `look thing${i}`) }] } };
     expect(commandsFromHints(many).commands).toHaveLength(MAX_TIER_COMMANDS);
     for (const bad of [null, 'x', [], {}, { hints: 'x' }, { hints: { candidates: 'x', worked: 'x', struckOff: 'x' } }, { hints: { struckOff: [null, { command: 5 }] } }, { hints: { candidates: [null, { commands: 'x' }, { commands: [4, ' '] }], worked: [null, { command: 5 }] } }]) {
-      expect(commandsFromHints(bad)).toEqual({ commands: [], notes: [] });
+      expect(commandsFromHints(bad)).toEqual({ commands: [], notes: [], proven: [], guesses: [] });
     }
     expect(commandsFromHints({ hints: { struckOff: [{ command: 'a' }, { command: 'b' }] } }).notes).toEqual(['2 commands struck off: the logs show the game rejecting them']);
+  });
+});
+
+describe('commandsFromHints and the findings', () => {
+  it('puts what the findings prove first, ahead of the other worked commands and the guesses, without repeats', () => {
+    const answer = {
+      hints: {
+        findings: [{ keyword: 'mirror', worked: ['enter mirror', 'look in mirror'] }, { keyword: 'orb', worked: ['enter orb'] }],
+        worked: [{ command: 'enter orb' }, { command: 'look fountain' }],
+        candidates: [{ commands: ['drink fountain'] }],
+        struckOff: [],
+      },
+    };
+    expect(commandsFromHints(answer).commands).toEqual(['enter mirror', 'look in mirror', 'enter orb', 'look fountain', 'drink fountain']);
+  });
+
+  it('says which of the commands the logs prove, and what the candidates alone would have offered', () => {
+    const answer = {
+      hints: {
+        findings: [{ worked: ['enter mirror'] }],
+        worked: [{ command: 'look fountain' }],
+        candidates: [{ commands: ['look fountain', 'drink fountain', 'touch wall'] }],
+        struckOff: [{ command: 'touch wall' }],
+      },
+    };
+    expect(commandsFromHints(answer)).toMatchObject({
+      commands: ['enter mirror', 'look fountain', 'drink fountain'],
+      proven: ['enter mirror', 'look fountain'],
+      guesses: ['look fountain', 'drink fountain'], // a proven command is still a guess from the text where the logs do not apply
+    });
+  });
+
+  it('counts as proven only what fits under the cap', () => {
+    const worked = Array.from({ length: MAX_TIER_COMMANDS + 2 }, (_, i) => ({ command: `look thing${i}` }));
+    expect(commandsFromHints({ hints: { worked } }).proven).toHaveLength(MAX_TIER_COMMANDS);
+  });
+
+  it('takes nothing from a finding without proven commands or from a findings field that is not a list', () => {
+    expect(commandsFromHints({ hints: { findings: [null, { keyword: 'x' }, { worked: 'x' }] } }).commands).toEqual([]);
+    expect(commandsFromHints({ hints: { findings: 'x' } }).commands).toEqual([]);
   });
 });
 

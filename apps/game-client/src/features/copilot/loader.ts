@@ -4,6 +4,7 @@ import { createAutopilotLink, type AutopilotLink } from './autopilotLink';
 import { resolveApiBase } from './config';
 import { ENABLED_KEY, createEnabledStore, type EnabledStore } from './enabled';
 import { FOCUS_KEY, createFocusStore, type FocusStore } from './focus';
+import { createConnectionWorld, type ConnectionWorldReader } from './connectionWorld';
 import { createCommandGate, type CommandGate } from './gate';
 import { registerHistorySource } from '../worldmap/mine/history';
 import { createCopilotHistorySource } from './mapHistory';
@@ -21,6 +22,8 @@ export interface CopilotRuntime {
   focus: FocusStore;
   gate: CommandGate;
   link: AutopilotLink;
+  /** The client's own reading of which game this connection is: half of the permission profile (the server reads the other half). */
+  world: ConnectionWorldReader;
   dispose(): void;
 }
 
@@ -54,6 +57,7 @@ export function loadCopilot(win: Window = window): CopilotRuntime {
   const focus = createFocusStore(storage);
   const gate = createCommandGate({ getAutopilotStatus: () => link.status(), isEnabled: () => enabled.get() });
   const api = createCopilotApi({ baseUrl: resolveApiBase(storage) });
+  const world = createConnectionWorld(storage);
 
   const onStorage = (event: StorageEvent): void => {
     if (event.key === null || event.key === SETTINGS_KEY)
@@ -77,8 +81,10 @@ export function loadCopilot(win: Window = window): CopilotRuntime {
     focus,
     gate,
     link,
+    world,
     dispose() {
       win.removeEventListener('storage', onStorage);
+      world.dispose();
       for (const stop of stops) stop();
     },
   };

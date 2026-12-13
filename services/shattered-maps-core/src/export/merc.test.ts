@@ -289,6 +289,21 @@ describe('exportMerc', () => {
       expect(items['rooms whose sector "underground" is not a Merc sector (written as inside)']).toBe(1);
     });
 
+    it('counts a room whose fixtures were all demoted (nothing held now, a `was` record kept) as having a record of what it held', () => {
+      const map = line(2);
+      const [demoted, empty] = map.continents[0].areas[0].subzones[0].rooms;
+      demoted.baseline = {
+        visits: 6,
+        days: [],
+        contents: [],
+        was: [{ label: 'a grey rat', kind: 'mob', seen: 5, observed: 8, count: 1, firstSeen: '2026-11-01', lastSeen: '2026-11-03', demotedOn: '2026-11-05', returns: 0 }],
+      };
+      empty.baseline = { visits: 1, days: [], contents: [], was: [] }; // a baseline with nothing in it is not counted
+      const result = exportMerc(map, options({ id: 'line' }));
+      const held = result.report.unrepresentable.find((u) => u.what.startsWith('rooms with a record of what they usually hold'));
+      expect(held?.count).toBe(1);
+    });
+
     it('counts a room that has history but no sources, and one that has neither', () => {
       const map = line(3);
       const [a, b] = map.continents[0].areas[0].subzones[0].rooms;

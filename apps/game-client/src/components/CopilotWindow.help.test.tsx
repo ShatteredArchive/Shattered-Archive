@@ -86,6 +86,7 @@ describe('CopilotHelp', () => {
       'Getting started',
       'If nothing happens',
       'Answering a suggestion',
+      'Training or AI agent',
       'Settings and automatic approval',
       'What Copilot never does by itself',
       'Fights',
@@ -96,6 +97,11 @@ describe('CopilotHelp', () => {
     }
     expect(screen.getByText(/It only suggests\./)).toBeInTheDocument();
     expect(screen.getByText(/at least 20 suggestions of that kind/)).toBeInTheDocument();
+    // the focus and the emergency stop are explained where the owner reads about automatic running
+    const article = screen.getByRole('article', { name: 'Copilot help' });
+    expect(article).toHaveTextContent(/In Training, the default, every suggestion waits for you/);
+    expect(article).toHaveTextContent(/but only in AI agent focus/);
+    expect(article).toHaveTextContent(/never while your emergency stop is holding all automation/);
   });
 
   it('calls onBack from its Back button', () => {

@@ -47,6 +47,9 @@ flowchart TD
 
 ## Following a fight
 
+Player-kill is on the hard floor: Copilot never starts it by itself, except on the verified Simulacrum in Claude's training mode (the permission
+profile in `trust-and-approval.md`), where the floor is lifted and every other check here still applies.
+
 `FightMonitor` (`copilot-core/src/fight/monitor.ts`) reads the same text a player reads and keeps the numbers a player keeps in their head.
 
 | Reads | From the game's source | Gives |

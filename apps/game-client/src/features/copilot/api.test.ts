@@ -16,6 +16,7 @@ const suggestion = {
   confidence: 0.9,
   confidenceSource: 'model',
   situationKey: 'exploration:hall',
+  world: 'dsl',
 };
 const decision: Decision = { id: 'd1', suggestionId: 's1', character: 'Agate-F', at: 10, outcome: 'approved', command: 'look' };
 const state = { connected: true, stale: false, staleAfterSeconds: 60, lastEventAgeSeconds: 2, inFight: false, room: { name: 'Hall', sector: 'inside', exits: ['N'] }, extra: 1 };
@@ -47,6 +48,19 @@ describe('getState', () => {
     expect(await api(async () => json(body)).getState(new AbortController().signal)).toEqual({ ok: false, reason: 'invalid' });
   });
 
+  it.each(['dsl', 'sandbox', 'unknown'])('reads the world the server says it is connected to (%s)', async (world) => {
+    const result = await api(async () => json({ ...state, world })).getState(new AbortController().signal);
+    expect(result).toEqual({ ok: true, value: { ...state, world } });
+  });
+
+  it.each([['a game that does not exist', 'simulacrum'], ['not text', 5]])('is invalid when the world is %s (A78)', async (_label, world) => {
+    expect(await api(async () => json({ ...state, world })).getState(new AbortController().signal)).toEqual({ ok: false, reason: 'invalid' });
+  });
+
+  it('accepts a server that does not say a world yet (older than the labels)', async () => {
+    expect((await api(async () => json(state)).getState(new AbortController().signal)).ok).toBe(true);
+  });
+
   it('accepts no room and no event age yet', async () => {
     const result = await api(async () => json({ ...state, room: null, lastEventAgeSeconds: null })).getState(new AbortController().signal);
     expect(result.ok).toBe(true);
@@ -57,6 +71,13 @@ describe('getSuggestions', () => {
   it('returns the suggestions that pass validation and drops the rest', async () => {
     const result = await api(async () => json({ suggestions: [suggestion, { ...suggestion, id: 'bad', kind: 'dance' }, 7] })).getSuggestions(new AbortController().signal);
     expect(result).toEqual({ ok: true, value: [suggestion] });
+  });
+
+  it('refuses a suggestion that does not name its game, and keeps one for each world (A78)', async () => {
+    const unnamed: Partial<typeof suggestion> = { ...suggestion };
+    delete unnamed.world;
+    const result = await api(async () => json({ suggestions: [unnamed, { ...suggestion, id: 's2', world: 'sandbox' }, suggestion] })).getSuggestions(new AbortController().signal);
+    expect(result).toEqual({ ok: true, value: [{ ...suggestion, id: 's2', world: 'sandbox' }, suggestion] });
   });
 
   it('is invalid when the answer has no list', async () => {
@@ -359,22 +380,29 @@ describe('nearRooms (the walked rooms the add-room flow offers)', () => {
 
   it('asks /world/near with the title, the exits and the world, and keeps only what the window uses', async () => {
     const urls: string[] = [];
-    const result = await api(async (url) => (urls.push(String(url)), json({ rooms: [wire] }))).nearRooms('sandbox', 'The Hall', ['N', 'SE'], new AbortController().signal);
+    const result = await api(async (url) => (urls.push(String(url)), json({ world: 'sandbox', rooms: [wire] }))).nearRooms('sandbox', 'The Hall', ['N', 'SE'], new AbortController().signal);
     expect(urls).toEqual(['https://copilot.test/world/near?title=The+Hall&exits=N%2CSE&world=sandbox']);
     expect(result).toEqual({ ok: true, value: [{ title: 'Hall', sector: 'inside', visits: 3, sameExits: true, exits: [{ dir: 'N', toTitle: 'Study' }, { dir: 'E' }] }] });
   });
 
   it('drops an entry that is not a room, and leaves out a sector that is not text', async () => {
-    const body = { rooms: [null, { title: 1 }, { title: 'A', visits: 1, sameExits: false, exits: 'no' }, { title: 'B', sector: 4, visits: 2, sameExits: false, exits: [] }] };
+    const body = { world: 'dsl', rooms: [null, { title: 1 }, { title: 'A', visits: 1, sameExits: false, exits: 'no' }, { title: 'B', sector: 4, visits: 2, sameExits: false, exits: [] }] };
     expect(await api(async () => json(body)).nearRooms('dsl', 'B', [], new AbortController().signal)).toEqual({
       ok: true,
       value: [{ title: 'B', visits: 2, sameExits: false, exits: [] }],
     });
   });
 
-  it.each([null, 'x', {}, { rooms: 'no' }])('does not trust the answer %j', async (body) => {
+  it.each([null, 'x', {}, { world: 'dsl', rooms: 'no' }])('does not trust the answer %j', async (body) => {
     expect(await api(async () => json(body)).nearRooms('dsl', 'B', [], new AbortController().signal)).toEqual({ ok: false, reason: 'invalid' });
   });
+
+  it.each([['another world', { world: 'sandbox', rooms: [] }], ['no world', { rooms: [] }], ['a world that is not text', { world: 7, rooms: [] }]])(
+    'refuses an answer for %s, never showing another game\'s rooms as this one\'s (A78)',
+    async (_label, body) => {
+      expect(await api(async () => json(body)).nearRooms('dsl', 'B', [], new AbortController().signal)).toEqual({ ok: false, reason: 'invalid' });
+    },
+  );
 
   it('passes a failure through', async () => {
     expect(await api(async () => json({}, 404)).nearRooms('dsl', 'B', [], new AbortController().signal)).toEqual({ ok: false, reason: 'http', status: 404 });

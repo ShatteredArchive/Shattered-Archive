@@ -1,0 +1,4 @@
+File Index
+
+/needs.ts
+Purpose: Hunger and thirst from the game's own lines, and the fixed next step towards food or water. A list (inventory, shop) can arrive split over batches, so it is published as it grows and ends at the first line that is not an item. Lines are the engine's (act_info.c, act_obj.c, update.c); change them together. Server side: apps/copilot-server/src/needs/; doc: docs/copilot/needs.md.

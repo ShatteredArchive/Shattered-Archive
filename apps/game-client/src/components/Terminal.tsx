@@ -122,6 +122,7 @@ export const Terminal: React.FC = () => {
     };
 
     let active = false;
+    let lastX = 0;
     let lastY = 0;
     let lastT = 0;
 
@@ -148,6 +149,7 @@ export const Terminal: React.FC = () => {
       stopInertia();
 
       active = true;
+      lastX = e.clientX;
       lastY = e.clientY;
       lastT = performance.now();
       velocityPxPerMs = 0;
@@ -180,6 +182,10 @@ export const Terminal: React.FC = () => {
       // Drag: finger down should scroll up (we handle inversion inside scrollByPx via -lines)
       scrollByPx(dy, rowH, carry);
 
+      // Sideways only does something with a fixed line width wider than the pane.
+      host.scrollLeft -= e.clientX - lastX;
+
+      lastX = e.clientX;
       lastY = y;
       lastT = now;
 

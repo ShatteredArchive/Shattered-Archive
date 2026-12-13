@@ -24,6 +24,7 @@
 import type { Coords, Direction, Link } from './schema.js';
 import type { MapSlice, SliceRoom } from './hierarchy.js';
 import { canonicalSector, TERRAIN, terrainFill } from './terrainPalette.js';
+import { isMaybeRoom, MAYBE_NOTE, MAYBE_STRIPE, maybePattern, maybePatternId } from './maybe.js';
 
 export interface RenderView {
   /** Always 'grid': a room is an octagon (the game has eight compass directions, N NE E SE S SW W NW, plus up and down). The hexagon layout was removed on 2026-11-14. */
@@ -644,6 +645,7 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
   const tiles: string[] = [];
   const texts: string[] = [];
   const sectorsSeen = new Set<string>();
+  let maybeSeen = false;
   const pointsOf = new Map<string, string>(); // each drawn tile's outline, for the ring a trace puts on the room an exit lands in
   const doors: string[] = []; // drawn last, over the names, so a door is never hidden
   const locked: string[] = []; // after the unlocked ones: where an exit and its way back differ, the lock is what shows
@@ -739,13 +741,15 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
     // a room visited without certainty is drawn fainter, the less sure the fainter
     const faint = sureness !== undefined && sureness < 1 ? Math.round((0.3 + 0.7 * Math.max(0, sureness)) * 100) / 100 : null;
     const points = octagon(p.x, p.y, special ? size * special.scale : size);
+    const maybe = isMaybeRoom(room);
+    if (maybe) maybeSeen = true;
     const focus = slice.level === 'room' && room.id === slice.id;
     const context = room.context === true;
     const opacity = faint !== null ? ` opacity="${faint}" data-certainty="${n(Math.max(0, sureness as number))}"` : context ? ' opacity="0.7"' : '';
     // under a see-through tile, one in the surface colour: the lines of its links must not show through it
     if (faint !== null) tiles.push(`<polygon data-under="true" points="${points}" fill="${palette.halo}"/>`);
     tiles.push(
-      `<polygon data-room="${escapeXml(room.id)}"${focus ? ' data-focus="true"' : ''}${context ? ' data-context="true"' : ''} points="${points}"${terrain !== null ? ` data-sector="${canonicalSector(room.sector)}"` : ''}${special ? ` data-kind="${room.kind ?? 'tangled'}"` : ''} fill="${special ? specialFill : fill}" stroke="${focus ? '#1d4ed8' : special ? special.stroke : palette.stroke}" stroke-width="${focus ? 2.5 : 1}"${opacity}><title>${escapeXml(room.title)}</title></polygon>`,
+      `<polygon data-room="${escapeXml(room.id)}"${focus ? ' data-focus="true"' : ''}${context ? ' data-context="true"' : ''} points="${points}"${terrain !== null ? ` data-sector="${canonicalSector(room.sector)}"` : ''}${special ? ` data-kind="${room.kind ?? 'tangled'}"` : ''}${maybe ? ' data-maybe="true"' : ''} fill="${maybe ? `url(#${maybePatternId(palette.tile)})` : special ? specialFill : fill}" stroke="${focus ? '#1d4ed8' : maybe ? MAYBE_STRIPE : special ? special.stroke : palette.stroke}" stroke-width="${focus ? 2.5 : 1}"${maybe ? ' stroke-dasharray="3 2"' : ''}${opacity}><title>${escapeXml(room.title)}${maybe ? MAYBE_NOTE : ''}</title></polygon>`,
     );
     // Staircases, as in a rectangle inside the tile split down the middle: a green ▲ on the left for up, an orange ▼ on the right for down. Hover says which
     // room it goes to, a click goes there.
@@ -951,5 +955,5 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
   const ghostAttr = ghostsSkipped ? ' data-ghosts="skipped"' : ghostCount > 0 ? ` data-ghosts="${ghostCount}"` : '';
   const sectorsAttr = sectorsSeen.size > 0 ? ` data-sectors="${TERRAIN.filter((t) => sectorsSeen.has(t.sector)).map((t) => t.sector).join(',')}"` : '';
   const title = escapeXml(slice.title);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" width="${n(width)}" height="${n(height)}" role="img" aria-label="${title}" data-layout="${escapeXml(view.layout)}" data-level="${escapeXml(slice.level)}" data-floor="${n(z)}"${view.trace !== undefined ? ` data-trace="${escapeXml(view.trace)}"` : ''}${boundsAttr}${ghostAttr}${tangles > 0 ? ` data-tangles="${tangles}"` : ''}${sectorsAttr}><title>${title}</title>${ghostLayers.join('')}${beyondLayer.length > 0 ? `<g data-layer="beyond">${beyondLayer.join('')}</g>` : ''}<g data-layer="links">${lines.join('')}</g><g data-layer="tiles">${tiles.join('')}</g>${traceLayer.length > 0 ? `<g data-layer="trace">${traceLayer.join('')}</g>` : ''}<g data-layer="labels">${texts.join('')}${doors.join('')}${locked.join('')}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" width="${n(width)}" height="${n(height)}" role="img" aria-label="${title}" data-layout="${escapeXml(view.layout)}" data-level="${escapeXml(slice.level)}" data-floor="${n(z)}"${view.trace !== undefined ? ` data-trace="${escapeXml(view.trace)}"` : ''}${boundsAttr}${ghostAttr}${tangles > 0 ? ` data-tangles="${tangles}"` : ''}${sectorsAttr}><title>${title}</title>${maybeSeen ? maybePattern(palette.tile) : ''}${ghostLayers.join('')}${beyondLayer.length > 0 ? `<g data-layer="beyond">${beyondLayer.join('')}</g>` : ''}<g data-layer="links">${lines.join('')}</g><g data-layer="tiles">${tiles.join('')}</g>${traceLayer.length > 0 ? `<g data-layer="trace">${traceLayer.join('')}</g>` : ''}<g data-layer="labels">${texts.join('')}${doors.join('')}${locked.join('')}</g></svg>`;
 }

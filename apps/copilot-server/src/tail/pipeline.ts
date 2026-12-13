@@ -77,6 +77,16 @@ export class Pipeline {
     return this.reducer.game;
   }
 
+  /**
+   * Forgets the game state and the ring (the log source moved to another folder, so the old connection's room, vitals and fight are not the
+   * new one's). Counters keep counting. Callers end the old session in every consumer first (a synthetic close record through `ingest`).
+   */
+  reset(): void {
+    this.reducer = initialReducerState();
+    this.ring = [];
+    this.ringChars = 0;
+  }
+
   /** The latest feed events, oldest first (at most `max`, default all that are kept). */
   recent(max?: number): RingEvent[] {
     const all = this.ring.map((entry) => entry.event);

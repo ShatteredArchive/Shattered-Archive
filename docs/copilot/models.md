@@ -25,6 +25,7 @@ Models run on this machine or this network, never on a hosted API (edge case E4)
 | `COPILOT_WATCHER_MODEL`, `COPILOT_AGENT_MODEL` | none | one model name per role (required for `ollama`; neither may be a `cloud` model) |
 | `COPILOT_MODEL_TIMEOUT_MS` | `60000` | per request, 1000 to 600000 |
 | `COPILOT_ARCHIVE_URL` | none | the archive's base URL for sphere lookups (`/api/agent/areas`, `/api/agent/bestiary`); none means no lookups |
+| `COPILOT_BUILDER_URL`, `COPILOT_BUILDER_TOKEN`, `COPILOT_BUILDER_WITHHOLD` | none | the Simulacrum's lookups from the MUD Builder's read API (the local Builder only; the token is a key that reads it; the withhold list names area files the lookup never reads). Without them the Simulacrum has no lookups. The dev compose reads them from the git-ignored `deploy/.env.copilot` when it exists (never put the key in the tracked `deploy/.env`). See [training-scenarios.md](training-scenarios.md) |
 | `COPILOT_SPHERES_PATH` | `/spheres/spheres.json` in the dev compose (the Shattered-AI experts folder mounted read-only) | the Shattered-AI `spheres.json` ([copilot-spheres.md](../../../Shattered-AI/doc/copilot-spheres.md)); absent or invalid keeps the built-in table (the same neighbours, no misroute hints) |
 
 The dev compose passes these through from the shell that runs `docker compose`, with `none` as the default.
@@ -57,6 +58,9 @@ sequenceDiagram
     end
     alt still unusable
       Prod->>Store: unknown-situation ticket (E5)
+    else repeats a command rejected here
+      Prod->>Mod: one repair prompt that names the command
+      Prod-->>Svc: no suggestion if it repeats it again
     else wrongSphere named
       Prod->>Store: wrong-sphere ticket
       Prod->>Rt: route again from the named sphere, once
@@ -70,7 +74,12 @@ sequenceDiagram
 ```
 
 - **Situation** (`suggest/situation.ts`): the character's codename, the mode (`battle` in a fight, otherwise `exploration`), the game
-  state and a key (`battle:fight` or `<mode>:<room as dashes>`) by which lessons and tickets are grouped.
+  state, the last 12 lines of game text, the last 5 commands typed and a key (`battle:fight` or `<mode>:<room as dashes>`) by which lessons
+  and tickets are grouped. Typed commands (`sentCommands`) are read only back to the character's login, only when the game knows the verb
+  and never `password`, so nothing typed at a login prompt can reach a model.
+- **What the model is told about the game** (`suggest/knowledge.ts`): a goal per mode, the commands with their syntax and a short primer
+  of how a ROM MUD behaves, ahead of the situation in the watcher prompt. The source is merc-mud; the DSL shares the core and has commands of
+  its own. `suggest/commands.ts` is the Simulacrum's full command and social list, generated from `interp.c` and `social.are`.
 - **Router** (`suggest/router.ts`): accepted lessons for the exact situation first (a **proposed** lesson is never used, E6); the mode's
   sphere (`battle` and `leveling` to fighting, `exploration` to world, `questing` to interaction) is asked; when it finds nothing its
   neighbours in `spheres.json` are asked in order and the first that finds something becomes the sphere. The archive being down is
@@ -86,6 +95,16 @@ sequenceDiagram
 - **Service** (`suggest/service.ts`): one production at a time, never the same situation again within 10 s, a suggestion is current for
   60 s and only while the log still shows the situation it was made for; the owner's answer removes it. `GET /suggestions` never waits
   for a model.
+- **A command that cannot work is not shown** (`suggest/check.ts`). The model is told why in one repair prompt; if it insists, nothing is
+  shown and the reason is the held note (no ticket). On the Simulacrum only, from the game's own lists: a word that is no command, `open`
+  on a listed exit, walking where no exit is listed. On both worlds, from the screen: attacking, walking or resting in a fight; walking
+  while exhausted, out of movement, resting or asleep; `look` at a room just shown; looking at something neither the text nor a hint names;
+  repeating the information command just typed. The fight gate and the urgent flee are not checked: they are code's own commands.
+- **A rejected command is not offered again** (`suggest/rejections.ts`): a `rejected` answer, or a `corrected` one with a different
+  command, is remembered for that situation key for 10 minutes. An approval and a `refused` record remember nothing. The watcher prompt
+  lists what was rejected here; a model that proposes one anyway gets one repair prompt and then nothing is offered (no ticket). This holds
+  even though the rejection has made no accepted lesson yet. Commands are compared by `normalizeCommand` (`suggest/commandText.ts`): case,
+  spacing and direction words do not make a command different. The memory is in process, so a server restart clears it.
 
 ## Corrections (diagram D6)
 
@@ -111,10 +130,15 @@ copilot-core is a mechanical check. `GET /lessons?status=&limit=` lists lessons,
 ## Fakes
 
 `createFakeModel(script)` answers from a script in order (the last repeats) and records its calls; with no script the watcher proposes
-`look` (confidence 0.9) in the sphere named in its prompt and the agent restates the owner's command, so the whole loop runs offline.
+`score` (confidence 0.9) in the sphere named in its prompt and the agent restates the owner's command, so the whole loop runs offline.
 `COPILOT_MODEL_BACKEND=fake` uses it. `createOllamaClient` takes an injected `fetch`.
 
 ## The live model run, and what the dev compose file does by default
+
+**Thinking is off and the answer is capped** (`models/ollama.ts`: `think: false`, `num_predict` 1024). With Ollama's default, `gemma4:12b`
+reasons before it answers, and on the live run of 2026-12-12 some prompts made that reasoning repeat until the context was full: about
+32,000 tokens and over a minute per call, no JSON, and an "answer is not valid JSON" ticket each time. With thinking off the same prompt
+answered in about a second. Whether thinking improves a model's answers is a question for the model comparison (Phase 77).
 
 The dev stack (`deploy/docker-compose.shattered-archive-experimental.yml`, profile `copilot`) defaults to the real model, so a plain
 `docker compose --profile copilot up -d copilot-server` needs no shell variables:
@@ -123,11 +147,17 @@ The dev stack (`deploy/docker-compose.shattered-archive-experimental.yml`, profi
 |----------|-----------------|-----|
 | `COPILOT_MODEL_BACKEND` | `ollama` | the local Ollama of the Shattered-AI stack |
 | `COPILOT_OLLAMA_URL` | `http://host.docker.internal:41434` | `ollama-code`, published on the host at 41434 |
-| `COPILOT_WATCHER_MODEL`, `COPILOT_AGENT_MODEL` | `gemma4:26b` | one model for both roles (two cannot share 16 GB) |
+| `COPILOT_WATCHER_MODEL`, `COPILOT_AGENT_MODEL` | `gemma4:12b` | one model for both roles (two cannot share 16 GB). Since 2026-12-11 the worst case to test from: 8 GB, fits the card whole. `gemma4:26b` (18 GB, partly on the CPU) was the default before; Phase 77 of the plan measures the two |
 | `COPILOT_MODEL_TIMEOUT_MS` | `180000` | a cold load of an 18 GB model on a 16 GB card passes the 60 s default |
 | `COPILOT_ARCHIVE_URL` | `http://host.docker.internal:5000` | the C# server `Server/deploy-local.ps1` publishes on the host; `localhost` would be the container itself |
 
 Override in the shell before `up` (`COPILOT_MODEL_BACKEND=fake` for no GPU, `COPILOT_ARCHIVE_URL=` for no lookups).
+
+**The model leaves the machine room to breathe.** The model server (`ollama-code` in `Shattered-AI/docker-compose.cuda.yml`) is capped on all
+three resources, so a long run slows the tokens and not the desktop: CPU by `cpus: "5"` (a hard quota), RAM by `mem_limit: 40g`, and VRAM by
+`OLLAMA_GPU_OVERHEAD` (2 GiB by default, bytes, set in the Shattered-AI shell before `up` to change it). The last one matters most: gemma4:26b is
+18 GB on a 16 GB card that also drives the display, and without a reserve it filled the card. With the reserve Ollama plans the model into
+(VRAM - 2 GiB) and runs more layers on the CPU, which costs tokens per second and nothing else. It takes effect when `ollama-code` is recreated.
 
 **The model is loaded when the server starts, and again at every switch-on.** `warm` on the Ollama client lists what the model server has
 (`/api/tags`), then sends an empty prompt for each distinct configured model, which loads it into GPU memory; it sends no option that changes
@@ -150,3 +180,20 @@ failure), `suggest/corrections.test.ts` (understood gives a proposed lesson, eac
 `suggest/service.test.ts`, `suggest/prompt.test.ts`, `suggest/lookup.test.ts`, `suggest/spheres.test.ts`, `suggest/wiring.test.ts`, and
 `bootstrap.test.ts` (the whole loop over HTTP with the fake: a suggestion from the live log, a correction becomes a proposed lesson that
 survives a restart).
+
+## Scoring the suggestions
+
+`pnpm --filter @shatteredarchive/copilot-server bench:suggest` runs 36 recorded Simulacrum situations (`apps/copilot-server/src/bench/scenarios.ts`)
+through the live router, prompt and producer against the local model and prints one line each. `--model`, `--url` and `--out <file.jsonl>`
+change the defaults (`gemma4:12b` on `http://localhost:41434`).
+
+| Verdict | Meaning |
+|---|---|
+| `good` | a command the situation lists as right |
+| `invalid` | not a command of the game at all |
+| `wrong` | a command the situation lists as plainly wrong |
+| `other` | neither |
+| `none` | nothing was shown: a check held it back, or the model gave no usable answer |
+
+Read the number as a direction, not as real play: the situations and the prompt have the same author, no archive facts, hints, lessons or
+fight gate take part, and each situation is one look. Half the cases are `held`: never use them to word the prompt.

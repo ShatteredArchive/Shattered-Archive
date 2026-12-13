@@ -7,6 +7,8 @@ import type { FitAddon } from '@xterm/addon-fit';
 import { ShatteredArchiveTerminal } from './shatteredArchiveTerminal';
 import { DispatchEvent } from '../event-emitter/event-dispatcher';
 import { setOmitRules } from '../userScripts/triggerOmitStore';
+import { setTerminalWidth } from './terminalWidth';
+import { setTerminalFont } from './terminalFont';
 
 interface Fake {
   term: XTerm;
@@ -155,5 +157,271 @@ describe('write handler', () => {
     send('b');
 
     expect(second.scroller.scrollTop).toBe(77);
+  });
+});
+
+describe("full width fit", () => {
+  beforeEach(() => setTerminalWidth("full"));
+
+  it("keeps the size FitAddon chose: it has already left room for the scrollbar", () => {
+    const f = makeTerm();
+    const scrollbar = document.createElement("div");
+    scrollbar.className = "scrollbar vertical";
+    Object.defineProperty(scrollbar, "offsetWidth", { value: 14 });
+    f.scroller.appendChild(scrollbar);
+    const resize = jest.fn();
+    Object.assign(f.term, { resize, _core: { _renderService: { dimensions: { css: { cell: { width: 8 } } } } } });
+    (fit.fit as jest.Mock).mockClear();
+
+    terminal.attach(f.term, fit);
+
+    expect(fit.fit).toHaveBeenCalled();
+    expect(resize).not.toHaveBeenCalled();
+  });
+
+  it("survives a terminal with no element, and a fit that throws", () => {
+    const f = makeTerm();
+    Object.assign(f.term, { element: undefined });
+    expect(() => terminal.attach(f.term, fit)).not.toThrow();
+
+    (fit.fit as jest.Mock).mockImplementationOnce(() => {
+      throw new Error("disposed");
+    });
+    expect(() => terminal.Fit()).not.toThrow();
+  });
+});
+
+describe("refit once the fonts have loaded", () => {
+  const settle = () => jest.advanceTimersByTimeAsync(300);
+  beforeEach(() => {
+    jest.useFakeTimers();
+    setTerminalWidth("full");
+    (fit.fit as jest.Mock).mockClear();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    Object.defineProperty(document, "fonts", { value: undefined, configurable: true });
+  });
+
+  it("fits on attach, again when the fonts are ready, and twice more for late layout, redrawing each time", async () => {
+    Object.defineProperty(document, "fonts", { value: { ready: Promise.resolve() }, configurable: true });
+    const f = makeTerm();
+    const refresh = jest.fn();
+    Object.assign(f.term, { refresh });
+    terminal.attach(f.term, fit);
+    await settle();
+
+    expect(fit.fit).toHaveBeenCalledTimes(4);
+    expect(refresh).toHaveBeenCalledTimes(4);
+    expect(refresh).toHaveBeenLastCalledWith(0, 23);
+  });
+
+  it("fits only once when the fonts fail to load, and a failing redraw is not fatal", async () => {
+    const ready = Promise.reject(new Error("fonts"));
+    ready.catch(() => {});
+    Object.defineProperty(document, "fonts", { value: { ready }, configurable: true });
+    const f = makeTerm();
+    Object.assign(f.term, {
+      refresh: () => {
+        throw new Error("disposed");
+      },
+    });
+
+    expect(() => terminal.attach(f.term, fit)).not.toThrow();
+    await settle();
+    expect(fit.fit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("font changes", () => {
+  beforeEach(() => {
+    setTerminalWidth("full");
+    setTerminalFont({ fontSize: 13, lineHeight: 1.2 });
+  });
+  afterAll(() => setTerminalFont({ fontSize: 13, lineHeight: 1.2 }));
+
+  it("gives an open terminal the new size and line height, then re-fits and redraws it", () => {
+    const f = makeTerm();
+    const refresh = jest.fn();
+    Object.assign(f.term, { options: {}, refresh });
+    terminal.attach(f.term, fit);
+    (fit.fit as jest.Mock).mockClear();
+    refresh.mockClear();
+
+    setTerminalFont({ fontSize: 18, lineHeight: 1.5 });
+
+    expect(f.term.options).toEqual({ fontSize: 18, lineHeight: 1.5 });
+    expect(fit.fit).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledWith(0, 23);
+  });
+
+  it("touches nothing while no terminal is attached", () => {
+    (fit.fit as jest.Mock).mockClear();
+
+    setTerminalFont({ fontSize: 20, lineHeight: 1 });
+
+    expect(fit.fit).not.toHaveBeenCalled();
+  });
+});
+
+describe("other events", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("keeps console-only text off the screen", () => {
+    jest.spyOn(console, "log").mockImplementation(() => {});
+    const f = makeTerm();
+    DispatchEvent("shatteredarchive:write-console", { rawText: "before attach" });
+    terminal.attach(f.term, fit);
+
+    DispatchEvent("shatteredarchive:write-console", { rawText: "" });
+    DispatchEvent("shatteredarchive:write-console", { rawText: "\u001b[31mdebug\u001b[0m" });
+
+    expect(f.write).not.toHaveBeenCalled();
+  });
+
+  it("keeps writing when xterm refuses to scroll", () => {
+    const f = makeTerm();
+    f.scrollToBottom.mockImplementation(() => {
+      throw new Error("disposed");
+    });
+    terminal.attach(f.term, fit);
+
+    send("one");
+    send("two");
+
+    expect(f.write).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("fixed line width", () => {
+  // A pane holding xterm\x27s element, with cells 8px wide and 16px tall (jsdom has no layout, so the pane height is stated).
+  function makeSized({ paneHeight = 320, cell = { width: 8, height: 16 } as object | null } = {}) {
+    const pane = document.createElement("div");
+    const el = document.createElement("div");
+    pane.appendChild(el);
+    document.body.appendChild(pane);
+    Object.defineProperty(pane, "clientHeight", { value: paneHeight, configurable: true });
+
+    const term = {
+      element: el,
+      cols: 100,
+      rows: 10,
+      resize: jest.fn(),
+      refresh: jest.fn(),
+      write: jest.fn(),
+      scrollToBottom: jest.fn(),
+      _core: { _renderService: { dimensions: { css: { cell } } } },
+    };
+    term.resize.mockImplementation((cols: number, rows: number) => Object.assign(term, { cols, rows }));
+    return { term, pane, el };
+  }
+  const attach = (term: object) => terminal.attach(term as unknown as XTerm, fit);
+
+  beforeEach(() => {
+    (fit.fit as jest.Mock).mockClear();
+    setTerminalWidth("full");
+  });
+  afterAll(() => setTerminalWidth("full"));
+
+  it("resizes to exactly the chosen columns, with rows from the pane, and lets the pane scroll sideways", () => {
+    setTerminalWidth(120);
+    const s = makeSized();
+    attach(s.term);
+
+    expect(s.term.resize).toHaveBeenLastCalledWith(120, 20);
+    expect(s.el.style.minWidth).toBe("974px"); // 120 x 8 + the 14px scrollbar
+    expect(s.pane.style.overflowX).toBe("auto");
+    expect(fit.fit).not.toHaveBeenCalled();
+  });
+
+  it("does not resize again when the size already matches", () => {
+    setTerminalWidth(80);
+    const s = makeSized();
+    attach(s.term);
+    s.term.resize.mockClear();
+
+    terminal.Fit();
+
+    expect(s.term.resize).not.toHaveBeenCalled();
+  });
+
+  it("re-fits an open terminal when the width changes, and gives the pane back on Full", () => {
+    const s = makeSized();
+    attach(s.term);
+
+    setTerminalWidth(80);
+    expect(s.term.resize).toHaveBeenLastCalledWith(80, 20);
+    s.pane.scrollLeft = 50;
+    (fit.fit as jest.Mock).mockClear();
+
+    setTerminalWidth("full");
+
+    expect(fit.fit).toHaveBeenCalled();
+    expect(s.el.style.minWidth).toBe("");
+    expect(s.pane.style.overflowX).toBe("");
+    expect(s.pane.scrollLeft).toBe(0);
+  });
+
+  it("clears the width on Full even when the element has left its pane", () => {
+    setTerminalWidth(80);
+    const s = makeSized();
+    attach(s.term);
+    s.pane.removeChild(s.el);
+
+    setTerminalWidth("full");
+
+    expect(s.el.style.minWidth).toBe("");
+  });
+
+  it("changes nothing until xterm has measured its cells", () => {
+    setTerminalWidth(120);
+    for (const cell of [null, { width: 0, height: 16 }, { width: 8, height: 0 }]) {
+      const s = makeSized({ cell });
+      attach(s.term);
+
+      expect(s.term.resize).not.toHaveBeenCalled();
+      expect(s.el.style.minWidth).toBe("");
+    }
+  });
+
+  it("does nothing for a terminal that is not in a pane yet, or has no element", () => {
+    setTerminalWidth(120);
+    const loose = makeSized();
+    loose.pane.removeChild(loose.el);
+    attach(loose.term);
+    const unopened = makeSized();
+    attach(Object.assign(unopened.term, { element: undefined }));
+
+    expect(loose.term.resize).not.toHaveBeenCalled();
+    expect(loose.el.style.minWidth).toBe("");
+    expect(unopened.term.resize).not.toHaveBeenCalled();
+  });
+
+  it("keeps at least one row when the pane has no height", () => {
+    setTerminalWidth(80);
+    const s = makeSized({ paneHeight: 0 });
+    attach(s.term);
+
+    expect(s.term.resize).toHaveBeenLastCalledWith(80, 1);
+  });
+
+  it("leaves the pane alone on Full when no fixed width was ever applied", () => {
+    const s = makeSized();
+    s.pane.style.overflowX = "scroll";
+    s.pane.scrollLeft = 25;
+    attach(s.term);
+
+    expect(s.pane.style.overflowX).toBe("scroll");
+    expect(s.pane.scrollLeft).toBe(25);
+  });
+
+  it("ignores a width change while no terminal is attached, then applies it on attach", () => {
+    const s = makeSized();
+    setTerminalWidth(80);
+    expect(s.term.resize).not.toHaveBeenCalled();
+
+    attach(s.term);
+
+    expect(s.term.resize).toHaveBeenLastCalledWith(80, 20);
   });
 });

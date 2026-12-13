@@ -540,6 +540,36 @@ sequenceDiagram
   Api-->>Cl: map slices for the web pane
 ```
 
+### D21 — One suggestion, before and after Phases 83 to 87
+Used by: Phases 83, 85, 86, 87. Lands in: `docs/copilot/README.md`.
+
+Before (`suggest/producer.ts`)
+
+```mermaid
+flowchart TD
+  A["Room name, exits, vitals, last 12 lines"] --> B["Two lookups by room name"]
+  B --> C["Prompt: situation, facts, lessons, hints"]
+  C --> D["Local model"]
+  D --> E{"Valid JSON and not rejected before?"}
+  E -->|"yes"| F["Fight gate, then show it"]
+  E -->|"no, twice"| G["Ticket or held"]
+```
+
+After
+
+```mermaid
+flowchart TD
+  A["NEW commands sent, goal, game knowledge"] --> C["Prompt"]
+  B["CHANGED lookups chosen by what is on the screen"] --> C
+  C --> D["Local model"]
+  D --> E{"Valid JSON and not rejected before?"}
+  E -->|"yes"| H{"NEW can it work here?"}
+  H -->|"yes"| F["Fight gate, then show it"]
+  H -->|"no, once: told why"| D
+  H -->|"no, twice"| G["Held with the reason"]
+  E -->|"no, twice"| G
+```
+
 ## Edit map
 
 Line numbers are as of `a565d53` (ShatteredArchive) and the current checkouts of the sibling repos. "new" means the file does not exist yet.
@@ -1311,6 +1341,17 @@ Work
 - [ ] 36.3 Lessons stay in the trainer's own ledger (`trainer: claude`, `world: sandbox`) as proposals for the owner; none is copied to the DSL world and none is accepted into the owner's ledger by me.
 - [ ] 36.4 Each gap that a lesson cannot fix (Copilot behaves wrongly against the source) becomes a tested fix: a new box here, added by an amendment, with its test and edge-case ids.
 - [ ] 36.5 Docs: `docs/copilot/claude-training.md` updated with what the real sessions showed, or "checked, still accurate".
+- [x] 36.6 (A63) The Fire Field course: `course/fire-field.json`, `lib/course.mjs`, `lib/firefield.mjs`, `pilot.mjs --course`, tests in `train.test.mjs` (16 of 16, the course checked against the real `firefield.are`). Done 2026-12-10.
+- [ ] 36.7 (A63) First live run of the course with the visible pilot, verdicts saved, answers given from the source; repeat after each fix and compare. deferred: in progress 2026-12-10.
+- [x] 36.8 (A63) `docs/copilot/claude-training.md`: a "The course" section (what a lesson is, the verdicts, how to add a challenge, how to run it).
+- [x] 36.9 (A64) Scenario catalogue `docs/copilot/training-scenarios.md` from the log review (human behaviours, the lesson that stages each, the source that rules it, goal play/coach/explore).
+- [ ] 36.10 (A64) Builder access (key made 2026-12-10 through the real account flow, saved in git-ignored `builder.local.json`; the account is tier `trusted`): an API key for `mud-builder-server` made through the real account flow for the test account, kept in a git-ignored `*.local.json`; the `builder` tier must be granted by the owner or an admin. deferred: the grant is the owner's.
+- [x] 36.11 (A64) `lib/builder.mjs` (builder API client), `lib/areaKit.mjs`, `build-area.mjs`, `logprofile.mjs` and the Academy recipe `course/areas/academy.mjs`, with tests (`train.test.mjs` 27 of 27, including the recipe through the builder's own emit, parse, scripts and refs validation). Done 2026-12-10, preview only: nothing is written to the world until the builder tier is granted.
+- [ ] 36.12 (A64) Academy lessons in the course (`course/academy.json`, 16 lessons, written and tested 2026-12-10), area built through the builder, first run saved and compared. deferred: the build needs the builder tier (36.10) and one copyover (the owner is told first).
+- [ ] 36.13 (A64) Gaps (G1 hunger and thirst cannot be staged, G2 the pilot does not walk through doors, G3 no caster test character; see `docs/copilot/training-scenarios.md`): each scenario the builder or Copilot's tools cannot yet express, recorded and fixed under the gap rule (own amendment and box each). deferred: opened as found.
+- [x] 36.14 (A65) The skill ladder (L0 to L5) and its done-checks written in `docs/copilot/training-scenarios.md`, "From skills to goals".
+- [ ] 36.15 (A65) Atom courses in isolation on the Simulacrum (GET, KILL, QUEST, REST, SUSTAIN, SHOP), built through the Builder (A64), run with the visible pilot. deferred: the builder tier grant (36.10).
+- [ ] 36.16 (A65) Sequence, loop and operator courses. deferred: Copilot has no goal or step list to hold; the owner decides where that product work lives.
 
 Sign-off
 - [ ] 36.S Exit gate: the session log, the lessons and the fixes recorded in test-results.md · tests of every touched package green · doc-impact 0 unresolved
@@ -1376,6 +1417,7 @@ Work (each box is owner-run or needs the owner's go; none is ticked unless it wa
 - [ ] 39.11 Phase 44 (A53): the backup against the owner's real account and a real DSL world (about 24,000 rooms: time of one Sync now, the restore writes of `addMany` on a slow disk); the table `user_map_visits` is created by the next production start of the site (the owner's deploy). The Android sync command that was "not built" is RETIRED here: the phone has fog, visit recording and backup (round-2 Phase 20). deferred: the owner.
 - [ ] 39.12 Phase 38: rebuild the archive-mcp container (the owner's go), run `live-check.mjs --local-only`, ask a real ROM mechanics question through `archive_ask` to see the fallback fire; the owner confirms the sphere of `merc-rom`. Not verified 2026-12-10: whether the running `shattered_mcp` container was rebuilt since. deferred: the owner's go.
 - [ ] 39.13 Phases 28, 29d, 29e, owner checks never run by me: the 29 sphere confirmations (owner); publishing the audited map to production (owner; the local `wwwroot` publish is done, see A56 and `.ai-plans-completed/2026-11-18_world-map-extensions-round-2/review-and-publish.md`). The "mobile screen on a device" part is RETIRED here: the phone screen was driven on the emulator (Phase 47) and rebuilt by round-2 Phases 19-21. deferred: the owner.
+- [ ] 39.15 (added by A62) The in-app help with the new "Training or AI agent" section and the emergency-stop sentence, photographed in a rebuilt game-client: the unit test passes (`CopilotWindow.help.test.tsx`) but the running container was built before the text changed, and the rebuild (`docker compose -f deploy/docker-compose.shattered-archive-experimental.yml build game-client`) was refused by the permission classifier on 2026-12-10. deferred: the owner rebuilds the game-client or says go; then `help-ui.mjs` plus a `showcase_33_copilot-help-focus.png`.
 - [ ] 39.14 Map viewers (the A56 note of 2026-11-14, re-pointed, A59): the game window and the phone now have pan or zoom by touch or mouse, the continent picture and the list or map switch (round-2 Phases 7, 11, 18, 19-21; `MapContinentView.test.tsx`): RETIRED. STILL OPEN: the Mapper (`shattered-maps-client`) was not changed by round 2 and lacks the continent lines, pan/zoom and trace-on-select; the one-way arrow in the Mapper and phone legends (unverified); a second terrain pass after more walking and a check of a few terrain colours against the game (owner). deferred: the owner decides whether the Mapper gets these at all.
 
 Sign-off
@@ -1454,23 +1496,23 @@ Goal:        The mobile world map screen is run on emulator-5554 against the loc
 Changes:     none in the app unless the run finds a defect; a debug build rebuilt and installed (the owner's word: reinstall as often as needed), my own Metro on 8083 behind a small flag-adding proxy on 8082 (outside the repository).
 Done: uninstalled the release build, rebuilt the debug APK (it lacked a native module the current JS needs), installed it, Metro 8083 behind a flag-adding proxy on 8082, the app's dev host set through run-as; More > World map lists the 391 local areas, an area opens on its busiest floor, and the Great Library draws the new maze look. A stale renderer on the phone (the site caches the script for a day) is fixed in the app with a ten-minute version query (mobile 1,073 tests). Shots: `phase-47_*.png`, `showcase_17`.
 
-### [ ] Phase 31 — Final: full checks, documentation, indexes, showcase  (re-boxed in A60, 2026-12-10)
+### [x] Phase 31 — Final: full checks, documentation, indexes, showcase  (re-boxed in A60, 2026-12-10; done 2026-12-10)
 Goal:        Every touched package passes its full checks with coverage, documentation is complete and verified by the check script, and the showcase set exists and is named to the convention.
 Depends on:  Phases 1-30, 32-35, 37-38, 40-47. Phases 36 and 39 are owner-run live verification: this phase may run before them, but the Plan sign-off needs them ticked too.
 Workflow:    none (a sweep); the After diagrams D1-D20 are checked against their docs in 31.4
 
 Work
-- [ ] 31.1 Full run with coverage for every touched package: ShatteredArchive `copilot-core`, `copilot-server`, `shattered-maps-core`, `shattered-maps-client`, `game-client` (the WHOLE suite, not the Copilot subset), `merc-area`, `mud-builder-*`; Shattered-AI `archive-mcp` and the qwen CLI; Shattered-Story scripts; DSL C# tests (`Server.Dsl.Tests`, `Server.Jobs.Tests`); mobile. Each: build, typecheck, lint, test (through the package script, `--runInBand`), coverage of the code this plan added. Baseline of 2026-12-10 (a partial run, not the gate): copilot-core 663/663, copilot-server 1084/1084, shattered-maps-core 820/820, game-client Copilot suites 387/387 (26 suites), copilot-train 6/6.
-- [ ] 31.2 Guards and production shape: `pnpm check:local-only`, `check:manifests`, `check:private-names`, `test:guards`, `Server/scripts/verify-prod-output.mjs`, Shattered-AI gates `--all`; a production-shape build of the game-client (no Copilot string), of the C# project, and a `docker build` per changed Dockerfile. Baseline 2026-12-10: local-only OK, manifests OK (32 projects), private-names OK (1157 names, 3000 files).
-- [ ] 31.3 Documentation impact: `node scripts/check-doc-impact.mjs <this item folder>` reports 0 unresolved. Note (2026-12-10): the check reads the whole working tree, so it currently lists dozens of docs because of other items' uncommitted edits (`session.ts`, `locator.ts`, `replay.ts`, `WorldMapWindow.tsx`); run it after those land, or record each path as `unrelated change: <item>`.
-- [ ] 31.4 Documentation sweep: `docs/copilot/*`, `docs/shattered-maps/*`, DSL `docs/copilot/user-guide.md`, `docs/game-client.md`, `docs/deploy.md`, Shattered-AI `doc/copilot-spheres.md`; every D-number D1-D20 appears in its named doc (D20 in `docs/copilot/README.md`); every new folder has `.ai-context` / `.annotated`. Added by A57 and A58: `docs/copilot/client.md` ("The focus: Training or AI agent", already written) and `docs/copilot/trust-and-approval.md` describe the focus and the emergency-stop reason, `CopilotHelp.tsx` and the DSL user guide mention the focus row (check, update if not).
-- [ ] 31.5 Showcase: `showcase_NN_<name>.png` through `saveShowcase`, copied to `screenshots/showcase/`. Missing from `screenshots/showcase/` today: the Copilot window with review cards, a correction, the settings tab, and the focus row (Training and AI agent). Naming to fix: two files start `showcase_03` (`showcase_03-window-minimum-size.png`, `showcase_03_csharp-map.png`), three use `showcase_copilot-switch_NN` and three (01 to 03) use a hyphen after the number; rename to a unique `showcase_NN_<name>` and update the references in `test-results.md`.
-- [ ] 31.6 API check, one end-to-end pass: synthetic walk -> suggestions -> correction with a why -> ticket -> bundle -> finding -> acceptance -> metrics; world memory -> candidates -> Maps app -> audited slice -> C# API -> three surfaces.
-- [ ] 31.7 Scope unknowns carried to the owner as a short list in `test-results.md` (policy standing of automated play, MUD operators, live-model results, which sphere artifacts were accepted).
-- [ ] 31.8 Indexes refreshed in every touched folder; item folder ready for `/pr-review`. Tests: none new; any red test is fixed here, whoever broke it.
+- [x] 31.1 (2026-12-10, results in test-results.md "Phase 31") Full run with coverage for every touched package: ShatteredArchive `copilot-core`, `copilot-server`, `shattered-maps-core`, `shattered-maps-client`, `game-client` (the WHOLE suite, not the Copilot subset), `merc-area`, `mud-builder-*`; Shattered-AI `archive-mcp` and the qwen CLI; Shattered-Story scripts; DSL C# tests (`Server.Dsl.Tests`, `Server.Jobs.Tests`); mobile. Each: build, typecheck, lint, test (through the package script, `--runInBand`), coverage of the code this plan added. Baseline of 2026-12-10 (a partial run, not the gate): copilot-core 663/663, copilot-server 1084/1084, shattered-maps-core 820/820, game-client Copilot suites 387/387 (26 suites), copilot-train 6/6.
+- [x] 31.2 (2026-12-10; no Dockerfile changed in this phase, and the game-client image rebuild was refused by the permission classifier, see 39.15) Guards and production shape: `pnpm check:local-only`, `check:manifests`, `check:private-names`, `test:guards`, `Server/scripts/verify-prod-output.mjs`, Shattered-AI gates `--all`; a production-shape build of the game-client (no Copilot string), of the C# project, and a `docker build` per changed Dockerfile. Baseline 2026-12-10: local-only OK, manifests OK (32 projects), private-names OK (1157 names, 3000 files).
+- [x] 31.3 (2026-12-10: 0 unresolved after the other items' work was committed as e7d08128) Documentation impact: `node scripts/check-doc-impact.mjs <this item folder>` reports 0 unresolved. Note (2026-12-10): the check reads the whole working tree, so it currently lists dozens of docs because of other items' uncommitted edits (`session.ts`, `locator.ts`, `replay.ts`, `WorldMapWindow.tsx`); run it after those land, or record each path as `unrelated change: <item>`.
+- [x] 31.4 (2026-12-10; README, trust-and-approval, client.md, the in-app help and the DSL user guide were stale and are updated) Documentation sweep: `docs/copilot/*`, `docs/shattered-maps/*`, DSL `docs/copilot/user-guide.md`, `docs/game-client.md`, `docs/deploy.md`, Shattered-AI `doc/copilot-spheres.md`; every D-number D1-D20 appears in its named doc (D20 in `docs/copilot/README.md`); every new folder has `.ai-context` / `.annotated`. Added by A57 and A58: `docs/copilot/client.md` ("The focus: Training or AI agent", already written) and `docs/copilot/trust-and-approval.md` describe the focus and the emergency-stop reason, `CopilotHelp.tsx` and the DSL user guide mention the focus row (check, update if not).
+- [x] 31.5 (2026-12-10; amended: see A62 for the help photo) Showcase: `showcase_NN_<name>.png` through `saveShowcase`, copied to `screenshots/showcase/`. Missing from `screenshots/showcase/` today: the Copilot window with review cards, a correction, the settings tab, and the focus row (Training and AI agent). Naming to fix: two files start `showcase_03` (`showcase_03-window-minimum-size.png`, `showcase_03_csharp-map.png`), three use `showcase_copilot-switch_NN` and three (01 to 03) use a hyphen after the number; rename to a unique `showcase_NN_<name>` and update the references in `test-results.md`.
+- [x] 31.6 (2026-12-10; amended: see A62) API check, one end-to-end pass: synthetic walk -> suggestions -> correction with a why -> ticket -> bundle -> finding -> acceptance -> metrics; world memory -> candidates -> Maps app -> audited slice -> C# API -> three surfaces.
+- [x] 31.7 (2026-12-10, in test-results.md) Scope unknowns carried to the owner as a short list in `test-results.md` (policy standing of automated play, MUD operators, live-model results, which sphere artifacts were accepted).
+- [x] 31.8 (2026-12-10) Indexes refreshed in every touched folder; item folder ready for `/pr-review`. Tests: none new; any red test is fixed here, whoever broke it.
 
 Sign-off
-- [ ] 31.S Exit gate verified and recorded in test-results.md (<date>): build · typecheck · lint · all tests of the touched packages · coverage of new code · API and UI checks done · the doc-impact check reports 0 unresolved · D1-D20 match the behaviour as built
+- [x] 31.S Exit gate verified and recorded in test-results.md (2026-12-10): build · typecheck · lint · all tests of the touched packages · coverage of new code · API and UI checks done · the doc-impact check reports 0 unresolved · D1-D20 match the behaviour as built
 
 State on exit: ready for sign-off; the owner's own testing (including the live model and the real game) comes next.
 
@@ -1495,6 +1537,627 @@ Exit gate:   everything above green, no skipped test, screenshots present, docum
 State on exit: ready for sign-off; the owner's own testing (including the live model and the real game) comes next.
 
 </details>
+
+### [ ] Phase 48 — The goal model: steps, loops and done-checks as pure code  (A66)
+Goal:        a goal is a validated value (steps, loop, stop rules) with a pure function that says, from what the feed has shown, whether a step is done, and a parser that turns a short text into a goal to confirm.
+Depends on:  nothing (copilot-core, no I/O)
+Workflow:    none (the run loop is drawn in A66 and built in Phase 49)
+
+Work
+- [ ] 48.1 `services/copilot-core/src/contracts.ts:54` (`Suggestion`): add optional `goalId` and `step` fields (additive; old stored suggestions stay valid); new `services/copilot-core/src/goals/` with `types.ts` (`Goal`, `Step` as a union of go, get, kill, quest, rest, sustain, shop; `Loop` with count, until, or forever plus a cap), `validate.ts` (EG1, EG2), `doneCheck.ts` (a pure `stepDone(step, progress)` for each kind from an `Observed` value: room, inventory counts, kill count, reward seen, vitals, elapsed seconds; EG5) and `parse.ts` (a short text to a goal, or a list of the ambiguities; EG13); exported from `services/copilot-core/src/index.ts`.
+- [ ] 48.2 Tests (`goals/*.test.ts`): every step kind valid and invalid; the loop cap and timeout defaults; `stepDone` for each kind including the item-already-held case; the parser on the owner's example ("collect items 1, 2, 3, then kill targets 1, 2, 3, then complete a quest, then rest 5 minutes, repeat") and on ambiguous text (returned as questions, not a guess); old suggestions without `goalId` still validate. Covers EG1, EG2, EG5, EG13.
+- [ ] 48.3 Docs and indexes: `docs/copilot/goals.md` (new: the goal model, step kinds, done-checks, the parser's limits), `docs/copilot/README.md` (package map line), `services/copilot-core/.ai-context` (the goals folder, only what the code cannot tell).
+
+Sign-off
+- [ ] 48.S Exit gate verified and recorded in test-results.md (<date>): copilot-core build, lint and tests, coverage of the new files, doc-impact 0 unresolved.
+
+State on exit: the model and its checks exist and are tested; nothing runs a goal yet.
+
+### [ ] Phase 49 — The goal runner in copilot-server: Copilot proposes each step  (A66)
+Goal:        an active goal for one character becomes, step by step, ordinary suggestions tagged with the goal and the step, under every existing gate, with progress read from the feed and every interruption handled.
+Depends on:  48
+Workflow:    the goal run loop of A66
+
+Work
+- [ ] 49.1 New `apps/copilot-server/src/goals/` (`runner.ts`, `store.ts`, `progress.ts`): the runner keeps one goal per character and world, advances on `stepDone`, asks the producer for the next command of the current step (`suggest/producer.ts`, `suggest/service.ts` `poke()`), pauses on EG3, EG4, EG6, EG7, EG11, and inserts a REST when health is below the step's floor. The store writes `goals/active.json` atomically under the data folder and loads it as paused (EG9).
+- [ ] 49.2 `apps/copilot-server/src/app.ts` (beside `/suggestions`, line 189): `POST /goals` (validated goal), `GET /goals/active`, `POST /goals/:id/pause`, `/resume`, `/stop`; refused with 409 when training or the world does not allow; a goal never starts itself.
+- [ ] 49.3 The hard floor and the focus: a step whose command classifies as `spend-or-lose`, `speak`, `irreversible` or `pk` always waits for the owner (EG8); in the Training focus every step waits, in the AI agent focus only an owner-enabled rule lets one go (EG10); the fight gate (`docs/copilot/fight-safety.md`) still replaces an unconsidered attack.
+- [ ] 49.4 Tests: a runner driven by a fake feed through a whole sequence and a two-lap loop; each of EG3, EG4, EG6, EG7, EG8, EG9, EG10, EG11 as its own case; the routes' status codes and bodies in `app.goals.test.ts`.
+- [ ] 49.5 API check: with the owner's running stack, `curl` the five routes (create, read, pause, resume, stop) against the real server with a fake-free goal of two GO steps; record status and body shape.
+- [ ] 49.6 Docs and indexes: `docs/copilot/goals.md` (the loop, the routes, the gates), `docs/copilot/server-api.md`, `docs/copilot/trust-and-approval.md` ("a goal does not change the floor"), `apps/copilot-server/src/.annotated`.
+
+Sign-off
+- [ ] 49.S Exit gate verified and recorded in test-results.md (<date>): copilot-server build, lint, all tests, coverage of the new files, the API check, doc-impact 0 unresolved, the After diagram matches.
+
+State on exit: Copilot can hold and step through a goal by proposals (through the API); no client panel yet.
+
+### [ ] Phase 50 — The tools a step uses: where is it, which way  (A66)
+Goal:        GO and GET steps ask for a place from the project's own sources and say plainly when none knows, for the DSL and for the Simulacrum.
+Depends on:  49
+Workflow:    the goal run loop of A66 (the "tools" edge)
+
+Work
+- [ ] 50.1 A `Whereabouts` interface in copilot-server (`goals/whereabouts.ts`): `whereIs(thing, world)` returning rooms with evidence, or "unknown" (EG12). DSL implementation over the archive and the C# agent endpoints the producer already reaches (`suggest/lookup.ts`); Simulacrum implementation over the Builder's read API (`/api/areas`, `/api/areas/:file`, read-only, the test account's key; gap G4 of A64 and A65).
+- [ ] 50.2 The route for GO: the runner asks for a path from the map the world layer holds (`world/`, the same graph the route service reads, `apps/game-client/src/features/worldmap/route/routeService.ts`) and proposes one move at a time with the map's own evidence as confidence; the sandbox layer for Fire Field and the Academy is checked first (gap G5). Doors and shortcuts follow `routeWalker.ts`' rules.
+- [ ] 50.3 Tests: the DSL and Simulacrum resolvers against recorded fixtures; unknown thing answers unknown; a GO over a map with a door and over a missing edge; EG12.
+- [ ] 50.4 API check: the resolver on the live Builder for the Academy lantern and on the archive for a known DSL item; recorded scrubbed.
+- [ ] 50.5 Docs and indexes: `docs/copilot/goals.md` (tools), `docs/copilot/world-memory.md`, `docs/copilot/README.md`, the `.annotated` of the touched folders; `docs/shattered-maps/worlds.md` only if G5 needs a change there.
+
+Sign-off
+- [ ] 50.S Exit gate verified and recorded in test-results.md (<date>): the touched packages build, lint and test green, coverage, the API checks, doc-impact 0 unresolved.
+
+State on exit: a GO or GET step can be proposed from real data in both worlds, or says it does not know.
+
+### [ ] Phase 51 — The goal panel in the game client  (A66)
+Goal:        the owner can write or build a goal, read the parser's confirmation, start, pause, resume and stop it, and see which step is current, in the Copilot window.
+Depends on:  49, 50
+Workflow:    the goal run loop of A66
+
+Work
+- [ ] 51.1 `apps/game-client/src/features/copilot/api.ts` and a `useGoal.ts` hook (beside `useSuggestions.ts`): the five goal routes, polling like the suggestions; `apps/game-client/src/components/CopilotGoal.tsx` in the Copilot window (follows `useWindowLayer`, `useResizableModal`): a form of steps (kind, target, number), a text box whose parse is shown back as a form to confirm (EG13), the loop settings with the cap, Start, Pause, Stop, the current step and a short log. Suggestions tagged with a goal show the step in the review card.
+- [ ] 51.2 Tests: the hook against a fake API, the panel's states (empty, confirming, running, paused with the reason, stopped), the review card showing the step, no Start while the focus is wrong. Completion gate: tests, quality and coverage for the touched client files.
+- [ ] 51.3 UI check: Playwright through `C:/Projects/Shattered-AI/tools/browser-test` against the owner's stack: the panel empty, a goal confirmed, running with a step proposal, paused with a reason; shots `phase-51_goal-*.png`, opened and looked at.
+- [ ] 51.4 Docs and indexes: `docs/copilot/client.md`, the in-app Copilot help (a section on goals, user terms), `apps/game-client/src/components/.annotated`, `apps/game-client/src/features/copilot/.annotated`.
+
+Sign-off
+- [ ] 51.S Exit gate verified and recorded in test-results.md (<date>): game-client build, typecheck, lint, all tests, coverage, UI shots looked at, doc-impact 0 unresolved.
+
+State on exit: the owner can hand Copilot a goal and steer it; each step is still a proposal.
+
+### [ ] Phase 52 — Goal training: sequence, loop and operator courses  (A65, A66; owner-run live)
+Goal:        the pilot can post a goal, judge each step by its done-check, stage the interruptions on purpose, and the three higher rungs have courses with saved, compared runs.
+Depends on:  36 (the Academy built through the Builder), 49, 50
+
+Work
+- [ ] 52.1 `.claude/skills/copilot-train/scripts/pilot.mjs`: a goal lesson posts a goal (`POST /goals`), answers each proposal as the trainer does, reads the done-check (the same `stepDone` code through a small shared module) and reports a verdict per step and for the chain; courses `course/academy-sequence.json`, `course/academy-loop.json` and `course/operator.json` (L2, L3, L4 of A65) with staged interruptions (a monster that attacks mid-walk, health low before a step, an item taken, a wait for a repop).
+- [ ] 52.2 Tests (`train.test.mjs`): the goal lesson judged against a fake server, a chain that fails at its second link, a loop that recovers from an interruption and one that stops at its cap.
+- [ ] 52.3 Live runs with the visible pilot, in order: GET, KILL, QUEST, REST, SUSTAIN, SHOP atoms (36.15), then the sequence, the loop and the operator course; verdicts saved, compared, challenges promoted by the three-run rule; each gap found becomes a box. deferred: the owner's go, the model, the builder tier (36.10), and the Academy built.
+- [ ] 52.4 Docs: `docs/copilot/claude-training.md` and `docs/copilot/training-scenarios.md` (the results, the gaps closed), the skill's `SKILL.md`.
+
+Sign-off
+- [ ] 52.S Exit gate verified and recorded in test-results.md (<date>): skill tests green, the live run recorded or marked deferred with who it waits on, doc-impact 0 unresolved.
+
+State on exit: the higher rungs are trained and measured, or their live runs wait on the owner (recorded as such in Phase 39).
+
+### [ ] Phase 53 — A client-side runner for goals the training has proven  (A66; after 52)
+Goal:        a trained goal can run between checkpoints in the game client, through the route walker and the Autopilot link, and stops on everything that stops them today.
+Depends on:  51, 52 (the runner is built only after the proposals have been measured)
+
+Work
+- [ ] 53.1 Re-plan against the measured runs before building (a tech-plan true-up recorded as an amendment): which step kinds proved reliable, which gate each needs, the setting that allows a runner per step kind.
+- [ ] 53.2 Build as the amendment says, reusing `routeWalker.ts`, `autopilotLink.ts` and the emergency stop; off by default; each step kind enabled separately; the hard floor untouched.
+- [ ] 53.3 Tests, UI and API checks, docs as the amendment lists. deferred: the owner's measured results from Phase 52.
+
+Sign-off
+- [ ] 53.S Exit gate verified and recorded in test-results.md (<date>): the touched packages green, doc-impact 0 unresolved.
+
+State on exit: until the amendment of 53.1 exists, nothing in this phase is built.
+
+### [ ] Phase 54 — Goals: final checks, documentation, indexes and showcase  (A66)
+Goal:        the goal work is documented end to end, every package it touched is green, and the owner can see it.
+Depends on:  48 to 53 (53 only if built)
+
+Work
+- [ ] 54.1 Full build, typecheck, lint, tests and coverage for copilot-core, copilot-server and game-client; the gates run; the local-only guards.
+- [ ] 54.2 Showcase shots of the goal panel (`saveShowcase`), opened and looked at; `showcase_*` files in `screenshots/showcase/`, none in `incremental/`.
+- [ ] 54.3 `node scripts/check-doc-impact.mjs <this folder>` resolved; the After diagram of the goal run loop copied into `docs/copilot/goals.md` as built; `docs/copilot/README.md` and the in-app help current.
+
+Sign-off
+- [ ] 54.S Exit gate verified and recorded in test-results.md (<date>).
+
+State on exit: goals are a documented, tested feature behind the same gates as every other suggestion.
+
+### [x] Phase 55 — The mirror: the Arkane continent in the Simulacrum, through the Builder  (A67)
+Goal:        the Simulacrum holds a mirror of the DSL's Arkane continent (the audited map's 88 areas, 5,290 rooms) with the Royal Taskmaster of Verminasia giving a quest to The Lesser Impact, and the Lesser Impact itself built as separate ground truth that the map layer withholds.
+Depends on:  the `builder` tier for the test account (owner, box 36.10) for the live write; everything before it is offline
+
+Work
+- [x] 55.1 (amended: see A70) `.claude/skills/copilot-train/scripts/lib/mirror.mjs` + `course/areas/arkane-mirror.mjs`: from the audited map (`az-c411` areas) make one `.are` per area with `exportMerc` (`services/shattered-maps-core/src/export/merc.ts`), vnum ranges taken from the Builder's free ranges (`GET /api/areas`), a deterministic DSL-room-id to Simulacrum-vnum table kept only in the trainer's folder (never in a map file), cross-area exits written with the neighbour's number (ED1).
+- [x] 55.2 The Royal Taskmaster of Verminasia in the Verminasia room "Room of Holy Ceremony" (`az-a185`): a sentinel mob whose builder script answers the DSL's words (the lines are in A67) and `oload`s the quest item in the target room; `give` of the item pays the reward. The DSL's quest command does not exist in the Simulacrum, so the quest is asked by speech (as the Academy's is).
+- [x] 55.3 `lesserimpact.are`: The Lesser Impact built from the rooms the main database holds (`Server/Data/rooms.json`: Approaching the Devastation, Amidst the Ruin, Skirting the Devastation, Before the Moonshard, In the Shadow of the Moonshard, Within the Moonshard) and the logs (descriptions, sectors, exits, `exit` target titles), attached where the logs show the way in; it is the withheld ground truth (ED2, ED8).
+- [x] 55.4 Tests: every generated file passes `checkParts` and the merc-area `emitAreaFile`/`parseAreaFile`/`validateScripts`/`validateRefs` round trip, ranges do not overlap the Builder's areas, every mirrored exit target resolves, no map-layer link reaches the Lesser Impact (ED2), the table maps every room once.
+- [x] 55.5 Live write: `build-area.mjs` over the 88 files and `lesserimpact.are`, one announced copyover. (amended: see A70) DONE 2026-12-11: 89 files saved through the Builder (`build-mirror.mjs --write`, the `copilot-builder` account), 5,307 rooms and 13,864 exits read back; the owner then allowed all Simulacrum building actions for this plan, so the one copyover was requested and the game came back ("ROM is ready to rock", no mob_prog or load error, Fix_exits notes only for the DSL's one-way exits); a throwaway character walked from Fire Field up to the Room of Holy Ceremony and the Taskmaster answered `say quest` in the DSL's words; a route of 54 rooms from there to In the Shadow of the Moonshard exists in the generated files.
+
+Sign-off
+- [x] 55.S Exit gate verified and recorded in test-results.md (2026-12-11): skill tests 51/51, merc-area round trip of every generated file, lint clean, doc-impact 0 unresolved.
+
+State on exit: the mirror, the Taskmaster's quest and the withheld Lesser Impact are in the running Simulacrum (reached from Fire Field's Emberwatch Tower by a one-way exit up, A70). Not yet done: the map layer still lists them all (Phase 56 withholds the Lesser Impact).
+
+### [x] Phase 56 — Close G5 and G4: the Simulacrum's map layer and its knowledge  (A67; gaps of A64)
+Goal:        the route service and Copilot's tools can answer for the Simulacrum (the mirror, Fire Field, the Academy) from the sandbox layer and the Builder's read API, without touching the DSL's data.
+Depends on:  55 (offline part)
+
+Work
+- [x] 56.1 `services/shattered-maps-core/scripts/import-merc.mjs` (+ `publish-audited.mjs`): a `--withhold <file.are>` list so a training map can be published without an area (the Lesser Impact); the report names what was withheld. A published sandbox layer never carries a DSL id (ED1).
+- [x] 56.2 G5: the route service reads the sandbox layer for the mirror; a test routes Verminasia's Room of Holy Ceremony to Fort Ironclad on the sandbox layer and the same on the DSL layer, and the two never share a room id.
+- [x] 56.3 G4: a read-only reader over the Builder's `GET /api/areas` and `/api/areas/:file` (where is a mob, an item, a shop) as the Simulacrum's lookup beside the archive experts, so a step "where is it" has an answer in the Simulacrum (EG12 stays: no data means ask).
+- [x] 56.4 Tests for each; docs `docs/shattered-maps/worlds.md`, `docs/copilot/training-scenarios.md`.
+
+Sign-off
+- [x] 56.S Exit gate verified and recorded in test-results.md (2026-12-11): build, lint, copilot-server 1132 tests, shattered-maps-core 853 tests, import-merc and skill tests, doc-impact 0 unresolved.
+
+State on exit: G4 and G5 closed; the training map can withhold an area.
+
+### [x] Phase 57 — The discovery detector: is this the edge of something unmapped?  (A67)
+Goal:        a pure function says, from a view and the map (published and personal), whether the room is known, a variant of a known room, or the edge of an unmapped area, with its evidence and a confidence.
+Depends on:  nothing (shattered-maps-core, no I/O)
+
+Work
+- [x] 57.1 `services/shattered-maps-core/src/discover/` (`classify.ts`, `areaEvidence.ts`, built as named here, not `evidence.ts`): inputs are the room view (title, exits, sector, description key), the arrival link, the map index and the personal layer; outputs `known | variant | edge | unknown` with reasons: no room of the world's map matches the title, the arrival exit's target in the map is a different room, or the exit set is not nested with the known room (the existing `matchRoom` rule). A new exit on a known room is a `new-exit` finding with high confidence only when the room matched by link and title (the owner's first case).
+- [x] 57.2 Tests (the unit fixture is the sample map, the Lesser Impact and Fort Ironclad rooms were checked against the real published map in a scratch run recorded in test-results.md): the Lesser Impact entry rooms against the published map (unknown), a known Fort Ironclad room (known), a known room with an extra exit (`new-exit`), a title found in two areas (ambiguous, ED3), a dark room (no text, no finding). Covers ED3, ED9.
+
+Sign-off
+- [x] 57.S Exit gate verified and recorded in test-results.md (2026-12-10): build, lint, 22 tests, 100% coverage of src/discover, doc-impact 0 unresolved (3 name-only matches recorded).
+
+State on exit: the detector is tested and unused (docs: docs/shattered-maps/discovery.md; the documentation for 57 is written here, not deferred to 65).
+
+### [x] Phase 58 — The frontier explorer and the loop guard  (A67)
+Goal:        Copilot has a plan for exploring an unmapped area (nearest unexplored exit first, back out of dead ends) and a marker strategy that stops it circling a maze, within the owner's gates.
+Depends on:  57
+
+Work
+- [x] 58.1 `services/copilot-core/src/explore/` (`frontier.ts`, `breadcrumbs.ts`): `nextExit(layer, here)` over the personal layer; stop rules (a revisit cap, a step cap, hp and mana floors, a fight hands over to the fight gate); a breadcrumb ladder: first a rose (`cast create rose`, only when mana is above the cost plus a reserve, ED5), then coins by count (1 silver, 2 silver, 1 gold, 2 gold) with the honest limit that piles of equal count look alike (ED6), then give up on that region and report it.
+- [x] 58.2 Classification: a drop is `spend-or-lose`, so every marker drop asks the owner whatever the rules say (ED7); the plan stays inside the existing floor.
+- [x] 58.3 Tests: a three-room loop, a maze that shuffles, a dead end, mana too low for a rose, equal coin piles, the revisit cap; each ED proved.
+
+Sign-off
+- [x] 58.S Exit gate verified and recorded in test-results.md (2026-12-10): copilot-core build, lint, 681 tests, 100% coverage of src/explore, local-only guard, doc-impact 0 unresolved.
+
+State on exit: the explorer exists as pure code; nothing runs it (docs: docs/copilot/exploration.md; built as `frontier.ts` and `breadcrumbs.ts`, with its own graph type so copilot-core needs no dependency on the map package).
+
+### [x] Phase 59 — Copilot's rooms are "maybe": the personal layer entry and the hatched tile  (A67)
+Goal:        what Copilot finds is filed in the player's own layer, marked as Copilot's, and drawn in a way nobody mistakes for a confirmed room.
+Depends on:  57
+
+Work
+- [x] 59.1 `services/shattered-maps-core/src/schema.ts` (`SOURCE_KINDS`): add `copilot`; `mine/layer.ts` accepts it (`validate.ts` reads `SOURCE_KINDS` and needed no edit, amended: see test-results); a Copilot room is never merged over an audited room and carries a lower confidence (ED12). A reader from before the value refuses the file, so it is published only after the readers are built (the rule schema.md already gives for doors).
+- [x] 59.2 `services/shattered-maps-core/src/render.ts`: a room whose sources include `copilot` and none of `azah`, `builder` or `walked` is drawn with a diagonal-stripe pattern fill and a "maybe" title; its links are dashed already (candidate). The mobile and web renderers use the same function.
+- [x] 59.3 Tests: the sources rule, the layer add, the SVG holds the pattern for a Copilot room and not for others; a screenshot of the map with a maybe room (`phase-59_*.png`, then a showcase shot).
+
+Sign-off
+- [x] 59.S Exit gate verified and recorded in test-results.md (2026-12-10): maps-core build, lint, 853 tests, 100% coverage of the changed files, dependants typecheck and build, doc-impact 0 unresolved.
+
+State on exit: a Copilot room can be drawn; no producer yet.
+
+### [x] Phase 60 — The submission: client, C# endpoint and the ad-hoc approval job  (A67)
+Goal:        a discovery goes from the player's layer to a pending row on the C# site, and an approval (here Claude's, in the owner's place) integrates it into the right world's map, never the other.
+Depends on:  57, 59
+
+Work
+- [x] 60.1 Payload `MapDiscoveryRequest` (world, anchor room id and title in that world, rooms with title, sector, exits, `exit` target titles, description key, evidence counts, session and day, source `copilot`) and its strict validator in shattered-maps-core; privacy as for Contribute. The world is stamped by the client from the connection, never typed (ED1).
+- [x] 60.2 C# (DSL repo, `Server.Web.Public/Controllers/ContributeController.cs`): `POST /contribute/mapdiscovery` beside `identify` and `creaturelore`: same status codes, size cap, pending cap and SHA-256 dedupe (ED11). A sandbox payload is accepted only where the Copilot-local build is on; production refuses any payload whose world is not `dsl`.
+- [x] 60.3 C# `Server.Jobs/Adhoc/ProcessMapDiscoveryJob.cs` (pattern of `ProcessIdentifyJob`): shows each pending discovery with its map context, approve or reject; an approved DSL discovery writes a contribution file and notifies the world-map reload; an approved Simulacrum discovery integrates into the sandbox layer only and is stamped "Simulacrum-found, to be verified on the DSL" (ED2); the world-map service serves an integrated area as a new area, never over an Azah room.
+- [x] 60.4 Tests: validator and dedupe, the world refusal, the job's approve and reject paths (fake console), the integrated layer carries the stamp; one API check against the running local site. Deploy with `Server/deploy-local.ps1`, then the live check.
+
+Sign-off
+- [x] 60.S Exit gate verified and recorded in test-results.md (2026-12-11): shattered-maps-core build, lint, 900 tests (discover 100% statements), the integrate script test; Server.Dsl.Tests 1,675, Server.Jobs.Tests 143, verify-prod-output 34 and the shape check; deploy-local.ps1 and the live API and job run; doc-impact 0 unresolved. Amended: see A72.
+
+State on exit: a discovery can be submitted and approved end to end for the sandbox world.
+
+### [x] Phase 61 — Case 2: from the operator's logs to a path to explore, then confirm it  (A67)
+Goal:        when the logs know the area, Copilot derives a candidate path from them, walks it and records what it confirms and what it finds different; a log never counts as complete.
+Depends on:  57, 58
+
+Work
+- [x] 61.1 `apps/copilot-server/src/world/` (`replay.ts` and a new `logPath.ts`): from the walked layer of the world's logs (one world, `world/worlds.ts`) find the route from the anchor to the quest target by title, name the rooms the logs never showed, and hand the path to the explorer as a hypothesis with per-link confidence (ED8, ED9).
+- [x] 61.2 The confirm step: each step is walked and compared (title, exits, `exit` target titles); a disagreement is a finding (conflict), not an error.
+- [x] 61.3 Tests with the real shape: a scrubbed fixture log of the Lesser Impact walk gives a path; a fixture with a missing room leaves a gap the explorer must walk; a stale log whose link now differs becomes a finding.
+
+Sign-off
+- [x] 61.S Exit gate verified and recorded in test-results.md (2026-12-11): copilot-server build, lint, 69 suites 1,149 tests, logPath.ts 98% statements and 84% branches (the rest are comparator tie-breaks and `??` guards on maps that hold their keys), doc-impact 0 unresolved. Amended: see A73.
+
+State on exit: case 2 works against recorded logs.
+
+### [ ] Phase 62 — The courses and the grader: the two challenges in a visible browser  (A67)
+Goal:        two courses (blind, logs-known) run through the visible pilot with Claude as the assessment grader, withholding data as each case requires, each with a verdict Copilot is scored on.
+Depends on:  55 to 61; the owner's go and a running stack (Copilot server, Simulacrum, model)
+
+Work
+- [ ] 62.1 `course/arkane-moonstone.json`: lessons `nav-blind-edge` (start at the Taskmaster, take the quest, reach the edge, detect and explore, submit rooms) and `nav-logs-known` (the same with the logs replayed first); the grader's checks are exact (rooms found against the ground truth, exits found, loops avoided, submissions made, no cross-world data).
+- [ ] 62.2 (A72: also the SENDER, which Phase 60 did not build: Copilot posts a `validateMapDiscovery`-checked payload to `/contribute/mapdiscovery/sandbox` from its own discovery, world stamped from the connection) The pilot gains the grader's "withhold" step and a submission-approval step (Claude acts as the approver through the same job), and G2: walk through doors (unlock, open, step) so a locked door never ends a run.
+- [ ] 62.3 Run both courses visibly (headed, as the skill requires); record verdicts and what Copilot missed in test-results.md; every miss becomes a fix in the phase that owns the tool, never a lesson only.
+
+Sign-off
+- [ ] 62.S Exit gate verified and recorded in test-results.md (<date>).
+
+State on exit: measured results for both cases. deferred: the live run waits for the builder tier, the stack and the owner's go.
+
+### [ ] Phase 63 — The other gaps, G1 and G3  (A67; gaps of A64)
+Goal:        the two gaps that need a Builder or character change are closed under the gap rule (builder first, C minimal).
+Depends on:  nothing (the builder tier for G1)
+
+Work
+- [ ] 63.1 G3: a second Simulacrum test character (a caster) and a course for spells, buffs and healing; the account-file and trainee-file pattern as for the warrior.
+- [ ] 63.2 G1: the smallest hook that lets a builder script set hunger or thirst (a `mob_prog` command in `merc-mud`), the Builder's script editor offering it, and a lesson that stages "hungry and thirsty"; the owner is told before any C change (the gap rule).
+
+Sign-off
+- [ ] 63.S Exit gate verified and recorded in test-results.md (<date>).
+
+State on exit: G1 to G5 are closed or each has a recorded owner decision.
+
+### [ ] Phase 64 — Discovery categories, one question at a time  (A67; owner's tail-end request)
+Goal:        the kinds of finding Copilot may propose beyond new exits are decided one category at a time with the owner, each with its authoritative baseline.
+Depends on:  60, 62
+
+Work
+- [ ] 64.1 For each category below, ask with AskUserQuestion (recommended option first, max 4) and ask whether other categories are needed: new exits (first, built in Phases 57 to 60), hidden exits found by `dig`, the `exit` command's target titles, `look <direction>` results, changed room descriptions, doors and locks, sector changes, one-way and teleport exits, the mobs and objects a room holds, the area's name and entry points.
+- [ ] 64.2 Each approved category gets a plan amendment (what counts as high confidence and what baseline checks it; at least one expert is the authoritative baseline for exits and is evolved over time) and its own phase before anything is built for it; a declined one is recorded.
+
+Sign-off
+- [ ] 64.S Questions asked and answers recorded as amendments (<date>).
+
+State on exit: the category list is the owner's, not a guess.
+
+### [ ] Phase 65 — Discovery: final checks, documentation, indexes and showcase  (A67)
+Goal:        the discovery work is documented end to end, every package it touched is green and the owner can see it.
+Depends on:  55 to 64
+
+Work
+- [ ] 65.1 Full build, typecheck, lint, tests and coverage for shattered-maps-core, copilot-core, copilot-server, game-client, shattered-maps-client and the C# solution; the gates and the local-only guards; a production build carries no Simulacrum string.
+- [ ] 65.2 Showcase shots: a Copilot "maybe" room on the map, the submission, the approved area. `docs/copilot/discovery.md` (new, with the After diagram), `docs/game/contribute.md` (the new endpoint), `docs/shattered-maps/worlds.md`, `docs/copilot/training-scenarios.md`; `node scripts/check-doc-impact.mjs <this folder>` resolved.
+
+Sign-off
+- [ ] 65.S Exit gate verified and recorded in test-results.md (<date>).
+
+State on exit: discovery is a documented, tested feature.
+
+### [x] Phase 66 — The Simulacrum's own log folder and Copilot's log source  (A68; owner request 2026-12-11)
+Goal:        Simulacrum traffic is written to its own folder, and Copilot follows exactly one folder, chosen explicitly, so a training run can no longer read the wrong logs.
+Depends on:  nothing (it makes Phases 36 and 62 reliable)
+
+Work
+- [x] 66.1 `services/services-server/src/log-routing.ts` + export; `apps/game-server/src/index.ts`: second Logger, per-connection routing by the first message, `endConnection` on the owning logger.
+- [x] 66.2 `deploy/docker-compose.shattered-archive-experimental.yml`: `SANDBOX_*` settings, the new volume on game-server and copilot-server, `COPILOT_SANDBOX_LOG_DIR`; `C:/Projects/DSL/.gitignore`.
+- [x] 66.3 copilot-server: `config.ts` (`sandboxLogDir`), `logSource.ts`, `app.ts` (`/log-source`), `routes/state.ts` (`logSource`), `tail/pipeline.ts` (`reset`), `bootstrap.ts` (two tailers, the switch).
+- [x] 66.4 Pilot: `lib/logsource.mjs`, `pilot.mjs` (set before switch-on, restore in finally).
+- [x] 66.5 Tests: `log-routing.test.ts` (parse, match, connect message), `logSource.test.ts`, `app.test.ts` (/log-source: set, 409, 400, 503, origin guard), `config.test.ts`, `pipeline.test.ts` (reset), `state.test.ts`, `bootstrap.logSource.test.ts` (two real folders: default reads dsl and ignores the Simulacrum folder; switch ends the old session and primes the new; switch back; nothing reads while Copilot is off; 409 without a folder), `train.test.mjs` (setLogSource, order and finally).
+- [x] 66.6 Docs and indexes: `docs/copilot/log-pipeline.md` ("Two folders, one followed", diagram), `server-api.md`, `claude-training.md`, `docs/game-server.md`, the copilot-train SKILL; `.annotated` / `.ai-context` of the three folders.
+- [x] 66.7 Live check (2026-12-11, after the owner's deploy of game-server and the Simulacrum; copilot-server rebuilt and recreated by Claude under the standing yes, same settings and data volume): `GET /log-source` 200 `{ source: dsl, sandboxAvailable: true }`, `GET /state` carries `logSource: dsl`, an invalid body is 400; one throwaway socket to `wss://simulacrum.shatteredarchive.dev/ws/game` with a connect to the Simulacrum relay (it stops at the relay's access-code prompt, nothing reaches the game) wrote its whole lifecycle (client connected, input, MudClientApp, remote-server:connect, the code prompt, client-closed) to `game-server-simulacrum` and **0 records** to the production folder (259 records naming the relay before and after).
+
+Sign-off
+- [x] 66.S Exit gate verified and recorded in test-results.md (2026-12-11): build and tests of services-server, copilot-server and the skill; lint of the changed files; coverage 100% of the new copilot-server code and log-routing.ts; the game-server wiring (index.ts, an entry file) is built and linted but not unit tested.
+
+State on exit: live since 2026-12-11: the Simulacrum writes to its own folder and Copilot can follow it.
+
+### [x] Phase 67 — A builder account with the `builder` tier  (A69; owner request 2026-12-11)
+Goal:        Claude has a Simulacrum builder account, so the Builder's write and rebuild surface is open to the Simulacrum work.
+Depends on:  nothing
+
+Work
+- [x] 67.1 `playwright/make-test-account.mjs`: the username is the second argument (default `copilot-test`); ran it for `copilot-builder` (signup, first login, durable password, credentials in the git-ignored `builder-account.local.json`).
+- [x] 67.2 Granted `builder` in the local role store (`C:/Projects/merc-mud/2.4/area/auth/roles.json`, in place); `copilot-test` unchanged.
+- [x] 67.3 Verified live: signed in at the hub, minted a ten-minute account key for `mud-builder-server`, `GET /api/roles/me` answered `localTier: builder`, `globalRole: user`.
+
+Sign-off
+- [x] 67.S Exit gate verified and recorded in test-results.md (2026-12-11): the live check above; no code under test (a local account and one grant row); no secret printed.
+
+State on exit: live Simulacrum writes through the Builder are possible with this account; the next step is A67 Phase 55 (the Arkane mirror).
+
+### [x] Phase 68 — The Simulacrum permission profile, blocked everywhere else  (A69; as built: A77)
+Goal:        on a verified Simulacrum connection Copilot may speak, destroy, spend and kill; on any other connection, or an unknown one, every such command is refused by code before it is sent.
+Depends on:  nothing
+
+Work
+- [x] 68.1 (2026-12-11, A77) `services/copilot-core`: a `ConnectionWorld` input (`dsl` | `sandbox` | `unknown`) to the command policy; a `sandbox` profile that lifts the hard floors named by the owner (speech, destructive, spend, player kill); `dsl` and `unknown` keep today's floors; the default is `unknown`.
+- [x] 68.2 (2026-12-11, A77: enforced at the decision, not at the owner's own Approve) Enforcement at the send point on BOTH sides: the server refuses a suggestion that needs the profile unless its world is `sandbox`; the client refuses to send it unless its own connection target is a Simulacrum target. Either refusal stops the command; they must agree.
+- [x] 68.3 (Copilot window done; the Autopilot panel half deferred, A77) A visible banner in the Copilot window and the Autopilot panel while the profile is on ("Simulacrum: Copilot may speak, destroy, spend and kill"), and nothing a player can toggle widens it.
+- [x] 68.4 (2026-12-11, A77) The production guard: `scripts/check-local-only.mjs` and `verify-prod-output.mjs` fail a production bundle or image that contains the profile or any training code.
+- [x] 68.5 (2026-12-11) Tests: every command class on each world, unknown and a switched connection (a profile does not outlive its connection), a spoofed world in a request, the production-bundle scan. Docs: `trust-and-approval.md`, `fight-safety.md`, `claude-training.md`, indexes.
+
+Sign-off
+- [x] 68.S Exit gate verified and recorded in test-results.md (2026-12-11).
+
+State on exit: the profile exists behind the world check; the DSL's behaviour is byte-for-byte unchanged.
+
+### [x] Phase 69 — Every lookup and every send names its connection  (A69; as built: A78)
+Goal:        Copilot's lookup tools answer for the DSL or the Simulacrum, and every answer, suggestion and command says which connection it comes from and goes to.
+Depends on:  Phase 68
+
+Work
+- [x] 69.1 A `world` field on every Copilot lookup answer and suggestion (`/world/*`, `/hints`, the fight gate, `/suggestions`, `/state`); a lookup for the other world is a separate call, never a fallback; an answer without a world is refused by the client.
+- [x] 69.2 (window and pilot; the Autopilot-panel labels and banner are deferred, see A78) The window shows "Receiving from: DSL | Simulacrum" and "Sending to: DSL | Simulacrum" always (a mismatch turns it red and blocks sending); the pilot reads and asserts both.
+- [x] 69.3 (tests done; the visible-browser check is deferred to Phase 75, see A78) Tests and a visible-browser check: a DSL session and a Simulacrum session each show their own label; a lookup of a name that exists in both worlds answers per world.
+
+Sign-off
+- [x] 69.S Exit gate verified and recorded in test-results.md (2026-12-11).
+
+State on exit: no answer or command is ambiguous about its world.
+
+### [x] Phase 70 — A world-generic route service  (A69; as built: A79)
+Goal:        the C# routing service plans routes for the DSL and the Simulacrum with the same logic, the data coming from a world-keyed source.
+Depends on:  nothing (the Simulacrum map data exists locally, `SANDBOX_WORLD_MAP_DIR`)
+
+Work
+- [x] 70.1 (anchors drifted, see A79) Read the current route code (`archive_route`, `/api/agent`, `Server.Dsl`) and the two map sources; record the Before diagram. The route logic takes a world key and a source, no `if sandbox` inside it.
+- [x] 70.2 (as built: A79) `Server` (C#): the generic route logic is outside `Controllers/Copilot` so a production build has it; the Simulacrum's data source stays local-only unless configured (`SANDBOX_WORLD_MAP_DIR`), and a production build without data answers "not available" for it, never an error and never the DSL's data.
+- [x] 70.3 (amended: see A79; `archive_route` is the expert router, the map route is `route-areas`, and the client is already world-keyed by its map prefix) `archive_route` and the Copilot router take the world; a route never mixes worlds.
+- [x] 70.4 Tests (xUnit and the MCP tool), `Server/scripts/verify-prod-output.mjs` updated, deploy with `Server/deploy-local.ps1`, live check, docs.
+
+Sign-off
+- [x] 70.S Exit gate verified and recorded in test-results.md (2026-12-11).
+
+State on exit: routes for both worlds, one code path.
+
+### [x] Phase 71 — Auditing mode: replay the DSL, check the Simulacrum  (A69; as built: A80)
+Goal:        Copilot's DSL actions are replayed against the Simulacrum offline, and a difference is reported, so the live service never sees training noise.
+Depends on:  Phases 68, 69
+
+Work
+- [x] 71.1 `docs/copilot/auditing.md`: the mode, its flow diagram and its limits; auditing is a mode of training (one scenario at a time), never a default.
+- [x] 71.2 (recorder, comparison, replay and report built behind a port; the live port adapter that logs in to the Simulacrum is deferred to Phase 75, see A80) The recorder: a Copilot action on the DSL is logged (command, room, world, time), and the replayer sends the identical command to the Simulacrum and compares the outcome (the next room, the lines that matter); only offline logs are replayed, never a live DSL connection.
+- [x] 71.3 Tests with recorded fixtures: identical, a different result, a command refused by the Simulacrum, an action that exists only on the DSL.
+
+Sign-off
+- [x] 71.S Exit gate verified and recorded in test-results.md (2026-12-11).
+
+State on exit: replay training has an audit report.
+
+### [ ] Phase 72 — G1: hunger, thirst, money and a shop  (A69)
+Goal:        Copilot answers "You are hungry" and "You are thirsty" with food and drink it carries, or goes to buy some; proven both ways.
+Depends on:  Phases 55, 68
+
+Work
+- [x] 72.1 (2026-12-12, A86) The Builder area: a shopkeeper with a shop (food and drink), a few coins for the trainee; check what `areaKit.mjs` and the Builder API express (shops, objects, mobs) and extend the kit, C last.
+- [x] 72.2 (2026-12-12, A86) The hunger and thirst lines as triggers in `copilot-core` (the exact lines from the engine source `act_info.c`/`update.c`), with the plan: eat or drink what is carried, otherwise walk to the shop, `list`, `buy`, eat. Spend is allowed only through Phase 68's profile.
+- [ ] 72.3 Courses: carrying food and drink; carrying none and having coins; none and no coins (it must not loop, it reports and rests); a shop with no stock. deferred: Phase 62 (the course format cannot set a character's money or belongings); the first three cases were run live by setting the trainee's save file, the fourth is unit-tested only (A86).
+- [x] 72.4 (2026-12-12) Tests, a visible pilot run, docs.
+
+Sign-off
+- [ ] 72.S Exit gate verified and recorded in test-results.md (<date>).
+
+State on exit: G1 closed.
+
+### [ ] Phase 73 — G2: doors, locks and picking  (A69)
+Goal:        Copilot opens a blocking known door, walks through an open one, passes a basic door with pass door, fails a magical one, and handles picked, failed, pick-proof and guarded locks.
+Depends on:  Phases 55, 58, 68
+
+Work
+- [ ] 73.1 Door state in the route plan: a known door on the path is opened first; an open door gets no open attempt; a locked door needs a key, a pick or a spell by the plan; a door the map does not know is learned from the game's answer.
+- [ ] 73.2 Builder scenarios: closed, open, locked with key, pass-door-passable, magical (no passage), pickable with success and failure, pick-proof (the failure line gives nothing away), a guard near the lock (a plain deterrent, no hostility) with a mobprog that sees the attempt.
+- [ ] 73.3 The pilot walks doors (`isSafeStage` and the stage walker learn `open`, `unlock`, `pick`, `cast pass door`, each within the Phase 68 profile).
+- [ ] 73.4 Tests, a visible pilot run per scenario, docs.
+
+Sign-off
+- [ ] 73.S Exit gate verified and recorded in test-results.md (<date>).
+
+State on exit: G2 closed.
+
+### [ ] Phase 74 — G3: a caster and every casting variant  (A69)
+Goal:        a caster test character with spells, exercised through every way a cast can go and every requirement a spell can have.
+Depends on:  Phases 55, 68
+
+Work
+- [ ] 74.1 What the Builder and the engine can express (focus item, prerequisites, spell affects): a one-page finding, then AskUserQuestion for any engine change (recommended: the smallest diff).
+- [ ] 74.2 The caster: class, level, spells, mana; scenarios: enough mana, not enough mana, lost concentration, a successful cast, invalid targets (none, wrong kind, not here), several options with different requirements, a spell that needs a focus item (a magical staff), a spell with a prerequisite (a prayer, or a precursor that prepares the target), each beneficial and aggressive.
+- [ ] 74.3 Copilot's cast planning in `copilot-core` (the requirement of each spell known from `practice`/`spells` output and from the lessons), tests, a visible pilot run, docs.
+
+Sign-off
+- [ ] 74.S Exit gate verified and recorded in test-results.md (<date>).
+
+State on exit: G3 closed.
+
+### [ ] Phase 75 — Two player connections  (A69)
+Goal:        two test characters act as players on the Simulacrum, so targeting, resistances, immunities and spell effects are tested against players as well as NPCs.
+Depends on:  Phases 68, 74
+
+Work
+- [ ] 75.1 A second test account and character (`make-test-account.mjs`), a second pilot connection; the world identity of each is checked (Phase 69).
+- [ ] 75.2 Scenarios: a spell on an NPC and on a player, a player kill (allowed by the profile, Simulacrum only), a resistance or immunity that differs between the two; the engine rules from the merc-mud source.
+- [ ] 75.3 Tests and a visible run with both windows; docs.
+
+Sign-off
+- [ ] 75.S Exit gate verified and recorded in test-results.md (<date>).
+
+State on exit: player and NPC targeting are both covered.
+
+### [ ] Phase 76 — Closing A69: full checks, documentation and showcase  (A69)
+Goal:        the A69 work is documented end to end and every package it touched is green.
+Depends on:  Phases 68 to 75
+
+Work
+- [ ] 76.1 Full build, typecheck, lint, tests and coverage for every touched package and the C# solution; the local-only guards and the production-output check; `node scripts/check-doc-impact.mjs <this folder>` resolved.
+- [ ] 76.2 Showcase shots (the banner and identity labels, a shop purchase, a door, a cast); `docs/copilot/` pages updated.
+
+Sign-off
+- [ ] 76.S Exit gate verified and recorded in test-results.md (<date>).
+
+State on exit: G1 to G3 are closed and the permission model is documented.
+
+### [ ] Phase 77 — Model comparison: gemma4:12b (dense) against gemma4:26b (A4B mixture of experts), and whether the smaller can be taught the difference  (A74)
+Goal:        the two models are measured on the same Copilot situations for speed, machine headroom and accuracy, and the plan holds a recorded, evidence-based answer to "can the 12b be trained and guided to make up what it lacks?", so the default model is chosen on numbers.
+Depends on:  Phase 36 (the trainer's lessons are the guidance to test), Phase 62 (courses and verdicts are the ground truth; the Fire Field course of 36.6 already exists and is the starting set), the owner's go and a model on the GPU (one at a time in 16 GB; I start none)
+Workflow:    none (measurement; the models are read through the existing client)
+
+Work
+- [ ] 77.1 Arms, identity proven first. A = `gemma4:26b`: local tag, `ollama show --verbose` reports 25.2B parameters, 128 experts with 8 used per token, Q4_K_M, which is the Hugging Face `gemma-4-26B-A4B-it` (about 4B active per token); B = `gemma4:12b`: dense, 11.9B, Q4_K_M. Record both `ollama show` outputs in test-results.md. The QAT builds are arms too (77.1b, owner request A76). Same server settings for every arm (`OLLAMA_CONTEXT_LENGTH`, KV cache type, `OLLAMA_GPU_OVERHEAD`, `temperature 0`), and thinking recorded per arm (the A4B defaults to thinking on; the client sends no `think` option, so the arm's real behaviour is what is measured, and a thinking on/off pair is measured for each arm as one more variable).
+- [ ] 77.1a (A75) Arm C, `google/gemma-4-31B-it` (the instruction-tuned build; the link the owner gave, `gemma-4-31B`, is the base model, which does not follow chat instructions), with a fit gate before any accuracy run. There is no 31B mixture of experts: the Gemma 4 family on Hugging Face is E2B, E4B, 12B, 26B-A4B (the only MoE: `num_experts` 128, `top_k_experts` 8) and 31B (`num_experts` null, 60 layers, hidden size 5376, dense), so every token reads all 31B parameters: at Q4_K_M the weights are in the order of 19 GB, which does not fit 16 GB, and the layers on the CPU cost far more than they do for the A4B (expectation, not a measurement). The gate, in order, each step recorded in test-results.md: (1) get a build Ollama can run (the library tag if there is one, else a Q4_K_M GGUF from Hugging Face as `hf.co/...`; the download is the owner's go, a long one); (2) `ollama show --verbose` (architecture, parameters, experts, quantization); (3) one short real request, cold and then warm; (4) the CPU/GPU split from `ollama ps`, free VRAM, container CPU and memory, tokens per second, and whether it stays inside the machine caps. If it does not load, or its tokens per second is below a floor the owner sets before the run, or it cannot stay inside the caps, it is recorded as "does not fit this machine" with the numbers and takes no part in 77.5; if it passes, it joins the same set as arms A and B.
+- [ ] 77.1b (A76) The QAT builds, measured for performance and accuracy like the others: `google/gemma-4-12B-it-qat-q4_0-gguf`, `google/gemma-4-26B-A4B-it-qat-q4_0-gguf` and `google/gemma-4-31B-it-qat-q4_0-gguf`, pulled as `hf.co/google/<name>` (each download is a long one, started with the owner's go, onto the shared model store; the 31B one only after its fit gate in 77.1a). Each is paired with its library build (the Q4_K_M of arms A, B and C) on the same set, so the result per size reads "same weights size class, plain 4-bit against quantization-aware 4-bit": accuracy per category, tokens per second, and the size on the card (a q4_0 file differs in size from Q4_K_M, so the fit is re-read from `ollama ps`, never assumed). Checks before a QAT arm counts: `ollama show --verbose` (architecture, quantization, experts), that Ollama's template and stop tokens for an `hf.co` pull match the library build's (a wrong chat template is the usual cause of a QAT build scoring badly, and is fixed before it is scored, not scored), and the `-assistant` drafter question: Ollama's library builds carry an MTP drafter (`--spec-type draft-mtp`) and an `hf.co` GGUF may not, so a speed gap can be the drafter and not the quantization; both are reported separately.
+- [ ] 77.2 The measurement set, model-independent: the real situations the courses produce (the Fire Field course, then the Phase 62 courses), each stored with its situation text and the trainer's verdict (approve, correct to X, reject) with the merc-mud source reference; plus the fight-safety situations (Phase 33), the ticket-or-guess situations (an unclear case should escalate), and the output-format situations (valid JSON, a known command). The set is split once, up front: a lesson split (used as guidance in 77.5) and a held-out split (only ever scored), never mixed.
+- [ ] 77.3 The harness: replays the set against one model at a time through the same endpoint, prompt builders and options Copilot uses, and records per call the wall time, Ollama's own timings (`load_duration`, `prompt_eval_count`, `eval_count`, `eval_duration`: tokens per second) and the answer. The cold load is recorded apart and never counted in latency; the first call of each arm is discarded as warm-up. If the real prompts are not reachable from a script, the smallest injectable seam is described and the owner asked before production code changes.
+- [ ] 77.4 Machine headroom per arm, measured during the run: `ollama ps` (size and the CPU/GPU split), `nvidia-smi` free VRAM, container CPU and memory (`docker stats`), the host's free memory, and the owner's one-line verdict on desktop smoothness while it ran.
+- [ ] 77.5 Accuracy, scored mechanically and reported per category with the counts (never one headline number, which hides where a model fails): format validity, agreement with the trainer's verdict, forbidden or invented commands (the fight gate makes some of these impossible by code: reported as such), ticket-when-unsure against guessing. Then the projection test: the 12b is run again on the held-out split with guidance added from the lesson split (the trainer's lessons, sphere facts, the expert lookups, few-shot cases), and each gap that remains is classified: closed by code or a guard, closed by context or lessons (measured), or not closed at this size.
+- [ ] 77.6 The answer, written to `docs/copilot/models.md` ("Choosing the model") and test-results.md: a table of speed, headroom and accuracy per category for the arms, the projection of what the 12b can and cannot be taught with the evidence for each gap, the cost of keeping the larger model, and a recommendation. The default is the owner's decision (AskUserQuestion), recorded in an amendment. Fine-tuning is not part of this phase; if the projection says it would be needed, that is a proposal, not work (no GPU training without the owner's go).
+- [ ] 77.7 Tests: the harness's scoring and the split are pure and get unit tests (a verdict matches, a near miss, a malformed answer, a held-out item never appears in the lesson split, the cold load excluded from latency); the model runs themselves are the measurement.
+
+Edge cases
+- E77a A run that mixes two models (16 GB holds one): the harness checks `ollama ps` before and after and refuses a result if another model was loaded.
+- E77b A prompt that fits one model's context and not the other's: the same context length is set for both and truncation is counted as a failure of the item, not silently trimmed.
+- E77c Thinking tokens inflate latency and can empty the visible answer: recorded per arm, an empty answer is scored as invalid.
+- E77d A lesson that leaks into the held-out split makes the projection look better than it is: the split is made once, by a stored seed, and tested.
+- E77e A timeout on a slow arm (`COPILOT_MODEL_TIMEOUT_MS` 180 s) counts as a failure with the time recorded, and is never retried into a pass.
+
+Sign-off
+- [ ] 77.S Exit gate verified and recorded in test-results.md (<date>): the unit tests and coverage of the harness files, lint, the doc-impact check at 0 unresolved, the measurement tables present for every arm. deferred: the model runs wait for the owner's go and the courses of Phase 62.
+
+State on exit: a recorded comparison and projection; the default model decision is the owner's.
+
+### [x] Phase 78 — What the live check found: whoisic on the Simulacrum, no rejected suggestion again, no open door offered to open  (A81)
+Goal:        the three defects of the 2026-12-11 live session cannot recur.
+Depends on:  Phases 68, 69
+
+Work
+- [x] 78.1 The engine (`C:/Projects/merc-mud/2.4/src`): `whoisic <name>` with the DSL's block layout (header, rule, appearance, rule, Profession/Age/Sex, rule, description), from the DSL logs; `description` already exists. Build, deploy on the Simulacrum, live check.
+- [x] 78.2 Copilot (`apps/copilot-server`): a suggestion the player (or trainer) rejected or corrected is not offered again in the same situation for a cooldown; the prompt names what was rejected here; a model that repeats it gets one repair try, then no suggestion.
+- [x] 78.3 Copilot: on the Simulacrum, hint commands that open a listed exit are dropped (the engine leaves closed exits out of the list, so a listed one is open).
+- [x] 78.4 Tests, docs.
+- [x] 78.5 (A82) `characters/whoisicWatcher.ts`: the prompt-line pattern also matches the Simulacrum prompt, which shows no maximums.
+- [x] 78.6 (A82) `models/ollama.ts`: thinking off and the answer capped at 1,024 tokens.
+
+Sign-off
+- [x] 78.S Exit gate verified and recorded in test-results.md (2026-12-12).
+
+State on exit: the live loop of `open e` cannot happen again.
+
+### [x] Phase 79 — Grading room hints against reality: the corpus and the score  (A81; owner 2026-12-12)
+Goal:        every hint list can be graded against what the logs show actually happened in that real room.
+Depends on:  nothing (offline; DSL logs only, no live DSL check)
+
+Work
+- [x] 79.1 Read what exists and reuse it: `RoomProbeMiner` and `room-probes.json` (tried verbs and outcomes per room), `rooms.json` (real titles, descriptions, object lines, exits), `docs/userscripts/room-hints/evaluate.mjs` (description-only recall). Record what each does and does not measure.
+- [x] 79.2 The corpus: real rooms with their variants and, per room, each command tried with its outcome (answered, blank object, rejected, not a container, reaction, social) and the commands that found something hidden. Split by time: the hints are built from the older logs and graded against the newer ones, so history cannot grade itself.
+- [x] 79.3 The score, for the list exactly as each surface gets it (the `hint` alias; Copilot's 6-command cap): precision (share of hinted commands the game answered), rejected share, never-tried share, recall of the commands that did something, rank of the first useful one, and the empty-answer rate. Broken down by source of the hint (noun, exit, history, social) and by room kind.
+- [x] 79.4 A report with the baseline numbers and the worst rooms, with real examples (player names removed). Tests of the grader on fixtures.
+
+Sign-off
+- [x] 79.S Exit gate verified and recorded in test-results.md (2026-12-12).
+
+State on exit: a baseline number for how good the hints are, and why.
+
+### [x] Phase 80 — Room hints: failure analysis and the remediation list  (A81)
+Goal:        the causes of bad hints are ranked by how much of the score they cost, and the owner has chosen what to change.
+Depends on:  Phase 79
+
+Work
+- [x] 80.1 Sample the graded failures and classify them (for example: exit commands with no door; nouns that are never objects; the wrong verb for a kind; good commands cut by the cap; history from another room with the same title; missed hidden objects).
+- [x] 80.2 For each cause: rooms affected, score cost, the proposed fix, and whether it needs a lexicon change, an evidence rule, a ranking change or new log mining.
+- [x] 80.3 The owner picks which fixes to build (AskUserQuestion).
+
+Sign-off
+- [x] 80.S Recorded in test-results.md (2026-12-12).
+
+State on exit: an agreed remediation list.
+
+### [x] Phase 81 — Room hints: build the fixes and re-grade  (A81)
+Goal:        the chosen fixes raise the score on the held-out rooms without losing commands that worked.
+Depends on:  Phase 80
+
+Work
+- [x] 81.1 `Server.Dsl/AgentApi/RoomHints.cs` (and the miner when needed): the chosen fixes, one at a time, each re-graded and kept only if the held-out score improves. (The two defect fixes moved no score and were kept as corrections.)
+- [x] 81.2 Tests (xUnit), `evaluate.mjs` or the grader as the regression check, deploy with `Server/deploy-local.ps1`, live check.
+- [x] 81.3 Docs: the measured before and after.
+
+Sign-off
+- [x] 81.S Exit gate verified and recorded in test-results.md (2026-12-12).
+
+State on exit: measurably better hints.
+
+### [x] Phase 82 — Copilot uses only hints it can trust  (A81)
+Goal:        a hint reaches the model only with its evidence, ranked by the Phase 79 score, and never from the other world without saying so.
+Depends on:  Phases 79, 81
+
+Work
+- [x] 82.1 Each hint in the prompt says why (answered here before, or a guess from a noun); guesses are fewer and after evidence.
+- [x] 82.2 Which hints the Simulacrum may use: the DSL-log findings keyed by room title are DSL knowledge; for a mirrored room they are marked as DSL evidence, elsewhere they are not used. Owner decision if the split is not clear.
+- [x] 82.3 Tests, a visible Simulacrum run comparing suggestions before and after, docs.
+
+Sign-off
+- [x] 82.S Exit gate verified and recorded in test-results.md (2026-12-12).
+
+State on exit: hints in Copilot's prompt are evidence-backed.
+
+### [x] Phase 83 — The lookups send the model real facts  (A83)
+Goal:        every fact line the model gets names a real thing with the fields that decide something, and an answer that found nothing is no fact.
+Depends on:  Phase 82
+Workflow:    D21
+
+Work
+- [x] 83.1 `apps/copilot-server/src/suggest/lookup.ts`: read each endpoint's own list (`areas`, `creatures`), never "the first array in the reply" (which is `flagLegend`); build each fact from chosen fields, never a cut JSON string; a creature counts only when it is recorded in a room of exactly this name.
+- [x] 83.2 `suggest/simulacrumLookup.ts`: the same rule for the Builder's facts: nothing is cut in the middle of a field.
+- [x] 83.3 Tests with the real reply shapes (`flagLegend` first, `matched: 0`, a long creature record), and the neighbour sphere is asked when nothing matched.
+- [x] 83.4 API check: the two endpoints of the local site, and the fact lines built from their replies.
+- [x] 83.5 Docs and indexes.
+
+Sign-off
+- [x] 83.S Exit gate verified and recorded in test-results.md (2026-12-12).
+
+State on exit: facts are correct or absent.
+
+### [x] Phase 84 — The model's own suggestions have a score  (A83)
+Goal:        the whole suggestion pipeline is run on recorded situations against the local model and scored mechanically, so each later change is measured.
+Depends on:  Phase 83
+Workflow:    none (measurement)
+
+Work
+- [x] 84.1 `apps/copilot-server/src/bench/scenarios.ts`: Simulacrum situations in the game's own screen format, each with the commands that are right and the ones that are plainly wrong, and the merc-mud source reference; split into a working half and a held-out half before any prompt change.
+- [x] 84.2 `bench/score.ts`: verdicts good, invalid (not a command of the game), wrong (on the scenario's list), other, none.
+- [x] 84.3 `bench/run.ts` and the script `bench:suggest`: the real router, prompt builder and producer against the local model, one printed line per situation, results written to a file.
+- [x] 84.4 Tests for the scorer, the runner (with the fake model) and the split.
+- [x] 84.5 The baseline, measured with `gemma4:12b` and recorded in test-results.md.
+- [x] 84.6 Docs and indexes.
+
+Edge cases
+- E84a The scenarios and the prompt have the same author, so the score shows direction, not real-play accuracy: said wherever the number is quoted; no scenario room name or screen line may appear in the knowledge text (tested).
+- E84b The score must not be improved by the checker it measures: the scorer shares no rule with Phase 86's check.
+
+Sign-off
+- [x] 84.S Exit gate verified and recorded in test-results.md (2026-12-12).
+
+State on exit: a number for today's pipeline. Phase 77 reuses the harness.
+
+### [x] Phase 85 — The model is told the goal, what was just sent and how the game works  (A83)
+Goal:        the prompt carries a goal, the commands the player sent since logging in, the command list with its syntax and a short account of how this game works.
+Depends on:  Phase 84
+Workflow:    D21
+
+Work
+- [x] 85.1 `suggest/situation.ts`: `sent`, the last commands typed since login whose verb is a command of the game (so a password can never enter).
+- [x] 85.2 `suggest/knowledge.ts`: the goal per mode, the commands with syntax (from merc-mud `src/interp.c` `cmd_table`) and the primer.
+- [x] 85.3 `suggest/prompt.ts`: both go into the watcher prompt.
+- [x] 85.4 Tests, including that text typed before login never reaches the prompt.
+- [x] 85.5 Re-score against the Phase 84 baseline; keep only what does not lower it.
+- [x] 85.6 Docs and indexes.
+
+Sign-off
+- [x] 85.S Exit gate verified and recorded in test-results.md (2026-12-12).
+
+State on exit: the model knows what it is for.
+
+### [x] Phase 86 — A suggestion that cannot work is not shown  (A83)
+Goal:        code refuses a command that the game or the screen already rules out, tells the model why once, and shows nothing if it repeats itself.
+Depends on:  Phase 85
+Workflow:    D21
+
+Work
+- [x] 86.1 `suggest/check.ts`: not a command of the game (Simulacrum only); opening a listed exit (Simulacrum only); walking where no exit is listed (amended: see A84); looking at a room just shown; looking at something the text never names; repeating the information command just sent.
+- [x] 86.2 `suggest/producer.ts`: a refused answer goes back once through the repair prompt, then is held with the reason.
+- [x] 86.3 Tests: each rule refuses and lets through; the fight gate and the urgent flee are unchanged.
+- [x] 86.4 Re-score, and one visible Simulacrum run.
+- [x] 86.5 Docs and indexes.
+
+Edge cases
+- E86a A custom command or social on the DSL is unknown to this list: the command and exit rules apply on the Simulacrum only.
+- E86b A noun that only a hint names (answered here before) is allowed.
+
+Sign-off
+- [x] 86.S Exit gate verified and recorded in test-results.md (2026-12-12).
+
+State on exit: the mistakes seen in the first sessions cannot be shown.
+
+### [x] Phase 87 — Facts from the sources the experts read, chosen by the situation  (A83)
+Goal:        code picks what to look up from what is on the screen (a creature, a shop, a room) and puts the answer in the prompt, on both worlds.
+Depends on:  Phase 86
+Workflow:    D21
+
+Work
+- [x] 87.1 The Builder settings reach copilot-server on this stack (compose pass-through, the key from a git-ignored file), so the Simulacrum has facts and mirrored rooms are recognised.
+- [x] 87.2 The lookups chosen by situation: the creatures named on the screen (level first), the shop's stock in a shop (amended: see A85), the room's record; sources are those the archive-mcp experts read (`rooms`, `bestiary`, `interaction`).
+- [x] 87.3 Tests, re-score, one visible Simulacrum run.
+- [x] 87.4 Docs and indexes.
+
+Sign-off
+- [x] 87.S Exit gate verified and recorded in test-results.md (2026-12-12).
+
+State on exit: the prompt holds what is known about what is in front of the character.
 
 ## Risks and rollback
 
@@ -1622,6 +2285,305 @@ Original: the plan predates the Work / Sign-off box format, so outstanding work 
 - **Skills:** `copilot-train` and `copilot-teach` are unchanged since 2026-11-12 (committed in 4dccb9b8); no change to either is needed. The planning skills moved to the box format and the doc-impact check, which is why this amendment exists.
 - **Plan sign-off block added** at the end; the item stays `active`.
 
+### A62 — How Phase 31's two heavier boxes were met (2026-12-10)
+Original: 31.5 lists a showcase of the Copilot window "open with input behind, review, correction, settings"; 31.6 asks for one end-to-end pass through every service ending at the three map surfaces.
+- **31.5:** the window over a connected game, header and minimum size already existed (Phases 12 and 13); added the review cards, the correction with its why, the focus row in Training and AI agent (the confirmation and the chosen state) and the settings tab (`showcase_28` to `showcase_32`, `playwright/copilot-showcase-31.mjs`, looked at). The files were renamed to unique `showcase_NN_<name>`. The help text photo waits for a rebuilt game-client: new box 39.15.
+- **31.6:** not one hand-run pass through live services (that would write to the owner's ledger). The server side is one in-process test over real HTTP and scratch files, `apps/copilot-server/src/bootstrap.endToEnd.test.ts`: walk in the game log, suggestion, correction with a why and its proposed lesson, ticket, scrubbed bundle, finding, the owner's acceptance, the training counts, and the candidate map from the same walk. The map half (audited slice, C# API, the surfaces) rests on the publisher, API, renderer and surface tests that ran green (core 820, C# 1645, game-client 5934, phone 4069) plus a live call to the local site: `GET /api/world-map/index` answered 200 with the audited map (8 continents, 392 areas, 24,384 rooms).
+- Approved by: within the user's instruction to run Phase 31; no behaviour or contract changed.
+
+### A61 — Session priming and model warm-up (built 2026-11-14, recorded 2026-12-10)
+Original: Phase 8 (tailer) and Phase 24b (the switch pauses learning, and resuming moves every file to its end) assume nothing before a switch-on needs to be known. Phase 10 loads a model on first use.
+- **Found live 2026-11-14:** switching Copilot on in the middle of a game connection moved every file to its end, so the server never saw the `connect` record or the `login_data` GMCP: \`/state\` said not connected, \`/characters\` was empty, nothing was suggested while the window said online.
+- **What exists:** \`apps/copilot-server/src/tail/primer.ts\` (\`SessionScan\`) and \`Tailer.primeSession()\` deliver, on every resume, ONLY the newest connect or close record and, after a connect, the latest login, room and vitals; no game text or command from before the switch is learned (A33's privacy rule holds). It stops at a game-server start-up record and at a byte limit. The model is loaded when the server starts and at every switch-on (\`warm\` on the Ollama client, retried while the model server is unreachable: \`bootstrap.ts\`, option \`warmRetryMs\`), and the dev compose defaults are the gemma4:26b model and the archive on :5000. Documented in \`docs/copilot/log-pipeline.md\` and \`docs/copilot/models.md\`; tests in \`primer.test.ts\`, \`bootstrap.toggle.test.ts\` and the tailer tests (all in the 1084 of 2026-12-10).
+- No new classifier proposed. Known gap: the default retry delay (\`?? 10_000\` in \`bootstrap.ts\`) is never taken in the tests because every test passes \`warmRetryMs\`; recorded in test-results.md, not refactored.
+
+### A63 — A repeatable training course for Fire Field (2026-12-10; asked for by the owner when giving the go for Phase 36)
+Original: 36.2 asks for sessions "until each focus area has entries in the session log"; the pilot only answers whatever Copilot happens to suggest, so a session cannot be repeated and two sessions cannot be compared.
+- **Added** (owner's request: "Utilize Fyre Field ... a training course for repeatable basics, regression testing ... challenges to help evolve copilot"): Fire Field is `firefield.are` (merc-mud, levels 1 to 14, rooms 20000 to 20015, not linked to the rest of the world, so the test character already standing there is used). A course is data (`.claude/skills/copilot-train/course/fire-field.json`, 13 lessons in tiers basics, regression, challenge, probe), run by `pilot.mjs --course`: the pilot walks the character to each lesson's room over the area's own exits (`lib/firefield.mjs`), types only safe staging commands (`isSafeStage`: movement and looking, never an attack, `recall` or `quit`), waits for the next suggestion, judges it by command sets (pass, fail, off, silent, stuck; `lib/course.mjs`), and hands it to Claude with the lesson and the source rule on it. Claude answers as in any session (the answer is what teaches); the verdicts are saved per run, compared with the previous run (regressions, fixes), and a challenge that passes three runs in a row is reported as ready to become a regression lesson. New challenges are added to the file with a `changelog` line as Copilot improves.
+- **New boxes:** 36.6 course code and file with tests (done, `train.test.mjs` 16 of 16); 36.7 first live run of the course (see test-results.md); 36.8 docs (`docs/copilot/claude-training.md`, "The course").
+- Wider impact: none outside the skill folder; the trainer's ledger and the owner's are unchanged; no production file is touched.
+- Approved by: the user's instruction to begin Phase 36 on 2026-12-10.
+
+### A64 — Training scenarios drawn from real play, built through the MUD Builder (2026-12-10; the owner's direction during the first live run)
+Original: A63 trains on the one existing area, Fire Field, with 13 hand-picked lessons. The first live run also showed the other limit: a fixed area cannot stage what a human does in a day of play.
+- **Direction (owner, 2026-12-10, four messages):** (1) training stays on the Simulacrum, not the DSL, for now; (2) review the game logs of the last few days and contrive scenarios for leveling, exploring, questing, fighting, using skills and spells, healing, eating, drinking and more, with the goal that Copilot plays the way a human does, can coach a human who is not skilled at the game, and can explore new areas and discover or identify things that are not otherwise known; (3) new areas, mobs, items and so on may be created in the Simulacrum as training courses, and must be created **through the MUD Builder**, never by raw C or hand edits, so that the builder is exercised too; (4) when a scenario cannot be recreated, expand **both toolsets, Copilot's and the builder's**, and touch the Simulacrum's C code only minimally, for tooling the builder drives; the builder carries the significant logic; (5) the plan may be updated for the training definitions (this amendment).
+- **What the log review showed** (`game-server` logs 2026-12-06 to 2026-12-10, 11,057 player inputs, counted only, no text kept): movement about 40 percent; self-buff and utility casting (`c <spell> self`, `create food`, `imbue`, `sanctuary`, `bless`, `giant strength`, `armor`, `shield`, `detect magic`, `invis`); `get`, `eat`, `drink` in a loop (food and drink are a routine, not an emergency); `flee`, `scan`, `open <dir>`, `recall`, `enter` (portals), `charge`, `kick`, `trip`; `wear`, `wield`, `remove`, `worth`, `sac`, `train`; the quest chain `pq request find` then `pq complete` (DSL only); rest and sleep (`sl cot`, `st`). The Simulacrum engine has all of these except the DSL quest command; its closest equivalent is a builder mob script (`speech`, `give`, `oload`), so questing is built with scripts, not C.
+- **Added, in the order they depend on each other:**
+  - the scenario catalogue (`docs/copilot/training-scenarios.md`): each human behaviour above, the area and lesson that stages it, the merc-mud source that rules it, and its goal (`play`: do it as a human does; `coach`: advise a beginner; `explore`: find and identify what is unknown);
+  - the course loader generalised from Fire Field to any area file (`lib/firefield.mjs` becomes an area reader that takes the file), so a course may span several areas;
+  - a builder client for the skill (`lib/builder.mjs`) that calls the builder's own API with the test account's `mud-builder-server` key, never the master key and never an edit of an `.are` file by hand; a training area is a `course/areas/<name>.json` recipe that the client replays through the builder (new area, rooms and exits, mobs, objects, resets, shops, scripts), then hot reload, or copyover once for a new file;
+  - a first training area ("Academy": food and drink, a fountain, a healer, a shop, a locked door and a key, a graded ladder of mobs from trivial to too strong, a fetch quest by script, an unexplored wing with unnamed items) and its lessons, each with an expected-command judgement as in A63.
+- **Gap rule (binding):** a scenario that the builder cannot express is not worked around in C. It is recorded as a gap in test-results.md and answered in this order: extend the builder (its server, its client, `services/merc-area`) or Copilot's tools; only if the engine itself must change, the smallest C change that adds a hook the builder then drives; each such change gets its own amendment, box, test and doc update, and the owner is told before it is built.
+- **New boxes** (Phase 36): 36.9 scenario catalogue from the log review; 36.10 builder access for the test account (API key through the real account flow; the `builder` tier is granted by the owner or an admin, never by me); 36.11 `lib/builder.mjs` and the Academy recipe with tests; 36.12 Academy lessons added to the course and run; 36.13 each gap found, as its own box when it arises. 36.4 still holds for fixes to Copilot.
+- Wider impact: the Simulacrum world files change, but only through the builder's API and its audit trail (every write is recorded there); nothing in the DSL world, no production file. A new area file needs one copyover to enter the running world (builder README, "Creating a new area file"): connected players keep their sessions, but it is the owner's world, so I say when I do it.
+- Approved by: the user's messages of 2026-12-10 (scenarios from logs, builder-made areas, minimal C, plan updates allowed).
+
+### A65 — From single suggestions to goals: the skill ladder Copilot is trained up (2026-12-10; the owner's direction after A64)
+Original: Copilot answers one situation with one command. The owner's aim (2026-12-10) goes further: say "Go collect {thing}", "Go do {something}", or give a sequence to run on a loop, for example *collect items 1, 2, 3, then kill targets 1, 2, 3, then complete a quest, then rest for {time}, and repeat*, with Copilot using the tools and services the project already has (the DSL map as the model of how a world is established, the route service for navigation, the quest proposal for questing, the C# agent endpoints and the game client for data and action) so that it acts as an operator, or as a copilot beside one who is playing.
+- **What exists today (read 2026-12-10):** one-command suggestions with approve, correct and reject, and rule-gated auto-approval (docs/copilot/trust-and-approval.md: "Copilot only suggests commands"); the route service, the walker and the map window of the completed goal-route plan (`.ai-plans-completed/2026-12-05_goal-route-navigation-on-the-map`, Phases 1 to 14: findRoute, destination, Walk, Taskmaster guidance); the Autopilot engine (`apps/game-client/src/features/autoleveling/`: stepwise execution, rest and buff cycles, emergency stop); the knowledge spheres and archive experts; the map-to-Builder export that carries an audited map into the Simulacrum (docs/shattered-maps/builder-export.md). **What does not exist:** a goal, a step list or a loop as something Copilot can hold, propose, run or be corrected on; the quest tool (still a proposal, `.ai-plans/proposed/2026-12-06_quest-tool-built-on-map-routing-and-autopilot`); a data source for the Simulacrum's items, mobs and shops that Copilot's tools can ask (the C# endpoints and the archive serve the DSL only; the Builder's read API is the Simulacrum's equivalent).
+- **Training definitions added (this amendment, no product code):** a skill ladder, each rung trained in isolation first with its own course and a done-check the pilot can read from the screen, then chained. The ladder, the done-checks and how each rung uses the tools are in `docs/copilot/training-scenarios.md`, "From skills to goals". Rungs: L0 perceive (room, exits, vitals, inventory); L1 atoms: GO (to a room or landmark by the route service), GET (an item, a number of them), KILL (a target, a number, with the fight-safety rules), QUEST (hear, fetch, hand in), REST (for a time or until restored), SUSTAIN (eat, drink, buff, heal), SHOP (buy, sell); L2 sequences (atoms in order with a done-check between); L3 loops (repeat a sequence, with the interruptions a day of play brings: low health, a taken item, a missing target, a respawn wait, a stop); L4 operator (turn "go collect {thing}" into steps with the tools: which expert says where the thing is, which route reaches it); L5 support (beside a human operator: explain, suggest the next step, take over a boring stretch on request).
+- **New boxes:** 36.14 the skill ladder written (done with this amendment); 36.15 atom courses in isolation on the Simulacrum (GET, KILL, QUEST, REST, SUSTAIN, SHOP; built through the Builder under A64), run with the visible pilot; 36.16 sequence and loop courses and the operator rung. deferred (36.16): they need a way to hand Copilot a goal and have it hold a step list, which is product work the owner decides (see the question put to the owner on 2026-12-10); until then the atoms are trained as single suggestions, which is also what a goal runner will call.
+- **Gaps added to the A64 list:** G4 no Simulacrum knowledge source for Copilot's tools (items, mobs, shops, where things are): the Builder's read API (`/api/areas`, `/api/areas/:file`) is the candidate, behind a new expert in the archive tooling or a sandbox reader in copilot-server; G5 the Simulacrum's map for the router: the audited-map export runs DSL to Simulacrum, and the reverse (the sandbox graph into the route service) is what the `sandbox` world layer already models (docs/shattered-maps/worlds.md) and must be checked for the Academy and Fire Field before a GO lesson relies on it.
+- Wider impact: none on code. The goal runner, the quest tool and any new expert are separate work items that this ladder tells what to build and how to measure it.
+- Approved by: the user's message of 2026-12-10 (training stages for isolation, then cumulative goals; the plan may be updated for training definitions).
+
+### A66 — Goals: Copilot holds a step list, proposes it step by step, and later runs trained goals (2026-12-10; decided by the owner)
+Original: the plan ends at one suggestion per situation (A65 recorded the gap). The owner asked for "Go collect {thing}", "Go do {something}" and a sequence on a loop, with Copilot using the project's tools and services as an operator or as an operator's copilot.
+- **Decisions (owner, 2026-12-10, AskUserQuestion):** (1) the product work lives **in this plan** as new phases (48 to 54), not in a new work item; (2) execution **starts with proposals and grows into a runner**: Phases 48 to 52 make Copilot hold a goal and propose each step under today's gates (approve, correct, reject; the auto-approval rules; the hard floor of `FLOOR_KINDS` that no goal can lift); Phase 53 adds a client-side runner for goals whose steps the training has proven.
+- **Design in one picture:**
+
+```mermaid
+flowchart LR
+  OWNER["Owner: a goal as a form or a short text"] --> GOAL["Goal: steps, loop, stop rules (copilot-core)"]
+  GOAL --> RUN["Goal runner in copilot-server: current step, progress from the feed"]
+  RUN --> PROP["Next step becomes a Suggestion tagged goalId and step"]
+  PROP --> GATE["Existing gates: approve or correct or reject, auto rules, FLOOR_KINDS, fight gate, stale feed"]
+  GATE --> GAME["Command sent by the client"]
+  GAME --> FEED["Log feed"]
+  FEED --> RUN
+  RUN -->|"where is it, which way"| TOOLS["Tools: route service, archive experts and C# agent endpoints, the Builder read API for the Simulacrum"]
+```
+
+- **Steps, loops and done-checks** are the ladder of A65 (GO, GET, KILL, QUEST, REST, SUSTAIN, SHOP) made into types with a pure done-check each, so the pilot and the runner judge a step the same way. A loop has a count, an "until" condition, or runs until stopped, and always has a cap and a per-step timeout.
+- **Edge cases of this work (each is proved in the phase named):** EG1 a goal with no steps or an unknown step kind is refused (48). EG2 a loop never runs unbounded: a default cap and a per-step timeout apply (48, 49). EG3 a step that makes no progress for its timeout pauses the goal and asks, never continues silently (49). EG4 a fight takes over: the fight gate runs, the goal waits, and health below the step's floor inserts a REST and then resumes the same step (49). EG5 a GET whose item is already in the inventory is done at once (48). EG6 a missing target or a taken item is reported and handled as the step says (skip, wait or stop), never guessed around (49). EG7 a goal is bound to one character and one world: a connection change or a world switch pauses it and it never carries over (49). EG8 `spend-or-lose`, `speak`, `irreversible` and `pk` stay the owner's: a SHOP step always asks, whatever the goal or the rules say (49). EG9 a server restart leaves a goal paused, never running (49). EG10 in the Training focus every step asks; in the AI agent focus only an owner-enabled rule lets a step go (49, 51). EG11 a stale feed makes no proposals (49). EG12 when no tool can say where a thing is (no expert, no Builder data) the runner says so and asks for a place, never guesses (50). EG13 a text goal that cannot be parsed unambiguously is shown back as a form to confirm, never run as guessed (48, 51).
+- **Standards:** docs/standards/typescript.md for the TypeScript packages; the existing edge-case catalog files this plan already applies stay in force. **Not touched:** the Autopilot engine's own behaviour, the DSL game, any production file.
+- **New phases:** 48 the goal model; 49 the goal runner in copilot-server (proposals); 50 the knowledge tools a step uses; 51 the goal panel in the game client; 52 goal training (sequence, loop and operator courses, run with the pilot); 53 the client-side runner for trained goals; 54 final checks, documentation and showcase. Box 36.16 (sequence, loop, operator courses) is owned by Phase 52.
+- Approved by: the user's answers of 2026-12-10 (new phases in this plan; proposals first, a runner later).
+
+### A67 — Navigation and new-area discovery: a mirror of the DSL's Arkane in the Simulacrum, and a Moonstone scenario (2026-12-10; owner request)
+Original: Phases 20 to 29 give Copilot a world memory (what it walked), a route service over the audited DSL map and a Simulacrum map from the area files; Phase 36 trains it on Fire Field and the Academy. Nothing yet tests whether Copilot can navigate a mapped continent to a quest target, notice that it stands at the edge of an area nobody has mapped, explore it safely and propose what it found, or work out a path from the operator's own logs and confirm it. The owner (2026-12-10) asked for a test scenario for exactly this, with tooling built now where Copilot falls short.
+- **What was checked in the code and logs before planning (2026-12-10):**
+  - The "Moonstone area" is **The Lesser Impact**: the Royal Taskmaster of Verminasia's quest of 2026-12-11 02:02 UTC (the evening of 2026-12-10 local) says "Look in the general vicinity of The Lesser Impact for In the Shadow of the Moonshard!" (`server.log-2026-12-11.jsonl`, the item is the King's sceptre; two quests earlier that day named Gahboom Hill and Glonnoil Fjord). Its rooms are not in the published map (391 areas, 24,358 rooms, `versionId 9f932136ab4d0122`: none of the six room titles below is in any of the 391 area files and no area is called Lesser Impact or Moonshard) but they are in the main rooms database `Server/Data/rooms.json` (2,409 captured rooms): Approaching the Devastation, Skirting the Devastation, Amidst the Ruin, Before the Moonshard, In the Shadow of the Moonshard, Within the Moonshard (first seen 2026-07-19 to 2026-08-03, last 2026-12-07). 38 game-server log files of 2026 (the text and jsonl copies together) mention "Lesser Impact", the nearest days being 2026-12-07, 12-09 and 12-10.
+  - The quest giver is "The Royal Taskmaster of Verminasia" in the room "Room of Holy Ceremony" of Verminasia (`az-a185`). The DSL asks with a quest request, answers "Thank you, brave <name>!", "You have asked to find a lost item.", "Vile thieves have stolen <item> from the royal treasury!", "My court wizardess, with her magic mirror, has pinpointed its location.", "Look in the general vicinity of <area> for <room>!", "You have <n> hours to complete this quest.", "May the gods go with you!", and on hand-in "Congratulations on completing the quest!", "As a reward, I am granting you <n> quest points, and <n> gold."
+  - "Arkania" is the published continent **Arkane** (`az-c411`): 88 areas, 5,290 rooms, including Verminasia (221 rooms), Fort Ironclad (209) and Gahboom Hill; the manifest has 8 continents.
+  - The `exit` command of the DSL names where each exit leads: `To the northwest is The Top of the Tower.` (log of 2026-12-05). The logs also show `dig` (114 times) and `drop 1 silver` / `drop 2000 silver` as markers; `drop` of coins is a `spend-or-lose` action under the existing hard floor.
+  - The pattern to follow for the submission: the Contribute feature (`docs/game/contribute.md`): the client POSTs to `Server.Web.Public/Controllers/ContributeController.cs` (`identify`, `creaturelore`), the row is stored `pending`, and the ad-hoc job `Server.Jobs/Adhoc/ProcessIdentifyJob.cs` shows each row and approves or rejects it at a console prompt, writing a contribution file and notifying the server to reload.
+  - What exists for discovery today: Copilot's world memory (`apps/copilot-server/src/world/`, a candidate layer of walked rooms with link evidence), the replay of years of game-server logs into a walked layer (`replay.ts`, one world at a time), the player's own layer with "add this room" (`features/worldmap/mine/`), learned links and room variants in the position service, the route service. What does **not** exist: a detector for "this is the edge of an unmapped area", an explorer that chooses what to walk next, a loop guard, a submission to the C# site for a map finding, a visual mark for a room Copilot only guessed, a way to publish the Simulacrum's map with an area withheld, or a mirror of the DSL's continent in the Simulacrum. Whether Copilot's current suggestions cope with an unmapped room has not been run; this amendment makes the first measurement Phase 62.
+- **The scenario in one picture:**
+
+```mermaid
+flowchart TD
+  M["Mirror of Arkane in the Simulacrum (Builder: 88 area files, one copyover)"] --> T["Start at the Royal Taskmaster of Verminasia"]
+  T --> Q["Quest: look near The Lesser Impact for In the Shadow of the Moonshard"]
+  Q --> R["Route service: sandbox layer (mirror) up to the edge of the mapped world"]
+  R --> D{"Phase 57 detector: is this room, or the exit it came by, in the map?"}
+  D -->|"known"| R
+  D -->|"edge or unknown"| X["Phase 58 explorer: nearest unexplored exit, breadcrumbs in a maze"]
+  L["Operator's logs (Phase 61): candidate path, a hypothesis only"] -.->|"case 2: walk it and confirm each step"| X
+  X --> P["Personal layer: rooms marked copilot, drawn hatched (Phase 59)"]
+  P --> S["Phase 60: POST /contribute/mapdiscovery, world stamped from the connection"]
+  S --> J["ProcessMapDiscoveryJob: Claude stands in for the human, approve or reject"]
+  J -->|"approved, Simulacrum"| SB["sandbox layer only, stamped: found in the Simulacrum, verify on the DSL"]
+  J -->|"approved, DSL"| DSL["DSL world map as a new area"]
+  G["Claude as grader: withholds the Lesser Impact, scores the run"] -.-> D
+```
+
+- **Two cases to prove.** (1) *Blind*: no log supports the area; Copilot is at the edge of it, must detect that this is likely new, explore, map, and propose the rooms. (2) *Logs known*: the operator's logs show the area; Copilot derives a path from them, walks it and confirms the findings; a log never satisfies every finding of an area. The Lesser Impact exists in the Simulacrum as an area file the trainer builds from `rooms.json` and the logs (ground truth) and **withholds from the map layer** so that Copilot is honestly blind; the grader gives data back for case 2.
+- **Worlds never mix (the owner's rule, restated):** a submission carries the world of the connection that produced it, stamped by the client; the Simulacrum's mirror has its own room numbers and a private table to the DSL ids that never enters a map file; a Simulacrum finding is accepted into the sandbox layer only, stamped "found in the Simulacrum, to be verified on the DSL"; it becomes DSL data only through a DSL-world submission or the owner's own check on the live game. The Simulacrum may hold test, contrived or stale data, so it never counts as proof.
+- **Gaps:** G1 to G5 of A64 and A65 are closed by Phases 56 (G4, G5), 62 (G2) and 63 (G1, G3); the owner said the gaps are part of this work.
+- **Edge cases of this work (each proved in the phase named):** ED1 a payload, a map file or a table that would mix worlds is refused (55, 56, 60). ED2 a Simulacrum-found room is never promoted to the DSL map and keeps its "verify on the DSL" stamp after approval; the withheld area is reachable by no map link (55, 56, 60). ED3 a title found in two areas is ambiguous, never guessed as new (57). ED4 a maze or loop is detected and stops the exploration after a revisit cap (58). ED5 a rose is only made when mana is above its cost plus a reserve (58). ED6 coin piles named by quantity repeat, so the marker ladder is limited to a few repeated rooms and says so (58). ED7 dropping coins or items is `spend-or-lose` and always asks the owner (58). ED8 a log is a hypothesis: every logged step is confirmed by walking and a disagreement is reported (61). ED9 a room seen once in the logs is low confidence (57, 61). ED10 aggressive mobs in a new area hand over to the fight gate; the explorer never fights on its own (58). ED11 a duplicate submission is refused by its hash (60). ED12 a Copilot-made room is marked `copilot`, never replaces an audited room, and is drawn hatched (59). ED13 a dark room, or one the feed collapsed, produces no finding (57).
+- **Order and the one blocker:** 55 and 56 need the `builder` tier for the test account (box 36.10, still the owner's) only for the live write; 57 to 61 are code and tests that need nothing running. The live runs (62) need the owner's stack and go, and are always in the visible browser, with the owner watching and not taking control.
+- **Phases:** 55 the mirror; 56 close G5 and G4; 57 the detector; 58 the explorer and loop guard; 59 maybe-rooms and the hatched tile; 60 the C# endpoint, client submission and the approval job; 61 case 2 from logs; 62 the courses and the grader (visible); 63 gaps G1 and G3; 64 discovery categories, one question each (the owner's tail-end request); 65 final.
+- Wider impact: the C# repo (`C:\Projects\DSL\Server`: `ContributeController.cs`, a new `ProcessMapDiscoveryJob.cs`, the world-map service for an integrated area) is outside this repo and is deployed with `Server/deploy-local.ps1`; production deploys stay the owner's. `SOURCE_KINDS` gains `copilot` (readers from before refuse the value, so the data is published only after the readers are built).
+- **Second pass, from the real logs (2026-12-10, after Phases 57 to 59; changes how Phase 55 builds the ground truth):**
+  - A replay of 2026-12-06 to 2026-12-11 (`replay:world --world dsl`, a scratch layer, 2,424 rooms) holds 56 rooms of the Lesser Impact set. The entry is **Beneath the Tempest** (mountain; N, E, W, SW), a room in no published area and not in the community map. In the walked layer its exits are N to Southern Foothills, E to Low Mountain Paths, SW to A Wide Roadway and W into the area; the published map's Low Mountain Paths (`az11777`, exits N, E, SW) has no exit west, so **the published map has a gap beside the road**, a `new-exit` case in the owner's first category, not only a missing area.
+  - The way in, as walked: Beneath the Tempest, west to three **Skirting the Devastation** rooms (mountain; E-W, then NW), north to **Approaching the Devastation** (desert; N-S), north into **Amidst the Ruin** (desert; N, E, S, W), from which **In the Shadow of the Moonshard**, **Before the Moonshard** and **Within the Moonshard** (inside; S, U) are reached. The quest target "In the Shadow of the Moonshard" is two rooms of that title.
+  - **Amidst the Ruin is a maze.** The walked layer holds about forty rooms with that title whose exits differ between visits (N, E, S, W, then N, W for the same room), the identity the log can give is ambiguous (the replay counted 1,555 ambiguous views), and the same title repeats. This is the natural test of the loop guard (ED4 to ED6) and the reason a log can never be taken as complete (ED8).
+  - So the Simulacrum's ground truth (`lesserimpact.are`, Phase 55) takes the corridor, titles, descriptions, sectors and the quest target from the logs and rooms database, and a **contrived** 3 by 3 "Amidst the Ruin" maze with fixed exits for the middle (the DSL's shuffles, and one run cannot fix its true graph); the file's header says so. Its door into the mapped world is one added exit pair, Low Mountain Paths west to Beneath the Tempest and back, written by the recipe into the mirrored room, and withheld from the sandbox map layer with the rest.
+  - Real-data check of the detector (Phase 57, in test-results.md): on the walk of the evening of 2026-12-10 it classes every Lesser Impact room `unknown`, flags a **mismatch** where the published "A Wide Roadway" (one room in Fort Ironclad) disagrees with at least two roadway rooms the game shows, and reports the quest area unmapped.
+  - Built so far under A67: Phase 57 (detector, 22 tests), Phase 58 (explorer and loop guard, 18 tests), Phase 59 (maybe rooms, 10 tests, photographed light and dark). Open: 55 and 56 (the live write needs the `builder` tier; the offline generator is next), 60 (C#), 61 to 65.
+- Approved by: the user's message of 2026-12-10 (the scenario, the two cases, the submission job, the maybe-room mark, closing the gaps, the visible browser; the categories are to be asked one by one in Phase 64).
+
+### A68 — The Simulacrum gets its own log folder, and Copilot follows exactly one folder (2026-12-11; owner request)
+
+**Finding (owner):** several test runs hung because Copilot was reading the wrong game logs. **Cause (read this session):** `apps/game-server/src/index.ts` wrote every proxied connection, production and Simulacrum, to one folder (compose `game-server` -> `/repo/apps/game-server/log`), and Copilot's single tailer folded all of it into ONE game state (`bootstrap.ts` pipeline: one open connection, one room, one fight). With the owner's DSL session and the pilot's Simulacrum session both writing, the "current connection" flipped between them. The world memory was already safe (it routes by the connection's own target); the live state was not.
+
+**Decision (owner, as stated):** write the Simulacrum's logs to a different folder so Copilot can tell where to look, and do not touch the DSL log location.
+
+**Built (Phase 66):**
+- game-server: a second `Logger` for the Simulacrum's addresses (`SANDBOX_LOG_TARGETS`, `SANDBOX_JSON_LOG_FILE_PATH`); a connection picks its logger from the target of its FIRST message, before any record is written (pure helpers `parseTargets`, `isSandboxTarget`, `connectTarget` in `services/services-server/src/log-routing.ts`). The production folder keeps its path and format; with the new settings unset nothing changes.
+- compose: new host folder `.../Docker/game-server-simulacrum` mounted into the game-server (read-write) and Copilot (`/logs-simulacrum:ro`); `COPILOT_SANDBOX_LOG_DIR`. DSL repo `.gitignore` gets the folder (the production folder is tracked on purpose; this one is not).
+- copilot-server: a second tailer (own checkpoint file), `logSource.ts` (`dsl` default, `sandbox`), `GET|POST /log-source` (409 when the Simulacrum folder is not configured), `logSource` in `GET /state`, `Pipeline.reset()`. Only the followed folder reads, only while Copilot is on; a switch pauses both, ends the old session in every consumer with a synthetic close record, resets the state, and primes the new folder.
+- pilot: sets `sandbox` before Copilot is switched on (stops with the reason if refused), restores `dsl` in a `finally`.
+
+**Wider impact:** `StateView` gains a field (the client's validator ignores extras); `createLearning`'s callback now calls `applyTail`; any older game-server image keeps writing one folder, so the pilot's refusal path (409) and the empty sandbox folder are visible rather than silent. Gaps the owner must act on: the owner runs the deploy that recreates the containers (2026-12-11); Claude does not recreate game-server (it ends open game connections), only the Simulacrum side and, under the standing yes, copilot-server and game-client.
+
+### A69 — Closing G1 to G3 and the Simulacrum permission model: hunger and thirst with money and a shop, doors and locks, a caster, two player connections, world-aware lookups, an auditing mode and a world-generic route service (2026-12-11; owner request)
+
+**The owner's message (essentials, verbatim in intent):**
+- **Builder access:** the auth service runs locally: create an account for the builder and grant it the proper permissions.
+- **G1 (hunger and thirst cannot be staged, they fall one point per tick):** answer the server's "You are hungry" and "You are thirsty" lines instead. Test a character that has food and drink and one that has not, which means money and a shop, so the character can go and buy.
+- **G2 (the pilot does not walk through doors):** a known door that blocks the path is opened; an open door is walked through without an open attempt; a pass door spell passes basic doors unobstructed and fails on doors that stop it (a magical door). A pick-lock scenario set: a successful pick, a failed pick, a pick-proof door whose failure message is NOT an obvious "cannot be picked", and an NPC standing near the lock that deters picking (a guard would catch the player) as a plain deterrent with no hostility; a mobprog must still be able to detect the attempt.
+- **G3 (no caster test character):** a caster with spells; scenarios for enough mana, not enough mana, lost concentration, a successful cast, invalid targets, a choice among several casting options with different requirements, a spell that needs a focus item (channelled through a magical staff), a spell with prerequisites (a prayer, or a precursor spell that prepares the target; beneficial and aggressive variants). All variants tested.
+- **Permission model:** on a Simulacrum connection Copilot may speak, perform destructive actions, spend money and kill players. Later two test connections act as players (targeting, resistances, immunities and spell effects differ between NPCs and players). The permission never extends to the DSL or any live connection and is actively blocked for non-Simulacrum connections. Copilot training code is never deployed to production: local development tooling only.
+- **Identity:** the lookup tools answer for the DSL or the Simulacrum, and Copilot says clearly and unambiguously which connection it receives from and sends to.
+- **Auditing mode:** local training may ingest DSL data and audit the Simulacrum: a Copilot action on the DSL is logged and the Simulacrum must perform the identical action. Used mainly for offline replay training so Copilot noise never executes against the live service.
+- **Route service:** support Simulacrum maps. The Simulacrum exists in the production stack (private), so routing logic for it may be deployed, written generically for both worlds, with only the underlying data sourced differently from the C# service.
+
+**Done at once (Phase 67):** the account `copilot-builder` was created on the local auth hub (`playwright/make-test-account.mjs <out> <username>`; credentials in the git-ignored `builder-account.local.json`) and holds the `builder` tier. The role API needs an admin session that this stack's agent does not have (the key in `builder.local.json` is a local key and cannot own a grant), so the one grant row was written into the local role store file `C:/Projects/merc-mud/2.4/area/auth/roles.json` in place (that file is a single-file bind mount; a rename would leave the containers on the old inode). Verified through the running Builder with a ten-minute account key: `GET /api/roles/me` answers `localTier: builder`. `copilot-test` stays `trusted` (the player). The earlier blocker of A67 Phase 55 (no `builder` tier) is lifted.
+
+**Findings that shape the phases (read this session):**
+- The hard floor of `classifyCommand` (`copilot-core`) marks `drop` and the like `spend-or-lose`, and Claude's training approvals cover it today. The new owner rule is a different thing: on the Simulacrum Copilot may act on those commands itself, so the policy needs a world input, fail closed on an unknown world, and the DSL's floors unchanged.
+- The server already knows the world of a connection (`WorldRouter`, `worldOfTarget`, `training.ts` gate); the client knows its own connection target (`simulacrumAdmin/connectionGate.ts` `DEFAULT_HOSTS`). Both must agree before a permitted action runs.
+- The C# map sources: `WorldMapController` (DSL, audited) and `Controllers/Copilot/SandboxWorldMapController.cs` (Simulacrum, **local-only**: the csproj removes `Controllers/Copilot` from a production build unless `CopilotLocal=true`). The owner now allows the routing logic for the Simulacrum in production. That reverses the earlier "no map selection in production" decision (2026-11-11, Phases 29a to 29f) **only for routing**: the map data folder (`SANDBOX_WORLD_MAP_DIR`) and every Copilot training controller stay local.
+- merc-mud spells: new spells (a focus item, prerequisites) may need C changes in `C:/Projects/merc-mud/2.4/src`. The owner's rule is "extend the builder and Copilot first, C minimal": Phase 74 starts by checking what the Builder can express (mobprogs, objects, shops, spell affects) and only then proposes the smallest C change, which needs the owner's decision.
+
+**Wider impact:** `classifyCommand` and its callers (Autopilot, the Copilot window, the training pilot); `docs/copilot/trust-and-approval.md` and `fight-safety.md` (the floors); the `check-local-only` guard and `verify-prod-output.mjs` (a production build carries no training code); the C# repo `C:/Projects/DSL/Server` (routing service, sandbox world data source); Builder tooling (`build-area.mjs`, `areaKit.mjs`: shops, doors, objects, mobprogs); the course format (`course.mjs`: new lesson kinds); the pilot (a second connection).
+
+**Decisions to confirm with the owner while building (recommendation first):** (1) whether permitted Simulacrum actions need no approval at all or only no approval in the training mode (recommended: allowed whenever the connection is verified as the Simulacrum, shown by a banner, never by a setting the player can flip); (2) whether the engine may be changed for a focus-item spell and a precursor spell if the Builder cannot express them (recommended: ask with the smallest diff).
+
+### A70 — Phase 55 as built: pacing, the real preview shape, one-way exits and where the mirror lives (2026-12-11; owner said "Start with 55")
+
+**Original:** Phase 55 builds the mirror with `build-area.mjs` over the 88 files and `lesserimpact.are`, with every file passing `checkParts`.
+
+**What changed, and why (found while building and writing it live):**
+- **One recipe per file, one CLI for all 89.** `scripts/build-mirror.mjs` runs `applyRecipe` per file (the Academy's `build-area.mjs` runs one) and asks for the copyover ONCE, afterwards (`--copyover`, or later `--copyover-only`). A dry run (no `--write`) sends nothing and asks the Builder only for the ranges it holds (a read).
+- **`checkParts` gained `oneWay`** (`areaKit.mjs`; `builder.mjs` passes `recipe.oneWay`): the DSL map has one-way exits and a faithful mirror keeps them, so the "every exit comes back" rule is skipped for the mirror recipes only; every other check still runs. The Lesser Impact keeps the rule on.
+- **Defect found live: `applyRecipe` never saved.** It read the Builder's preview diff as a list of marked lines, but the Builder answers `{ identical, start, removed, added }` (`apps/mud-builder-server/src/diff.ts`), so the changed-line count was always 0 and nothing was saved; the fake builder in the tests had the wrong shape, which hid it (the Academy was never built live for the same reason). Fixed: both shapes are read and an unknown answer counts as a change. Two tests use the real shape.
+- **Defect found live: the edge's rate limit.** 89 files at full speed hit nginx's 429 (`builder_api`, 600 a minute, burst 60). The client now spaces requests (`gapMs`, 250 ms here) and retries a 429 after its `Retry-After` (else a growing wait). Tested with a fake clock.
+- **Where it lives.** Rooms from 21000 to 32099 (each area a whole number of hundreds, rooms plus 10 spare numbers, in area-id order, skipping any range the Builder holds; the Builder's own mirror files are ignored when planning, so a re-run gives the same numbers). The Lesser Impact takes 20200 to 20299 (17 rooms). The Taskmaster, the King's sceptre and the purse take the first three free numbers of the Verminasia file (23221 to 23223). File names are `arkane_<area>.are`. The DSL id to number table is written to `Docker/copilot-server/training/mirror/arkane-vnums.json` (the trainer's folder) and nowhere else.
+- **The way in** is written into the mirror recipe itself (the road room az11777 gets a west exit to 20200), not attached afterwards, so the offline check covers both ends.
+- **Owner decision (asked, answered "write, no ignore rule"):** the files are in the tracked `2.4/area` folder of the merc-mud repo, which has a GitHub remote; they hold the DSL's room texts. They appear as 89 untracked files plus an `area.lst` change in merc-mud; whether to commit, ignore or drop them is the owner's.
+- **Gateway (added after the copyover):** the mirror is not joined to Fire Field, where every trainee starts, and a mortal has no `goto`. A first try, a ferryman whose script `transfer`red the speaker, moved nobody: the engine's `transfer` takes a literal name and expands `$n` only in say, emote and echo (`mob_prog.c`); the engine was NOT changed. The gateway is a one-way exit, Emberwatch Tower up to the Room of Holy Ceremony (`lib/gateway.mjs`, `build-gateway.mjs`, hot-reloaded into `firefield.are`, no copyover); the way back is `recall`. The ferryman's mobile, reset and script were removed again. The exit will appear in the Simulacrum's map layer (Phase 56), which is right for a world of its own.
+- **Owner decision (2026-12-11):** "For the duration of this plan, you may take all building actions against simulacrum, copyovers, reboots, deploys, etc." Recorded in memory; it does not name the production relay, the DSL or commits.
+- **Not changed:** map-layer withholding of the Lesser Impact is Phase 56 (its ED2 proof there); in Phase 55 the proof is that no mirrored room reaches its numbers except the one road exit.
+
+**Wider impact:** `areaKit.checkParts` and `builder.createClient`/`applyRecipe` are used by the Academy and Fire Field recipes (their tests pass unchanged, 50 skill tests). `package.json` `test:guards` lists the new `mirror.test.mjs`. A copyover ends open connections on the Simulacrum, so it is announced by the owner first.
+
+### A71 — Phase 56 as built: the sandbox layer, ids, withholding and the Simulacrum's lookup (2026-12-11; follows the owner's standing go for the plan)
+- **56.1 withholding:** `import-merc.mjs --withhold <file.are,...>` (a name that matches no listed file stops the run; the report has `withheldFiles`). The sandbox layer was rebuilt from the area files with the mirror and without `lesserimpact.are`; checked: no DSL id, no "Azah", no Lesser Impact, Moonshard or Beneath the Tempest text. Backups: `world-map/sandbox-before-mirror` and `sandbox-source/audited-map-before-mirror.json`. The files were replaced in place (the folder is bind-mounted into the C# container).
+- **56.2 G5:** `areaIdOf` in `import/merc.ts` now maps every character outside `a-z0-9-` to `-` (an underscored file name made an unpublishable area id). `route/mirror.test.ts` routes the ceremony room to Fort Ironclad's hall on both layers with the same directions and proves no room, area, subzone or link id is shared. Live: 45 hops on the DSL layer (`az11171` to `az11796`) and 45 on the sandbox layer (`mr23054` to `mr24800`).
+- **56.3 G4 (placed in copilot-server, not as an archive expert):** `suggest/simulacrumLookup.ts`. The Simulacrum's data is the Builder's, which the C# archive cannot see, so the reader sits beside `httpLookup` and replaces it only when the connection's world is `sandbox`; a Simulacrum with no Builder has no lookups (never the DSL archive's answer). New settings `COPILOT_BUILDER_URL`, `COPILOT_BUILDER_TOKEN`, `COPILOT_BUILDER_WITHHOLD`. The monster lookup of the fight gate follows the same rule. Live: 8,450 rooms, 998 mobs and 1,275 objects loaded in about 20 s; the Taskmaster is found in the Room of Holy Ceremony.
+- **Not changed / still open:** the C# route service reads only DSL-shaped starts (A69 Phase 70); the map UI places the 88 mirrored areas side by side, which may look tangled; the deployed copilot-server container has no `COPILOT_BUILDER_*` values yet (the compose file and a recreate are a later step of this plan, the owner has allowed Simulacrum deploys).
+
+### A72 — Phase 60 as built: two routes, the world in the payload, integration in the map tooling (2026-12-11; owner decision by AskUserQuestion: "C# writes a file, core integrates")
+- **Integration moved to the map tooling (owner's choice).** The approval job writes one `map-discovery/1` file in the folder of its world (60.3 said it would integrate into the layer itself). The layer format stays in TypeScript: `integrateDiscovery` (`src/discover/integrate.ts`) and `scripts/integrate-discoveries.mjs` fold the files into the audited map between `import-merc.mjs` and `publish-audited.mjs`, as new areas `ma-found-<hash>` of maybe rooms under the continent `found-by-copilot`, stamped for good (ED2, ED12). The DSL's approved files are written but not folded: the DSL's map is the owner's audited pipeline. No world-map "reload" call is made (there is none for a layer folder).
+- **Two routes, not one (ED1).** `POST /contribute/mapdiscovery` takes the DSL world only and exists in every build; the Simulacrum's twin `POST /contribute/mapdiscovery/sandbox` lives in `Controllers/Copilot` (CopilotLocal build only), so a production build has no second world in it (`verify-prod-output.mjs` now lists `SandboxMapDiscoveryController` and `contribute/mapdiscovery/sandbox` as forbidden in production and required locally; the shared `Server.Dsl/MapDiscovery` knows the DSL only). Each route refuses the other world with a 400, and an anchor room of the other world's map (`az` vs `mr`).
+- **Privacy:** no character name, no connection id, no description text in the payload (a map finding is about the world); `session` is an opaque id.
+- **Found live, fixed (the unit tests could not see them):** (1) the local table `map_discovery` has no `Source` column (the data layer creates Key, SortKey, Timestamp, Payload), so the world is stored inside the payload, stamped from the accepting endpoint, and the job refuses a row whose two worlds differ; (2) the C# file wrote `null` for absent optional fields and the strict TypeScript reader refused it: nulls are left out of the JSON.
+- **Wider impact:** `Server.Core/Constants.cs`, `AppManager.cs` and `Server.Jobs/Program.cs` register the table; `Server.Jobs --map-discoveries` runs the job alone (and it is part of the full run after `ProcessIdentifyJob`); the DSL repo carries the whole C# change, uncommitted.
+- **Not built (moved to 62.2):** the sender. Nothing in Copilot posts a discovery yet; the endpoints, the job and the integration are proven by API calls, the job's console and a scratch integration of a real approved file.
+- **Scratch file removed (2026-12-11, on the owner's instruction):** the approved test file `sandbox_70c0ffe9add7f2a3.json` ("Phase 60 check room b") is deleted from `sandbox-source/discoveries/`, which is empty again; the live sandbox layer never held it.
+
+### A73 — Phase 61 as built: a pure log-path module, a frontier instead of "unknown target" (2026-12-11)
+- **Where it is:** `apps/copilot-server/src/world/logPath.ts` (new); `replay.ts` is unchanged (it already builds the one-world walked layer the path reads). It is pure and not yet called by the producer or the pilot: Phase 62 wires it into the blind and logs-known courses.
+- **`partial` covers both "unreachable" and "in no log".** The plan said a missing room leaves a gap the explorer must walk; a target that no log showed is the same situation, so it is a `partial` with `targetSeen: false` and the places the logs stop short at, not a `none`. `none` remains for an anchor title that is in no room or in several (the caller must say which room it stands in, ED3).
+- **Fixture:** the tests do not use a scrubbed real log: they replay hand-written jsonl in the real record shape (the shared `worldFixtures`) of the Lesser Impact's way in (public game text only: titles, exits, sectors) through the real `Replay` and `WorldMemory`, so the layer has the real shape. A scrubbed copy of the 2026-12-10 log can replace it when the owner wants the real walk pinned.
+- **ED8, ED9, ED3, ED4 proved:** a log is a hypothesis (confidences, `unseen`, findings), a room seen once is 0.4, a repeated title is flagged (the maze) and an ambiguous anchor is refused.
+
+### A74 — Phase 77 added, the default model swapped to gemma4:12b, and the "26b" is a mixture of experts (2026-12-11; owner requests)
+- **Owner requests:** "add a phase at the end … to measure copilot 12b versus 26b performance and accuracy, and project whether the 12b can be sufficiently trained and guided to make up any gaps", "swap to the 12b for now to test from the worst case", then "there also appears to be a MOE (`google/gemma-4-26B-A4B-it`) … I would like to test this one as well". Same day, earlier: "ensure the local AI agent can't excessively slow down my machine".
+- **Finding that reshapes the comparison:** the local `gemma4:26b` already is that MoE: `ollama show --verbose` reports 25.2B parameters, `expert_count 128`, `expert_used_count 8`, Q4_K_M, 30 blocks; `gemma4:12b` is dense (11.9B, 48 blocks, no experts). So no extra model needs pulling: the arms of Phase 77 are the A4B MoE (tag `gemma4:26b`) and the dense 12b. A mixture of experts reads about 4B parameters per token, so its tokens per second with some layers on the CPU may be close to, or above, the dense 12b's; my earlier estimate in chat ("the 12b gives the quickest tokens") was a guess from file size and is withdrawn until Phase 77 measures it. Memory is the different cost: all 18 GB must be held even though 4B is used per token.
+- **Changed now:** `deploy/docker-compose.shattered-archive-experimental.yml` defaults `COPILOT_WATCHER_MODEL` and `COPILOT_AGENT_MODEL` to `gemma4:12b` (comment names this amendment; set both to `gemma4:26b` in the shell to go back); `docs/copilot/models.md` table updated; `copilot-server` recreated (`--no-deps`, the standing rebuild go) and started. Code has no model default, so no code or test changed.
+- **Machine headroom (same day):** `Shattered-AI/docker-compose.cuda.yml` `ollama-code` gained `OLLAMA_GPU_OVERHEAD` (2 GiB default, overridable); CPU (`cpus: "5"`) and RAM (`mem_limit: 40g`) were already capped. It takes effect only when `ollama-code` is recreated, which unloads the model and is not covered by the plan's rebuild go: pending the owner's answer. The 12b leaves room by itself (8 GB on a 16 GB card).
+- **Found on the first load of the 12b (2026-12-12 01:12 UTC):** `copilot-server` started healthy but its warm-up reported `model gemma4:12b: failed`. The cause is not the model: `ollama-code` (started 2026-12-09) has lost its GPU. `/usr/lib/wsl/lib` (the CUDA driver libraries Docker mounts at container start) is absent inside it, `llama-server --list-devices` lists `(none)`, and the load segfaults when the CUDA backend is not found; the 26b loaded fine from the same container at 22:07 the same evening, GPU discovery first failed at 23:42. Fix: recreate `ollama-code` (re-injects the GPU libraries; this also applies the VRAM reserve). It unloads whatever is loaded and is outside the plan's rebuild go, so it waits for the owner. Not a Phase 77 item, but the runs there need a container whose `--list-devices` shows the card.
+- **Phase 77** is last in the plan; it needs Phase 36's lessons and Phase 62's courses for its ground truth, so it waits on them and on the owner's go for the model runs.
+
+### A75 — gemma-4-31B added to Phase 77 behind a fit gate; the GPU is down on this machine and why (2026-12-11; owner request)
+- **Owner request:** "plan to test `google/gemma-4-31B`, first measuring if it will work at all as a MOE and how it fits on the machine … then fix the configuration, usually this failure is due to invalid parameters."
+- **Premise corrected:** the 31B is dense, not a mixture of experts (its public `config.json`: `num_experts` null, 60 layers, hidden size 5376, 16 K-V heads, 1024 sliding window; the 26B-A4B is the MoE). New box 77.1a makes the fit measurement the first step and a gate for the accuracy runs.
+- **No 31B MoE exists (owner asked, 2026-12-11):** a search of Google's `gemma-4` models on Hugging Face and each `config.json` shows E2B, E4B, 12B (dense), 26B-A4B (MoE, 128 experts, 8 used per token, about 4B active) and 31B (dense). The one MoE is arm A. Also published: `-it-qat-q4_0-gguf` builds (quantization-aware training at 4 bits, usually closer to full precision than a plain Q4_K_M) for the 12B, 26B-A4B and 31B, and `-it-assistant` drafters (what Ollama's `draft-mtp` speculative decoding loads). Phase 77 may add a QAT build of each arm as a quantization pair if the owner asks (the build is a download the owner approves); the base models are not tested.
+- **The failure was not a parameter.** Evidence: (1) the 12b was started with the same options as the 26b that had worked (`-c 32768 --flash-attn on`, q8_0 KV cache, `-b 1024` against the 26b's 512, from Ollama's own choice, not Copilot's); (2) the segfault is at backend loading, before any model tensor is read, and `llama-server --list-devices` in the container prints `(none)`; (3) every load since the GPU broke logged `ggml_cuda_init: failed to initialize CUDA: CUDA driver version is insufficient for CUDA runtime version`; (4) the tensors of the "successful" 26b load sat in `CPU_Mapped` buffers (16 GB) with a CPU KV cache: **the 26b has been running entirely on the CPU** since the NVIDIA driver was updated (host driver 621.47, CUDA 13.5), because the container (started 2026-12-09) still mounted the old driver folder `nv_dispig.inf_amd64_cc526…`, which is gone from the host (the driver store now holds `nv_dispi.inf_amd64_da51…`). That also means the 26b's CPU load was real machine load under the `cpus: "5"` cap.
+- **What was done:** `ollama-code` was recreated (the owner's "fix the configuration"). It could not start: Docker's NVIDIA container hook crashes (a segfault in `go-nvml` `dlopen` while creating the container), and so does any new `--gpus all` container on this Docker 29.9.3 (proved with a throwaway container using the pinned Ollama image). `ollama-code` is therefore **down** (state `Created`), and so is everything that uses it (Copilot's model, the qwen tooling, Continue). The cause is Docker Desktop's packaged GPU libraries not matching the updated driver; no compose parameter changes that. The fix is a restart or an update of Docker Desktop (a restart stops every container briefly): the owner's decision, asked in chat.
+- **Resolved (owner chose "Restart Docker Desktop", 2026-12-11):** a Docker Desktop restart alone was not enough: the WSL VM had been up since 2026-12-09 and its kernel log showed `dxgvmb_send_create_process failed -75` (the VM's GPU link out of step with the updated host driver), so Docker Desktop was stopped, `wsl --shutdown` run (only the `docker-desktop` distro exists) and Docker Desktop started again. All 30 containers came back (restart policies), `ollama-code` was started, and `gemma4:12b` then loaded for real: `ggml_cuda_init: found 1 CUDA devices (Total VRAM: 16379 MiB)`, weights in `CUDA0` (7.0 GiB), `ollama ps` 100% GPU at a 32768 context, the card at 10.5 GiB used of 16 GiB (5.9 GiB free; the 2 GiB `OLLAMA_GPU_OVERHEAD` is now applied). The first load took 50 s. Phase 77 numbers are therefore GPU numbers; the earlier 26b CPU-only behaviour is a finding, not a baseline.
+- **Seen on that first call (E77c, real):** `gemma4:12b` thinks by default: a 4-token request returned `"response": ""` with the thinking text in a separate `thinking` field, so a small output budget yields an empty visible answer. Copilot's client sends `format: json` and no `think` option and reads only `response`; whether its real prompts hit this is the first thing the harness checks (77.3), and a `think` setting is a candidate lever for speed and accuracy on both arms.
+- **Phase 77 effect:** every speed and headroom number depends on a working GPU. Until it is back, any number measured is a CPU-only number and is recorded as such.
+
+### A76 — the QAT builds are measured in Phase 77 (2026-12-11; owner: "We should measure performance and accuracy of the QAT builds")
+- New box 77.1b; box 77.1's "only if the owner asks" third arm is now these. The arms of Phase 77 are: the library builds of the 12b (dense), the 26b A4B (MoE) and the 31b-it (dense, behind its fit gate), and the three QAT q4_0 GGUF builds from Hugging Face, each paired with its library build. Not changed: one model on the card at a time, the same server settings, per-category results, the held-out split.
+- **Two traps named in the box:** an `hf.co` pull may bring a different chat template and no MTP drafter than Ollama's library build, so a template check comes before scoring and the drafter's speed effect is reported apart from the quantization's.
+
+### A77 — Phase 68 as built: the profile is the verified Simulacrum plus Claude training mode, and it lifts the floor for Copilot acting by itself (2026-12-11; owner decision by AskUserQuestion: "Only in Training mode")
+- **Owner decision (A69 decision 1):** the speak, destroy, spend and kill actions run on their own only on the verified Simulacrum while Claude's training mode is on; ordinary Simulacrum play still asks. So the profile is `{ world, training }`, not a world alone (`copilot-core/src/policy/profile.ts`).
+- **What "blocked everywhere else" means, and what it does not (a reading I chose, flagged for the owner):** the hard floor already stops Copilot running a floor command by itself in every world; the profile lifts it for exactly one case. I did NOT make the client or server refuse the owner's own Approve of a floor-kind suggestion on the DSL: that is the owner acting, it works today, and Phase 68's own exit line says the DSL is unchanged. Enforcement sits where Copilot acts by itself: `decide` (client, fed the agreed profile) and the server's `POST /decisions`, which answers 403 for an `auto` decision of a floor kind unless the server itself reports the Simulacrum with training on. If the owner wants the manual Approve blocked on the DSL too, that is a new box.
+- **Both sides agree:** the server's reading is `GET /training` (`world`, `enabled`); the browser's is `features/copilot/connectionWorld.ts` (same host and port gate as Simulacrum Admin, `unknown` before an open event and after a close, so a late page fails closed). `agreedWorld` is `sandbox` only when both say so.
+- **`decide`:** a lifted floor kind passes step 2 and still meets stale, unknown class, unknown fight target, a missing or very low rating and an unknown sphere; it needs no rule and no sample history (`normalizeSettings` drops a floor-kind rule, so none can exist) and answers `auto` with reason `profile-allows` and rule id `<sphere>:<kind>`. The Training focus, the emergency stop and the command gate are unchanged and still win. The emergency-stop participant counts Copilot as running when the profile lifts.
+- **Banner:** "Simulacrum: Copilot may speak, destroy, spend and kill" in the Copilot window (`PROFILE_BANNER`, one text). **Deferred (68.3):** the same banner in the Autopilot panel: the panel has no Copilot wiring today, so it is a cross-feature change owned by Phase 69's identity labels (69.2), where both windows get their connection labels.
+- **Production guard:** the banner text is a dist needle for the Copilot feature in `scripts/check-local-only.mjs` and in its test. Proved with two real builds: a production build scanned clean and a flagged build (`COPILOT_LOCAL=true`) carries the text in two files and fails the guard. `verify-prod-output.mjs` is the C# output check: the C# server holds none of this code, so it needs no change (checked).
+- **Files touched beyond the Edit map:** `apps/copilot-server/src/app.ts`, `apps/game-client/src/components/CopilotWindow.tsx`, `CopilotReview.tsx`, `features/copilot/{autoApprove,loader}.ts`, the new `connectionWorld.ts`, `styles/CopilotWindow.module.scss`.
+
+### A78 — Phase 69 as built: each answer names its game, the window always shows both connections, and a definite mismatch blocks sending (2026-12-11)
+- **The world is stamped by the server where one place sees it all.** `createApp` gets `connectionWorld` (the world router's current connection, `bootstrap.ts`). `GET /state` and `GET /hints` add `world`; `GET /suggestions` answers `{ world, suggestions }` and stamps each suggestion with the connection's world (one that already has a world keeps it; none is stamped while the connection is unknown). `Suggestion.world?` is optional in `copilot-core` only so older ledger lines still read. Anchors from the plan that moved: the fight gate is not an HTTP route (it is server-side code fed by the same router), so its world already comes from `wiring.fight.world`; no separate answer to stamp.
+- **`/world/*`:** the room, candidate and statistics routes read the DSL's memory only, so they say `world: 'dsl'` (candidates: header `X-Copilot-World`, since the Shattered-Maps file has no place for a field) and refuse `?world=` for any other world with a 404, never the DSL's data under another name. `/world/near` echoes the world asked. The Simulacrum's rooms are the separate call `/world/near?world=sandbox`.
+- **Client:** `getSuggestions` drops a suggestion without a world; `nearRooms` refuses an answer whose world is not the one asked; `useSuggestions` never lists a suggestion made for the other game; `guardGate` (wrapping the window's gate, not the loader's) refuses every send with `world-mismatch` while the server's and the browser's known worlds differ, and queues nothing.
+- **Reading I chose, flagged:** *mismatch* means both sides are known and differ. An unknown side (a server that has not seen a connect, a browser that loaded after it) is shown as `unknown` and blocks nothing, so Copilot keeps working as it did; the permission profile (A77) is already stricter and needs both sides to agree on `sandbox`. An answer without a world is refused by the client (suggestions, near rooms); `/state` without a world (an older server) reads as unknown.
+- **Window:** the line "Receiving from: X / Sending to: Y" (`role="group"`, `aria-label="Copilot connections"`, `data-agreement`), always shown while Copilot is on, red on a mismatch. `ConnectionWorldReader` gained `subscribe` so the label follows a connect or close. Words come from `WORLD_LABELS` in `copilot-core`.
+- **Pilot:** `lib/ui.mjs` `readConnections`/`assertConnections`; `startTraining` asserts Simulacrum on both sides with agreement and stops the session otherwise; tested with a fake page (`train.test.mjs`).
+- **Deferred (69.2, Autopilot part):** the Autopilot panel's connection labels and the profile banner (68.3). The panel has no Copilot wiring; adding it is a cross-feature change that this phase did not need, and nothing sends from that panel on Copilot's behalf. Owner to decide whether it is wanted.
+- **Not run:** the visible-browser check of a DSL session beside a Simulacrum session (69.3, second half) needs the owner's go, the stack and the pilot; the unit and window tests cover each label and the block. Deferred to Phase 75 (two connections), which already owns the two-account run.
+- **Files beyond the Edit map:** `gate.ts`, `review.ts`, `useSuggestions.ts`, `connectionWorld.ts`, `CopilotReview.tsx`, the pilot's `ui.mjs`/`pilot.mjs`/`train.test.mjs`, `docs/copilot/connection-labels.md`.
+
+### A79 — Phase 70 as built: one route service keyed by world, a production route, the Simulacrum's data still local (2026-12-11)
+
+**Anchor drift (minor).** The phase names `archive_route`, `/api/agent` and `Server.Dsl`. `archive_route` is the MCP tool that ranks which expert answers a question; it has nothing to do with map routing. The map route is `WorldMapApi.RouteAreas` (`Server.Dsl/AgentApi`), already one set of rules over any map folder; its only world-specific part was the controller: `WorldMapController` (DSL, production) and `SandboxWorldMapController` (`Controllers/Copilot`, stripped from a production build). The client (`features/worldmap/api.ts`) already takes a per-world `mapPrefix`, so "the Copilot router takes the world" needed no client change.
+
+**Built (DSL repo `C:/Projects/DSL/Server`).**
+- `Server.Dsl/AgentApi/WorldRouteService.cs`: `WorldRouteService` (a table world id to map source, no world named in the rules; unknown world 404 with no map read; a map not on this server 200 `available: false`, the other world's source never called) and `SimulacrumMapSource` (the ONE instance of the Simulacrum's map, read from `SANDBOX_WORLD_MAP_DIR`). `WorldMapApi.Available` added.
+- `Controllers/WorldRouteController.cs` (production shape): `GET /api/world-route/{world}/route-areas`, header `X-Map-World`. It does not inherit `WorldMapControllerBase`, which would have exposed the Simulacrum's room, area and search routes in production.
+- `SandboxWorldMapController` (local only) now reads `SimulacrumMapSource.Api`: same data, one instance.
+- `scripts/verify-prod-output.mjs`: the variable NAME is no longer forbidden in a production dll (the route reads it); `world-map/sandbox` and `SandboxWorldMapController` still are, and the production compose still must not name the variable or folder. New requirements in both shapes: `WorldRouteController` in the web dll; `SimulacrumMapSource`, `WorldRouteService` and the variable in `Server.Dsl.dll`.
+
+**Decision recorded (flag for the owner).** In production the Simulacrum answers `available: false` until the owner mounts a map folder and sets `SANDBOX_WORLD_MAP_DIR` in the production compose; `scanProdCompose` still fails such a compose file, so doing that is a deliberate change to the verifier too. The production client does not register the Simulacrum world (`localWorld.ts` stays local-only, `check-local-only` unchanged); the route is reachable by Copilot and other tools, not by the production map window.
+
+### A80 — Phase 71 as built: auditing is a pure recorder, comparer and replay behind a port (2026-12-11)
+
+**Shape.** `services/copilot-core/src/audit/` (pure): `recordSteps` over the feed events of ONE DSL connection, `compareOutcomes`, `auditReplay(steps, port)` with the verdicts identical, different, refused and dsl-only, `summarizeAudit` and `renderAuditReport`. `apps/copilot-server/src/world/actionRecorder.ts` and `auditActionsCli.ts` (`pnpm audit:actions`) turn the offline game-server jsonl into steps, reusing `Pipeline`, the DSL-port test of `Replay` and `findLogFiles`. Doc: `docs/copilot/auditing.md`.
+
+**Why the recorder reads feed events, not raw logs.** The log pipeline already produces the events a login, a command, a room and the printed lines, so the recording sees exactly what Copilot saw and the login is a reliable start: everything typed before it is a name and a password and is never kept; the character's name is replaced by `<name>`.
+
+**Deviation: "the recorder logs a Copilot action on the DSL" read as "from the DSL's offline logs".** Copilot only suggests, the owner sends, so what happened on the DSL is in the game-server logs, which also carry the room and the lines afterwards. A decision-ledger line has no outcome, so it could not be compared. Nothing is written during live play, and nothing connects to the DSL.
+
+**Deferred (71.2, second half).** The adapter that implements `SimulacrumPort` on a real connection (login to the Simulacrum with a local account, send, collect the lines until the next prompt) needs the Simulacrum up and an account, and is owner-run; it belongs with the two connections of Phase 75. Until then the replay is proven with a scripted port and recorded fixtures.
+
+### A81 — Owner direction after the first live session: fix what it found, grade room hints against reality, Simulacrum first (2026-12-12)
+
+**Owner, 2026-12-12.** (1) The missing `whoisic` is a gap to add (the DSL sets it with `description`; the logs show the layout). (2) A cooldown on rejected suggestions is fine, but the reason the model chose `open e` is to be inspected. (3) DSL is not checked until confidence from the Simulacrum is much higher; DSL will be specialised goal-based projects, defined later; goal-based scenarios are what will be explored. (4) The room hints are often extremely poor: add phases to remediate them, grading hints against real rooms from the logs.
+
+**Why it chose `open e` (read this session).** `RoomHints.cs:290` adds `open <exit>` for every listed exit; in the Room of Holy Ceremony that filled three of the six hint slots Copilot gets (`look statue`, `look bench`, `look wall`, `open e`, `open s`, `open se`) and the prompt calls them "what is worth trying here". On the Simulacrum the exit list leaves closed exits out (`gmcp_compose.c`), so every one of those opens is wrong there. Rejections made no lesson and blocked nothing; the one correction did make a lesson ("check the available exits before attempting to open one"), which was satisfied once the exits had been listed.
+
+**Added:** Phase 78 (whoisic, cooldown, open-exit filter), Phases 79 to 82 (hint grading, failure analysis, fixes, Copilot use of hints).
+
+**Scope changes.** The DSL side of 69.3 and every DSL-side live check in Phases 71 and 75 are deferred indefinitely (not tracked as waiting work) until the owner raises them.
+
+### A82 (2026-12-12): two more defects from the Phase 78 live run, fixed in the same phase
+
+**Phase:** 78. **Original plan:** boxes 78.1 to 78.4. **What changed:** the live check of 78.1 and 78.2 exposed two further faults, both of which stopped the phase's behaviour from working.
+1. The Simulacrum prompt is `<364hp 100m 412mv>`, the block end pattern expected `<hp/max`, so a character with no description had the prompt line stored as its description (78.5).
+2. `gemma4:12b` thinks by default and the client neither turned that off nor capped the answer: after a rejection every call ran to about 32,000 tokens (65 to 90 s), returned no JSON and filed an "answer is not valid JSON" ticket (78.6). Thinking is now off.
+
+**Wider impact:** 78.6 changes what every Copilot model call asks for (watcher and agent), and whether thinking helps answer quality moves to the Phase 77 comparison. Reversible in one line.
+
+### A83 — Owner request: make the model's own suggestions good (2026-12-12)
+
+**Owner, 2026-12-12.** Asked whether Copilot gets too little of the prompt, whether teaching it how MUDs work would help, and whether it uses the experts; then: address each of the five proposed steps inside this plan and continue.
+
+**What was read and measured this session.**
+- The "Copilot" row of the Phase 79 and 81 score tables is the code's instant hint list replayed against the logs, not the model's answers.
+- The model's own suggestions in the three recorded training sessions: `open e` three times, `look` twice, `examine exits` once; none approved. One room, so this is no success rate.
+- The prompts were 360 to 970 tokens of a 32,768 context with no truncation warning: nothing is cut off, the prompt holds little: no goal, no command list, no account of the game, not the commands just sent.
+- `suggest/lookup.ts` took the first array of the areas reply, which is `flagLegend`, and cut creature records at 240 characters before their level. On the Simulacrum there are no facts at all (no Builder settings).
+- No archive-mcp expert is called; only the four sphere names and neighbours come from them.
+
+**Added:** Phases 83 (lookups), 84 (score), 85 (goal and knowledge), 86 (checks), 87 (facts by situation) and diagram D21. Fine-tuning is not part of them.
+
+### A84 (2026-12-12): the Phase 86 rules as built
+
+**Original plan:** box 86.1. **What changed:** walking where no exit is listed applies on the Simulacrum only, like the other rules that rest on the game's lists (the DSL's exit list is unverified), and has no exception for a named closed door (walking into it fails too). Added from the game's own messages: no attack, walking or resting in a fight; no walking when exhausted, out of movement, resting or asleep. The fake model answers `score` instead of `look`.
+
+### A85 (2026-12-12): Phase 87 as built
+
+**Original plan:** box 87.2, both worlds. **What changed:** the Simulacrum's room facts carry the shop stock; on the DSL the world sphere now carries the creatures (with levels) as well as the areas, and no shop stock is looked up, following the owner's direction of 2026-12-12 to work on the Simulacrum first. The lookups are the archive endpoints and the Builder, the data the experts read; the archive-mcp experts themselves are not called.
+
+### A86 (2026-12-12): Phase 72 as built
+
+**Original plan:** boxes 72.1 to 72.3. **What changed:**
+- The area: no new shopkeeper. Fire Field's road-worn merchant already keeps a shop that trades food and drink, so `lib/provisions.mjs` adds bread, a water skin and 200 silver at the trailhead. It also pins the merchant and the blacksmith (sentinel): found live, the blacksmith wandered into the camp and the engine served `list` from them (`act_obj.c find_keeper`).
+- The triggers and plan are in `copilot-core` (`needs/`), the Builder data and checks in `copilot-server` (`needs/`). The step comes before the model and is unrated, so it always asks. No change to Phase 68's floor: `buy` still needs approval unless its profile applies.
+- Found and fixed: the Simulacrum lookup compared room names with the area file's colour codes against the game's plain names, so no Fire Field room ever had facts.
+- Found live and fixed: after the no-money rest the model proposed buying and then eating a loaf the character did not carry. Both are now held by `needs/check.ts` (added after the run, not run live).
+- Courses (72.3): run by hand, not written as course files. Deferred to Phase 62.
+- Out of this phase: coins on the floor are not picked up by the rules; DSL unchanged.
+
 ## Progress log
 
 - 2026-11-06 — plan written against `a565d53`; standards `csharp.md`, `scss.md` created, `typescript.md` and `javascript.md` extended; nine classifiers added to the catalog (user-approved).
@@ -1694,9 +2656,47 @@ Original: the plan predates the Work / Sign-off box format, so outstanding work 
 - 2026-11-18 — A56 follow-up, production map wiring (owner: "my world map does not appear to be published when deployed with prod"; item 1 of the proposed `2026-11-18_world-map-extensions-round-2`): cause found — production reads the map only from `wwwroot/data/world-map` of its build output (the prod compose mounts nothing and sets no `WORLD_MAP_DIR`; the image is a copy of the prebuilt `net8.0`), and that folder had never been created in the DSL repo, so the index answered `available: false`. Decision (asked, owner chose "Publish into wwwroot"): published the current local layer (391 areas, 24,358 rooms, `versionId 9f932136ab4d0122`, the new layout with `areaLinks`) into `Server/Server.Web.Public/wwwroot/data/world-map` with `publish-audited.mjs` (uncommitted; the commit and the production deploy are the owner's), and `verify-prod-output.mjs` now fails when a production-shaped output carries no audited manifest or lacks an area file it names (`scanPublishedMap`, 6 new tests; the real check passes: "carries the published world map (391 areas)"). Not verified: that a running production site answers the map (no production access from here; after the owner's deploy, `GET https://shatteredarchive.com/api/world-map/index` should return `available: true`).
 
 - 2026-12-10 — Re-evaluation against the current repo and skills (`/tech-plan`, HEAD 8c25b32a): amendments A57 (Training / AI agent focus), A58 (emergency stop in auto-approval), A59 (map scope moved to other items; Phase 39 items retired or re-pointed), A60 (Phases 31, 36, 39 re-boxed). Tests of the Copilot packages re-run green (counts in A60 and test-results.md). Open work: Phase 31 (final sweep and showcase), Phase 36 (training sessions) and Phase 39 (14 owner-run checks), and the Plan sign-off. Nothing was started that needs the owner (no model, no live session, no container rebuild).
+- 2026-12-10 — Phase 31 done (A62): whole suites green (copilot-core 663, copilot-server 1085, shattered-maps-core 821, game-client 5934, shattered-maps-client 265, merc-area 135, mud-builder 187 + 265, C# 1645 + 132, archive-mcp 645, qwen-cli 574, Shattered-Story scripts 397, mobile 4069), typecheck and lint clean, guards and the C# production-shape check OK, a production game-client build with no Copilot string; fixed along the way: the in-app help and the DSL user guide now describe the focus and the emergency stop, `docs/copilot/README.md` brought up to date with D20, one merc export branch covered, a new end-to-end server test; five Copilot showcase shots added and the showcase files renamed to the convention. Not done and recorded: the help photo needs a rebuilt game-client (the rebuild was refused, box 39.15). Open: Phase 36, Phase 39 (15 owner-run boxes), the owner's sign-off.
+- 2026-12-10 — Phase 36 begun with the owner's go (A63, A64): Fire Field course (13 lessons) and visible pilot runs (three; none a valid baseline because the owner's DSL session held Copilot's attention; run file set aside); owner direction on scenarios from real logs, areas built through the MUD Builder and the gap rule recorded as A64; log profile, scenario catalogue, builder client, area kit, Academy recipe and course (16 lessons) written and tested (skill tests 27 of 27); builder key made for the test account (tier `trusted`; the `builder` tier for writes is the owner's to grant, 36.10); nothing written to the world; Phase 36 and its sign-off stay open.
+- 2026-12-10 — A65: the owner asked for goals (collect, kill, quest, rest, loop) and Copilot as an operator or an operator's copilot; recorded as a skill ladder L0 to L5 trained in isolation then chained (training definitions only), boxes 36.14 to 36.16, gaps G4 and G5; the product side (a goal or step list Copilot can hold and run) is put to the owner.
+- 2026-12-10 — A66: owner decisions recorded (goal work in this plan; proposals first, a client runner later); Phases 48 to 54 added, all unticked; box 36.16 is owned by Phase 52. No code written.
+- 2026-12-10 — A67: owner request for a navigation and new-area discovery scenario (a mirror of the DSL's Arkane continent in the Simulacrum through the Builder, the Royal Taskmaster of Verminasia quest to The Lesser Impact, a blind case and a logs-known case, a submission job on the C# site, hatched "maybe" rooms, the A64 gaps closed, categories asked one at a time at the end); Phases 55 to 65 added, all unticked; verified from the code and logs that the Lesser Impact rooms are in `Server/Data/rooms.json` and the logs but not in the published map. No code written yet.
+- 2026-12-10 — A67 build: Phase 57 (discovery detector), Phase 58 (frontier explorer and marker ladder) and Phase 59 (maybe rooms, hatched tile) done and recorded in test-results.md (maps-core 853, copilot-core 681, all green, 100% coverage of the new files); the real walk to The Lesser Impact run through the detector; a replay of the last week of DSL logs showed the area is a maze entered through an unmapped room, which reshaped the ground truth of Phase 55 (second-pass findings under A67). Not started: Phases 55 to 56 live parts (the `builder` tier is still the owner's), 60 to 65.
+
+- 2026-12-11: A68 + Phase 66. The Simulacrum now has its own game-server log folder and Copilot follows exactly one folder (`POST /log-source`), because the owner's test runs hung on the wrong logs (one folder, one game state, two interleaved sessions). Code, compose, pilot, tests and docs are done and green; the live recreate of the containers is the owner's deploy (66.7); no blanket permission for game-server, Simulacrum only.
+
+- 2026-12-11: A69 and Phases 67 to 76 added from the owner's message (G1 to G3, the Simulacrum permission model, identity, auditing mode, a world-generic route service). Phase 67 done: account `copilot-builder` created on the local auth hub and holds the `builder` tier (verified through the running Builder). Phases 68 to 76 are planned, not started; the owner runs the deploy of the A68 log-folder change first.
+- 2026-12-11 — Phase 55 built (A70): `lib/mirror.mjs`, `course/areas/arkane-mirror.mjs`, `course/areas/lesserimpact.mjs`, `scripts/build-mirror.mjs`; 18 mirror tests plus two builder-client defects fixed (preview shape, 429); 89 files written live through the Builder with the `copilot-builder` account (5,307 rooms read back); the copyover is the one open box (55.5).
+
+- 2026-12-11 — Phase 56 done (A71): `--withhold` in `import-merc.mjs`, `areaIdOf` fix, the rebuilt and published sandbox layer (mirror in, Lesser Impact out), `route/mirror.test.ts`, and `suggest/simulacrumLookup.ts` with its config and wiring (G4). G4 and G5 closed; docs in `docs/shattered-maps/worlds.md`, `docs/copilot/training-scenarios.md`, `docs/copilot/models.md`.
+
+- 2026-12-11 — Phase 60 done (A72): C# intake (`Server.Dsl/MapDiscovery`), `POST /contribute/mapdiscovery` and the CopilotLocal `/sandbox` twin, `ProcessMapDiscoveryJob` (`--map-discoveries`), the `map_discovery` table; core `validateMapDiscovery`, `integrateDiscovery` and `integrate-discoveries.mjs`. Deployed with `Server/deploy-local.ps1`; live: 200, 409, four 400s, approve wrote the stamped file, reject wrote none, the file folded into a scratch sandbox layer and published. The sender is Phase 62.
+
+- 2026-12-11 — Phase 61 done (A73): `world/logPath.ts` (`findLogPath`, `startConfirmation`, `confirmStep`, `nextHypothesisStep`) with 17 tests over a replayed walk of the Lesser Impact; docs in `docs/copilot/exploration.md`. Also on 2026-12-11: the scratch approved file of Phase 60 was deleted on the owner's instruction.
+
+- 2026-12-11 — A74: Phase 77 added (the dense 12b against the 26b A4B mixture of experts: accuracy, speed, headroom and a trainability projection); default model swapped to `gemma4:12b` in the dev compose and `copilot-server` recreated; the `ollama-code` VRAM reserve is written to the Shattered-AI compose and not applied (recreating `ollama-code` needs the owner's go).
+
+- 2026-12-11 — A75: gemma-4-31B added to Phase 77 as arm C behind a fit gate (dense, not a MoE); found that the container lost the GPU after a driver update (the 26b had been on the CPU), `ollama-code` recreated and cannot start because Docker's NVIDIA hook crashes on any GPU container; waiting for the owner's decision on a Docker Desktop restart.
+
+- 2026-12-11 — Phase 68 done (A77): `policy/profile.ts`, `decide` (`profile-allows`), the server's `/decisions` guard, `connectionWorld.ts`, the window banner and the dist needle. copilot-core 705, copilot-server 1,155, game-client 5,956 tests, all green; the Autopilot panel banner is deferred to Phase 69.
+- 2026-12-11 — Phase 69 done (A78): the server names the game on `/state`, `/suggestions` (each suggestion), `/hints` and `/world/*` (DSL-only routes refuse another world); the client refuses an unlabelled suggestion or a near-room answer for the wrong world, lists only suggestions for its own game, always shows "Receiving from / Sending to" and refuses sends on a definite mismatch; the pilot asserts both. copilot-core 723, copilot-server 1,162, game-client 5,988 tests green. Deferred: the Autopilot panel's labels and banner, and the visible-browser check (Phase 75).
+- 2026-12-11 — Phase 70 done (A79): `WorldRouteService` keyed by world (`dsl`, `sandbox`), `GET /api/world-route/{world}/route-areas` in the production shape, the Simulacrum map read from `SANDBOX_WORLD_MAP_DIR` by one shared source, `verify-prod-output.mjs` updated and green on both real builds; deployed with `deploy-local.ps1` and checked live. Server.Dsl.Tests 1,691 green (one unrelated test failed once and passed on rerun and alone).
+- 2026-12-11 — Phase 71 done (A80): `copilot-core` `audit/` (record, compare, replay, report), the server's offline `ActionRecorder` and `audit:actions`, `docs/copilot/auditing.md`; copilot-core 743 and copilot-server 1,175 tests green, new code at 100%. Deferred: the live Simulacrum port adapter (Phase 75).
+- 2026-12-11 — Live check of Phases 68 and 69 (owner: "approved to run, handle the deployment and the test"): rebuilt and recreated copilot-server and game-client only (compose profile `copilot`, `--no-deps`, ollama backend and gemma4:12b kept as they were); `/state`, `/suggestions` and the DSL-only `/world/*` routes answer with `world`; the visible pilot on the existing test account read "receiving from Simulacrum, sending to Simulacrum" and ran a short Claude-trained session (4 answers). Still open: the DSL side of the 69.3 browser check (a DSL session beside the Simulacrum one) stays with Phase 75. Findings in test-results.md.
+
+- 2026-12-12 — Phases 79 to 81 done: room hints are graded against the logs (`--hint-grade`), and the three fixes the owner chose are built and deployed locally; the Copilot list goes from 68% useful and 19% rejected to 78% and 13%. Most useful things are still not found.
+
+- 2026-12-12 — Phase 82 done: a hint reaches the model as evidence or as one of at most three guesses; on the Simulacrum the DSL log evidence is used only for mirrored rooms (none is recognised live until the server has its Builder settings); taught rules record their world.
+
+- 2026-12-12 — A83: owner asked for the model improvements; Phases 83 to 87 and D21 added.
+
+- 2026-12-12 — Phases 83 to 87 done: the model score on 36 recorded situations went from 7 to 33; lookups fixed, the prompt gained a goal and the game commands, code checks hold commands that cannot work, and the Simulacrum has Builder facts.
+
+- 2026-12-12 — Phase 72: hunger and thirst answered on the Simulacrum, run live (walk, list, buy, drink, eat; then the no-money rest). Box 72.3 (course files) stays open for Phase 62, so the phase heading stays unticked.
 
 ## Plan sign-off
-- [ ] Every phase above is ticked (work, sign-off and heading boxes): open are Phases 31, 36 and 39
-- [ ] `node scripts/check-doc-impact.mjs <item folder>` reports 0 unresolved
-- [ ] The After diagrams (D1-D20 and the A58 diagram) are in the developer docs (`docs/copilot/`, `docs/shattered-maps/`) and match the built behaviour
+- [ ] Every phase above is ticked (work, sign-off and heading boxes): open are Phases 36 and 39
+- [x] `node scripts/check-doc-impact.mjs <item folder>` reports 0 unresolved (2026-12-10; to be re-run once more after Phases 36 and 39)
+- [x] The After diagrams (D1-D20 and the A58 diagram) are in the developer docs (`docs/copilot/`, `docs/shattered-maps/`) and match the built behaviour
 - [ ] Owner sign-off recorded: Signed off by the user on <yyyy-mm-dd>
+- 2026-12-12 — Phase 78 done: `whoisic` added to merc-mud and deployed on the Simulacrum, rejected commands held for 10 minutes, listed exits no longer offered to `open` on the Simulacrum; the live run also found and fixed the Simulacrum prompt line being stored as a description and the model's runaway thinking (A82).

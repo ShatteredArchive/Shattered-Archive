@@ -8,6 +8,8 @@
 //   escalated - nothing above answered: a ticket is filed for Claude (or the owner) to answer in a session, and the answer is saved as a learned rule so the
 //               same room is answered instantly next time. No hosted API is ever called.
 
+import type { World } from '../world/worlds.js';
+
 export type HintTier = 'learned' | 'instant' | 'local' | 'escalated';
 
 /** What is known about the room the character stands in. The title is required; everything else sharpens the answer. */
@@ -25,6 +27,12 @@ export interface TierResult {
   commands: string[];
   /** Short lines for the reader: why, what was struck off, what is known to work. */
   notes?: string[];
+  /** Of `commands`, those the logs show this room answering (evidence); the others are guesses. */
+  proven?: string[];
+  /** What the room text alone suggests: all that is left where the evidence is another world's (scope.ts). */
+  guesses?: string[];
+  /** The world a taught rule was taught in, when that was known. */
+  taughtIn?: World;
 }
 
 export type TierFn = (room: HintRoom, signal?: AbortSignal) => Promise<TierResult | null>;
@@ -34,6 +42,9 @@ export interface HintAnswer {
   tier: HintTier | 'none';
   commands: string[];
   notes: string[];
+  proven?: string[];
+  guesses?: string[];
+  taughtIn?: World;
   /** Every tier that was asked, in order. */
   tried: HintTier[];
   /** Milliseconds the whole answer took. */

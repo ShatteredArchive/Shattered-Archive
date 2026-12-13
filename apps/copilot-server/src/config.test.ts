@@ -120,6 +120,17 @@ describe('loadConfig: models are local only (E4)', () => {
     }
     expect(() => loadConfig({ ...ENABLED, COPILOT_SPHERES_PATH: 'spheres.json' })).toThrow(/COPILOT_SPHERES_PATH must be an absolute path/);
   });
+
+  it('reads the optional Simulacrum Builder (local only, with a key) and refuses the rest', () => {
+    expect(loadConfig(ENABLED)).not.toHaveProperty('builder');
+    expect(loadConfig({ ...ENABLED, COPILOT_BUILDER_URL: ' ' })).not.toHaveProperty('builder');
+    expect(loadConfig({ ...ENABLED, COPILOT_BUILDER_URL: 'https://build.shatteredarchive.dev', COPILOT_BUILDER_TOKEN: ' k ' })).toMatchObject({
+      builder: { url: 'https://build.shatteredarchive.dev', token: 'k', withhold: [] },
+    });
+    expect(loadConfig({ ...ENABLED, COPILOT_BUILDER_URL: 'http://localhost:61000', COPILOT_BUILDER_TOKEN: 'k', COPILOT_BUILDER_WITHHOLD: ' lesserimpact.are, ,x.are' }).builder?.withhold).toEqual(['lesserimpact.are', 'x.are']);
+    expect(() => loadConfig({ ...ENABLED, COPILOT_BUILDER_URL: 'https://shatteredarchive.com', COPILOT_BUILDER_TOKEN: 'k' })).toThrow(/COPILOT_BUILDER_URL must be the local Builder/);
+    expect(() => loadConfig({ ...ENABLED, COPILOT_BUILDER_URL: 'https://build.shatteredarchive.dev' })).toThrow(/needs COPILOT_BUILDER_TOKEN/);
+  });
 });
 
 describe('loadConfig: the listen address and port', () => {
@@ -164,6 +175,17 @@ describe('loadConfig: data and log folders', () => {
     expect(() => loadConfig({ ...ENABLED, COPILOT_DATA_DIR: 'data' })).toThrow(/COPILOT_DATA_DIR must be an absolute path/);
     expect(() => loadConfig({ ...ENABLED, COPILOT_LOG_DIR: '../logs' })).toThrow(/COPILOT_LOG_DIR must be an absolute path/);
     expect(() => loadConfig({ ...ENABLED, COPILOT_MATRIX_PATH: 'matrix.json' })).toThrow(/COPILOT_MATRIX_PATH must be an absolute path/);
+  });
+
+  it('reads the Simulacrum log folder when one is set, and has none otherwise', () => {
+    expect(loadConfig({ ...ENABLED, COPILOT_LOG_DIR: '/logs', COPILOT_SANDBOX_LOG_DIR: ' /logs-simulacrum ' }).sandboxLogDir).toBe('/logs-simulacrum');
+    expect(loadConfig({ ...ENABLED })).not.toHaveProperty('sandboxLogDir');
+    expect(loadConfig({ ...ENABLED, COPILOT_SANDBOX_LOG_DIR: '  ' })).not.toHaveProperty('sandboxLogDir');
+  });
+
+  it('refuses a relative Simulacrum folder and the production folder itself (the two worlds never share one)', () => {
+    expect(() => loadConfig({ ...ENABLED, COPILOT_SANDBOX_LOG_DIR: 'logs-simulacrum' })).toThrow(/COPILOT_SANDBOX_LOG_DIR must be an absolute path/);
+    expect(() => loadConfig({ ...ENABLED, COPILOT_LOG_DIR: '/logs', COPILOT_SANDBOX_LOG_DIR: '/logs' })).toThrow(/must differ from COPILOT_LOG_DIR/);
   });
 
   it('reads the test-matrix path', () => {

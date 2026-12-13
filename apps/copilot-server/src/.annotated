@@ -1,7 +1,7 @@
 File Index
 
 /app.ts
-Purpose: Nothing from a request may reach the logger except method, route pattern and status (the matched pattern, or `unmatched`/`origin-guard`): game text and character names pass through this service. The origin guard runs BEFORE the body parser, so a foreign origin never reaches a handler, and the preflight is answered there too. Body-parser client mistakes carry a 4xx `status`; only 413 has its own answer, the rest are "invalid json".
+Purpose: Nothing from a request may reach the logger except method, route pattern and status (the matched pattern, or `unmatched`/`origin-guard`): game text and character names pass through this service. The origin guard runs BEFORE the body parser, so a foreign origin never reaches a handler, and the preflight is answered there too. Body-parser client mistakes carry a 4xx `status`; only 413 has its own answer, the rest are "invalid json". Every answer that depends on the game carries `world` (the world router's connection, `unknown` when none): `/state`, `/suggestions` (stamped per suggestion, never a guess), `/hints`, `/world/*` (DSL memory only: another `?world=` is a 404, never the DSL's data under another name).
 
 /learning.ts
 Purpose: The server half of the owner's Copilot switch: whether the tailer reads the game logs at all. In-memory only and OFF at every start on purpose (a restart must never learn by itself, and a stored on would be one more thing to forget); the game client tells the server when the owner flips the switch, on page load when it is on, and when GET /state says learning false. validateControl accepts exactly { enabled: boolean }. bootstrap.ts wires it to Tailer.setPaused.
@@ -10,7 +10,7 @@ Purpose: The server half of the owner's Copilot switch: whether the tailer reads
 Purpose: Every refusal here is a safety property, not validation fluff: COPILOT_ENABLED must be exactly "true" (a production process that gets started by mistake does nothing), the listen host must be private, the data and log paths absolute (a relative one could land inside a repository), and allowed origins local or *.shatteredarchive.dev (no wildcard). The port is 65100 because 66000 > 65535.
 
 /bootstrap.ts
-Purpose: Express 5 passes a listen failure (port in use) to the app.listen callback instead of throwing, so the callback must reject; index.ts is only a stub around this so the start-up path is testable. The Copilot switch (`learning`) is also guarded here, not only in the tailer: a log pass already running when it goes off still ends afterwards, so `onPollEnd` pokes the suggestion service only while on (else a model call starts after the switch-off); `GET /suggestions` is empty while off; every change calls `service.reset()`. The model is warmed at start (six tries, the model server may still be starting) and at each switch-on.
+Purpose: Express 5 passes a listen failure (port in use) to the app.listen callback instead of throwing, so the callback must reject; index.ts is only a stub around this so the start-up path is testable. The Copilot switch (`learning`) is also guarded here, not only in the tailer: a log pass already running when it goes off still ends afterwards, so `onPollEnd` pokes the suggestion service only while on (else a model call starts after the switch-off); `GET /suggestions` is empty while off; every change calls `service.reset()`. The model is warmed at start (six tries, the model server may still be starting) and at each switch-on. Tests: `bootstrap.test.ts` (one feature each, real HTTP and scratch folders), `bootstrap.toggle.test.ts` (the switch, warm-up), `bootstrap.endToEnd.test.ts` (one pass of the whole server side: a feed older than a minute is stale and suggests nothing, so its walk is stamped now).
 
 /fs.ts
 Purpose: The real-file side of copilot-core's LedgerFs. A missing file or folder reads as absent; append creates the folder. Used for the private data directory only.
@@ -29,3 +29,9 @@ Purpose: The hint tiers (Phase 42, docs/copilot/hints.md): learned rules (a ledg
 
 /suggest/hintFacts.ts
 Purpose: How Copilot uses the hint tiers: the room of a situation (the description is read from the recent lines, which are trimmed, so a five-space object line cannot be seen: description-only, like the evaluation in docs/userscripts/room-hints) and the facts block for the prompt. routeSituation asks it for every situation outside a fight, whatever sphere the model is in.
+
+/logSource.ts
+Purpose: Which game-log folder Copilot follows, `dsl` or `sandbox`, and never both: its game state is ONE connection's, and the production game and the Simulacrum interleaved in one folder overwrote each other (the first training runs hung on the wrong logs). In memory, `dsl` at every start; `sandbox` is refused (409) when COPILOT_SANDBOX_LOG_DIR is not set. bootstrap.ts owns the switch: it pauses both tailers, feeds a synthetic client-closed record through the pipeline so every consumer ends the old session, resets the pipeline, then lets the followed tailer prime. Tests: logSource.test.ts, bootstrap.logSource.test.ts (two real folders), app.test.ts.
+
+/hints/scope.ts
+Purpose: the DSL's log evidence is matched to a room by NAME, so on the Simulacrum it is only meaningful in a mirrored room (suggest/simulacrumLookup.ts isMirroredRoom, which needs the Builder). Every surface that hands a hint out goes through scopeHint: the prompt (suggest/hintFacts.ts) and GET /hints (app.ts).

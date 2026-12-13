@@ -40,6 +40,26 @@ flowchart TD
   AGE -->|"no"| LIVE["GET /state says live"]
 ```
 
+## Two folders, one followed
+
+The game-server proxies both the production game and the Simulacrum. It writes a connection to one of `SANDBOX_LOG_TARGETS` (the addresses in `WORLD_TARGETS.sandbox`, `apps/copilot-server/src/world/worlds.ts`) to its own folder, `.../Docker/game-server-simulacrum`, and everything else to `.../Docker/game-server`; the folder is chosen by the target of the connection's first message, so not even its connect record lands in the production folder. Both in one folder was the cause of the first training runs hanging: Copilot has ONE game state (the open connection, the room, the vitals, a fight), two interleaved sessions overwrote each other and it answered for the wrong game.
+
+Copilot follows exactly one folder, the **log source** (`dsl` by default, `sandbox`; `GET|POST /log-source`, [server-api.md](server-api.md)). Each folder has its own tailer and checkpoint file; only the followed one reads, and only while Copilot is on. Moving the source:
+
+```mermaid
+flowchart TD
+  A["POST /log-source"] --> B{"sandbox folder configured?"}
+  B -->|"no, and sandbox asked"| C["409, source unchanged"]
+  B -->|"yes"| D["both tailers pause"]
+  D --> E["synthetic client-closed record through the pipeline: the old session ends in the character, world and fight consumers"]
+  E --> F["pipeline.reset: room, vitals and ring forgotten"]
+  F --> G{"Copilot on?"}
+  G -->|"yes"| H["the followed tailer starts at the end of its files and primes the open connection"]
+  G -->|"no"| I["nothing reads until it is switched on"]
+```
+
+The world memory is still routed by the connection's own target, so the two worlds' maps stay apart even if a record were ever misplaced. `GET /state` shows `logSource`.
+
 ## The log
 
 `C:/Projects/DSL/GameLogs/ShatteredArchive/Docker/game-server/<yyyy>/<mm>/<dd>/server.log-<yyyy-mm-dd>.jsonl` (the folder date and the

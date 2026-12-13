@@ -3,6 +3,7 @@ import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 
 import { ShatteredArchiveTerminal } from '../features/terminal/shatteredArchiveTerminal';
+import { getTerminalFont } from '../features/terminal/terminalFont';
 import { TERMINAL_COLORS_CHANGED_EVENT, getActiveTerminalColors, type TerminalColors } from '../features/terminal/terminalColors';
 import { ListenEvent } from '../features/event-emitter/event-dispatcher';
 
@@ -73,8 +74,7 @@ export function useTerminal() {
           '"Cascadia Mono","Cascadia Code","JetBrains Mono",' +
           'ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,' +
           '"Liberation Mono","DejaVu Sans Mono",monospace',
-        fontSize: 13,
-        lineHeight: 1.2,
+        ...getTerminalFont(),
         letterSpacing: 0,
         cursorBlink: false,
         cursorInactiveStyle: 'none',
@@ -98,7 +98,7 @@ export function useTerminal() {
 
       requestAnimationFrame(() => {
         try {
-          fitAddon.fit();
+          ShatteredArchiveTerminal.Instance.Fit();
         } catch {
           // ignore
         }
@@ -131,7 +131,7 @@ export function useTerminal() {
 
       const ro = new ResizeObserver(() => {
         try {
-          fitAddon.fit();
+          ShatteredArchiveTerminal.Instance.Fit();
         } catch {
           // ignore
         }
@@ -147,7 +147,7 @@ export function useTerminal() {
 
       const onWindowResize = () => {
         try {
-          fitAddon.fit();
+          ShatteredArchiveTerminal.Instance.Fit();
         } catch {
           // ignore
         }

@@ -34,3 +34,6 @@ Purpose: Manages MUD client connections and sessions with unique identifiers.
 
 /telnet-client-service.ts
 Purpose: Provides telnet client functionality with GMCP support and rate-limited message sending.
+
+/log-routing.ts
+Purpose: Which log folder a game-server connection belongs to: the target of the client's FIRST message (a connect) decides, so no record of a Simulacrum connection, not even its "client connected", reaches the production folder. Pure; apps/game-server/src/index.ts builds the second Logger and owns the choice. Keep SANDBOX_LOG_TARGETS in the compose file equal to WORLD_TARGETS.sandbox (apps/copilot-server/src/world/worlds.ts). Tests: __tests__/log-routing.test.ts (the wiring in index.ts has none: it is the entry file, checked against the running stack).

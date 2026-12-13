@@ -88,3 +88,17 @@ describe('learnedTier', () => {
     expect((await learnedTier(await store(claude))({ title: 'Chamber of Rest' }))?.notes).toEqual(['taught by Claude']);
   });
 });
+
+describe('the world a rule was taught in', () => {
+  it('is kept, checked and said by the learned tier, and left out when unknown', async () => {
+    const made = makeRule({ title: 'Hall', commands: ['look'], source: 'owner', world: 'sandbox' }, AT);
+    expect(made).toMatchObject({ ok: true, rule: { world: 'sandbox' } });
+    expect(ruleProblem({ ...(made as { rule: HintRule }).rule, world: 'mars' })).toBe('world is not a known world');
+
+    const { store } = await JsonlStore.open<HintRule>({ fs: new MemoryFs(), path: '/w.jsonl', validate: validateRule });
+    await store.append((made as { rule: HintRule }).rule);
+    expect(await learnedTier(store)({ title: 'hall' })).toMatchObject({ commands: ['look'], taughtIn: 'sandbox' });
+    await store.append({ ...(made as { rule: HintRule }).rule, id: 'old', world: undefined, at: AT + 1 });
+    expect(await learnedTier(store)({ title: 'Hall' })).not.toHaveProperty('taughtIn');
+  });
+});

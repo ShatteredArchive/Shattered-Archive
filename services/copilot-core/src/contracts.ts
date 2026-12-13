@@ -69,6 +69,11 @@ export interface Suggestion {
   confidenceSource: 'model' | 'map-evidence';
   /** Stable key of the situation the suggestion was made in (used for graduation and de-duplication). */
   situationKey: string;
+  /**
+   * The game connection the suggestion was made for (A78): the server stamps it when it serves the suggestion. A client refuses a suggestion
+   * without one, and one for a different world than its own connection. Optional only so older ledger lines still read.
+   */
+  world?: LessonWorld;
 }
 
 export const DECISION_OUTCOMES = ['approved', 'corrected', 'rejected', 'auto', 'refused'] as const;

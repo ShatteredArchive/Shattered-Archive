@@ -136,3 +136,53 @@ describe('POST /decisions while training is on', () => {
     expect(h.decisions.query()).toHaveLength(1);
   });
 });
+
+describe('POST /decisions: the permission profile (A77)', () => {
+  const floorAuto: Decision = { id: 'a1', suggestionId: 's9', character: 'Agate-F', at: 2000, outcome: 'auto', command: 'drop sword', sphere: 'things', kind: 'spend-or-lose', rule: 'things:spend-or-lose' };
+  const moveAuto: Decision = { ...floorAuto, id: 'a2', command: 'north', sphere: 'world', kind: 'move', rule: 'world:move' };
+
+  it('records a floor command that ran by itself only while this server reports the Simulacrum with training on', async () => {
+    h = await start();
+    await fetch(`${h.base}/training`, json({ enabled: true }));
+    const res = await fetch(`${h.base}/decisions`, json(floorAuto));
+    expect(res.status).toBe(201);
+    expect(h.trainerDecisions.query().map((d) => d.id)).toEqual(['a1']);
+  });
+
+  it('refuses it with 403 when training is off, on the Simulacrum', async () => {
+    h = await start();
+    const res = await fetch(`${h.base}/decisions`, json(floorAuto));
+    expect(res.status).toBe(403);
+    expect(h.decisions.query()).toEqual([]);
+    expect(h.trainerDecisions.query()).toEqual([]);
+  });
+
+  it('refuses it on the DSL and on an unknown world, even if the request claims the trainer', async () => {
+    h = await start({ world: 'dsl' });
+    expect((await fetch(`${h.base}/decisions`, json(floorAuto))).status).toBe(403);
+    expect((await fetch(`${h.base}/decisions`, json({ ...floorAuto, trainer: 'claude' }))).status).toBe(403);
+    await h.close();
+    h = await start({ world: undefined });
+    expect((await fetch(`${h.base}/decisions`, json(floorAuto))).status).toBe(403);
+    expect(h.decisions.query()).toEqual([]);
+  });
+
+  it('refuses it when the server has no training at all (nothing lifts the floor)', async () => {
+    h = await start({ noTraining: true });
+    expect((await fetch(`${h.base}/decisions`, json(floorAuto))).status).toBe(403);
+  });
+
+  it('stops allowing it the moment the connection leaves the Simulacrum', async () => {
+    h = await start();
+    await fetch(`${h.base}/training`, json({ enabled: true }));
+    h.state.world = 'dsl';
+    expect((await fetch(`${h.base}/decisions`, json(floorAuto))).status).toBe(403);
+  });
+
+  it('does not touch anything else: a move that ran by itself and an owner approval of a floor command are recorded as before', async () => {
+    h = await start({ world: 'dsl' });
+    expect((await fetch(`${h.base}/decisions`, json(moveAuto))).status).toBe(201);
+    expect((await fetch(`${h.base}/decisions`, json({ ...floorAuto, id: 'a3', outcome: 'approved', rule: undefined }))).status).toBe(201);
+    expect(h.decisions.query().map((d) => d.id)).toEqual(['a2', 'a3']);
+  });
+});

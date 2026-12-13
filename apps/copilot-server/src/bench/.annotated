@@ -1,0 +1,7 @@
+File Index
+
+/scenarios.ts
+Purpose: The prompt's author must not teach to these: `held` cases are never quoted in suggest/knowledge.ts and no scenario room name may appear there. A scorer rule is only changed for the scorer's own fault, and then the earlier baseline is re-run.
+
+/run.ts
+Purpose: Same router and producer as suggest/wiring.ts on the sandbox world, without archive facts, hints, lessons or the fight gate (that needs a log feed). Change RECENT_LINES together with wiring.ts.

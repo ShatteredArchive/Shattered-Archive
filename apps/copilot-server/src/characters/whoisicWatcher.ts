@@ -3,10 +3,11 @@ import { parseWhoisic, stripAnsi, type FeedEvent, type WhoisicRecord } from '@sh
 /** The first line of a `whoisic` block. */
 const HEADER = /^IC Information for .+\.\s*$/;
 /**
- * The game's prompt line (`<1645/1645hp 1240/1240m 406/406mv 473558tnl> ...`) ends the block: the output is followed by the GMCP
- * records and then the prompt. A customised prompt that does not match still ends the block through the other three ways below.
+ * The game's prompt line (`<1645/1645hp 1240/1240m 406/406mv 473558tnl> ...` on the DSL, `<364hp 100m 412mv>` on the Simulacrum,
+ * which shows no maximums) ends the block: the output is followed by the GMCP records and then the prompt. A customised prompt
+ * that does not match still ends the block through the other three ways below.
  */
-export const PROMPT_LINE = /^<\d+\/\d+hp\b/;
+export const PROMPT_LINE = /^<\d+(?:\/\d+)?hp\b/;
 /** A block longer than this many lines is cut (a description is at most about 60 lines). */
 export const MAX_BLOCK_LINES = 200;
 /** An open block that has had no new line for this long (ms) is taken as finished. */

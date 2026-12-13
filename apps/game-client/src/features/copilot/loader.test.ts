@@ -149,6 +149,30 @@ describe('loadCopilot', () => {
   });
 });
 
+describe('loadCopilot and the connection world (the browser half of the permission profile)', () => {
+  const SIM = { host: 'simulacrum-server.shatteredarchive.dev', port: 65001 };
+  const open = (host: unknown, port: unknown): void => DispatchEvent('game:remote-server:open', { type: 'socket-opened', host, port, receivedTimestamp: 'x' });
+
+  it('reads unknown before a connection, the sandbox on the Simulacrum, the DSL elsewhere, and unknown again on close', () => {
+    const copilot = loadCopilot();
+    expect(copilot.world.get()).toBe('unknown');
+    open(SIM.host, SIM.port);
+    expect(copilot.world.get()).toBe('sandbox');
+    open('dsl-mud.org', 4000);
+    expect(copilot.world.get()).toBe('dsl');
+    DispatchEvent('game:remote-server:close', { type: 'socket-closed', payload: {} });
+    expect(copilot.world.get()).toBe('unknown');
+    copilot.dispose();
+  });
+
+  it('stops following the connection once the runtime is disposed', () => {
+    const copilot = loadCopilot();
+    copilot.dispose();
+    open(SIM.host, SIM.port);
+    expect(copilot.world.get()).toBe('unknown');
+  });
+});
+
 describe('loadCopilot and the map window history', () => {
   it('offers the server rooms to the add-room flow while loaded, asking nothing while the switch is off, and withdraws them on dispose', async () => {
     const { findHistory, __resetHistorySourcesForTests } = await import('../worldmap/mine/history');

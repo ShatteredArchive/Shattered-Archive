@@ -4,6 +4,8 @@ import { GraphicsSettingsModal } from './GraphicsSettingsModal';
 import { HUD_THEME_IDS, getHudThemeId, setHudThemeId } from '../features/hudLayout/hudThemeStore';
 import { THEME_REGISTRY } from '../features/hudLayout/themeRegistry';
 import { builtInThemeGroup } from '../features/hudLayout/themeGroups';
+import { getTerminalWidth, setTerminalWidth } from '../features/terminal/terminalWidth';
+import { getTerminalFont, setTerminalFont } from '../features/terminal/terminalFont';
 
 const picker = () => screen.getByRole('radiogroup', { name: 'Theme' });
 const row = (id: string) => picker().querySelector(`[data-theme-id="${id}"]`) as HTMLElement;
@@ -121,5 +123,124 @@ describe('GraphicsSettingsModal — Layout section', () => {
 
     expect(screen.queryByRole('article', { name: 'Themes help' })).not.toBeInTheDocument();
     expect(info).toHaveAttribute('aria-pressed', 'false');
+  });
+});
+
+const fontSizeField = () => screen.getByRole("spinbutton") as HTMLInputElement;
+const lineHeightField = () => screen.getByRole("combobox", { name: /Line height/ }) as HTMLSelectElement;
+const shownFont = () => [Number(fontSizeField().value), Number(lineHeightField().value)];
+
+describe("GraphicsSettingsModal — stored settings and the window", () => {
+  const KEY = "shatteredArchive.graphics.config.v1";
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    act(() => setTerminalFont({ fontSize: 13, lineHeight: 1.2 }));
+  });
+
+  it.each([
+    ["the size the terminal is drawn with when nothing was chosen", null],
+    ["it still, ignoring the never-applied values older builds stored", JSON.stringify({ fontSize: 12, lineHeight: 18 })],
+    ["it for unreadable storage", "{not json"],
+  ])("shows %s", (_name, stored) => {
+    if (stored) window.localStorage.setItem(KEY, stored);
+    render(<GraphicsSettingsModal isOpen onClose={jest.fn()} />);
+    expect(shownFont()).toEqual([13, 1.2]);
+  });
+
+  it("offers no checkboxes: Prefer WebGL and Enable effects did nothing and are gone", () => {
+    render(<GraphicsSettingsModal isOpen onClose={jest.fn()} />);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("Reset puts the terminal back to its default text", () => {
+    act(() => setTerminalFont({ fontSize: 20, lineHeight: 1.5 }));
+    render(<GraphicsSettingsModal isOpen onClose={jest.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+
+    expect(shownFont()).toEqual([13, 1.2]);
+    expect(getTerminalFont()).toEqual({ fontSize: 13, lineHeight: 1.2 });
+  });
+
+  it("Save brings an out-of-range font size back into range", () => {
+    render(<GraphicsSettingsModal isOpen onClose={jest.fn()} />);
+
+    fireEvent.change(fontSizeField(), { target: { value: "99" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(getTerminalFont().fontSize).toBe(32);
+    expect(fontSizeField()).toHaveValue(32);
+  });
+
+  it("shows the swipe tip only on a narrow screen, following the window size", () => {
+    const width = window.innerWidth;
+    render(<GraphicsSettingsModal isOpen onClose={jest.fn()} />);
+    const resize = (to: number) =>
+      act(() => {
+        Object.defineProperty(window, "innerWidth", { value: to, configurable: true });
+        window.dispatchEvent(new Event("resize"));
+      });
+
+    resize(500);
+    expect(screen.getByText(/swipe\/scroll the settings pane/)).toBeInTheDocument();
+    resize(1200);
+    expect(screen.queryByText(/swipe\/scroll the settings pane/)).toBeNull();
+    resize(width);
+  });
+
+  it("closes on Escape and on the close button, and shows nothing while closed", () => {
+    const onClose = jest.fn();
+    const { rerender, container } = render(<GraphicsSettingsModal isOpen onClose={onClose} />);
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "✕" }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+
+    rerender(<GraphicsSettingsModal isOpen={false} onClose={onClose} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("GraphicsSettingsModal — line width", () => {
+  const lineWidth = () => screen.getByRole("combobox", { name: /Line width/ }) as HTMLSelectElement;
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    act(() => setTerminalWidth("full"));
+  });
+
+  it("offers Full, 80 and 120, and applies a choice at once without Save", () => {
+    render(<GraphicsSettingsModal isOpen onClose={jest.fn()} />);
+    expect(Array.from(lineWidth().options).map((o) => o.textContent)).toEqual(["Full", "80 columns", "120 columns"]);
+    expect(lineWidth().value).toBe("full");
+
+    fireEvent.change(lineWidth(), { target: { value: "120" } });
+
+    expect(getTerminalWidth()).toBe(120);
+    expect(lineWidth().value).toBe("120");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("keeps font size and line height as a draft: applied on Save, dropped on Discard", () => {
+    act(() => setTerminalFont({ fontSize: 13, lineHeight: 1.2 }));
+    render(<GraphicsSettingsModal isOpen onClose={jest.fn()} />);
+
+    fireEvent.change(fontSizeField(), { target: { value: "16" } });
+    fireEvent.change(lineHeightField(), { target: { value: "1.4" } });
+    expect(getTerminalFont()).toEqual({ fontSize: 13, lineHeight: 1.2 });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(getTerminalFont()).toEqual({ fontSize: 16, lineHeight: 1.4 });
+
+    fireEvent.change(fontSizeField(), { target: { value: "20" } });
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(fontSizeField()).toHaveValue(16);
+    expect(getTerminalFont().fontSize).toBe(16);
+  });
+
+  it("shows the width already in use when opened", () => {
+    act(() => setTerminalWidth(80));
+    render(<GraphicsSettingsModal isOpen onClose={jest.fn()} />);
+    expect(lineWidth().value).toBe("80");
   });
 });

@@ -138,9 +138,9 @@ function countWarps(area: AreaFile): number {
   return count;
 }
 
-/** `ma-midgaard` from `midgaard.are`; characters the id pattern does not allow become dashes. */
+/** `ma-midgaard` from `midgaard.are`; characters the published file name does not allow (an underscore, a dot) become dashes. */
 export function areaIdOf(file: string): string {
-  const stem = trimDashes(file.replace(/\.are$/i, '').toLowerCase().replace(/[^a-z0-9._:-]+/g, '-'));
+  const stem = trimDashes(file.replace(/\.are$/i, '').toLowerCase().replace(/[^a-z0-9-]+/g, '-'));
   return `ma-${stem === '' ? 'area' : stem}`.slice(0, 62);
 }
 

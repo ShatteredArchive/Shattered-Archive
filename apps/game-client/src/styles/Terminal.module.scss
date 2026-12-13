@@ -16,6 +16,10 @@
   min-width: 0;
   overflow: hidden;
 
+  // Only used when a fixed line width is wider than the pane (overflow-x is set then).
+  scrollbar-width: thin;
+  scrollbar-color: var(--sa-ui-borderStrong, #555) var(--sa-ui-bg, #111);
+
   //font-family:
   // 'Bitstream Vera Sans Mono', 'VeraMono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
   //'DejaVu Sans Mono', monospace;

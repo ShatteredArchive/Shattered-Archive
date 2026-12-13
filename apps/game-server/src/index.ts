@@ -11,7 +11,7 @@ import { getConfigFromEnv, createExpressService, MudClientApp } from '@shattered
 import type * as http from 'node:http';
 import type * as https from 'node:https';
 import { WebSocketServer, WebSocket } from 'ws';
-import { Logger } from '@shatteredarchive/services-server';
+import { Logger, connectTarget, isSandboxTarget, parseTargets } from '@shatteredarchive/services-server';
 const log = new Logger({
   consoleLevel: LogLevel.Debug,
   diskJsonLevel: LogLevel.Debug,
@@ -27,6 +27,31 @@ const log = new Logger({
   diskToggleOnSoh: (process.env.LOG_RESPECT_SOH ?? 'true').trim().toLowerCase() !== 'false',
   sohToggleEventTypes: ['game:remote-server:raw', 'game:client:input'],
 });
+/**
+ * The Simulacrum's own log folder. The proxy carries both the production game and the Simulacrum; their records must not share a folder,
+ * because Copilot follows one connection at a time and interleaved sessions made it watch the wrong one. A connection to one of
+ * SANDBOX_LOG_TARGETS is written by this second logger (SANDBOX_JSON_LOG_FILE_PATH / SANDBOX_LOG_FILE_PATH); everything else, and every
+ * record written before the target is known, stays in the main folder. Either unset: one folder, as before.
+ */
+const SANDBOX_TARGETS = parseTargets(process.env.SANDBOX_LOG_TARGETS);
+const sandboxJsonPath = process.env.SANDBOX_JSON_LOG_FILE_PATH?.trim();
+const sandboxLog: Logger | undefined =
+  sandboxJsonPath && SANDBOX_TARGETS.length > 0
+    ? new Logger({
+        consoleLevel: LogLevel.Debug,
+        diskJsonLevel: LogLevel.Debug,
+        diskJsonEnabled: true,
+        diskJsonPath: sandboxJsonPath,
+        level: LogLevel.Debug,
+        fileLevel: LogLevel.Debug,
+        filePath: process.env.SANDBOX_LOG_FILE_PATH ?? sandboxJsonPath.replace(/\.jsonl$/, ''),
+        maxSize: process.env.LOG_MAX_FILE_SIZE ?? undefined,
+        maxFiles: process.env.LOG_MAX_FILES ?? undefined,
+        datePartitioned: Boolean(process.env.LOG_DATE_PARTITIONED ?? 'false'),
+        diskToggleOnSoh: (process.env.LOG_RESPECT_SOH ?? 'true').trim().toLowerCase() !== 'false',
+        sohToggleEventTypes: ['game:remote-server:raw', 'game:client:input'],
+      })
+    : undefined;
 /**
  * ---------------------------------------------------------------------------
  * ENV CONFIG
@@ -196,8 +221,20 @@ function setupGameWebSocketGateway(server: http.Server | https.Server) {
     // Every record of this socket goes through `clog`, so a SOH (hidden password echo) on one connection can only
     // hide that connection's records, never another player's or a Simulacrum/Copilot test session's.
     const connectionId = randomUUID();
-    const clog = log.forConnection(connectionId);
-    clog.info('[game-server] /ws/game client connected');
+    // The folder is chosen by the target of the first message (see sandboxLog); until then, and for any other target, the main one.
+    let owner: Logger = log;
+    let clog = owner.forConnection(connectionId);
+    let routed = false;
+    const route = (firstRaw: string): void => {
+      if (routed) return;
+      routed = true;
+      const target = connectTarget(firstRaw);
+      if (sandboxLog !== undefined && target !== undefined && isSandboxTarget(target.host, target.port, SANDBOX_TARGETS)) {
+        owner = sandboxLog;
+        clog = owner.forConnection(connectionId);
+      }
+      clog.info('[game-server] /ws/game client connected');
+    };
 
     let mudApp: MudClientApp | null = null;
     let closed = false;
@@ -232,6 +269,7 @@ function setupGameWebSocketGateway(server: http.Server | https.Server) {
       let msg: ClientMessage;
       try {
         const remoteRaw = raw.toString('utf-8');
+        route(remoteRaw);
         clog.debug('game:client:input', remoteRaw);
         msg = JSON.parse(remoteRaw) as ClientMessage;
       } catch {
@@ -335,7 +373,7 @@ function setupGameWebSocketGateway(server: http.Server | https.Server) {
     ws.on('close', (code: number, reasonBuf: Buffer) => {
       const reason = reasonBuf.toString('utf8');
       // The connection is over, so nothing secret can follow: forget its SOH state first so this record is always kept.
-      log.endConnection(connectionId);
+      owner.endConnection(connectionId);
       clog.info('game:server:connection:client-closed', {
         code,
         reason,

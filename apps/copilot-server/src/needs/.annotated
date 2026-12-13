@@ -1,0 +1,7 @@
+File Index
+
+/world.ts
+Purpose: The Builder's index seen from one room, for copilot-core's needs rules. Room names repeat, so it keeps every room with that name and the shown exits, and claims only what all of them have.
+
+/check.ts
+Purpose: Holds a model command the game is known to refuse (buying without money, eating what is not carried). Separate from suggest/check.ts because it needs the needs state, not the screen.

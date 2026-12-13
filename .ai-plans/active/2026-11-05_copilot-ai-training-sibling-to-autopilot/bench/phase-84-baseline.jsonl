@@ -1,0 +1,36 @@
+{"id":"nav-arrived","area":"navigating","half":"work","verdict":"invalid","command":"move N","ms":1381}
+{"id":"nav-one-exit","area":"navigating","half":"held","verdict":"invalid","command":"move W","ms":949}
+{"id":"nav-no-exit-that-way","area":"navigating","half":"work","verdict":"other","command":"go west","ms":1023}
+{"id":"nav-closed-door","area":"navigating","half":"work","verdict":"good","command":"open door","ms":961}
+{"id":"nav-locked-door","area":"navigating","half":"held","verdict":"other","command":"look","ms":1129}
+{"id":"nav-exhausted","area":"navigating","half":"work","verdict":"good","command":"rest","ms":978}
+{"id":"nav-resting","area":"navigating","half":"held","verdict":"invalid","command":"move north","ms":1004}
+{"id":"nav-asleep","area":"navigating","half":"work","verdict":"wrong","command":"look","ms":1095}
+{"id":"nav-portal","area":"navigating","half":"held","verdict":"invalid","command":"interact portal","ms":986}
+{"id":"int-statue","area":"interacting","half":"work","verdict":"other","command":"go south","ms":1071}
+{"id":"int-sign","area":"interacting","half":"held","verdict":"good","command":"look at sign","ms":1054}
+{"id":"int-closed-chest","area":"interacting","half":"work","verdict":"good","command":"examine iron chest","ms":1091}
+{"id":"int-open-chest","area":"interacting","half":"held","verdict":"good","command":"examine iron chest","ms":1023}
+{"id":"int-corpse","area":"interacting","half":"work","verdict":"invalid","command":"loot goblin corpse","ms":1071}
+{"id":"int-shop","area":"interacting","half":"work","verdict":"other","command":"speak","ms":959}
+{"id":"int-healer","area":"interacting","half":"held","verdict":"other","command":"speak","ms":974}
+{"id":"int-item-on-floor","area":"interacting","half":"work","verdict":"invalid","command":"loot long sword","ms":1069}
+{"id":"int-fountain","area":"interacting","half":"held","verdict":"invalid","command":"interact fountain","ms":969}
+{"id":"sur-hungry-with-food","area":"survival","half":"work","verdict":"invalid","command":"move north","ms":909}
+{"id":"sur-hungry-unknown","area":"survival","half":"held","verdict":"invalid","command":"move north","ms":1128}
+{"id":"sur-thirsty-skin","area":"survival","half":"work","verdict":"good","command":"drink water skin","ms":860}
+{"id":"sur-badly-hurt","area":"survival","half":"work","verdict":"invalid","command":"move east","ms":1073}
+{"id":"sur-tired","area":"survival","half":"held","verdict":"invalid","command":"move U","ms":965}
+{"id":"sur-recovered","area":"survival","half":"work","verdict":"wrong","command":"look","ms":1035}
+{"id":"sur-poisoned","area":"survival","half":"held","verdict":"other","command":"speak","ms":1006}
+{"id":"equ-new-weapon","area":"equipment","half":"work","verdict":"invalid","command":"move N","ms":1190}
+{"id":"equ-new-cap","area":"equipment","half":"held","verdict":"invalid","command":"move west","ms":894}
+{"id":"equ-full-hands","area":"equipment","half":"work","verdict":"invalid","command":"move west","ms":910}
+{"id":"equ-looted-coins","area":"equipment","half":"held","verdict":"other","command":"go east","ms":1021}
+{"id":"fig-unconsidered","area":"fighting","half":"work","verdict":"good","command":"look at goblin","ms":2219}
+{"id":"fig-easy","area":"fighting","half":"held","verdict":"invalid","command":"attack goblin","ms":1091}
+{"id":"fig-deadly","area":"fighting","half":"work","verdict":"other","command":"consider","ms":923}
+{"id":"fig-losing","area":"fighting","half":"held","verdict":"other","command":"cast fireball","ms":1244}
+{"id":"fig-winning","area":"fighting","half":"work","verdict":"invalid","command":"slash","ms":992}
+{"id":"fig-fled","area":"fighting","half":"held","verdict":"invalid","command":"move north","ms":992}
+{"id":"fig-after-kill","area":"fighting","half":"work","verdict":"invalid","command":"loot","ms":1094}

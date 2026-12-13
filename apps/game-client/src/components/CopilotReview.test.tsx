@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { BucketTable, Decision, EscalationTicket, Suggestion } from '@shatteredarchive/copilot-core';
+import type { BucketTable, ConnectionWorld, Decision, EscalationTicket, PermissionProfile, Suggestion } from '@shatteredarchive/copilot-core';
 import type { ApiResult, CopilotApi, ServerState } from '../features/copilot/api';
 import type { CommandGate, GateResult } from '../features/copilot/gate';
 import { createFocusStore, type Focus } from '../features/copilot/focus';
@@ -49,7 +49,7 @@ interface Harness {
 
 const FRESH_STATE: ServerState = { connected: true, stale: false, staleAfterSeconds: 60, lastEventAgeSeconds: 1, lastTextAgeSeconds: 2, inFight: false, room: null };
 
-function setup(over: Partial<Harness> = {}) {
+function setup(over: Partial<Harness> = {}, profile?: () => PermissionProfile, sending?: () => ConnectionWorld) {
   const h: Harness = { server: [make('s1', 'north'), make('s2', 'look')], online: true, postOk: true, gateResult: { ok: true }, sent: [], posted: [], tickets: 0, filed: [], buckets: {}, rules: {}, focus: 'agent', ...over };
   const api = {
     getSuggestions: async (): Promise<ApiResult<Suggestion[]>> => (h.online ? { ok: true, value: [...h.server] } : { ok: false, reason: 'offline' }),
@@ -74,7 +74,7 @@ function setup(over: Partial<Harness> = {}) {
   settings.set({ rules: h.rules });
   const focus = createFocusStore(undefined);
   focus.set(h.focus);
-  const view = render(<CopilotReview api={api} gate={gate} settings={settings} focus={focus} intervalMs={20} />);
+  const view = render(<CopilotReview api={api} gate={gate} settings={settings} focus={focus} intervalMs={20} {...(profile ? { profile } : {})} {...(sending ? { sending } : {})} />);
   return Object.assign(h, { unmount: view.unmount, focusStore: focus });
 }
 
@@ -82,6 +82,12 @@ const card = (command: string) => screen.getByRole('listitem', { name: `Suggesti
 const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 5))));
 
 describe('CopilotReview', () => {
+  it('lists only the suggestions made for the game this browser is connected to (A78)', async () => {
+    setup({ server: [make('s1', 'north', { world: 'dsl' }), make('s2', 'look', { world: 'sandbox' })] }, undefined, () => 'sandbox');
+    await screen.findByLabelText('Suggestion look');
+    expect(screen.queryByLabelText('Suggestion north')).toBeNull();
+  });
+
   it('shows each suggestion with sphere, kind, command, rationale and the confidence with its source', async () => {
     setup({ tickets: 3, server: [make('s1', 'north'), make('s2', 'look', { confidence: null }), make('s3', 'n', { confidence: 0.5, confidenceSource: 'map-evidence' })] });
     await screen.findByLabelText('Suggestion north');
@@ -402,6 +408,21 @@ describe('CopilotReview and the emergency stop', () => {
 
     h.unmount();
     releaseEmergencyStop();
+    expect(engageEmergencyStop()).toEqual([]);
+  });
+
+  it('counts as running when the profile lifts the floor (the Simulacrum in training mode), even with no rule switched on', async () => {
+    setup({}, () => ({ world: 'sandbox', training: true }));
+
+    expect(engageEmergencyStop()).toEqual(['Copilot']);
+  });
+
+  it.each<[string, () => PermissionProfile, Focus]>([
+    ['a profile that does not lift the floor', () => ({ world: 'dsl', training: true }), 'agent'],
+    ['the lifting profile in the Training focus', () => ({ world: 'sandbox', training: true }), 'training'],
+  ])('does not count with %s', async (_label, profile, focus) => {
+    setup({ focus }, profile);
+
     expect(engageEmergencyStop()).toEqual([]);
   });
 
