@@ -1,10 +1,58 @@
 File Index
 
 /hudThemeStore.ts
-Purpose: Manages the single HUD theme preference ('default' | 'slate-amber') stored in localStorage — consolidated from the former separate hudLayoutStore (classic/compact) + hudThemeStore (default/slate-amber) pair; layout and visual skin are now one selectable unit per theme, not two independent settings. 2026-09-20 (live theme switching): setHudThemeId now also DispatchEvents HUD_THEME_CHANGED_EVENT after the localStorage write, so MainContainer.tsx's ListenEvent subscription can apply a theme change live (same-tab — native `storage` events never fire same-tab) instead of requiring a reload.
+Purpose: Manages the single HUD theme preference (one of HUD_THEME_IDS, which is also the source of the HudThemeId type) stored in localStorage — consolidated from the former separate hudLayoutStore (classic/compact) + hudThemeStore (default/slate-amber) pair; layout and visual skin are now one selectable unit per theme, not two independent settings. 2026-09-20 (live theme switching): setHudThemeId now also DispatchEvents HUD_THEME_CHANGED_EVENT after the localStorage write, so MainContainer.tsx's ListenEvent subscription can apply a theme change live (same-tab — native `storage` events never fire same-tab) instead of requiring a reload.
 
 /themeRegistry.ts
 Purpose: THEME_REGISTRY maps each HudThemeId to a ThemeDefinition (lazy-loaded ShellComponent, optional NarrowShellComponent + narrowBreakpoint, loadStyles); resolveActiveTheme(themeId, viewportWidth) is the pure resolution function MainContainer calls every render — picks a theme's own narrow variant below its breakpoint if it has one (both 'default' and 'slate-amber' do now — CompactLayoutShellNarrow.tsx for the latter), else falls back to 'default's shell AND styles (a generic fallback for whichever future theme skips building a narrow variant, no longer exercised by either registered theme — see themeRegistry.test.ts for a test that still exercises it directly). Each theme's `loadStyles` just sets `data-hud-theme` on `document.documentElement` — the actual CSS (e.g. styles/hud/themes/slateAmber.theme.scss) is a plain side-effect import bundled into whichever of that theme's shells actually loads, gated behind that attribute; there is no runtime `<link>`-swapping (retired with hudThemeLoader.ts). `onActivate` (separate from `loadStyles` — plugin lifecycle, not visual) is the theme→plugin auto-enable hook; `slate-amber`'s calls `pluginHost.enable('world-time-and-identity')`. Wired from a `MainContainer.tsx` effect placed AFTER the plugin-registration effect specifically — `pluginHost.enable()` on an unregistered id silently no-ops, so ordering matters here and isn't just stylistic.
 
 /hudWidgetRegistry.ts
 Purpose: In-memory registry where plugins publish/clear content into named compact-HUD widget slots (ownership-checked clears, dispatches an update event); also owns ALL_HUD_SLOT_IDS, the runtime list of valid slot ids (relocated here from @shatteredarchive/types-client so a stale/missing dist/ there can't leave it undefined at runtime).
+
+/themeTokens.json
+Purpose: The one list of theme colour tokens. The --sa-ui-<name> tokens are read by stylesheets as var(--sa-ui-<name>, <old literal>); the "hud" names are the older --sa-* variables of the HUD shell skin and must never be reused as ui tokens (Slate & Amber sets --sa-accent, so reusing it would recolour modals there: TH-06). Read by themeTokens.ts and by scripts/tokenize-scss-colors.mjs, verify-scss-tokens.mjs and the skin generator; adding a token means every palette in themePalettes.json gets a value for it. Listed in tsconfig.json include because a bare "src" does not pick up .json.
+
+/themeTokens.ts
+Purpose: Typed view of themeTokens.json plus uiVar(name, fallback) for a colour chosen in code (canvas, inline style) so it follows the theme and keeps today's value as the fallback.
+
+/themePalettes.json
+Purpose: The colours of the ten new themes (level-9, dungeon-keep, level-1, level-3, overworld, death-mountain, powder-punch, sky-high, lilac-dusk, jungle-fever), one object each; the Zelda ones are sampled from the NES maps and an Ocarina of Time screenshot. JSON on purpose: the skin generator and the phone repo copy read the same bytes (parity-checked), so a value is never typed twice. A new token in themeTokens.json fails themePalettes.test.ts until every palette sets it. terminal is black for all ten by owner decision; the contrast floors in the test are the acceptance rule for any palette edit. Text on a filled control is textInverse (there is no accentText token): the test checks it against both strong and accent.
+
+/themePalettes.ts
+Purpose: Typed loader that validates a palette (every token present, #rrggbb, rgb triplets, scheme dark or light) and throws a message naming the palette and key, so a bad edit fails the build rather than painting a wrong colour at run time.
+
+/customThemeTypes.ts
+Purpose: A custom theme id is `custom-<uuid>` and nothing else (isCustomThemeId is a strict, anchored UUID test), so it can never equal a built-in id or an Object.prototype name; the caps (name 40, 30 themes, 256 KiB document) live here and the stored value, the file and the account copy all use them.
+
+/customThemeDocument.ts
+Purpose: The only door for untrusted theme data (a file, the account copy, storage): it copies the KNOWN keys into fresh objects (so __proto__ and extra keys go nowhere), runs validatePalette on each theme, and rejects a bad one with its key named while keeping its siblings. A foreign or missing id gets a new custom id; a refusal of the whole document (newer version, over 30, over 256 KiB) returns `error` and no themes.
+
+/customThemeStore.ts
+Purpose: localStorage list of custom themes, read once and cached. A corrupt value reads as empty but its text is kept under the `.broken` key and never overwritten; a storage that cannot be read leaves the store NOT loaded and every save/delete refuses ('not-loaded'), so a failed read can never be saved over a good list. subscribeCustomThemes gives every subscriber its own ListenEvent key because the dispatcher keeps one listener per key.
+
+/customThemeSkin.ts
+Purpose: Writes the active custom theme's variables into one `<style id="sa-custom-theme">` under the single attribute value `custom` (the rules are the static custom.theme.scss). Every value is re-validated and only hex, rgba(), "r g b" triplets and dark/light are ever written, so a hand-edited palette cannot inject CSS. Its variable set must equal scripts/generate-theme-skins.mjs for the same palette (themeSkins.test.ts compares them).
+
+/themeContrast.ts
+Purpose: The one list of contrast rules: themePalettes.test.ts requires every built-in palette to pass all 53, the Theme Creator shows a warning for each row a custom palette fails. A value that is not #rrggbb measures 0, so a half-typed colour is a warning, never a pass.
+
+/themeGroups.ts
+Purpose: Which of the two picker lists (Light themes, Dark themes) a theme belongs to: palette themes by their own ui.scheme, custom themes by their palette's, Default and Slate & Amber (no palette) dark. A new built-in theme needs no entry here once it has a palette.
+
+/themeEditorModel.ts
+Purpose: The editor's token list (TOKEN_GROUPS) and the conversions between what the colour input gives (#rrggbb) and what a token stores (hex, "r g b" triplet, rgba(), scheme word). themeEditorModel.test.ts fails when themeTokens.json gains a token that is not in a group, so the editor cannot silently miss one.
+
+/themeEditHistory.ts
+Purpose: Undo and redo as whole-palette snapshots, last 50 edits; an edit equal to the present is not a step.
+
+/themeMobileRoles.json
+Purpose: The table that says which palette key each phone colour role reads (page = ui.bg, tabBar/header = ui.surface1, card = ui.surface2, scrim = ui.shade-rgb at 0.6 ...). Copied to the phone repo (features/theme/theme-mobile-roles.json); scripts/check-theme-palette-parity.mjs fails when the two differ, so edit here and run it with --write.
+
+/themeMobileRoles.ts
+Purpose: Resolves a palette through that table for the phone previewer. Throws naming the role and key when a palette lacks one, so a new role cannot silently draw empty.
+
+/customThemeMerge.ts
+Purpose: How themes from outside (an imported file, the cloud) fold into the local list: planMerge computes what would happen (add, same, replace by newer updatedAt, keep-both, keep-yours, over-limit) and changes nothing, applyMergePlan writes it. import mode keeps BOTH copies of an older different theme (fresh id, "(imported)" after the name); sync mode keeps the local one. Nothing is ever deleted and nothing goes past 30.
+
+/customThemeSync.ts
+Purpose: What the account window does with themes on Save and Load (merge, never replace). A Save that cannot merge safely returns stop (the message says why) or skip (this browser would not let the client read its themes), so an upload of an empty list can never replace the cloud copy. Tests: customThemeSync.test.ts (every stop reason of Save and every Load note); the useAccountModal tests only mock the cloud.

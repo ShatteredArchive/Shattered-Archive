@@ -5,6 +5,8 @@ import { useMainMenuBar } from '../hooks/useMainMenuBar';
 import GraphicsSettingsModal from './GraphicsSettingsModal';
 import AudioSettingsModal from './AudioSettingsModal';
 import AccessibilitySettingsModal from './AccessibilitySettingsModal';
+import SessionLogsModal from './SessionLogsModal';
+import ThemeCreatorModal from './ThemeCreatorModal';
 
 interface MainMenuBarProps {
   onOpenCustomStyles: () => void;
@@ -20,6 +22,8 @@ interface MainMenuBarProps {
   onOpenScriptingHelp: () => void;
   /** The world map window (a production feature: always given by the page; without it there is no menu item). */
   onOpenMap?: () => void;
+  /** The route window, which works without the map window being open (given by the page; without it there is no menu item). */
+  onOpenRoute?: () => void;
   /** Local-only Copilot. Given only in a flagged build; without it (and always in production) there is no menu item. */
   onOpenCopilot?: () => void;
   /** Local-only Copilot: true while its switch is off, so the menu says so (Copilot starts off). */
@@ -41,6 +45,7 @@ export const MainMenuBar: React.FC<MainMenuBarProps> = ({
   onOpenCreatureLore,
   onOpenScriptingHelp,
   onOpenMap,
+  onOpenRoute,
   onOpenCopilot,
   copilotOff,
   onOpenSimulacrumAdmin,
@@ -63,6 +68,14 @@ export const MainMenuBar: React.FC<MainMenuBarProps> = ({
     isAccessibilityModalOpen,
     openAccessibilityModal,
     closeAccessibilityModal,
+
+    isThemeCreatorOpen,
+    openThemeCreator,
+    closeThemeCreator,
+
+    isSessionLogsOpen,
+    openSessionLogs,
+    closeSessionLogs,
   } = useMainMenuBar();
 
   const rootRef = React.useRef<HTMLDivElement | null>(null);
@@ -132,6 +145,14 @@ export const MainMenuBar: React.FC<MainMenuBarProps> = ({
                 <div className={styles.subMenuItem} onClick={openAccessibilityModal}>
                   Accessibility…
                 </div>
+
+                <div className={styles.subMenuItem} onClick={openThemeCreator}>
+                  Theme Creator…
+                </div>
+
+                <div className={styles.subMenuItem} onClick={openSessionLogs}>
+                  Session Logs…
+                </div>
               </div>
             </div>
 
@@ -188,6 +209,19 @@ export const MainMenuBar: React.FC<MainMenuBarProps> = ({
                 }}
               >
                 Map…
+              </div>
+            )}
+
+            {onOpenRoute && (
+              <div
+                className={styles.subMenuItem}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  closeAllMenus();
+                  onOpenRoute();
+                }}
+              >
+                Route…
               </div>
             )}
 
@@ -350,6 +384,8 @@ export const MainMenuBar: React.FC<MainMenuBarProps> = ({
       <GraphicsSettingsModal isOpen={isGraphicsModalOpen} onClose={closeGraphicsModal} />
       <AudioSettingsModal isOpen={isAudioModalOpen} onClose={closeAudioModal} />
       <AccessibilitySettingsModal isOpen={isAccessibilityModalOpen} onClose={closeAccessibilityModal} />
+      <ThemeCreatorModal isOpen={isThemeCreatorOpen} onClose={closeThemeCreator} />
+      <SessionLogsModal isOpen={isSessionLogsOpen} onClose={closeSessionLogs} />
     </>
   );
 };

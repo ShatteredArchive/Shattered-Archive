@@ -1,7 +1,7 @@
 import { DispatchEvent, ListenEvent } from '../event-emitter/event-dispatcher';
 
 /** Why the gate would not send. */
-export type GateRefusal = 'copilot-off' | 'autopilot-running' | 'user-typing' | 'invalid-command';
+export type GateRefusal = 'copilot-off' | 'autopilot-running' | 'user-typing' | 'invalid-command' | 'world-mismatch';
 
 export interface GateRefusalRecord {
   at: number;
@@ -78,4 +78,12 @@ export function createCommandGate(options: CommandGateOptions): CommandGate {
     },
   };
   return gate;
+}
+
+/**
+ * The same gate, but a command is refused while `mismatch()` says Copilot reads one game and this browser is connected to another (A78). It wraps
+ * the gate the window was given, so the loader's gate and the typing and Autopilot rules are untouched; the refusal is not queued either.
+ */
+export function guardGate(gate: CommandGate, mismatch: () => boolean): CommandGate {
+  return { ...gate, send: (command) => (mismatch() ? { ok: false, reason: 'world-mismatch' } : gate.send(command)) };
 }

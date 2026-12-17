@@ -331,6 +331,7 @@ export function validateSuggestion(input: unknown): Validated<Suggestion> {
   const confidenceSource = r.oneOf('confidenceSource', ['model', 'map-evidence'] as const);
   const situationKey = r.string('situationKey', { max: MAX_SITUATION_KEY });
   const confidence = r.nullableUnit('confidence');
-  const value = { id, character, createdAt, mode, sphere, kind, command, rationale, confidence, confidenceSource, situationKey } as Suggestion;
+  const world = r.optionalOneOf('world', LESSON_WORLDS);
+  const value = { id, character, createdAt, mode, sphere, kind, command, rationale, confidence, confidenceSource, situationKey, ...(world === undefined ? {} : { world }) } as Suggestion;
   return finish(r, value);
 }

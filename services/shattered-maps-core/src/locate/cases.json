@@ -404,6 +404,280 @@
           }
         }
       ]
+    },
+    {
+      "name": "a lone room showing exits it has shown on enough days is sure",
+      "rooms": [
+        {
+          "id": "hut",
+          "exits": [
+            "E",
+            "W"
+          ],
+          "variants": [
+            {
+              "mask": 4,
+              "weight": 2
+            }
+          ]
+        }
+      ],
+      "links": [],
+      "learned": [],
+      "steps": [
+        {
+          "exits": [
+            "E"
+          ],
+          "move": null,
+          "changed": true,
+          "matches": [
+            "hut"
+          ],
+          "expect": {
+            "kind": "unique",
+            "sure": true,
+            "rooms": [
+              [
+                "hut",
+                1
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "a lone room showing exits it has shown only once is not sure",
+      "rooms": [
+        {
+          "id": "hut",
+          "exits": [
+            "E",
+            "W"
+          ],
+          "variants": [
+            {
+              "mask": 4,
+              "weight": 1
+            }
+          ]
+        }
+      ],
+      "links": [],
+      "learned": [],
+      "steps": [
+        {
+          "exits": [
+            "E"
+          ],
+          "move": null,
+          "changed": true,
+          "matches": [
+            "hut"
+          ],
+          "expect": {
+            "kind": "unique",
+            "sure": false,
+            "rooms": [
+              [
+                "hut",
+                0.36
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "an exit list that neither holds the map’s nor is held by it never counts",
+      "rooms": [
+        {
+          "id": "hut",
+          "exits": [
+            "E",
+            "W"
+          ],
+          "variants": [
+            {
+              "mask": 1,
+              "weight": 9
+            }
+          ]
+        }
+      ],
+      "links": [],
+      "learned": [],
+      "steps": [
+        {
+          "exits": [
+            "N"
+          ],
+          "move": null,
+          "changed": true,
+          "matches": [
+            "hut"
+          ],
+          "expect": {
+            "kind": "unique",
+            "sure": false,
+            "rooms": [
+              [
+                "hut",
+                0.36
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "a room carrying nearly all the weight is sure, and a tail with next to nothing is dropped",
+      "rooms": [
+        {
+          "id": "a",
+          "exits": [
+            "E",
+            "W"
+          ]
+        },
+        {
+          "id": "b",
+          "exits": [
+            "E",
+            "W"
+          ]
+        },
+        {
+          "id": "c",
+          "exits": [
+            "E",
+            "W"
+          ]
+        },
+        {
+          "id": "d",
+          "exits": [
+            "N"
+          ]
+        },
+        {
+          "id": "e",
+          "exits": [
+            "E",
+            "W"
+          ]
+        },
+        {
+          "id": "f",
+          "exits": [
+            "N"
+          ]
+        }
+      ],
+      "links": [
+        [
+          "a",
+          "E",
+          "c",
+          "confirmed"
+        ],
+        [
+          "b",
+          "E",
+          "d",
+          "conflict"
+        ],
+        [
+          "c",
+          "E",
+          "e",
+          "confirmed"
+        ],
+        [
+          "d",
+          "E",
+          "f",
+          "conflict"
+        ]
+      ],
+      "learned": [],
+      "steps": [
+        {
+          "exits": [
+            "E",
+            "W"
+          ],
+          "move": null,
+          "changed": true,
+          "matches": [
+            "a",
+            "b"
+          ],
+          "expect": {
+            "kind": "matched",
+            "sure": false,
+            "rooms": [
+              [
+                "a",
+                0.5
+              ],
+              [
+                "b",
+                0.5
+              ]
+            ]
+          }
+        },
+        {
+          "exits": [
+            "E",
+            "W"
+          ],
+          "move": "E",
+          "changed": true,
+          "matches": [
+            "c",
+            "d"
+          ],
+          "expect": {
+            "kind": "followed",
+            "sure": true,
+            "rooms": [
+              [
+                "c",
+                0.952
+              ],
+              [
+                "d",
+                0.029
+              ]
+            ]
+          }
+        },
+        {
+          "exits": [
+            "E",
+            "W"
+          ],
+          "move": "E",
+          "changed": true,
+          "matches": [
+            "e",
+            "f"
+          ],
+          "expect": {
+            "kind": "followed",
+            "sure": true,
+            "rooms": [
+              [
+                "e",
+                1
+              ]
+            ]
+          }
+        }
+      ]
     }
   ],
   "dots": [

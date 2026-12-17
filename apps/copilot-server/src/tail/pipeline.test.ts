@@ -31,6 +31,21 @@ describe('Pipeline', () => {
     expect(p.counters).toMatchObject({ lines: 4, malformed: 0 });
   });
 
+  it('reset forgets the room, the vitals and the ring but keeps counting lines', async () => {
+    const p = new Pipeline();
+    await p.ingest([room('Market Square', 1), vitals(90, 2), raw('Some text.\r\n', 3)]);
+    expect(p.game.room).toBeDefined();
+    expect(p.recent().length).toBeGreaterThan(0);
+    p.reset();
+    expect(p.game.room).toBeUndefined();
+    expect(p.game.vitals).toBeUndefined();
+    expect(p.recent()).toEqual([]);
+    expect(p.ringSize).toEqual({ events: 0, chars: 0 });
+    expect(p.counters.lines).toBe(3);
+    await p.ingest([room('Temple', 4)]); // and it works again afterwards
+    expect(p.game.room?.name).toBe('Temple');
+  });
+
   it('carries the unfinished last text line from one batch to the next', async () => {
     const p = new Pipeline();
     await p.ingest([raw('A half li', 1)]);

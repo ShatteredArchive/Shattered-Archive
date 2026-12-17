@@ -189,3 +189,39 @@ describe('produce', () => {
     expect(a.suggestion?.id).not.toBe(b.suggestion?.id);
   });
 });
+
+describe('a need the game announced', () => {
+  const withNeed = (command: string, options: { rejected?: string[]; evidence?: number | null } = {}) => {
+    const model = createFakeModel([reply()]);
+    const producer = createProducer({
+      model,
+      route: async () => ({ sphere: 'world', facts: [], lessons: [], tried: ['world'] }),
+      mapEvidence: () => options.evidence ?? null,
+      need: async () => ({ command, rationale: 'You are hungry.' }),
+      rejected: () => options.rejected ?? [],
+      now: () => 5_000,
+      newId: (prefix) => `${prefix}-1`,
+    });
+    return { producer, model };
+  };
+
+  it('offers the code\'s step without asking the model, unrated so that it asks', async () => {
+    const { producer, model } = withNeed('eat bread');
+    const result = await producer.produce(makeSituation());
+    expect(result.suggestion).toMatchObject({ command: 'eat bread', sphere: 'world', rationale: 'You are hungry.', confidence: null, confidenceSource: 'model' });
+    expect(validateSuggestion(result.suggestion).ok).toBe(true);
+    expect(model.calls).toHaveLength(0);
+  });
+
+  it('rates a step that walks by the walked map', async () => {
+    const result = await withNeed('north', { evidence: 0.8 }).producer.produce(makeSituation());
+    expect(result.suggestion).toMatchObject({ command: 'north', kind: 'move', confidence: 0.8, confidenceSource: 'map-evidence' });
+  });
+
+  it('asks the model when the step was rejected here', async () => {
+    const { producer, model } = withNeed('eat bread', { rejected: ['eat  Bread'] });
+    const result = await producer.produce(makeSituation());
+    expect(result.suggestion).toMatchObject({ command: 'look' });
+    expect(model.calls).toHaveLength(1);
+  });
+});

@@ -12,6 +12,7 @@ const MARKER = 'sa-copilot-local-v1';
 const ADMIN_MARKER_VALUE = 'sa-simulacrum-admin-local-v1';
 const ADMIN_VHOST = 'simulacrum-admin.shatteredarchive.dev';
 const SANDBOX_ROUTE = 'api/world-map/sandbox';
+const PROFILE_TEXT = 'Copilot may speak, destroy, spend and kill';
 const scratch = [];
 
 after(() => {
@@ -218,7 +219,8 @@ test('the includes/ folder (also mounted by production) is scanned, and the Copi
   assert.deepEqual(checkSourceFiles(root).map((p) => p.file), ['deploy/nginx/includes/security-headers-scripting-dev.conf']);
 });
 
-const read = (rel) => fs.readFileSync(path.join(repoRoot, rel), 'utf8');
+// a Windows checkout (core.autocrlf) turns the compose files into CRLF; the patterns below are written for LF
+const read = (rel) => fs.readFileSync(path.join(repoRoot, rel), 'utf8').replace(/\r\n/g, '\n');
 
 test('copilot-server exists only in the experimental compose, under the copilot profile, with no published port (L2)', () => {
   const experimental = read('deploy/docker-compose.shattered-archive-experimental.yml');
@@ -288,7 +290,7 @@ test('LOCAL-04: every local-only feature is in the guard, each with its own mark
   assert.deepEqual(FEATURES.map((f) => f.name), ['Copilot', 'Simulacrum Admin', 'Map History']);
   assert.equal(readMarker(repoRoot, FEATURES[2]), HISTORY_MARKER);
   assert.equal(readMarker(repoRoot, FEATURES[1]), ADMIN_MARKER_VALUE);
-  assert.deepEqual(readAllNeedles(repoRoot), [MARKER, ADMIN_MARKER_VALUE, ADMIN_VHOST, SANDBOX_ROUTE, HISTORY_MARKER, HISTORY_ROUTE]);
+  assert.deepEqual(readAllNeedles(repoRoot), [MARKER, PROFILE_TEXT, ADMIN_MARKER_VALUE, ADMIN_VHOST, SANDBOX_ROUTE, HISTORY_MARKER, HISTORY_ROUTE]);
 });
 
 test('LOCAL-04: a missing Simulacrum Admin marker constant is an error, not a silent pass', () => {
@@ -349,6 +351,7 @@ test('LOCAL-04: a dist carrying either marker, or the vhost name, fails; a clean
     ['the vhost name', `fetch("https://${ADMIN_VHOST}/api/map")`, `contains marker ${ADMIN_VHOST}`],
     ['the route of the second world map',`fetch("/${SANDBOX_ROUTE}/index")`, `contains marker ${SANDBOX_ROUTE}`],
     ['the Copilot marker', `console.log("${MARKER}")`, `contains marker ${MARKER}`],
+    ['the Simulacrum permission profile banner (A77)', `x("Simulacrum: ${PROFILE_TEXT}")`, `contains marker ${PROFILE_TEXT}`],
     ['the history marker', `x("${HISTORY_MARKER}")`, `contains marker ${HISTORY_MARKER}`],
     ['the history route', `fetch("/${HISTORY_ROUTE}/r1")`, `contains marker ${HISTORY_ROUTE}`],
   ]) {

@@ -25,8 +25,8 @@ body {
   gap: 4px;
 
   overflow: hidden;
-  background-color: #050505;
-  color: #e0e0e0;
+  background-color: var(--sa-ui-bg, #050505);
+  color: var(--sa-ui-text, #e0e0e0);
   font-family: system-ui, sans-serif;
 
   /* Keeps content clear of iOS home indicator / safe areas */

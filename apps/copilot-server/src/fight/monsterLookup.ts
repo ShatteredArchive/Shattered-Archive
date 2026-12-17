@@ -1,4 +1,5 @@
 import type { LookupOutcome } from '@shatteredarchive/copilot-core';
+import { creatureFact, replyList } from '../suggest/archiveFacts.js';
 
 /** Asks the archive about ONE monster by the word a player types for it. A failure is "not identified", never an error. */
 export type MonsterLookup = (keyword: string, signal?: AbortSignal) => Promise<LookupOutcome>;
@@ -11,14 +12,6 @@ export interface HttpMonsterLookupOptions {
 }
 
 const MAX_FACTS = 3;
-const MAX_FACT_CHARS = 240;
-
-/** The first array in a JSON answer (the agent endpoints wrap their list in one property). */
-function firstList(json: unknown): unknown[] {
-  if (Array.isArray(json)) return json;
-  if (typeof json !== 'object' || json === null) return [];
-  return Object.values(json).find((v): v is unknown[] => Array.isArray(v)) ?? [];
-}
 
 /**
  * The archive's bestiary (`/api/agent/bestiary?q=`, the same data the `archive_bestiary` MCP tool answers from). A search can return creatures
@@ -35,9 +28,9 @@ export function httpMonsterLookup(options: HttpMonsterLookupOptions): MonsterLoo
     try {
       const res = await doFetch(`${base}/api/agent/bestiary?q=${encodeURIComponent(keyword)}&limit=${MAX_FACTS * 3}`, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
       if (!res.ok) return notFound;
-      const matching = firstList(await res.json()).filter((item) => namesKeyword(item, keyword));
+      const matching = replyList(await res.json(), 'creatures').filter((item) => namesKeyword(item, keyword));
       if (matching.length === 0) return notFound;
-      return { found: true, facts: matching.slice(0, MAX_FACTS).map((item) => JSON.stringify(item).slice(0, MAX_FACT_CHARS)) };
+      return { found: true, facts: matching.slice(0, MAX_FACTS).map(creatureFact) };
     } catch {
       return notFound;
     }

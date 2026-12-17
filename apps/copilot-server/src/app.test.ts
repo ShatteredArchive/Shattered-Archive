@@ -416,7 +416,7 @@ describe('/tickets', () => {
 describe('GET /suggestions and /characters', () => {
   it('are empty until later phases provide them', async () => {
     h = await start();
-    expect(await (await fetch(`${h.base}/suggestions`)).json()).toEqual({ suggestions: [] });
+    expect(await (await fetch(`${h.base}/suggestions`)).json()).toEqual({ world: 'unknown', suggestions: [] });
     expect(await (await fetch(`${h.base}/characters`)).json()).toEqual({ characters: [] });
   });
 
@@ -424,8 +424,26 @@ describe('GET /suggestions and /characters', () => {
     const suggestion = { id: 's1' } as Suggestion;
     const characters: CharacterSummary[] = [{ codename: 'Agate-F', kind: 'test', gender: 'F', hasDescription: true }];
     h = await start({ getSuggestions: () => [suggestion], getCharacters: () => characters });
-    expect(await (await fetch(`${h.base}/suggestions`)).json()).toEqual({ suggestions: [suggestion] });
+    expect(await (await fetch(`${h.base}/suggestions`)).json()).toEqual({ world: 'unknown', suggestions: [suggestion] });
     expect(await (await fetch(`${h.base}/characters`)).json()).toEqual({ characters });
+  });
+
+  // A78: a suggestion names the game it is for; a client refuses one that does not
+  it.each([['dsl' as const], ['sandbox' as const]])('stamps each suggestion with the connection world (%s), and says it once for the whole answer', async (world) => {
+    const made = { id: 's1' } as Suggestion;
+    h = await start({ getSuggestions: () => [made], connectionWorld: () => world });
+    expect(await (await fetch(`${h.base}/suggestions`)).json()).toEqual({ world, suggestions: [{ id: 's1', world }] });
+  });
+
+  it('keeps the world a suggestion already carries, even when the connection has changed since', async () => {
+    const earlier = { id: 's1', world: 'dsl' } as Suggestion;
+    h = await start({ getSuggestions: () => [earlier], connectionWorld: () => 'sandbox' });
+    expect(await (await fetch(`${h.base}/suggestions`)).json()).toEqual({ world: 'sandbox', suggestions: [{ id: 's1', world: 'dsl' }] });
+  });
+
+  it('stamps nothing while the connection is not known, so the client refuses the suggestion', async () => {
+    h = await start({ getSuggestions: () => [{ id: 's1' } as Suggestion], connectionWorld: () => undefined });
+    expect(await (await fetch(`${h.base}/suggestions`)).json()).toEqual({ world: 'unknown', suggestions: [{ id: 's1' }] });
   });
 });
 
@@ -492,6 +510,7 @@ describe('GET /state', () => {
     lastTextAgeSeconds: 3,
     inFight: false,
     learning: true,
+    logSource: 'sandbox',
     room: { name: 'Market Square', sector: 'city', exits: ['N'] },
     vitals: null,
     feed: { lines: 3, events: 3, malformed: 0, oversize: 0, ignored: 0 },
@@ -503,8 +522,13 @@ describe('GET /state', () => {
     const res = await fetch(`${h.base}/state`, { headers: { Origin: ORIGIN } });
     expect(res.status).toBe(200);
     expect(res.headers.get('access-control-allow-origin')).toBe(ORIGIN);
-    expect(await res.json()).toEqual(view);
+    expect(await res.json()).toEqual({ ...view, world: 'unknown' });
     expect(h.logs).toEqual([{ method: 'GET', route: '/state', status: 200 }]);
+  });
+
+  it('names the connection world in the state (A78)', async () => {
+    h = await start({ getState: () => view, connectionWorld: () => 'sandbox' });
+    expect(((await (await fetch(`${h.base}/state`)).json()) as { world: string }).world).toBe('sandbox');
   });
 
   it('answers 503 while the log feed is not running', async () => {
@@ -531,9 +555,11 @@ describe('the /world routes (walked evidence, read-only)', () => {
     const room = await fetch(`${h.base}/world/rooms/r1abc`, { headers: { Origin: ORIGIN } });
     expect(room.status).toBe(200);
     expect(room.headers.get('access-control-allow-origin')).toBe(ORIGIN);
-    expect(await room.json()).toEqual(report);
-    expect(await (await fetch(`${h.base}/world/candidates`)).json()).toEqual(map);
-    expect(await (await fetch(`${h.base}/world/stats`)).json()).toEqual(stats);
+    expect(await room.json()).toEqual({ ...report, world: 'dsl' });
+    const candidates = await fetch(`${h.base}/world/candidates`);
+    expect(candidates.headers.get('x-copilot-world')).toBe('dsl');
+    expect(await candidates.json()).toEqual(map);
+    expect(await (await fetch(`${h.base}/world/stats`)).json()).toEqual({ ...stats, world: 'dsl' });
     expect(h.logs.map((l) => `${l.route} ${l.status}`)).toEqual(['/world/rooms/:id 200', '/world/candidates 200', '/world/stats 200']);
   });
 
@@ -562,9 +588,23 @@ describe('the /world routes (walked evidence, read-only)', () => {
     const dsl = await fetch(`${h.base}/world/near?title=Hall&exits=N,SE`, { headers: { Origin: ORIGIN } });
     expect(dsl.status).toBe(200);
     expect(dsl.headers.get('access-control-allow-origin')).toBe(ORIGIN);
-    expect(await dsl.json()).toEqual({ rooms: [{ ...report, title: 'Hall', sameExits: true }] });
-    expect((await (await fetch(`${h.base}/world/near?title=Hall&world=sandbox`)).json()).rooms).toHaveLength(1);
+    expect(await dsl.json()).toEqual({ world: 'dsl', rooms: [{ ...report, title: 'Hall', sameExits: true }] });
+    const sandbox = await (await fetch(`${h.base}/world/near?title=Hall&world=sandbox`)).json();
+    expect(sandbox.world).toBe('sandbox');
+    expect(sandbox.rooms).toHaveLength(1);
     expect((await fetch(`${h.base}/world/near?title=Hall&exits=`)).status).toBe(200);
+  });
+
+  // A78: the room, candidate and statistics routes hold the DSL's memory only; another world is a refusal, never the DSL's answer under another name
+  it('refuses a room, candidate or statistics request for a world these routes do not hold, and answers an explicit dsl', async () => {
+    const asked: string[] = [];
+    h = await start({ world: { ...world(), room: (id) => (asked.push(id), report) } });
+    for (const route of ['/world/rooms/r1abc', '/world/candidates', '/world/stats']) {
+      const refused = await fetch(`${h.base}${route}?world=sandbox`);
+      expect({ route, status: refused.status, body: await refused.json() }).toEqual({ route, status: 404, body: { error: 'this route answers for the dsl world only' } });
+      expect((await fetch(`${h.base}${route}?world=dsl`)).status).toBe(200);
+    }
+    expect(asked).toEqual(['r1abc']);
   });
 
   it('refuses a /world/near with no title, a long title, bad exits or an unknown world, and says 503 with no memory', async () => {
@@ -645,6 +685,67 @@ describe('an unexpected failure', () => {
     expect(text).toBe('{"error":"internal error"}');
     expect(h.logs).toContainEqual({ method: 'error', route: 'unhandled', status: 500 });
     expect(JSON.stringify(h.logs)).not.toContain('secret');
+  });
+});
+
+describe('GET and POST /log-source (which game-log folder Copilot follows)', () => {
+  const switchStub = (hasSandbox: boolean) => {
+    let current: 'dsl' | 'sandbox' = 'dsl';
+    const calls: string[] = [];
+    return {
+      calls,
+      logSource: {
+        current: () => current,
+        hasSandbox: () => hasSandbox,
+        set: (next: 'dsl' | 'sandbox') => {
+          calls.push(next);
+          if (next === 'sandbox' && !hasSandbox) return 'unavailable' as const;
+          if (next === current) return 'same' as const;
+          current = next;
+          return 'changed' as const;
+        },
+      },
+    };
+  };
+
+  it('starts on the production game and moves to the Simulacrum and back, answering with the source it now has', async () => {
+    const stub = switchStub(true);
+    h = await start({ logSource: stub.logSource });
+    expect(await (await fetch(`${h.base}/log-source`)).json()).toEqual({ source: 'dsl', sandboxAvailable: true });
+    const on = await fetch(`${h.base}/log-source`, json({ source: 'sandbox' }));
+    expect(on.status).toBe(200);
+    expect(await on.json()).toEqual({ source: 'sandbox', sandboxAvailable: true });
+    expect(await (await fetch(`${h.base}/log-source`, json({ source: 'dsl' }))).json()).toEqual({ source: 'dsl', sandboxAvailable: true });
+    expect(stub.calls).toEqual(['sandbox', 'dsl']);
+  });
+
+  it('answers 409 when the Simulacrum folder is not configured, and the source stays on the production game', async () => {
+    const stub = switchStub(false);
+    h = await start({ logSource: stub.logSource });
+    const res = await fetch(`${h.base}/log-source`, json({ source: 'sandbox' }));
+    expect(res.status).toBe(409);
+    expect((await res.json()) as { error: string }).toMatchObject({ error: expect.stringContaining('COPILOT_SANDBOX_LOG_DIR') });
+    expect(await (await fetch(`${h.base}/log-source`)).json()).toEqual({ source: 'dsl', sandboxAvailable: false });
+  });
+
+  it.each([{}, { source: 'simulacrum' }, { source: 'dsl', extra: 1 }, ['dsl']])('refuses the body %j with 400 and changes nothing', async (body) => {
+    const stub = switchStub(true);
+    h = await start({ logSource: stub.logSource });
+    const res = await fetch(`${h.base}/log-source`, json(body));
+    expect(res.status).toBe(400);
+    expect((await res.json()) as { error: string }).toMatchObject({ error: 'invalid log source request' });
+    expect(stub.calls).toEqual([]);
+  });
+
+  it('answers 503 on both routes when the server has no switch, and a foreign origin cannot move it', async () => {
+    h = await start();
+    expect((await fetch(`${h.base}/log-source`)).status).toBe(503);
+    expect((await fetch(`${h.base}/log-source`, json({ source: 'dsl' }))).status).toBe(503);
+    await h.close();
+    const stub = switchStub(true);
+    h = await start({ logSource: stub.logSource });
+    expect((await fetch(`${h.base}/log-source`, json({ source: 'sandbox' }, { Origin: 'https://evil.example' }))).status).toBe(403);
+    expect(stub.calls).toEqual([]);
   });
 });
 

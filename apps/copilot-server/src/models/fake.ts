@@ -10,7 +10,7 @@ export type FakeAnswer = string | ModelResult | ((call: FakeCall) => string | Mo
 
 /**
  * A deterministic model for tests and offline runs. Answers come from `script` in order (the last one repeats); with no script it
- * answers every `watcher` call with a harmless `look` and every `agent` call with a restatement built from the correction in the
+ * answers every `watcher` call with a harmless `score` (`look` would be held: the room has usually just been shown) and every `agent` call with a restatement built from the correction in the
  * prompt, so the whole loop can run without a model. Records every call.
  */
 export function createFakeModel(script: readonly FakeAnswer[] = []): ModelClient & { calls: FakeCall[] } {
@@ -30,7 +30,7 @@ export function createFakeModel(script: readonly FakeAnswer[] = []): ModelClient
 
 function defaultAnswer({ role, prompt }: FakeCall): string {
   if (role === 'watcher') {
-    return JSON.stringify({ command: 'look', kind: 'info', sphere: /SPHERE: (\w+)/.exec(prompt)?.[1] ?? 'world', rationale: 'Look around first.', confidence: 0.9 });
+    return JSON.stringify({ command: 'score', kind: 'info', sphere: /SPHERE: (\w+)/.exec(prompt)?.[1] ?? 'world', rationale: 'Check how you are first.', confidence: 0.9 });
   }
   const corrected = /OWNER COMMAND: (.+)/.exec(prompt)?.[1] ?? '';
   const verb = corrected.trim().split(/\s+/)[0];

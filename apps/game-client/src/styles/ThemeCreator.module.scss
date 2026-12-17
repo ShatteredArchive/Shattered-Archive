@@ -1,0 +1,476 @@
+// apps\game-client\src\styles\ThemeCreator.module.scss
+// The Theme Creator window. Every colour is a theme token with its Default value as the fallback, so the window follows the theme it edits.
+.backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(var(--sa-ui-shade-rgb, 0 0 0) / 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 5000;
+}
+
+.modal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 1400px;
+  height: 720px;
+  max-width: 96vw;
+  max-height: 92vh;
+  background: var(--sa-ui-bg, #101010);
+  color: var(--sa-ui-text, #ccc);
+  border: 1px solid var(--sa-ui-border, #333);
+  border-radius: 6px;
+  box-shadow: 0 10px 30px rgb(var(--sa-ui-shade-rgb, 0 0 0) / 0.85);
+  color-scheme: var(--sa-ui-scheme, dark);
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--sa-ui-surface1, #181818);
+  border-bottom: 1px solid var(--sa-ui-border, #333);
+}
+
+.title {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.closeButton {
+  border: none;
+  background: transparent;
+  color: var(--sa-ui-text, #ccc);
+  cursor: pointer;
+  font-size: 0.9rem;
+  padding: 2px 6px;
+
+  &:hover {
+    background: var(--sa-ui-surface3, #333);
+  }
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+}
+
+.listPane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 0 0 340px;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.listActions {
+  display: flex;
+  gap: 8px;
+}
+
+.editorPane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+// On a narrow window the list, the editor and the preview stack, and the whole body scrolls.
+@media (max-width: 1100px) {
+  .body {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .listPane {
+    flex: 0 0 auto;
+    overflow-y: visible;
+  }
+
+  .editorPane,
+  .previewPane {
+    flex: 0 0 auto;
+    overflow-y: visible;
+  }
+}
+
+.primaryButton,
+.secondaryButton,
+.dangerButton,
+.smallButton {
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 5px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+.primaryButton {
+  border: 1px solid var(--sa-ui-accent, #4caf50);
+  background: var(--sa-ui-accent, #4caf50);
+  color: var(--sa-ui-textInverse, #101010);
+  font-weight: 600;
+}
+
+.secondaryButton,
+.smallButton {
+  border: 1px solid var(--sa-ui-border, #333);
+  background: var(--sa-ui-surface2, #222);
+  color: var(--sa-ui-text, #ccc);
+
+  &:hover:not(:disabled) {
+    background: var(--sa-ui-surface3, #333);
+  }
+}
+
+.smallButton {
+  padding: 2px 8px;
+  font-size: 0.75rem;
+}
+
+.dangerButton {
+  border: 1px solid var(--sa-ui-danger, #e57373);
+  background: transparent;
+  color: var(--sa-ui-danger, #e57373);
+}
+
+.notice {
+  padding: 6px 10px;
+  border: 1px solid var(--sa-ui-warn, #e0b341);
+  border-radius: 4px;
+  color: var(--sa-ui-warn, #e0b341);
+  font-size: 0.8rem;
+}
+
+.note {
+  padding: 8px 10px;
+  border: 1px dashed var(--sa-ui-border, #333);
+  border-radius: 4px;
+  color: var(--sa-ui-textMuted, #999);
+  font-size: 0.82rem;
+}
+
+.hintLine {
+  padding: 6px 14px;
+  color: var(--sa-ui-textMuted, #999);
+  font-size: 0.82rem;
+  border-bottom: 1px solid var(--sa-ui-borderSubtle, #333);
+}
+
+.nameRow {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.nameLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.75rem;
+  color: var(--sa-ui-textMuted, #999);
+}
+
+.nameInput {
+  min-width: 240px;
+  padding: 4px 6px;
+  border: 1px solid var(--sa-ui-border, #333);
+  border-radius: 4px;
+  background: var(--sa-ui-surface2, #222);
+  color: var(--sa-ui-text, #ccc);
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+.summaryOk,
+.summaryWarn {
+  font-size: 0.78rem;
+}
+
+.summaryOk {
+  color: var(--sa-ui-ok, #7bc67e);
+}
+
+.summaryWarn {
+  color: var(--sa-ui-warn, #e0b341);
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.toolbar {
+  display: flex;
+  gap: 6px;
+}
+
+.tokenGroup {
+  margin: 0;
+  padding: 6px 10px 8px;
+  border: 1px solid var(--sa-ui-border, #333);
+  border-radius: 6px;
+
+  legend {
+    padding: 0 6px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--sa-ui-textMuted, #999);
+  }
+}
+
+.tokenRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.tokenName {
+  flex: 0 0 150px;
+  font-size: 0.82rem;
+}
+
+.colorInput {
+  width: 34px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--sa-ui-borderStrong, #555);
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.hexInput,
+.alphaInput {
+  padding: 3px 6px;
+  border: 1px solid var(--sa-ui-border, #333);
+  border-radius: 3px;
+  background: var(--sa-ui-surface2, #222);
+  color: var(--sa-ui-text, #ccc);
+  font-family: monospace;
+  font-size: 0.8rem;
+
+  &[aria-invalid='true'] {
+    border-color: var(--sa-ui-danger, #e57373);
+  }
+}
+
+.hexInput {
+  width: 78px;
+}
+
+.alphaInput {
+  width: 58px;
+}
+
+.schemeToggle {
+  display: inline-flex;
+
+  button {
+    font: inherit;
+    font-size: 0.78rem;
+    padding: 3px 12px;
+    border: 1px solid var(--sa-ui-border, #333);
+    background: var(--sa-ui-surface2, #222);
+    color: var(--sa-ui-text, #ccc);
+    cursor: pointer;
+
+    &[data-selected='true'] {
+      background: var(--sa-ui-accent, #4caf50);
+      color: var(--sa-ui-textInverse, #101010);
+      font-weight: 600;
+    }
+  }
+}
+
+.hints {
+  flex: 1 0 100%;
+  margin: 0;
+  padding: 0 0 0 158px;
+  list-style: none;
+}
+
+.hint {
+  font-size: 0.72rem;
+  color: var(--sa-ui-warn, #e0b341);
+
+  &::before {
+    content: '⚠ ';
+  }
+}
+
+.previewPane {
+  flex: 1.1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  padding-left: 4px;
+  border-left: 1px solid var(--sa-ui-borderSubtle, #2a2a2a);
+}
+
+.previewControls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.modeSwitch {
+  display: inline-flex;
+
+  button {
+    font: inherit;
+    font-size: 0.78rem;
+    padding: 3px 12px;
+    border: 1px solid var(--sa-ui-border, #333);
+    background: var(--sa-ui-surface2, #222);
+    color: var(--sa-ui-text, #ccc);
+    cursor: pointer;
+
+    &[data-selected='true'] {
+      background: var(--sa-ui-accent, #4caf50);
+      color: var(--sa-ui-textInverse, #101010);
+      font-weight: 600;
+    }
+  }
+}
+
+.compareLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--sa-ui-textMuted, #999);
+
+  select {
+    padding: 3px 6px;
+    border: 1px solid var(--sa-ui-border, #333);
+    border-radius: 3px;
+    background: var(--sa-ui-surface2, #222);
+    color: var(--sa-ui-text, #ccc);
+    font: inherit;
+    font-size: 0.78rem;
+  }
+}
+
+.previewColumns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.previewColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 300px;
+  min-width: 0;
+}
+
+.previewCaption {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.previewScheme {
+  font-weight: 400;
+  color: var(--sa-ui-textMuted, #999);
+}
+
+// Export, copy and import of themes (under the theme list).
+.transfer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 10px 10px;
+  border: 1px solid var(--sa-ui-border, #333);
+  border-radius: 6px;
+
+  legend {
+    padding: 0 6px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--sa-ui-textMuted, #999);
+  }
+}
+
+.transferRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.transferText {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 6px;
+  border: 1px solid var(--sa-ui-border, #333);
+  border-radius: 4px;
+  background: var(--sa-ui-surface2, #222);
+  color: var(--sa-ui-text, #ccc);
+  font-family: monospace;
+  font-size: 0.75rem;
+  resize: vertical;
+}
+
+.review {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px dashed var(--sa-ui-borderStrong, #555);
+  border-radius: 4px;
+  font-size: 0.78rem;
+}
+
+.reviewTitle {
+  font-weight: 600;
+}
+
+.reviewList,
+.rejectedList {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.rejectedList {
+  color: var(--sa-ui-warn, #e0b341);
+}
+
+.transferFeedback {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

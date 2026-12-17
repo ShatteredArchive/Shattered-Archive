@@ -77,3 +77,9 @@ export function readEntries(file) {
       }
     });
 }
+
+/** The game screen with the secrets taken out: the client echoes what is typed, so a password can stand on it, and the pilot writes none. */
+export function maskSecrets(lines, secrets) {
+  const wanted = secrets.filter((s) => typeof s === 'string' && s !== '');
+  return lines.map((line) => wanted.reduce((out, secret) => out.split(secret).join('<hidden>'), line));
+}

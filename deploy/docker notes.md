@@ -28,19 +28,27 @@ EOF
 
 
 # ── DslLogViewer ────────────────────────────────────────────
-# Run from C:\Projects\DslLogViewer (or wherever the files are copied on server)
+# The viewer is apps/dsl-log-viewer in the main repository. Its compose service (same name as the container the old DslLogViewer
+# repository runs) sits behind the profile "dsl-log-viewer" in both compose files, so a plain "up" never starts it and never
+# touches the old container. The switch is the owner's step (docs/dsl-log-viewer/app.md, "Deploy").
 
-# Start (build image + run)
-docker compose -f docker-compose.yml up -d --build
+# Check the service is defined (prints the name; without --profile it prints nothing)
+docker compose -f deploy/docker-compose.yml --profile dsl-log-viewer config --services | grep dsl-log-viewer
+
+# Switch (owner): stop and remove the old repository's container first (same container name), then start this one only
+docker compose -f deploy/docker-compose.yml --profile dsl-log-viewer up -d --build --no-deps dsl-log-viewer
 
 # Check logs
 docker logs -f --tail 200 dsl-log-viewer
 
 # Rebuild after changes
-docker compose -f docker-compose.yml up -d --build --force-recreate
+docker compose -f deploy/docker-compose.yml --profile dsl-log-viewer up -d --build --force-recreate --no-deps dsl-log-viewer
 
-# Tear down
-docker compose -f docker-compose.yml down --remove-orphans
+# Stop and remove only this container (never "down": that would take the whole stack with it)
+docker compose -f deploy/docker-compose.yml --profile dsl-log-viewer rm -sf dsl-log-viewer
+
+# Until the switch, the old repository still runs it: from C:\Projects\DslLogViewer, "docker compose up -d --build" and
+# "docker compose down --remove-orphans" in that folder act on that project only.
 
 # ── ShatteredArchive ─────────────────────────────────────────
 # Wait healthchecks

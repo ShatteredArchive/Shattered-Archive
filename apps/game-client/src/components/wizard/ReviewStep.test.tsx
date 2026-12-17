@@ -234,6 +234,26 @@ describe('ReviewStep', () => {
     expect(buffs).toHaveTextContent('unverified');
   });
 
+  it('drops the unverified tag from a flagged buff whose command the catalog now knows, and keeps it on a real guess', () => {
+    const verified = render(
+      <ReviewStep
+        draft={draftWith({ buffs: [{ label: 'Umbral Ward', cmd: "cast 'umbral ward'", affect: 'umbral ward', unverified: true }] })}
+        onPatch={jest.fn()}
+      />,
+    );
+    expect(row('Pre-round buffs')).toHaveTextContent("cast 'umbral ward'");
+    expect(row('Pre-round buffs')).not.toHaveTextContent('unverified');
+    verified.unmount();
+
+    render(
+      <ReviewStep
+        draft={draftWith({ buffs: [{ label: 'Mystery', cmd: "cast 'mystery'", affect: 'mystery', unverified: true }] })}
+        onPatch={jest.fn()}
+      />,
+    );
+    expect(row('Pre-round buffs')).toHaveTextContent('unverified');
+  });
+
   it('says auto-attack only when there are no fight commands, and shows an empty command as such', () => {
     const none = render(<ReviewStep draft={draftWith()} onPatch={jest.fn()} />);
     expect(row('Fight commands')).toHaveTextContent('none (auto-attack only)');

@@ -1,0 +1,85 @@
+The Center of the Coliseum
+Jorren is here, flanked by a menacing felbeast.
+
+[1;31mYour jab hits Jorren.[0m
+Your jab hits Jorren.
+Your jab hits Jorren.
+[1;31mYour jab hits Jorren.[0m
+Your jab hits Jorren.
+You dodge Jorren's attack.
+Your jab hits Jorren.
+Shadow coils around Eryn, seeping inward as their wounds knit beneath its embrace.
+[ The Center of the Coliseum ] Shadow coils around Eryn, seeping inward as their wounds knit beneath its embrace.
+[1;31mYour jab hits Jorren.[0m
+Your jab hits Jorren.
+<120/120hp 90/90m 110/110mv> 
+Your jab hits Jorren.
+Jorren says 'hit me'
+[1;31mYour jab hits Jorren.[0m
+Your jab wounds Jorren.
+Your jab wounds Jorren.
+[1;31mYour jab wounds Jorren.[0m
+Your jab wounds Jorren.
+You dodge Jorren's attack.
+Your jab misses Jorren.
+[1;31mJorren's slash wounds you.[0m
+Jorren's slash wounds you.
+Jorren's slash wounds you.
+[1;31mJorren's slash wounds you.[0m
+Jorren's slash wounds you.
+Jorren's slash wounds you.
+<120/120hp 90/90m 110/110mv> 
+[1;31mJorren's slash wounds you.[0m
+Jorren's slash wounds you.
+You dodge Jorren's attack.
+Jorren's slash mauls you.
+Jorren kicks dirt in your eyes!
+You can not see a thing!
+
+[1;31mYour jab injures someone.[0m
+a menacing felbeast's bite wounds you.
+Your jab hits a menacing felbeast.
+[1;31mYour jab injures someone.[0m
+a menacing felbeast's bite wounds you.
+Someone's slash DEVASTATES you!
+[1;31ma menacing felbeast's bite hits someone.[0m
+Your jab hits a menacing felbeast.
+You dodge Jorren's attack.
+Your jab hits a menacing felbeast.
+[1;31mJorren's slash misses you.[0m
+<120/120hp 90/90m 110/110mv> 
+Someone's slash hits you.
+Someone's slash hits you.
+[1;31mSomeone's fireball decimates a menacing felbeast.[0m
+Someone's slash hits you.
+a menacing felbeast's bite wounds you.
+[1;31mYour jab injures someone.[0m
+Jorren's slash mauls you.
+You dodge Jorren's attack.
+Someone's slash hits you.
+[1;31mYour jab hits a menacing felbeast.[0m
+a menacing felbeast's bite hits someone.
+Your jab injures someone.
+[1;31mYour jab injures someone.[0m
+Someone's slash hits you.
+<120/120hp 90/90m 110/110mv> 
+Your jab injures someone.
+[1;31ma menacing felbeast's bite wounds you.[0m
+Someone's slash DEVASTATES you!
+You dodge Jorren's attack.
+Your jab hits a menacing felbeast.
+[1;31ma menacing felbeast's bite wounds you.[0m
+Jorren's slash mauls you.
+Your jab injures someone.
+[1;31mSomeone's slash DEVASTATES you![0m
+Someone's slash hits you.
+Your jab misses someone.
+[1;31mSomeone's fireball decimates a menacing felbeast.[0m
+Someone's slash hits you.
+You dodge Jorren's attack.
+Someone's slash DEVASTATES you!
+<120/120hp 90/90m 110/110mv> 
+[1;31ma menacing felbeast's bite wounds you.[0m
+Your jab injures someone.
+Your jab injures someone.
+[1;31mSomeone's fireball decimates a menacing felbeast.[0m

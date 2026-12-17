@@ -125,6 +125,60 @@ describe('beyond the area', () => {
     expect(svg).not.toContain('Too far');
   });
 
+  it('names each further room under its tile, outside the fainter group, so the name stays as readable as the first one', () => {
+    const next = [
+      { dir: 'N' as const, title: 'Deeper' },
+      { dir: 'E' as const, title: 'Deepest' },
+    ];
+    const svg = draw(border('N'), { beyond: [{ ...far, next }] });
+    expect(svg).toMatch(/data-beyond-further="true">Deeper</);
+    expect(svg).toMatch(/data-beyond-further="true">Deepest</);
+    const faint = [...svg.matchAll(/<g opacity="0.6">[^]*?<\/g>/g)].map((m) => m[0]);
+    expect(faint.length).toBeGreaterThan(0);
+    expect(faint.some((group) => group.includes('<text'))).toBe(false);
+    expect(draw(border('N'), { beyond: [{ ...far, next }], labels: false })).not.toContain('data-beyond-further');
+    // a further room with no title has nothing to write
+    expect(draw(border('N'), { beyond: [{ ...far, next: [{ dir: 'N', title: '' }] }] })).not.toContain(
+      'data-beyond-further',
+    );
+  });
+
+  it('draws the rooms past the edge that are on the route, and the lines to them, in the route colour', () => {
+    const next = [
+      { dir: 'N' as const, title: 'Deeper', route: true },
+      { dir: 'E' as const, title: 'Deepest' },
+    ];
+    const plain = draw(border('N'), { beyond: [{ ...far, next }] });
+    expect(plain).not.toContain('data-beyond-route');
+    expect(plain).not.toContain('#ff9f1c');
+    const svg = draw(border('N'), { beyond: [{ ...far, route: true, next }] });
+    // the first room beyond, and the one further on that is marked, have a route tile; the one that is not marked keeps the plain look
+    expect(count(svg, 'data-beyond-route="true"')).toBe(2);
+    expect(count(svg, 'stroke="#ff9f1c" stroke-width="2" stroke-dasharray="2 4"')).toBe(2); // the line out of the exit and the one on to Deeper
+    expect(svg).toMatch(/<line [^>]*stroke="[^"]*" stroke-width="1" stroke-dasharray="2 4"\/>/); // the line on to Deepest stays plain
+  });
+
+  it('draws as many further rooms as the view asks for, never more than six, and none for zero', () => {
+    const next = Array.from({ length: 8 }, (_, i) => ({ dir: 'N' as const, title: `Room ${i + 1}` }));
+    const drawn = (depth: number | undefined): number =>
+      count(
+        draw(border('N'), { beyond: [{ ...far, next }], ...(depth === undefined ? {} : { beyondDepth: depth }) }),
+        'data-beyond-further',
+      );
+    expect(drawn(undefined)).toBe(2); // the default picture is the one it always was
+    expect(drawn(4)).toBe(4);
+    expect(drawn(99)).toBe(6);
+    expect(drawn(0)).toBe(0);
+    expect(drawn(-3)).toBe(0);
+    expect(drawn(Number.NaN)).toBe(2);
+    expect(drawn(2.6)).toBe(3);
+  });
+
+  it('puts a hook on every room name so a viewer can dim the names of some rooms', () => {
+    expect(draw(border('N'))).toMatch(/<text data-name-of="r1" /);
+    expect(draw(border('N'), { labels: false })).not.toContain('data-name-of');
+  });
+
   it('stops the further rooms at a step up or down, or at a cell already taken', () => {
     const up = draw(border('N'), { beyond: [{ ...far, next: [{ dir: 'U', title: 'Attic' }] }] });
     expect(up).not.toContain('Attic');
@@ -318,7 +372,16 @@ describe('the dark theme on a continent and on an empty picture', () => {
   });
 
   it('writes the empty message in the light ink only on dark', () => {
-    const empty = { level: 'continent' as const, id: 'c', title: 'C', areas: [], rooms: [], links: [], unplaced: [], derivedCoords: false };
+    const empty = {
+      level: 'continent' as const,
+      id: 'c',
+      title: 'C',
+      areas: [],
+      rooms: [],
+      links: [],
+      unplaced: [],
+      derivedCoords: false,
+    };
     expect(renderSvg(empty, { layout: 'grid', theme: 'dark' })).toContain('fill="#e8eaee">Nothing mapped here yet');
     expect(renderSvg(empty, { layout: 'grid' })).toContain('font-family="sans-serif">Nothing mapped here yet');
   });

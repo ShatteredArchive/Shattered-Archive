@@ -8,3 +8,4 @@ Tests of this folder sit beside each file (*.test.ts); the window-level behaviou
 
 layeredApi.search adds the layer's hits to the first page only (2026-11-28): a caller following nextOffset would otherwise list them once per page.
 layeredApi.getLook (2026-11-27) answers for a layer room from the layer and never calls the site for it: own room ids and texts stay on the device.
+layeredApi.getAreaLinks / getAreaMeta (2026-12-06) are forwarded to the published client untouched and are absent when it has none: they describe the DSL's own areas (kingdoms, gateposts), which a player's added rooms never carry, so the layer must not answer them.

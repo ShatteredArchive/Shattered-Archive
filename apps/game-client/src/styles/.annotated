@@ -17,3 +17,27 @@ Purpose: The map window. Chrome follows the HUD theme tokens (--sa-panel-bg, --s
 
 /WorldMapWindow.module.scss (2026-11-27)
 Purpose: The picture surface is dark now and its colour must equal the renderer's dark label halo (#17191d), or names get a visible box. Every scrolling part uses the dark-scroll mixin: the owner has reported light scrollbars more than once (classifier TH-01).
+
+/tokenizedStyles.test.ts
+Purpose: Compiles every stylesheet outside themes/ with the real Sass compiler (node environment) and fails on a --sa-ui reference that is not in themeTokens.json or has no fallback, and checks the Group A surfaces really read tokens. jsdom never loads a CSS module, so a component test cannot prove this.
+
+/CommandInput.module.scss (2026-12-04)
+Purpose: Its `::placeholder` reads textDim with the browser's own #757575 as fallback: the browser paints a placeholder that grey whatever the theme, which is under 3:1 on the light themes' bg token.
+
+/CommandInput.module.scss (hidden input)
+Purpose: `.revealButton` (the eye) is the only control here that exists just while the game asks for a password; it reads the same tokens as the mic and auto-level buttons, with their literals as fallbacks, and has hover, focus-visible, active, pressed (`[aria-pressed='true']`) and disabled states.
+
+/WorldMapWindow.module.scss (2026-12-05)
+Purpose: Deliberately NOT tokenised by the theme work (--sa-ui-*): the picture, its overlays and its dark scrollbars are one dark island whose surface equals the renderer's label halo; a light theme's text token on it would be unreadable. Do not run scripts/tokenize-scss-colors.mjs over it, and exempt it from any all-stylesheet colour-scheme rule.
+
+/MapRoomModal.module.scss (2026-12-05)
+Purpose: The `.terminal` text colour and scrollbar carry `theme-keep:` comments: the text area is the terminal look (black, light text) under every theme.
+
+/MapRoutePanel.module.scss (2026-12-06)
+Purpose: Holds only the route body's own look (the fold, the details, the steps); the window chrome is RouteWindow.module.scss, and the route options screen uses this file too. Dark like the windows: its text and border values are repeated here, not tokenised.
+
+/RouteWindow.module.scss (2026-12-06)
+Purpose: Pins `color-scheme: dark` like WorldMapWindow.module.scss, so both are listed in DARK_ISLANDS of tokenizedStyles.test.ts (TH-02): a new dark window needs adding there. The footer is a wrapping flex row so the status text and the buttons stay inside at the smallest size.
+
+/RouteWindow.module.scss (short window)
+Purpose: .window is a SIZE CONTAINER; the @container (max-height: 150px) rules here and in MapRoutePanel.module.scss belong together: they keep the next step visible and the bottom row (with Stop) inside a short window. RouteWindow.tsx has its own matching SHORT_HEIGHT for the walk line: change the three together. Checked by the route work item's walking script (jsdom applies no container query).

@@ -15,6 +15,12 @@ Purpose: GET /suggestions must never wait for a model, so production runs on pok
 /prompt.ts
 Purpose: The only text a model is given. Game text arrives already redacted (codenames for names); the prompt carries no raw log. parseWatcherAnswer is strict: control characters and line breaks in a command are refused, since the command would go to the game.
 
+/rejections.ts
+Purpose: A rejection makes no accepted lesson, so without this the same command came straight back (live, 2026-12-11). Held in memory per situation key, on purpose short-lived: a room may change. producer.ts must check the fight gate's replacement against it too.
+
+/commandText.ts
+Purpose: dropOpenExits is sandbox-only: merc-mud omits closed exits from the list, the DSL does not, so on the DSL `open <listed exit>` can be right.
+
 /spheres.ts
 Purpose: The built-in ring is the fallback when Shattered-AI's spheres.json is absent or invalid; the file is read by shape, never trusted.
 
@@ -29,3 +35,24 @@ Purpose: Real log records through the real pipeline into the fight watch and the
 
 /wiring.ts
 Purpose: createSuggestionParts is undefined without a model, so a server with backend none only makes the registry's whoisic offer.
+
+/simulacrumLookup.ts
+Purpose: In the sandbox world the lookups answer ONLY from the Builder (no Builder = no facts), never fall through to the DSL archive; area files named in withhold are never read, so a lookup cannot reveal the area the training map hides.
+
+/archiveFacts.ts
+Purpose: The reply shapes are the trap: the areas reply starts with `flagLegend`, so a list is read by its property name, and the search is a substring match over several fields, so a creature counts only in a room of exactly this title. Used by lookup.ts and fight/monsterLookup.ts.
+
+/commands.ts
+Purpose: Generated from merc-mud's cmd_table and socials (mortal rows only). Simulacrum truth: the DSL has commands of its own, so nothing may refuse a DSL command for missing here.
+
+/knowledge.ts
+Purpose: Written from merc-mud's rules, not from the bench: no bench room name or screen line may appear here (knowledge.test.ts). The action kinds listed in the answer schema are labels: without the command list the model typed them into the command (`move north`, `interact portal`).
+
+/check.ts
+Purpose: Runs before the fight gate, so an unconsidered `kill` still becomes `consider`. A new rule needs a game message or table as its ground, and the DSL gets no rule that rests on a list the Simulacrum alone is known to have complete. The bench is scored with it on: a rule written from a failing scenario is not independent evidence.
+
+/simulacrumLookup.ts
+Note (Phase 72): names are stored without the area file's {X colour codes because GMCP strips them; before this, no coloured room (all of Fire Field) ever matched.
+
+/producer.ts
+Note (Phase 72): a need step (deps.need) comes before the model and is unrated, so it always asks.

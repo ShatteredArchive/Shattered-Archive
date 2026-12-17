@@ -11,3 +11,6 @@ Purpose: The rule in practice for each command the model proposes: ask the archi
 
 /urgent.ts
 Purpose: The one thing that cannot wait for a model: flee a fight that is being lost, from the monitor's numbers. Finishing and healing are left to the usual suggestion.
+
+/monsterLookup.ts
+Purpose: Its fact lines come from suggest/archiveFacts.ts (shared with the sphere lookups): never a cut JSON record, which dropped the level.

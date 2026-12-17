@@ -1,7 +1,6 @@
 // apps\game-client\src\features\accessibility\accessibility-settings-store.ts
 export type AccessibilitySettings = {
   fontScale: number; // 0.8..1.6
-  preferHighContrast: boolean;
   reduceMotion: boolean;
 
   keepInputAfterSend: boolean;
@@ -20,11 +19,11 @@ export type AccessibilitySettings = {
   repeatLastPrefix: string; // default "&"
 };
 
-const KEY = 'shatteredarchive.accessibility.settings.v1';
+export const ACCESSIBILITY_SETTINGS_KEY = 'shatteredarchive.accessibility.settings.v1';
+const KEY = ACCESSIBILITY_SETTINGS_KEY;
 
 const DEFAULTS: AccessibilitySettings = {
   fontScale: 1.0,
-  preferHighContrast: false,
   reduceMotion: false,
 
   keepInputAfterSend: false,
@@ -70,6 +69,9 @@ export function getAccessibilitySettings(): AccessibilitySettings {
     const raw = localStorage.getItem(KEY);
     if (!raw) return DEFAULTS;
     const parsed = JSON.parse(raw) as Partial<AccessibilitySettings>;
+
+    // `preferHighContrast` is a stored value of older versions (now the High Contrast theme, see highContrastMigration.ts); it is never read
+    delete (parsed as Record<string, unknown>).preferHighContrast;
 
     return {
       ...DEFAULTS,

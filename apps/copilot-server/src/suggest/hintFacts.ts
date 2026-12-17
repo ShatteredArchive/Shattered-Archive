@@ -5,6 +5,8 @@
 // so the `hint` command is consulted every time Copilot suggests something in a room, not only when a person types it.
 
 import type { HintEngine } from '../hints/engine.js';
+import type { World } from '../world/worlds.js';
+import { scopeHint } from '../hints/scope.js';
 import type { HintAnswer, HintRoom } from '../hints/types.js';
 import type { Situation } from './situation.js';
 
@@ -44,19 +46,49 @@ const TIER_LABEL: Record<HintAnswer['tier'], string> = {
   none: 'none',
 };
 
-/** The answer as lines for the prompt. Nothing at all for an answer with no commands, except that an escalation is said once. */
-export function formatHintFacts(answer: HintAnswer): string[] {
+/** Guesses the prompt is given at most: they are wrong about as often as right, so they stay few and come after the evidence. */
+export const MAX_GUESSES = 3;
+
+const WORLD_NAME: Record<World, string> = { dsl: 'the DSL', sandbox: 'the Simulacrum' };
+
+/**
+ * The answer (already scoped to the world) as lines for the prompt, each saying why it is offered: taught, answered in this room before, or only a guess.
+ * Nothing at all for an answer with no commands, except that an escalation is said once.
+ */
+export function formatHintFacts(answer: HintAnswer, world?: World): string[] {
   if (answer.commands.length === 0) {
     return answer.tier === 'escalated' ? ['No hint for this room yet from any tier; a ticket was filed so it can be answered (do not invent commands for it).'] : [];
   }
-  return [`Hint (${TIER_LABEL[answer.tier]}): ${answer.commands.join(' | ')}`, ...answer.notes.slice(0, 2).map((n) => `Hint note: ${n}`)];
+  const label = TIER_LABEL[answer.tier];
+  const notes = answer.notes.slice(0, 2).map((n) => `Hint note: ${n}`);
+  if (answer.tier === 'learned') {
+    const elsewhere = answer.taughtIn !== undefined && world !== undefined && answer.taughtIn !== world ? ` in ${WORLD_NAME[answer.taughtIn]}` : '';
+    return [`Hint (${label}${elsewhere}): ${answer.commands.join(' | ')}`, ...notes];
+  }
+  const proven = new Set((answer.proven ?? []).map((c) => c.toLowerCase()));
+  const evidence = answer.commands.filter((c) => proven.has(c.toLowerCase()));
+  const guesses = answer.commands.filter((c) => !proven.has(c.toLowerCase())).slice(0, MAX_GUESSES);
+  const why = world === 'sandbox' ? 'answered in the DSL room of this name, not tried here' : 'answered in this room before';
+  return [
+    ...(evidence.length === 0 ? [] : [`Hint (${label}), ${why}: ${evidence.join(' | ')}`]),
+    ...(guesses.length === 0 ? [] : [`Hint (${label}), only guesses: ${guesses.join(' | ')}`]),
+    ...notes,
+  ];
 }
 
 /** The hints function the router takes: facts for the room of the situation, from the first tier that can answer. */
-export function createHintFacts(engine: HintEngine): (situation: Situation, signal?: AbortSignal) => Promise<string[]> {
+export function createHintFacts(
+  engine: HintEngine,
+  world?: () => World | undefined,
+  /** Whether a Simulacrum room is one mirrored from the DSL. Absent: none is. */
+  mirrored?: (title: string, signal?: AbortSignal) => Promise<boolean>,
+): (situation: Situation, signal?: AbortSignal) => Promise<string[]> {
   return async (situation, signal) => {
     const room = roomFromSituation(situation);
     if (room === undefined) return [];
-    return formatHintFacts(await engine.hint(room, signal));
+    const answer = await engine.hint(room, signal);
+    const here = world?.();
+    const copy = here === 'sandbox' && mirrored !== undefined && (await mirrored(room.title, signal));
+    return formatHintFacts(scopeHint(answer, here, copy, room.exits as string[]), here);
   };
 }

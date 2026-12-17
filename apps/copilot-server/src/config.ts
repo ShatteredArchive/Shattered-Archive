@@ -2,6 +2,7 @@ import path from 'node:path';
 import { DEFAULT_STALE_SECONDS, MAX_STALE_SECONDS, MIN_STALE_SECONDS } from '@shatteredarchive/copilot-core';
 import { DEFAULT_BASELINE_CONFIG, type BaselineConfig } from '@shatteredarchive/shattered-maps-core';
 import { isCloudModelName, isLocalModelUrl } from './models/ollama.js';
+import { isLocalBuilder } from './suggest/simulacrumLookup.js';
 
 /** Valid TCP ports stop at 65535, so the next free number after simulacrum's 65000/65001 is 65100. */
 export const DEFAULT_PORT = 65100;
@@ -14,6 +15,8 @@ export interface CopilotServerConfig {
   dataDir: string;
   /** The game-server's jsonl log folder, mounted read-only. */
   logDir: string;
+  /** The Simulacrum's own log folder (the game-server writes it apart from `logDir`). Absent: the log source can only be `dsl`. */
+  sandboxLogDir?: string;
   /** The private test-character matrix (JSON), mounted read-only from the DSL repo. Without it nobody is registered. */
   matrixPath: string;
   /** Browser origins allowed to call the API. Local and dev-domain origins only. */
@@ -23,6 +26,11 @@ export interface CopilotServerConfig {
   model: ModelConfig;
   /** The archive's base URL for the sphere lookups (read-only public data), or undefined for no lookups. */
   archiveUrl?: string;
+  /**
+   * The MUD Builder's read API, for the Simulacrum's own lookups (rooms, mobs, items, shops of its areas): the local dev Builder only, with a key of
+   * an account that reads it, and the area files (`COPILOT_BUILDER_WITHHOLD`, comma separated) the lookup must not read. Absent: the Simulacrum has no lookups (never the archive's: the DSL's answers are wrong there).
+   */
+  builder?: { url: string; token: string; withhold: string[] };
   /**
    * Whether the hint tiers may call the owner's LOCAL model (`hint:ai`, Ollama on the GPU) when the instant tier has nothing. Off unless `COPILOT_HINTS_LOCAL=1`:
    * a model is never started silently. The instant tier and the learned rules need no model.
@@ -189,6 +197,20 @@ export function loadConfig(env: Record<string, string | undefined>): CopilotServ
   if (archive !== undefined && archive !== '') {
     if (!isPlainHttpUrl(archive)) throw new ConfigError('COPILOT_ARCHIVE_URL must be an http or https URL without credentials');
     config.archiveUrl = archive;
+  }
+  const builderUrl = env.COPILOT_BUILDER_URL?.trim();
+  const builderToken = env.COPILOT_BUILDER_TOKEN?.trim();
+  if (builderUrl !== undefined && builderUrl !== '') {
+    if (!isLocalBuilder(builderUrl)) throw new ConfigError('COPILOT_BUILDER_URL must be the local Builder (build.shatteredarchive.dev, localhost or 127.0.0.1)');
+    if (builderToken === undefined || builderToken === '') throw new ConfigError('COPILOT_BUILDER_URL needs COPILOT_BUILDER_TOKEN (a key that reads the Builder)');
+    const withhold = (env.COPILOT_BUILDER_WITHHOLD ?? '').split(',').map((f) => f.trim()).filter((f) => f !== '');
+    config.builder = { url: builderUrl, token: builderToken, withhold };
+  }
+  const sandboxLogDir = env.COPILOT_SANDBOX_LOG_DIR?.trim();
+  if (sandboxLogDir !== undefined && sandboxLogDir !== '') {
+    if (!path.posix.isAbsolute(sandboxLogDir) && !path.win32.isAbsolute(sandboxLogDir)) throw new ConfigError('COPILOT_SANDBOX_LOG_DIR must be an absolute path');
+    if (sandboxLogDir === logDir) throw new ConfigError('COPILOT_SANDBOX_LOG_DIR must differ from COPILOT_LOG_DIR: the two worlds never share a folder');
+    config.sandboxLogDir = sandboxLogDir;
   }
   const spheres = env.COPILOT_SPHERES_PATH?.trim();
   if (spheres !== undefined && spheres !== '') {

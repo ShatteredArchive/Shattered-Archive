@@ -37,4 +37,18 @@ describe('connectionIdForHost', () => {
   it('keeps host:port for a custom server', () => {
     expect(connectionIdForHost('mud.example.com', 4000)).toBe('mud.example.com:4000');
   });
+
+  // MainContainer guards its `connection-changed` event with `if (!connectionId) return;`. This is why that branch cannot be reached: whatever the
+  // connection hook reports, the id is a non-empty string, so the event is always emitted.
+  it('is never empty, whatever host and port the connection reports', () => {
+    const hosts = [undefined, null, '', ' ', 'dsl-mud.org', 'x', 'mud.example.com'];
+    const ports = [undefined, null, 0, Number.NaN, -1, 1, 4000];
+    for (const host of hosts) {
+      for (const port of ports) {
+        const id = connectionIdForHost(host, port);
+        expect(typeof id).toBe('string');
+        expect(id.length).toBeGreaterThan(0);
+      }
+    }
+  });
 });

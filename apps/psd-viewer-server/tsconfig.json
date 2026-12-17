@@ -8,7 +8,7 @@
     "moduleResolution": "NodeNext",
 
     "lib": ["ES2023"],
-    "types": ["node"],
+    "types": ["node", "jest"],
     "isolatedModules": true,
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true

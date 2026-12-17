@@ -686,6 +686,27 @@ services:
       retries: 12
       start_period: 20s
 
+  ############################################################
+  # DSL LOG VIEWER (dsl-log-viewer.shatteredarchive.com) — a static single-page app served by nginx on 5900. It moved here from the
+  # separate DslLogViewer repository on 2026-12-16 (docs/dsl-log-viewer/app.md). The edge already proxies the host to
+  # "dsl-log-viewer:5900" (nginx/edge-subdomains.conf), and the old repository's compose project runs a container of the SAME
+  # name, so this service is behind a profile: `docker compose ... up` does not start it, `--profile dsl-log-viewer` does.
+  # The switch from the old container to this one (stop and remove the old project's container first, same name) is the
+  # owner's step, written down in docs/dsl-log-viewer/app.md ("Deploy"); production compose: the edge there is the one that proxies the host.
+  ############################################################
+  dsl-log-viewer:
+    build:
+      context: ..
+      dockerfile: deploy/dsl-log-viewer.Dockerfile
+    image: shatteredarchive-dsl-log-viewer
+    container_name: dsl-log-viewer
+    profiles: ["dsl-log-viewer"]
+    restart: unless-stopped
+    expose:
+      - "5900"
+    networks:
+      - sa-shared
+
 volumes:
   auth-server-secrets:
   scrum-poker-data:

@@ -51,7 +51,7 @@ describe('httpMonsterLookup', () => {
   });
 
   it('uses the platform fetch when none is given', async () => {
-    const spy = jest.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, json: async () => [{ name: 'a goblin' }] } as unknown as Response);
+    const spy = jest.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, json: async () => ({ creatures: [{ name: 'a goblin' }] }) } as unknown as Response);
     try {
       expect((await httpMonsterLookup({ baseUrl: 'https://archive.example' })('goblin')).found).toBe(true);
       expect(spy).toHaveBeenCalledTimes(1);
@@ -60,15 +60,15 @@ describe('httpMonsterLookup', () => {
     }
   });
 
-  it('reads a list that is the whole answer, cuts a long fact, and never asks for a blank keyword', async () => {
+  it('keeps the level in the fact however long the record is, and never asks for a blank keyword', async () => {
     let calls = 0;
     const counting = (async () => {
       calls += 1;
-      return { ok: true, json: async () => [{ name: 'goblin', note: 'x'.repeat(1000) }] };
+      return { ok: true, json: async () => ({ creatures: [{ name: 'goblin', note: 'x'.repeat(1000), level: 12, alignment: 'Evil' }] }) };
     }) as unknown as typeof fetch;
     const lookup = httpMonsterLookup({ baseUrl: 'https://archive.example', fetch: counting });
     const found = await lookup('goblin', new AbortController().signal);
-    expect(found.facts[0]).toHaveLength(240);
+    expect(found.facts).toEqual(['goblin: level 12, Evil']);
     expect(await lookup('')).toEqual({ found: false, facts: [] });
     expect(calls).toBe(1);
   });

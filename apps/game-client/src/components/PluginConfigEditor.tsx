@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react';
 import type { PluginConfigField, PluginConfigSchema, PluginId } from '@shatteredarchive/types-client';
 import usePlugins from '../hooks/usePlugins';
 import { pluginHost } from '../features/plugins/pluginHost';
+import { PluginRoutesField } from './PluginRoutesField';
 
 type Props = {
   connectionId: string;
@@ -46,6 +47,18 @@ export const PluginConfigEditor: React.FC<Props> = ({ connectionId, pluginId, sc
 
   const renderField = (f: PluginConfigField) => {
     const val = draft[f.key];
+
+    if (f.type === 'routes') {
+      return (
+        <PluginRoutesField
+          key={f.key}
+          field={f}
+          value={val}
+          focusGroup={f.focusGroupFrom ? String(draft[f.focusGroupFrom] ?? '') : undefined}
+          onChange={(json) => setField(f.key, json)}
+        />
+      );
+    }
 
     if (f.type === 'number') {
       const s = toInputString(val);

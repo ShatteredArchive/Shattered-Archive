@@ -27,7 +27,7 @@ flowchart TD
   CHK["publish-map-renderer.mjs --check"] -.->|"exit 1 when the build and the checked-in bundle differ"| BUN
 ```
 
-- **No bundler, no new dependency.** The compiled files the renderer needs (`schema.js`, `hierarchy.js`, `fog.js`, `terrainPalette.js`, `render.js`) are joined in
+- **No bundler, no new dependency.** The compiled files the renderer needs (`schema.js`, `hierarchy.js`, `fog.js`, `terrainPalette.js`, `maybe.js`, `render.js`) are joined in
   that order; the script refuses any other import, a name declared twice, and a missing public name. A new `renderSvg` option (`theme`, `certainty`, `beyond`)
   therefore reaches the website only when the bundle is republished, and a page draws it only once it passes the option. The output exposes only
   `window.ShatteredMapsCore = { renderSvg, sliceMap, applyFog, escapeXml, MAX_RENDER_ROOMS, DIRECTIONS, TERRAIN }` (frozen).
@@ -88,11 +88,12 @@ every step): with the window closed nothing is drawn, and the site is asked only
 | `features/worldmap/api.ts` | the client of `/api/world-map/*` and `/api/health`: abortable, typed failures, whole areas and room-to-area answers kept in memory (a room's text is asked for each time; see `room-popup.md`) |
 | `features/worldmap/session.ts` | places the player: the map rooms with the arriving title, narrowed by the shared locator (core `locate/`) from the walk so far; each with a confidence |
 | `features/worldmap/position/positionService.ts` | the one owner of the position: takes every room arrival once, in order, with its move and printed text |
-| `features/worldmap/position/roomTextBuffer.ts`, `learnedLinks.ts` | the text printed before an arrival; where the player's own walking showed an exit to lead (`learned\|world\|room\|dir`) |
-| `features/worldmap/useWorldMap.ts` | the shared client, session and position service; the hook the window reads the position with |
+| `features/worldmap/position/roomTextBuffer.ts`, `learnedLinks.ts`, `roomVariants.ts` | the text printed before an arrival; where the player's own walking showed an exit to lead (`learned2\|world\|room\|dir`, with its evidence; older `learned\|` rows are still read) and the other exit lists and descriptions a room has shown (`variant\|world\|room`); see [locating.md](locating.md) |
+| `features/worldmap/useWorldMap.ts` | the shared client, session, position service and per-world route service; the hooks the window reads the position and the route with (`useWorldMap`, `useRoute`) |
 | `features/worldmap/viewport.ts` | the pan/zoom geometry (pure): zoom around a point, fit a rectangle, centre, where to put the view after a redraw |
 | `features/worldmap/settings.ts` | what the window remembers: other floors shown, labels, fog (an old saved tile choice is ignored: every room is an octagon) |
 | `components/WorldMapWindow.tsx`, `styles/WorldMapWindow.module.scss` | the window; opened from `MainMenuBar.tsx`, mounted lazily by `MainContainer.tsx` |
+| `features/worldmap/route/`, `components/RouteWindow.tsx`, `MapRoutePanel.tsx`, `MapRouteSettings.tsx`, `MapForgetSection.tsx` | the route guide (destination, search, Walk, quest and tale guidance, gate shortcuts), its own window, and the gear's "Forget what the map learned"; see [route-guide.md](route-guide.md) |
 
 ```mermaid
 sequenceDiagram
@@ -229,7 +230,9 @@ flowchart LR
   the picture is a few small translucent overlays: the floor strip, the zoom buttons (+, -, fit, centre on me, and the red-dot button that shows or hides the "you are here" dot) and the Reset view chip. The status line at the bottom says where the
   player is, shows a clicked room's name and exits, and carries the credit line.
 - The picture is drawn with the renderer's dark theme (`#17191d` is its label halo, so the surface behind it must be that colour); the window chrome follows the HUD
-  theme tokens (`--sa-panel-bg`, `--sa-panel-border`, `--sa-accent`), so a live theme switch needs no code.
+  theme through the island variables (`--sa-island-bg`, `--sa-island-border`, `--sa-island-accent`, falling back to `--sa-panel-bg`, `--sa-panel-border`, `--sa-accent`), so a live theme
+  switch needs no code. The window text is fixed light, so a generated skin of a light theme sets the island variables to the dark Default pair (the picture and chrome stay dark),
+  and a dark theme sets them to its own panel colours.
 - The picture is the renderer's SVG in `dangerouslySetInnerHTML`, on purpose (`renderSvg` escapes everything it writes), and the `{__html}` object is memoized: React 19 assigns
   `innerHTML` again for every new object, which would redraw the picture and reset the view on every step. Names and credits are React text.
 - Window position and size: `localStorage` `shatteredarchive:worldmap:window:v1`, by `hooks/useFloatingPanel`.

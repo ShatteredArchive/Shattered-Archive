@@ -1,0 +1,365 @@
+// apps\game-client\src\styles\ThemePreview.module.scss
+// The miniature of the game client and the phone frame in the Theme Creator. The miniature reads the --sa-ui-* / --sa-* variables its own element
+// carries (WebPreview.tsx puts the draft palette on it), so none of its colours is a literal; the phone frame is drawn from inline colours
+// (PhonePreview.tsx, from the colour roles), so it needs no theme variables at all.
+.web {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 0 8px;
+  min-width: 300px;
+  font-size: 11px;
+  line-height: 1.35;
+  background: var(--sa-ui-bg, #101010);
+  color: var(--sa-ui-text, #ccc);
+  border: 1px solid var(--sa-ui-border, #333);
+  border-radius: 6px;
+  overflow: hidden;
+  color-scheme: var(--sa-ui-scheme, dark);
+}
+
+.webMenu {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding: 4px 8px;
+  background: var(--sa-ui-surface1, #181818);
+  border-bottom: 1px solid var(--sa-ui-border, #333);
+}
+
+.webMenuOpen {
+  background: var(--sa-ui-surface3, #333);
+  padding: 0 4px;
+}
+
+.webSubmenu {
+  position: absolute;
+  top: 100%;
+  left: 40px;
+  z-index: 2;
+  min-width: 110px;
+  background: var(--sa-ui-surface2, #222);
+  border: 1px solid var(--sa-ui-border, #333);
+  box-shadow: 0 4px 10px rgb(var(--sa-ui-shade-rgb, 0 0 0) / 0.5);
+
+  div {
+    padding: 3px 8px;
+  }
+}
+
+.webSubmenuHot {
+  background: var(--sa-ui-surface3, #333);
+}
+
+.webBody {
+  display: flex;
+  gap: 6px;
+  padding: 18px 6px 0;
+}
+
+.webTerminal {
+  flex: 1;
+  min-width: 0;
+  padding: 6px;
+  font-family: monospace;
+  background: var(--sa-terminal-bg, #000);
+  color: #e0e0e0;
+  border: 1px solid var(--sa-panel-border, #333);
+}
+
+.webTermGreen {
+  color: #55cc55;
+}
+
+.webTermRed {
+  color: #ff5555;
+}
+
+.webSide {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 38%;
+}
+
+.hudPanel {
+  padding: 5px 6px;
+  background: var(--sa-panel-bg, #111);
+  border: 1px solid var(--sa-panel-border, #333);
+  box-shadow: 0 0 6px var(--sa-accent-glow, transparent);
+}
+
+.hudTitle {
+  font-weight: 700;
+  color: var(--sa-accent, #8bc34a);
+}
+
+.bar {
+  height: 6px;
+  margin: 3px 0;
+  background: var(--sa-ui-surface3, #333);
+
+  span {
+    display: block;
+    height: 100%;
+  }
+}
+
+.barHp {
+  width: 70%;
+  background: var(--sa-critical, #c0392b);
+}
+
+.barMana {
+  width: 45%;
+  background: var(--sa-accent, #8bc34a);
+}
+
+.hudWarn {
+  color: var(--sa-warning, #e0b341);
+}
+
+.hudCrit {
+  color: var(--sa-critical, #e57373);
+}
+
+.chatLine {
+  color: var(--sa-ui-textMuted, #999);
+}
+
+.webModal {
+  margin: 0 6px;
+  background: var(--sa-ui-bg, #101010);
+  border: 1px solid var(--sa-ui-border, #333);
+  box-shadow: 0 4px 12px rgb(var(--sa-ui-shade-rgb, 0 0 0) / 0.6);
+}
+
+.webModalHeader {
+  padding: 4px 8px;
+  font-weight: 600;
+  background: var(--sa-ui-surface1, #181818);
+  border-bottom: 1px solid var(--sa-ui-border, #333);
+}
+
+.webModalBody {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px;
+}
+
+.controls,
+.states {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn,
+.btnPrimary,
+.input,
+.select {
+  padding: 2px 8px;
+  border: 1px solid var(--sa-ui-border, #333);
+  border-radius: 3px;
+}
+
+.btn {
+  background: var(--sa-ui-surface3, #333);
+}
+
+.btnPrimary {
+  background: var(--sa-ui-accent, #4caf50);
+  border-color: var(--sa-ui-accent, #4caf50);
+  color: var(--sa-ui-textInverse, #101010);
+  font-weight: 600;
+}
+
+.input {
+  background: var(--sa-ui-surface2, #222);
+  color: var(--sa-ui-textDim, #888);
+}
+
+.select {
+  background: var(--sa-ui-surface2, #222);
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+
+  i {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    background: var(--sa-ui-accent, #4caf50);
+    border: 1px solid var(--sa-ui-borderStrong, #555);
+  }
+}
+
+.stAccent,
+.stOk,
+.stWarn,
+.stDanger {
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+}
+
+.stAccent {
+  color: var(--sa-ui-accent, #4caf50);
+}
+
+.stOk {
+  color: var(--sa-ui-ok, #7bc67e);
+}
+
+.stWarn {
+  color: var(--sa-ui-warn, #e0b341);
+}
+
+.stDanger {
+  color: var(--sa-ui-danger, #e57373);
+}
+
+.listBox {
+  height: 74px;
+  overflow-y: scroll;
+  border: 1px solid var(--sa-ui-border, #333);
+  background: var(--sa-ui-surface1, #181818);
+}
+
+.row,
+.rowAlt,
+.rowSelected {
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--sa-ui-borderSubtle, #2a2a2a);
+}
+
+.rowAlt {
+  background: var(--sa-ui-surface2, #222);
+}
+
+.rowSelected {
+  background: rgb(var(--sa-ui-accent-rgb, 76 175 80) / 0.16);
+  font-weight: 600;
+}
+
+// ── The phone frame ──────────────────────────────────────────────────────────
+.phone {
+  width: 280px;
+  flex: 0 0 auto;
+  border: 6px solid #2b2b2e; // the device body: the same for every theme (it is the hardware, not the app)
+  border-radius: 26px;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.phoneScreen {
+  display: flex;
+  flex-direction: column;
+  height: 470px;
+}
+
+.phoneStatus {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 12px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.phoneBody {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px;
+  overflow: hidden;
+}
+
+.phoneHeader {
+  padding: 6px 10px;
+  font-weight: 700;
+}
+
+.phoneTabs {
+  display: flex;
+  justify-content: space-around;
+  padding: 6px 4px;
+  border-top: 1px solid transparent;
+}
+
+.phoneCard {
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+
+.phoneRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 0;
+}
+
+.phoneChip {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 10px;
+}
+
+.phoneButton {
+  padding: 6px 10px;
+  text-align: center;
+  border-radius: 8px;
+  font-weight: 700;
+}
+
+.phoneScrim {
+  position: absolute;
+  inset: 0;
+}
+
+.phoneSheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 14px 14px 0 0;
+}
+
+.phoneSwitch {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.phoneSwitchButton {
+  flex: 1;
+  padding: 3px 0;
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+  color: var(--sa-ui-text, #ccc);
+  background: var(--sa-ui-surface2, #222);
+  border: 1px solid var(--sa-ui-border, #333);
+  border-radius: 3px;
+
+  &[data-selected='true'] {
+    background: var(--sa-ui-accent, #4caf50);
+    border-color: var(--sa-ui-accent, #4caf50);
+    color: var(--sa-ui-textInverse, #101010);
+    font-weight: 600;
+  }
+}

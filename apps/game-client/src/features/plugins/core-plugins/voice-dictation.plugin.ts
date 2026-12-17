@@ -1,35 +1,30 @@
 // apps/game-client/src/features/plugins/core-plugins/voice-dictation.plugin.ts
 //
-// Voice Dictation — single plugin combining engine/language/model selection
-// (formerly voice-dictation-engine) with the two dictation targets: the
-// play/command input mic and a floating page-item mic (formerly
+// Voice Dictation — single plugin combining the recognition language and
+// vocabulary (formerly voice-dictation-engine) with the two dictation targets:
+// the play/command input mic and a floating page-item mic (formerly
 // voice-dictation-input). Merged into one configuration flow per user
-// request — splitting "which engine" from "where does it dictate" across
-// two separately-enabled plugins was more indirection than the feature
-// needed. usePlugins.ts carries a one-time storage migration that folds any
-// existing voice-dictation-engine/voice-dictation-input installs into this
+// request — two separately-enabled plugins was more indirection than the
+// feature needed. usePlugins.ts carries a one-time storage migration that folds
+// any existing voice-dictation-engine/voice-dictation-input installs into this
 // plugin's config.
+//
+// Recognition is the browser's own Web Speech API; developer notes are in
+// docs/game/voice-dictation.md.
 //
 // Settings still flow through the shared voiceDictationSettings store
 // (rather than being read directly off local config) so anything else that
-// ever needs the active engine/language can read it without going through
-// the plugin config API.
+// ever needs the active language can read it without going through the
+// plugin config API.
 
 import type { IPluginModule, PluginRuntimeApi } from '@shatteredarchive/types-client';
 import {
   DEFAULT_VOICE_DICTATION_SETTINGS,
   getVoiceDictationSettings,
   setVoiceDictationSettings,
-  type VoiceDictationEngineKind,
 } from '../shared/voiceDictationSettings';
-import {
-  checkForEngineUpdate,
-  downloadModel,
-  isModelInstalled,
-  isModelUpdateAvailable,
-  transcribeWithAdvancedEngine,
-} from '../shared/advancedSttEngine';
 import { applyVocabularyCorrection } from '../shared/voiceDictationVocabulary';
+import { isHiddenInputOpen, subscribeHiddenInput } from '../../hiddenInput/hiddenInputState';
 
 const PLAY_AREA_TARGET_ID = 'voice-dictation-mic-slot';
 const COMMAND_INPUT_ID = 'game-command-input';
@@ -69,11 +64,6 @@ const LANGUAGE_OPTIONS = [
   { label: 'German', value: 'de-DE' },
   { label: 'Japanese', value: 'ja-JP' },
   { label: 'Other (use custom code below)', value: 'custom' },
-];
-
-const ADVANCED_MODEL_OPTIONS = [
-  { label: 'wav2vec2 Base (English, faster, smaller download)', value: 'Xenova/wav2vec2-base-960h' },
-  { label: 'wav2vec2 Large (English, more accurate, larger download)', value: 'Xenova/wav2vec2-large-960h-lv60-self' },
 ];
 
 type TargetElement = HTMLInputElement | HTMLTextAreaElement;
@@ -134,57 +124,6 @@ function getSpeechRecognitionCtor(): (new () => SpeechRecognition) | null {
   return (w.SpeechRecognition ?? (w as any).webkitSpeechRecognition ?? null) as (new () => SpeechRecognition) | null;
 }
 
-/** Records mic audio and resolves a mono Float32Array at 16kHz for the advanced engine. */
-class MicRecorder {
-  private recorder: MediaRecorder | null = null;
-  private stream: MediaStream | null = null;
-  private chunks: BlobPart[] = [];
-
-  async start(): Promise<void> {
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    this.chunks = [];
-    this.recorder = new MediaRecorder(this.stream);
-    this.recorder.ondataavailable = (e) => {
-      if (e.data.size > 0) this.chunks.push(e.data);
-    };
-    this.recorder.start();
-  }
-
-  stop(): Promise<Float32Array> {
-    return new Promise((resolve, reject) => {
-      const rec = this.recorder;
-      if (!rec) {
-        reject(new Error('Recorder not started'));
-        return;
-      }
-
-      rec.onstop = async () => {
-        this.stream?.getTracks().forEach((t) => t.stop());
-        try {
-          const blob = new Blob(this.chunks, { type: rec.mimeType });
-          const arrayBuffer = await blob.arrayBuffer();
-          const audioCtx = new AudioContext();
-          const decoded = await audioCtx.decodeAudioData(arrayBuffer);
-
-          // Resample to 16kHz mono via OfflineAudioContext (what Whisper expects).
-          const offline = new OfflineAudioContext(1, Math.ceil(decoded.duration * 16000), 16000);
-          const source = offline.createBufferSource();
-          source.buffer = decoded;
-          source.connect(offline.destination);
-          source.start();
-          const rendered = await offline.startRendering();
-          await audioCtx.close();
-          resolve(rendered.getChannelData(0));
-        } catch (err) {
-          reject(err);
-        }
-      };
-
-      rec.stop();
-    });
-  }
-}
-
 export function createVoiceDictationPlugin(): IPluginModule {
   return {
     manifest: {
@@ -192,15 +131,13 @@ export function createVoiceDictationPlugin(): IPluginModule {
       name: 'Voice Dictation',
       version: '0.1.0',
       description:
-        "Speech-to-text dictation into the play/command input and/or any other focused page text field. Choose the browser's built-in Web Speech API, or an optional downloadable advanced engine (wav2vec2 — a literal, non-generative acoustic model: no translation, no invented punctuation/wording, runs entirely in-browser and works offline once downloaded), plus language, custom vocabulary correction, and which of the two dictation targets are active.",
+        "Speech-to-text dictation into the play/command input and/or any other focused page text field, using your browser's built-in speech recognition, with a language choice, custom vocabulary correction, and which of the two dictation targets are active.",
     },
 
     configSchema: {
       defaults: {
-        engine: DEFAULT_VOICE_DICTATION_SETTINGS.engine,
         language: DEFAULT_VOICE_DICTATION_SETTINGS.language,
         customLanguage: '',
-        advancedModel: DEFAULT_VOICE_DICTATION_SETTINGS.advancedModel,
         customVocabulary: '',
         enablePlayArea: true,
         enablePageItems: false,
@@ -208,20 +145,10 @@ export function createVoiceDictationPlugin(): IPluginModule {
       },
       fields: [
         {
-          key: 'engine',
-          type: 'select',
-          label: 'Recognition engine',
-          description: "Browser uses your browser's built-in speech recognition. Advanced downloads a local wav2vec2 model that runs entirely in-browser — a literal, non-generative model (no translation, no invented punctuation/wording), and works offline once downloaded.",
-          options: [
-            { label: 'Browser (built-in)', value: 'browser' },
-            { label: 'Advanced (downloaded)', value: 'advanced' },
-          ],
-        },
-        {
           key: 'language',
           type: 'select',
           label: 'Language',
-          description: 'Used by the browser engine. The advanced engine only supports English models currently.',
+          description: 'The language the recognizer listens for.',
           options: LANGUAGE_OPTIONS,
         },
         {
@@ -233,17 +160,10 @@ export function createVoiceDictationPlugin(): IPluginModule {
           optional: true,
         },
         {
-          key: 'advancedModel',
-          type: 'select',
-          label: 'Advanced engine model',
-          description: 'Which wav2vec2 model size to download and use when the engine above is set to Advanced.',
-          options: ADVANCED_MODEL_OPTIONS,
-        },
-        {
           key: 'customVocabulary',
           type: 'textarea',
           label: 'Custom vocabulary',
-          description: 'One word per line — MUD-specific names (mobs, spells, items, rooms) that dictation should be corrected toward when it hears something close. Neither engine supports true recognition-time vocabulary biasing, so this is applied as a fuzzy correction pass on the transcribed text. Single-word matching only.',
+          description: 'One word per line — MUD-specific names (mobs, spells, items, rooms) that dictation should be corrected toward when it hears something close. The browser recognizer cannot be biased toward them, so this is applied as a fuzzy correction pass on the transcribed text. Single-word matching only.',
           placeholder: 'gorgoth\nfirebolt\nsanctum',
           optional: true,
         },
@@ -263,24 +183,14 @@ export function createVoiceDictationPlugin(): IPluginModule {
           key: 'debug',
           type: 'boolean',
           label: 'Debug logging',
-          description: 'Logs engine load/download/update progress and recognition start/stop/errors.',
+          description: 'Logs applied settings and dictation starts.',
         },
       ],
       actions: [
         {
           key: 'sync-settings',
-          label: 'Apply engine settings',
-          description: 'Click after changing engine, language, or model — settings are not applied live otherwise.',
-        },
-        {
-          key: 'download-advanced-model',
-          label: 'Download advanced model',
-          description: 'Downloads (or reuses an already-downloaded copy of) the selected advanced model.',
-        },
-        {
-          key: 'check-for-engine-update',
-          label: 'Check for engine update',
-          description: 'Checks whether a newer version of the downloaded advanced model is known, and redownloads it if so.',
+          label: 'Apply speech settings',
+          description: 'Click after changing the language or vocabulary — settings are not applied live otherwise.',
         },
         {
           key: 'sync-targets',
@@ -299,7 +209,7 @@ export function createVoiceDictationPlugin(): IPluginModule {
         if (api.getConfig().debug === true) api.log(...args);
       };
 
-      // ── Engine / language / model settings ──────────────────────────
+      // ── Language / vocabulary settings ──────────────────────────────
 
       const resolveLanguage = (cfg: Record<string, unknown>): string => {
         const lang = String(cfg.language ?? DEFAULT_VOICE_DICTATION_SETTINGS.language);
@@ -316,58 +226,24 @@ export function createVoiceDictationPlugin(): IPluginModule {
 
       const syncSettings = () => {
         const cfg = api.getConfig();
-        const engine = (cfg.engine as VoiceDictationEngineKind) ?? DEFAULT_VOICE_DICTATION_SETTINGS.engine;
         const language = resolveLanguage(cfg);
-        const advancedModel = String(cfg.advancedModel ?? DEFAULT_VOICE_DICTATION_SETTINGS.advancedModel);
         const customVocabulary = parseVocabulary(cfg.customVocabulary);
 
-        setVoiceDictationSettings({ engine, language, advancedModel, customVocabulary });
+        setVoiceDictationSettings({ language, customVocabulary });
 
         if (cfg.debug === true) {
-          api.log(
-            `Settings applied: engine=${engine} language=${language} advancedModel=${advancedModel} vocabulary=${customVocabulary.length} word(s)`,
-          );
+          api.log(`Settings applied: language=${language} vocabulary=${customVocabulary.length} word(s)`);
         }
       };
 
       syncSettings();
       api.registerAction('sync-settings', syncSettings);
 
-      api.registerAction('download-advanced-model', () => {
-        const cfg = api.getConfig();
-        const modelId = String(cfg.advancedModel ?? DEFAULT_VOICE_DICTATION_SETTINGS.advancedModel);
-
-        if (isModelInstalled(modelId)) {
-          api.log(`${modelId} is already downloaded.`);
-          return;
-        }
-
-        downloadModel(modelId, api.log).catch((err) => api.error('Failed to download advanced model', err));
-      });
-
-      api.registerAction('check-for-engine-update', () => {
-        const cfg = api.getConfig();
-        const modelId = String(cfg.advancedModel ?? DEFAULT_VOICE_DICTATION_SETTINGS.advancedModel);
-
-        checkForEngineUpdate(modelId, api.log).catch((err) => api.error('Failed to update advanced model', err));
-      });
-
-      // Best-effort status log so the user knows whether a prior download exists.
-      const initialCfg = api.getConfig();
-      if ((initialCfg.engine as VoiceDictationEngineKind) === 'advanced') {
-        const modelId = String(initialCfg.advancedModel ?? DEFAULT_VOICE_DICTATION_SETTINGS.advancedModel);
-        if (isModelInstalled(modelId)) {
-          api.log(`Advanced model ${modelId} previously downloaded — reusing.`);
-        } else if (isModelUpdateAvailable(modelId)) {
-          api.log(`Advanced model ${modelId} is installed but outdated — run "Check for engine update".`);
-        } else {
-          api.log(`Advanced model ${modelId} not downloaded yet — run "Download advanced model".`);
-        }
-      }
-
       // ── Dictation targets ────────────────────────────────────────────
 
       let activeStop: (() => void) | null = null;
+      // The recognition now running was started for the command input (the one field that can be masked).
+      let activeIsCommandInput = false;
 
       const runBrowserRecognition = (target: TargetElement, language: string, literal: boolean, onDone: () => void) => {
         const Ctor = getSpeechRecognitionCtor();
@@ -397,7 +273,12 @@ export function createVoiceDictationPlugin(): IPluginModule {
 
         rec.onend = () => {
           const combined = finalParts.join(' ').replace(/\s+/g, ' ').trim();
-          if (combined) insertMerged(target, combined, literal);
+          if (combined && literal && isHiddenInputOpen()) {
+            // The game asked for a password while this was listening: what was heard never reaches the masked field.
+            api.error('Dictation stopped: the game is asking for a password, so what was heard was dropped.');
+          } else if (combined) {
+            insertMerged(target, combined, literal);
+          }
           onDone();
         };
 
@@ -417,32 +298,6 @@ export function createVoiceDictationPlugin(): IPluginModule {
         }
       };
 
-      const runAdvancedRecognition = (target: TargetElement, modelId: string, literal: boolean, onDone: () => void) => {
-        const recorder = new MicRecorder();
-
-        recorder
-          .start()
-          .then(() => {
-            activeStop = () => {
-              recorder
-                .stop()
-                .then((audio) => transcribeWithAdvancedEngine(modelId, audio, api.log))
-                .then((text) => {
-                  if (text) insertMerged(target, text, literal);
-                  onDone();
-                })
-                .catch((err) => {
-                  api.error('Advanced dictation failed', err);
-                  onDone();
-                });
-            };
-          })
-          .catch((err) => {
-            api.error('Microphone access failed', err);
-            onDone();
-          });
-      };
-
       const startRecognition = (target: TargetElement, buttonEl: HTMLElement) => {
         if (activeStop) {
           activeStop();
@@ -451,19 +306,22 @@ export function createVoiceDictationPlugin(): IPluginModule {
 
         const settings = getVoiceDictationSettings();
         const literal = target.id === COMMAND_INPUT_ID;
-        debugLog(`Starting dictation (engine=${settings.engine}, literal=${literal}) into`, target.id || target.tagName);
+        if (literal && isHiddenInputOpen()) {
+          // A spoken password would go to the browser's speech service and into a field meant to hide it.
+          api.error('Dictation is off while the game is asking for a password. Type it instead.');
+          return;
+        }
+        activeIsCommandInput = literal;
+        debugLog(`Starting dictation (literal=${literal}) into`, target.id || target.tagName);
         buttonEl.classList.add('vd-recording');
 
         const onDone = () => {
           activeStop = null;
+          activeIsCommandInput = false;
           buttonEl.classList.remove('vd-recording');
         };
 
-        if (settings.engine === 'advanced') {
-          runAdvancedRecognition(target, settings.advancedModel, literal, onDone);
-        } else {
-          runBrowserRecognition(target, settings.language, literal, onDone);
-        }
+        runBrowserRecognition(target, settings.language, literal, onDone);
       };
 
       // Play area target
@@ -531,7 +389,13 @@ export function createVoiceDictationPlugin(): IPluginModule {
       syncTargets();
       api.registerAction('sync-targets', syncTargets);
 
+      // A password prompt that opens while the mic is listening for the command input ends the recognition at once.
+      const offHiddenInput = subscribeHiddenInput(() => {
+        if (isHiddenInputOpen() && activeStop && activeIsCommandInput) activeStop();
+      });
+
       return () => {
+        offHiddenInput();
         if (activeStop) activeStop();
         if (playAreaButton) {
           playAreaButton.style.display = 'none';

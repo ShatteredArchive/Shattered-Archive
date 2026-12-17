@@ -2,6 +2,7 @@ import { isActionKind, isFloorKind, isSphere, type ActionKind, type Sphere, type
 import { isStale, type GameState } from '../log/state.js';
 import { classifyCommand, moreRestrictive, type FightTarget } from './classify.js';
 import { effectiveConfidence, toConfidence, type BucketStats } from './confidence.js';
+import { profilePermits, type PermissionProfile } from './profile.js';
 import { ruleFor, ruleKey, type TrustSettings } from './settings.js';
 
 /** A model rating below this files a ticket as well as asking (the teacher should know the agent was this unsure). */
@@ -20,7 +21,9 @@ export type PolicyReason =
   | 'no-rule'
   | 'insufficient-samples'
   | 'below-threshold'
-  | 'rule-allows';
+  | 'rule-allows'
+  /** A floor kind that the permission profile allows (the verified Simulacrum in Claude's training mode): no rule is needed. */
+  | 'profile-allows';
 
 export interface PolicyDecision {
   outcome: PolicyOutcome;
@@ -37,6 +40,8 @@ export interface PolicyState {
   stats: (sphere: Sphere, kind: ActionKind) => BucketStats | undefined;
   /** What is known about the target of a fight-starting command. */
   target?: FightTarget;
+  /** What the connection permits (see profile.ts). Absent is `NO_PROFILE`: the floor holds, as it always did. */
+  profile?: PermissionProfile;
 }
 
 type Candidate = Pick<Suggestion, 'command' | 'sphere' | 'kind' | 'confidence' | 'confidenceSource'>;
@@ -45,7 +50,8 @@ type Candidate = Pick<Suggestion, 'command' | 'sphere' | 'kind' | 'confidence' |
  * Decide whether a suggestion may run by itself. The ONLY place that does. Everything defaults to ask, and the checks run in this order:
  *
  *  1. stale log feed                              -> ask
- *  2. the hard floor (spend/lose, speak, irreversible, pk) -> ask, whatever the settings say
+ *  2. the hard floor (spend/lose, speak, irreversible, pk) -> ask, whatever the settings say, UNLESS the profile lifts it (the
+ *     verified Simulacrum in Claude's training mode): then the later checks apply and a rating that passes them is `auto`, with no rule
  *  3. a command the classifier cannot place        -> escalate (a ticket as well as asking)
  *  4. a fight against a target not fully known     -> escalate
  *  5. a missing, NaN or out-of-range confidence    -> ask
@@ -65,7 +71,9 @@ export function decide(suggestion: Candidate, settings: TrustSettings, state: Po
 
   if (isStale(state.game, now, settings.staleAfterSeconds * 1000)) return ask('stale');
 
-  if (isFloorKind(kind)) return ask('floor');
+  // the floor holds unless the profile lifts it: the verified Simulacrum in Claude's training mode, and nothing else (A77)
+  const floor = isFloorKind(kind);
+  if (floor && !profilePermits(state.profile, kind)) return ask('floor');
   if (kind === 'unknown') return ask('unknown-class', 'escalate');
   if (kind === 'fight-start-unknown') return ask('unknown-target', 'escalate');
 
@@ -74,6 +82,8 @@ export function decide(suggestion: Candidate, settings: TrustSettings, state: Po
   if (rating < ESCALATE_BELOW) return ask('very-low-confidence', 'escalate');
 
   if (!isSphere(suggestion.sphere)) return ask('no-rule');
+  // a floor kind the profile permits needs no rule and no history (a rule for it cannot exist: normalizeSettings drops it); the checks above still hold
+  if (floor) return { outcome: 'auto', reason: 'profile-allows', kind, ruleId: ruleKey(suggestion.sphere, kind) };
   const rule = ruleFor(settings, suggestion.sphere, kind);
   if (!rule.enabled) return ask('no-rule');
 

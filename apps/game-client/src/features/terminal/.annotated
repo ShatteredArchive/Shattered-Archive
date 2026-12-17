@@ -2,3 +2,12 @@ File Index
 
 /extractTerminalText.ts
 Purpose: Extracts printable text from various terminal data shapes without using any type.
+
+/terminalColors.ts
+Purpose: The active theme's terminal colours in module state (so a terminal that mounts later starts right) plus the change event (so an open one repaints). A repeat of the current colours announces nothing. Only background and foreground: the ANSI palette is not themed.
+
+/terminalWidth.ts
+Purpose: The chosen line width (full, 80, 120), persisted per browser, with a change event that the terminal singleton re-fits on. Offered in Graphics > Rendering, applies without Save.
+
+/terminalFont.ts
+Purpose: Font size and line height for the terminal, persisted per browser, with a change event. Set from Graphics > Rendering on Save; useTerminal builds xterm with them.

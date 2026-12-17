@@ -14,6 +14,10 @@ describe('copyOf', () => {
     const copy = copyOf('locator.ts', "import { DIRECTIONS } from '../schema.js';\r\nexport const a = 1;\r\n");
     assert.equal(copy, `${header('locator.ts')}import { DIRECTIONS } from './schema';\nexport const a = 1;\n`);
   });
+  it('points an import of another copied file at the copy', () => {
+    const copy = copyOf('locator.ts', "import { exitMask } from './fingerprint.js';\n");
+    assert.equal(copy, `${header('locator.ts')}import { exitMask } from './fingerprint';\n`);
+  });
   it('copies the cases whole', () => {
     assert.equal(copyOf('cases.json', '{"a":1}\r\n'), '{"a":1}\n');
   });

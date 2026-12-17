@@ -1,0 +1,35 @@
+{
+  "_comment": "How the phone app turns a theme palette into what it draws: each role is a place on a phone screen and names the palette key it reads (ui.<token>, hud.<key> or terminal.<background|foreground>). The translucent roles are an rgb token and an alpha. The phone app asks for colours by token (dsl-client/features/theme/app-theme.ts: card = surface2, tab bar and headers = surface1 through the navigation theme, scrim = shade, selection = tint); this file is that table in one place, so the Theme Creator's phone preview and the phone's own preview sheet draw from the same roles and cannot disagree. One JSON file because the phone keeps a copy (checked by scripts/check-theme-palette-parity.mjs).",
+  "roles": {
+    "page": "ui.bg",
+    "header": "ui.surface1",
+    "tabBar": "ui.surface1",
+    "tabActive": "ui.accent",
+    "tabInactive": "ui.textMuted",
+    "card": "ui.surface2",
+    "cardBorder": "ui.border",
+    "divider": "ui.borderSubtle",
+    "chip": "ui.surface3",
+    "input": "ui.surface2",
+    "text": "ui.text",
+    "textMuted": "ui.textMuted",
+    "textDim": "ui.textDim",
+    "accent": "ui.accent",
+    "onAccent": "ui.textInverse",
+    "danger": "ui.danger",
+    "ok": "ui.ok",
+    "warn": "ui.warn",
+    "hudPanel": "hud.panelBg",
+    "hudBorder": "hud.panelBorder",
+    "hudAccent": "hud.accent",
+    "hudWarning": "hud.warning",
+    "hudCritical": "hud.critical",
+    "terminalBackground": "terminal.background",
+    "terminalText": "terminal.foreground"
+  },
+  "translucent": {
+    "scrim": { "token": "ui.shade-rgb", "alpha": 0.6 },
+    "selection": { "token": "ui.tint-rgb", "alpha": 0.12 },
+    "accentFill": { "token": "ui.accent-rgb", "alpha": 0.16 }
+  }
+}

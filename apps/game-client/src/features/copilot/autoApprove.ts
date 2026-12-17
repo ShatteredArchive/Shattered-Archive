@@ -4,6 +4,7 @@ import {
   type Decision,
   type EscalationTicket,
   type GameState,
+  type PermissionProfile,
   type PolicyReason,
   type Suggestion,
   type TicketReason,
@@ -42,6 +43,11 @@ export interface AutoApproverOptions {
   focus: () => Focus;
   /** Whether the player's emergency stop holds, read at the same moment as the focus. The owner's own Approve is not affected. */
   held: () => boolean;
+  /**
+   * What the connection permits (A77): the server's and the client's readings of the world agreed, plus Claude's training mode. Read at the
+   * moment of each decision, so a connection that moved is not served a stale profile. Absent: no profile, the floor holds (as before).
+   */
+  profile?: () => PermissionProfile;
   /** Read at each call, so the window closing stops anything not yet sent. */
   signal: () => AbortSignal;
   now?: () => number;
@@ -96,7 +102,13 @@ export function createAutoApprover(options: AutoApproverOptions): AutoApprover {
       const receivedAt = now();
       if (!state.ok || !buckets.ok || options.signal().aborted) return { kind: 'unavailable' };
 
-      const outcome = decide(suggestion, options.settings(), { game: toGameState(state.value, receivedAt), stats: (s, k) => bucketStats(buckets.value, s, k) }, now());
+      const profile = options.profile?.();
+      const outcome = decide(
+        suggestion,
+        options.settings(),
+        { game: toGameState(state.value, receivedAt), stats: (s, k) => bucketStats(buckets.value, s, k), ...(profile ? { profile } : {}) },
+        now(),
+      );
 
       if (outcome.outcome === 'ask') return { kind: 'ask', reason: outcome.reason };
 

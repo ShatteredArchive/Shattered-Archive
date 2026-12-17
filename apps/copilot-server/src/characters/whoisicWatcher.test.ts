@@ -81,8 +81,16 @@ describe('WhoisicWatcher', () => {
     expect(found.map((r) => r.name)).toEqual(['Zorvak']);
   });
 
+  it('the Simulacrum prompt ends a block with no description instead of becoming the description', () => {
+    const w = new WhoisicWatcher();
+    const found = w.feed([lines(1, ...whoisicBlock('Zorvak', { description: [] }), '<364hp 100m 412mv> ')]);
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ hasDescription: false, text: '' });
+  });
+
   it('PROMPT_LINE matches the game prompt and not ordinary text', () => {
     expect(PROMPT_LINE.test(PROMPT)).toBe(true);
+    expect(PROMPT_LINE.test('<364hp 100m 412mv> ')).toBe(true);
     expect(PROMPT_LINE.test('<b>bold</b> text')).toBe(false);
     expect(PROMPT_LINE.test('You have 100/100hp left')).toBe(false);
   });

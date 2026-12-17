@@ -24,11 +24,11 @@ import {
   type BuffRow,
   type FightRow,
 } from '../../features/autoleveling/autoleveling-user-data';
-import { BUFF_CATALOG } from '../../features/autoleveling/autoleveling-buff-catalog';
+import { BUFF_CATALOG, isStillUnverified } from '../../features/autoleveling/autoleveling-buff-catalog';
 import { cooldownSecFromLag, refreshTicksFromDuration } from '../../features/autoleveling/autoleveling-lag';
 import { expandCommand, findUnresolvedPlaceholder } from '../../features/autoleveling/autoleveling-command-text';
 import { COMBAT_STATE_TEXT, RIDING_STATE_TEXT } from '../../features/autoleveling/autoleveling-row-text';
-import { MAX_RECAST_TICKS } from '../../features/autoleveling/autoleveling-types';
+import { MAX_BUFF_LAG_SEC, MAX_RECAST_TICKS } from '../../features/autoleveling/autoleveling-types';
 import { ConditionList } from './ConditionList';
 import {
   DEFAULT_REFRESH_TICKS,
@@ -57,6 +57,19 @@ import { FilterableSelect, type FilterableSelectOption } from './FilterableSelec
 import type { WizardDraft } from './useWizardDraft';
 
 type BuffGate = 'affect' | 'ticks' | 'always';
+
+/**
+ * The "delay" box's placeholder for a buff: what the engine uses while the box is empty, in seconds ("3.1"): the larger of the catalog's starting
+ * delay (measured from the logs) and the lag the game measured for the ability. "auto" when neither is known (the engine then assumes 1 s).
+ */
+function measuredBuffLagText(abilities: readonly AutoPilotAbility[], b: Pick<BuffRow, 'label' | 'cmd' | 'affect'>): string {
+  const names = [b.affect, b.label].map((s) => (s ?? '').trim().toLowerCase()).filter(Boolean);
+  const cmd = b.cmd.trim().replace(/\s+/g, ' ').toLowerCase();
+  const catalogSec = BUFF_CATALOG.find((c) => c.cmd.toLowerCase() === cmd)?.lagSec;
+  const abilitySec = cooldownSecFromLag(abilities.find((a) => names.includes(a.name.toLowerCase()))?.lagMs);
+  const sec = Math.max(catalogSec ?? 0, abilitySec);
+  return sec > 0 ? String(sec) : 'auto';
+}
 
 /** A copy of the row without the keys whose value is undefined: a cleared option is absent from the stored row, not stored as nothing. */
 function withoutUndefined<T extends object>(row: T): T {
@@ -734,7 +747,7 @@ export const CombatStep: React.FC<Props> = ({
                 value={b.label}
                 onChange={(e) => updateBuff(i, { label: e.target.value })}
               />
-              {b.unverified && (
+              {isStillUnverified(b) && (
                 <span
                   className={styles.buffUnverified}
                   title="Command and affect name are a guess from the class ability — check them against your real affects."
@@ -865,6 +878,29 @@ export const CombatStep: React.FC<Props> = ({
                   ticks (~{Math.round((b.refreshTicks ?? DEFAULT_REFRESH_TICKS) * 40)}s)
                 </span>
               )}
+
+              <span
+                className={styles.inlineField}
+                title="How long the game stays busy after this cast, in seconds. The engine waits this long (on top of its base wait) for the game's answer before it counts the cast as missed and sends it again, and spaces a retry by it. Empty: the engine uses what it learned or the game measured, else 1 s."
+              >
+                delay
+                <input
+                  className={styles.levelInput}
+                  type="number"
+                  min={0}
+                  max={MAX_BUFF_LAG_SEC}
+                  step={0.1}
+                  placeholder={measuredBuffLagText(classAbilities, b)}
+                  value={b.lagSec ?? ''}
+                  onChange={(e) => {
+                    const text = e.target.value.trim();
+                    const n = Number(text);
+                    updateBuff(i, { lagSec: text === '' || !Number.isFinite(n) ? undefined : Math.max(0, Math.min(MAX_BUFF_LAG_SEC, Math.round(n * 10) / 10)) });
+                  }}
+                  aria-label={`Delay in seconds for buff ${i + 1}`}
+                />
+                s
+              </span>
             </div>
 
             {gate === 'affect' && (

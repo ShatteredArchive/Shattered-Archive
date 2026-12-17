@@ -1,0 +1,11 @@
+Holds that make automation wait for a script that works over time, plus the clear-stack event name. The contract for a script is two window
+events (shatteredarchive:automation-hold / automation-release), so the Globals scripts need no import. The first consumer is QuestBot's start
+alias (the buff script).
+
+- automationWait.ts imports nothing, like emergencyStop, so plugins, hooks and the Globals scripts can use it. Keep it that way.
+- A hold with no release ends by itself (default 2 min, max 10): a broken script must not stall QuestBot for good. A waiter must keep the
+  drop function whenAutomationClear returns and call it on stop, fight, close and a new cycle, or a late release restarts a stopped job
+  (RUNLOOP-07; questbot.plugin.buffWait.test.ts).
+- shatteredarchive:clear-stack is dispatched only from hooks/useGameCommand.ts (typed input, RUNLOOP-08), never from a path scripts or
+  buttons also use, and it goes out before the clear command is sent. detail.emergency is true for the typed emergency stop.
+- A release with cancelled: true stops QuestBot (the owner's choice, 2026-12-09): the player typed ~ and does not want the quest started half buffed.

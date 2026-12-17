@@ -131,8 +131,8 @@ describe('the retry gap and the expected lag use it too', () => {
 
   it('a send is remembered with the server lag, so the wait for a later movement reply allows for it', async () => {
     const { off } = captureSends();
-    const engine = makeEngine({ frenzy: 3800 });
-    await engine.sendCommand("cast 'frenzy'");
+    const engine = makeEngine({ mystery: 3800 }); // a spell outside the buff catalog, whose starting delay would otherwise raise it
+    await engine.sendCommand("cast 'mystery'");
     await engine.sendCommand('look'); // not remembered: a look does not queue the game
     await engine.sendCommand('n'); // nor does a move
     off();

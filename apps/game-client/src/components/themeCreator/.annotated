@@ -1,0 +1,23 @@
+/ThemeGroupPicker.tsx
+Purpose: The one theme picker (Graphics Layout, the Theme Creator list): two lists side by side, Light themes and Dark themes, split by each theme's colour scheme. The list that holds the chosen theme carries the accent header and the marker word, so the list the choice comes from is obvious; Default and Slate & Amber have no palette and are listed as dark in themeGroups.ts. Without a `choices` prop it follows the custom-theme store itself.
+
+/TokenEditor.tsx
+Purpose: One row per palette key, keyed by the key so rows never move while a value is typed. The text field keeps half-typed text until it is a valid #rrggbb and drops it again whenever the value changes from outside (undo, redo, reset); the rgb tokens and the HUD glow are edited as a colour and stored as a triplet or rgba(), so the editor never writes a value validatePalette would refuse.
+
+/creatorChrome.ts
+Purpose: The Theme Creator window does NOT follow the theme it edits: it sets fixed --sa-ui-* values inline on its own element, because a colour typed into the editor (dark page, dark text) would otherwise make the editor's labels unreadable. Found in the Phase 23 screenshots. The page behind it still shows the edited theme.
+
+/ContrastHints.tsx
+Purpose: Shows the warnings of themeContrast.ts beside the token they concern. They never disable saving: the user decides. Tests: ContrastHints.test.tsx (singular and plural wording, ratio to two decimals).
+
+/WebPreview.tsx
+Purpose: A miniature of the game client drawn from fixed markup, NOT from the live components (they read the page's theme). The draft palette goes on this element as inline custom properties (customThemeVariables), so only the miniature changes and the page and applied theme are untouched; a bad palette throws, naming the key.
+
+/PhonePreview.tsx
+Purpose: A miniature of the phone app (Play, Chat, Settings, theme sheet) coloured only from paletteToMobileRoles, the same table the phone reads (themeMobileRoles.json), so a role change there shows here. Inline colours, because the roles are values, not tokens.
+
+/PreviewPane.tsx
+Purpose: Web | Phone | Both, plus Compare with (any theme that has a palette) beside the draft. Never applies a theme; a theme with no palette (Default, Slate & Amber) gets a note instead of a picture.
+
+/ThemeTransfer.tsx
+Purpose: Export (file or clipboard), import from a file or pasted text. Import first SHOWS the merge plan and the themes that are skipped (by position and reason) and writes only on the Import button; the panel sits at the foot of a scrolling list, so the review is scrolled into view when it appears.

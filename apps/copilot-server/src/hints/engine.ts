@@ -49,7 +49,7 @@ export function createHintEngine(deps: HintEngineDeps): HintEngine {
         if (fn === undefined || signal?.aborted) continue;
         tried.push(tier);
         const result = await safely(fn, room, signal);
-        if (result !== null) return { tier, commands: result.commands, notes: result.notes ?? [], tried, ms: now() - started };
+        if (result !== null) return { ...result, tier, notes: result.notes ?? [], tried, ms: now() - started };
       }
 
       const key = roomKeyOf(room.title);

@@ -85,7 +85,7 @@ Game > Map… opens the world map window (`components/WorldMapWindow.tsx`, `feat
 map of the area the player is in from the C# site's `/api/world-map/*` API and follows `game:room-data`. It has floors (a strip, and dimmed ghost floors behind the chosen one), pan and
 zoom, clickable exits into neighbouring areas with a Reset view button, and a small settings popover. It is a production feature with no flag, mounted only while open. The way it places
 the player, its freshness rule, the vertical display and its safety notes are in [docs/shattered-maps/surfaces.md](shattered-maps/surfaces.md); what a player sees is in
-[docs/shattered-maps/user-guide.md](shattered-maps/user-guide.md).
+[docs/shattered-maps/user-guide.md](shattered-maps/user-guide.md). From the map a player can also set a destination and be guided there (a route window of its own, optional Walk, quest and tale guidance, gate shortcuts): [docs/shattered-maps/route-guide.md](shattered-maps/route-guide.md).
 
 A production build shows one world, the DSL's, and has no world picker. In a local development build (`SIMULACRUM_ADMIN_LOCAL`) the window follows the
 connection instead: while the client is connected to the Simulacrum it shows the Simulacrum's map (title `Map · Simulacrum`) from `/api/world-map/sandbox`, and the
@@ -185,6 +185,7 @@ Timers run a script on a repeating interval (in milliseconds). The timer system 
 - `RuntimeSingleton` starts the gate before it loads scripts, skips the 250 ms tick unless live, resets timer intervals on going live, forgets the AFK flag at a drop and writes the `[Timers]` lines.
 - A delayed action that must not outlive its connection uses `scheduleDroppable()`; a repeating one follows `subscribeSession()` (as `pluginScriptRunner` does).
 - With no open socket, `shatteredarchive:send-command` is neither echoed nor sent. Events of a replaced socket are ignored.
+- While the game asks for a password (a hidden-input span), a typed line is sent byte for byte with no echo of its text (the terminal shows dots) and `shatteredarchive:command-sent` carries an empty text (`docs/game/hidden-input.md`).
 - At a drop the autopilot run and the quest bot stop, a waiting Auto Respell recast is cancelled (and its memory of what was up forgotten), and Auto Group forgets lookups in flight (`docs/game/autopilot.md`, `docs/scripting/plugins.md`).
 - A user script's own `setTimeout` / `setInterval` is not paused.
 - Tests: `sessionGate.test.ts`, `runtimeSingleton.test.ts`, `userScriptRuntime.doAfter.test.ts`, `pluginScriptRunner.test.ts`, `useGameConnection.test.ts`.
@@ -235,7 +236,7 @@ These events are emitted by `useGameConnection` (`apps/game-client/src/hooks/use
 ### `game:remote-server:open`
 
 **Emitted by:** `useGameConnection` → `emitSocketOpen`
-**Listened by:** `RuntimeSingleton` (indirectly via redispatch)
+**Listened by:** `RuntimeSingleton` (indirectly via redispatch); the session log recorder (`sessionLog::game:remote-server:open`)
 
 Signals that the WebSocket connection to the game server has opened.
 
@@ -253,7 +254,7 @@ Signals that the WebSocket connection to the game server has opened.
 ### `game:remote-server:raw`
 
 **Emitted by:** `useGameConnection` → `emitServerRaw`
-**Listened by:** `RuntimeSingleton` → redispatched as `shatteredarchive:raw-data`
+**Listened by:** `RuntimeSingleton` → redispatched as `shatteredarchive:raw-data`; the session log recorder (`sessionLog::game:remote-server:raw`)
 
 Raw text data from the MUD, exactly as received from the game server.
 
@@ -306,7 +307,7 @@ An error from the game server or the WebSocket layer.
 ### `game:remote-server:close`
 
 **Emitted by:** `useGameConnection` → `emitSocketClosed` or `emitServerClose`
-**Listened by:** `RuntimeSingleton` → redispatched as `shatteredarchive:server-closed`; `sessionGate` (see [Timers and a dropped connection](#timers-and-a-dropped-connection))
+**Listened by:** `RuntimeSingleton` → redispatched as `shatteredarchive:server-closed`; `sessionGate` (see [Timers and a dropped connection](#timers-and-a-dropped-connection)); the session log recorder (`sessionLog::game:remote-server:close`)
 
 The connection to the game server was closed. `type` distinguishes client-initiated (`socket-closed`) vs server-initiated (`server-closed`) closes.
 
@@ -420,11 +421,29 @@ Used for diagnostic logging of text to the browser console without terminal outp
 **Emitted by:** `UserScriptRuntime` (default `sendCommand` impl), aliases, scripts
 **Listened by:** `useGameConnection`
 
-Sends a command string to the MUD. The command is echoed to the terminal in green before being sent.
+Sends a command string to the MUD. The command is echoed to the terminal in green before being sent. A line the player types while the game asks for a password does not use this event: it goes straight to the socket, shown as dots (`docs/game/hidden-input.md`).
 
 ```ts
 {
   cmd: string; // Command text to send, e.g. "look" or "kill orc"
+}
+```
+
+---
+
+### `shatteredarchive:command-sent`
+
+**Emitted by:** `useGameConnection` → `sendTelnetData`, after the line is written to the socket
+**Listened by:** the session log recorder (`features/sessionLog/sessionLogRuntime.ts`, under its own listener key)
+
+A line was physically sent to the MUD. It fires for every sender (typed, aliases, scripts, Autopilot), because
+`sendTelnetData` is the one place a line leaves. The recorder stores it as a `game:client:input` record unless a
+hidden-input span (a password) is open. See [docs/game/session-logs.md](game/session-logs.md). While that span is open the
+`text` is empty for every sender, so nothing that listens can see a password ([docs/game/hidden-input.md](game/hidden-input.md)).
+
+```ts
+{
+  text: string; // The line that was sent ('' while a hidden-input span is open)
 }
 ```
 
@@ -486,12 +505,14 @@ The game server connection closed.
 
 ### `shatteredarchive:connection-changed`
 
-**Emitted by:** UI when the active connection/character switches
-**Listened by:** `RuntimeSingleton` → re-hydrates scripts and switches named-var scope
+**Emitted by:** `MainContainer.tsx` (the only emitter), once on mount and again whenever the connection's host or port changes; not on an unrelated re-render. `connectionId` is the same id the per-connection stores are keyed by in that render (`connectionIdForHost`: `dsl-mud` while disconnected and for the DSL game, `host:port` for a custom server). Pinned by `MainContainer.effects.test.tsx`.
+**Listened by:** `RuntimeSingleton` → re-hydrates scripts and switches named-var scope (it reads `connectionId` only; `host` and `port` are there for other listeners)
 
 ```ts
 {
-  connectionId?: string;
+  connectionId: string;
+  host: string; // what the connection reports; empty while not connected
+  port: number; // 0 while not connected
 }
 ```
 
@@ -525,15 +546,16 @@ The game server connection closed.
 
 ### `shatteredarchive:accessibility-updated`
 
-**Emitted by:** Accessibility settings modal (after saving)
-**Listened by:** `RuntimeSingleton` → updates the alias split character
+**Emitted by:** Accessibility settings modal (`AccessibilitySettingsModal.tsx`), once per Save, before the modal closes. Nothing is emitted when the modal is closed without saving (pinned by `MainMenuBar.settings.test.tsx`).
+**Listened by:** `RuntimeSingleton` → updates the alias split character; `useUserCssOverrides` (`useMainContainer.ts`) → re-applies the combined CSS
 
 ```ts
 {
-  commandSplitChar?: string;
-  // ...other accessibility settings fields
+  next: AccessibilitySettings; // the full saved settings, including commandSplitChar
 }
 ```
+
+**Known mismatch (2026-12-04):** the `RuntimeSingleton` listener reads `payload.commandSplitChar` from the top level of the payload, but the modal sends the settings under `next`, so the listener falls back to the split character it was constructed with. Recorded by the work item `2026-11-07_mainmenubar-maincontainer-untested-handlers`; not fixed there.
 
 ---
 

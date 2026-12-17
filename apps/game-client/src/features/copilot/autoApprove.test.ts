@@ -1,4 +1,4 @@
-import { normalizeSettings, type BucketTable, type Decision, type EscalationTicket, type Suggestion, type TrustSettings } from '@shatteredarchive/copilot-core';
+import { normalizeSettings, type PermissionProfile, type BucketTable, type Decision, type EscalationTicket, type Suggestion, type TrustSettings } from '@shatteredarchive/copilot-core';
 import type { ApiResult, CopilotApi, ServerState } from './api';
 import { createAutoApprover, toGameState } from './autoApprove';
 import type { Focus } from './focus';
@@ -36,6 +36,8 @@ interface Options {
   controller?: AbortController;
   /** Whether the player's emergency stop holds; not held unless a test says so. */
   held?: () => boolean;
+  /** What the connection permits; absent is no profile (the floor holds). */
+  profile?: () => PermissionProfile;
 }
 
 function setup(o: Options = {}) {
@@ -63,6 +65,7 @@ function setup(o: Options = {}) {
     settings: o.settings ?? (() => on()),
     focus: o.focus ?? (() => 'agent'),
     held: o.held ?? (() => false),
+    ...(o.profile ? { profile: o.profile } : {}),
     signal: () => controller.signal,
     now: () => NOW,
     newId: () => `d-${++n}`,
@@ -392,5 +395,50 @@ describe('createAutoApprover: the emergency stop', () => {
     expect(await t.approver.consider(suggestion)).toEqual({ kind: 'seen' });
     expect((await t.approver.consider({ ...suggestion, id: 's2' })).kind).toBe('ran');
     expect(t.sent).toEqual(['north']);
+  });
+});
+
+describe('createAutoApprover: the permission profile (A77)', () => {
+  const drop: Suggestion = { ...suggestion, id: 's-drop', sphere: 'things', kind: 'spend-or-lose', command: 'drop sword' };
+  const lifting = (): PermissionProfile => ({ world: 'sandbox', training: true });
+
+  it('runs a floor command by itself, recorded as auto with no rule needed, only under the lifting profile in the AI agent focus', async () => {
+    const t = setup({ settings: () => normalizeSettings({}), profile: lifting });
+    const result = await t.approver.consider(drop);
+    expect(t.sent).toEqual(['drop sword']);
+    expect(t.decisions).toEqual([{ id: 'd-1', suggestionId: 's-drop', character: 'Agate-F', at: NOW, outcome: 'auto', command: 'drop sword', rule: 'things:spend-or-lose', sphere: 'things', kind: 'spend-or-lose' }]);
+    expect(result).toMatchObject({ kind: 'ran' });
+  });
+
+  it.each([
+    ['no profile given', undefined],
+    ['the DSL in training mode', (): PermissionProfile => ({ world: 'dsl', training: true })],
+    ['the Simulacrum with training off', (): PermissionProfile => ({ world: 'sandbox', training: false })],
+    ['an unknown world', (): PermissionProfile => ({ world: 'unknown', training: true })],
+  ])('sends nothing and asks for a floor command with %s', async (_label, profile) => {
+    const t = setup({ settings: () => normalizeSettings({}), ...(profile ? { profile } : {}) });
+    expect(await t.approver.consider(drop)).toEqual({ kind: 'ask', reason: 'floor' });
+    expect(t.sent).toEqual([]);
+    expect(t.decisions).toEqual([]);
+  });
+
+  it('in the Training focus even the lifting profile sends nothing by itself', async () => {
+    const t = setup({ settings: () => normalizeSettings({}), profile: lifting, focus: () => 'training' });
+    expect(await t.approver.consider(drop)).toEqual({ kind: 'ask', reason: 'training' });
+    expect(t.sent).toEqual([]);
+  });
+
+  it('with the emergency stop held the lifting profile sends nothing either', async () => {
+    const t = setup({ settings: () => normalizeSettings({}), profile: lifting, held: () => true });
+    expect(await t.approver.consider(drop)).toEqual({ kind: 'ask', reason: 'emergency-stop' });
+    expect(t.sent).toEqual([]);
+  });
+
+  it('reads the profile at each decision, so a connection that moved is not served the old one', async () => {
+    let profile: PermissionProfile = { world: 'sandbox', training: true };
+    const t = setup({ settings: () => normalizeSettings({}), profile: () => profile });
+    profile = { world: 'dsl', training: true };
+    expect(await t.approver.consider(drop)).toEqual({ kind: 'ask', reason: 'floor' });
+    expect(t.sent).toEqual([]);
   });
 });

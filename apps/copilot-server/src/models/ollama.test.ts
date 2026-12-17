@@ -55,7 +55,7 @@ describe('createOllamaClient', () => {
     expect(await client.generate('watcher', 'hello')).toEqual({ ok: true, text: '{"a":1}' });
     expect(await client.generate('agent', 'again')).toEqual({ ok: true, text: '{"a":1}' });
     expect(seen[0].url).toBe('http://localhost:11434/api/generate');
-    expect(seen[0].body).toMatchObject({ model: 'qwen-watch', prompt: 'hello', stream: false, format: 'json' });
+    expect(seen[0].body).toMatchObject({ model: 'qwen-watch', prompt: 'hello', stream: false, format: 'json', think: false, options: { temperature: 0, num_predict: 1024 } });
     expect(seen[1].body.model).toBe('gemma-agent');
   });
 

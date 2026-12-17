@@ -68,6 +68,21 @@ copy and merges it into this device first (newest edit wins per record), then up
 replaces the whole collection; over 1000 records the save stops before uploading anything. Details:
 `docs/game/autopilot.md`.
 
+**Custom colour themes.** `/api/user-content/themes` (`loadCustomThemes` / `saveCustomThemes` in `cloudSync.ts`)
+stores the Theme Creator's themes (`CustomTheme[]`, `features/hudLayout/customThemeTypes.ts`) as one
+whole-collection blob, 30 themes at most (`CUSTOM_THEMES_MAX`, checked before any request; the server's
+`CustomThemeRecords.MaxThemes`). The server (`Server.Dsl/AgentApi/CustomThemeRecords.cs`) is strict because the
+colours end up in CSS: an id of the form `custom-<uuid>`, a name of 1-40 characters, a numeric `updatedAt`, and a
+palette of exactly the known keys (7 `hud`, 20 `ui`, 2 `terminal`), each in the client's own pattern (`#rrggbb`,
+`rgba()`, an `r g b` triplet, the scheme word `dark` or `light`); an unknown field refuses the whole upload with a
+400 that names the item and the key. A token added to the client's palette must be added to that list first.
+Save and Load MERGE (`features/hudLayout/customThemeSync.ts`, rules in `customThemeMerge.ts`): the newest
+`updatedAt` of each id wins and nothing is deleted on either side. Save reads the cloud copy and merges it into
+this device before uploading the union, so a device that never loaded cannot wipe another device's themes; it
+stops before any upload when the cloud holds a theme this client cannot read or when the union is over 30, and it
+leaves the themes out when this browser will not let the client read its saved themes. Load applies at once and
+needs no page reload.
+
 **Save** reads the CURRENT connection's local state and PUTs it up:
 - Scripts: `RuntimeSingleton.Runtime.loadScriptsFromStorage(connectionId)` —
   the public read method `UserScriptRuntime` already exposes for exactly this.

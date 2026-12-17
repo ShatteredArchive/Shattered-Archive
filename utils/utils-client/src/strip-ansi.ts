@@ -3,7 +3,7 @@
 // @ai-hash: 5da9d198
 // ── END AI-METHOD ──
 export function StripAnsi(raw: string): string {
-  if (raw) {
+  if (!raw) {
     return raw;
   }
 

@@ -9,8 +9,8 @@
 
   padding: 0 6px;
 
-  background: #141414;
-  border: 1px solid #232323;
+  background: var(--sa-ui-bg, #141414);
+  border: 1px solid var(--sa-ui-borderSubtle, #232323);
   border-bottom: none;
   border-radius: 3px 3px 0 0;
 
@@ -30,9 +30,9 @@
   /* layout */
   padding: 3px 10px;
   border-radius: 3px 3px 0 0;
-  background: #141414;
+  background: var(--sa-ui-bg, #141414);
 
-  color: #b8b8b8;
+  color: var(--sa-ui-text, #b8b8b8);
   font-size: 0.75rem;
   font-family: inherit;
   cursor: pointer;
@@ -45,14 +45,14 @@
 }
 
 .menuItem:hover {
-  background: #1f1f1f;
-  color: #e0e0e0;
+  background: var(--sa-ui-surface2, #1f1f1f);
+  color: var(--sa-ui-text, #e0e0e0);
 }
 
 .menuItemActive {
-  background: #181818;
-  color: #ffffff;
-  border-color: #232323;
+  background: var(--sa-ui-surface1, #181818);
+  color: var(--sa-ui-text, #ffffff);
+  border-color: var(--sa-ui-borderSubtle, #232323);
 }
 
 /* Optional: focus ring that fits dark theme */

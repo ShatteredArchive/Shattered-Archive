@@ -2,6 +2,9 @@ import express, { type ErrorRequestHandler, type Express, type Request, type Res
 import {
   ID_PATTERN,
   countBuckets,
+  isFloorKind,
+  profileLiftsFloor,
+  toConnectionWorld,
   validateDecision,
   validateTicket,
   type Decision,
@@ -13,13 +16,16 @@ import {
 import { ID_PATTERN as MAP_ID_PATTERN, type MapFile } from '@shatteredarchive/shattered-maps-core';
 import type { CharacterSummary, DescriptionView } from './characters/service.js';
 import { validateControl } from './learning.js';
+import { validateLogSourceRequest, type LogSourceSwitch } from './logSource.js';
 import type { StateView } from './routes/state.js';
 import type { TeacherApi } from './teacher/service.js';
 import { validateTrainingRequest, type Training } from './training.js';
 import { BODY_LIMIT, parseLessonStatus, parseLimit, parseStatus } from './validate.js';
 import type { HintAnswer, HintRoom } from './hints/types.js';
 import type { HintRule, NewRule } from './hints/rules.js';
+import { scopeHint } from './hints/scope.js';
 import type { NearRoom, RoomReport, WorldStats } from './world/memory.js';
+import type { World } from './world/worlds.js';
 
 /** What the hint tiers offer the HTTP side (see hints/wiring.ts). */
 export interface HintsApi {
@@ -69,6 +75,11 @@ export interface AppDeps {
   /** The live game state from the log feed (see routes/state.ts). Absent when the feed is not running. */
   getState?: () => StateView;
   /**
+   * The world of the connection the log feed saw (the world router's). Every answer that depends on the game says it (`world`: `dsl`, `sandbox`
+   * or `unknown`), so a client never has to guess which game a suggestion or a lookup is about (A78). Absent: every answer says `unknown`.
+   */
+  connectionWorld?: () => World | undefined;
+  /**
    * Called after a NEW decision was saved (not a repeat of one already stored). The request does not wait for it: a correction
    * may need a model call. A rejection is swallowed here; the handler is expected to record its own failures.
    */
@@ -79,6 +90,8 @@ export interface AppDeps {
   world?: WorldApi;
   /** The learning switch (see learning.ts). Absent: the /control routes answer 503. */
   learning?: { enabled(): boolean; set(on: boolean): boolean };
+  /** Which game-log folder is followed (see logSource.ts). Absent: the /log-source routes answer 503. */
+  logSource?: LogSourceSwitch;
   /**
    * Claude training mode (see training.ts). Absent: the /training routes answer 503 and every decision is the owner's. While it is on, a decision
    * is the trainer's: it is stamped `trainer: claude` and stored in `trainerDecisions`, never in the owner's ledger.
@@ -87,6 +100,8 @@ export interface AppDeps {
   trainerDecisions?: JsonlStore<Decision>;
   /** The hint tiers: `GET /hints`, `GET|POST /hints/rules`. Absent: those routes answer 503. */
   hints?: HintsApi;
+  /** Whether a Simulacrum room is one mirrored from the DSL: only there does the DSL's hint evidence apply. Absent: nowhere. */
+  mirrored?: (title: string) => Promise<boolean>;
 }
 
 function sendError(res: Response, status: number, error: string, details?: string[]): void {
@@ -135,9 +150,17 @@ export function createApp(deps: AppDeps): Express {
     res.json({ ok: true, version: deps.version, startedAt: new Date(deps.startedAt).toISOString() });
   });
 
+  // The connection's world as the answers name it: a known world or `unknown`, never a guess (A78).
+  const connection = (): 'dsl' | 'sandbox' | 'unknown' => toConnectionWorld(deps.connectionWorld?.());
+  // a taught rule keeps the world it was taught in (hints/scope.ts); the body cannot set it
+  const taughtWorld = (): { world?: 'dsl' | 'sandbox' } => {
+    const here = connection();
+    return here === 'unknown' ? {} : { world: here };
+  };
+
   app.get('/state', (_req, res) => {
     if (!deps.getState) return sendError(res, 503, 'log feed not running');
-    res.json(deps.getState());
+    res.json({ ...deps.getState(), world: connection() });
   });
 
   // The owner's Copilot switch, as the server sees it: whether it reads the game logs. POST (not PUT) so the CORS allow-list stays GET and POST.
@@ -154,6 +177,22 @@ export function createApp(deps: AppDeps): Express {
     res.json({ enabled: deps.learning.enabled() });
   });
 
+  // Which game-log folder Copilot follows: the production game's or the Simulacrum's, never both (see logSource.ts). 409 when the Simulacrum's
+  // folder is not configured, so a pilot that asked for it learns at once that it would be reading the wrong logs.
+  const logSourceView = (switchState: LogSourceSwitch) => ({ source: switchState.current(), sandboxAvailable: switchState.hasSandbox() });
+  app.get('/log-source', (_req, res) => {
+    if (!deps.logSource) return sendError(res, 503, 'log source not available');
+    res.json(logSourceView(deps.logSource));
+  });
+
+  app.post('/log-source', (req: Request, res: Response) => {
+    if (!deps.logSource) return sendError(res, 503, 'log source not available');
+    const checked = validateLogSourceRequest(req.body);
+    if (!checked.ok) return sendError(res, 400, 'invalid log source request', checked.errors);
+    if (deps.logSource.set(checked.source) === 'unavailable') return sendError(res, 409, 'the Simulacrum log folder is not configured (COPILOT_SANDBOX_LOG_DIR)');
+    res.json(logSourceView(deps.logSource));
+  });
+
   // ---- hints (Phase 42): what to try in a room, from the fastest tier that knows, and what the owner or Claude taught ---------------------------------
   const EXIT_CODE = /^[A-Za-z]{1,9}$/;
   app.get('/hints', async (req, res) => {
@@ -164,7 +203,11 @@ export function createApp(deps: AppDeps): Express {
     if (description !== undefined && description.length > 4000) return sendError(res, 400, 'description is capped at 4000 characters');
     const exits = typeof req.query.exits === 'string' && req.query.exits !== '' ? req.query.exits.split(',').map((e) => e.trim()) : [];
     if (exits.length > 12 || exits.some((e) => !EXIT_CODE.test(e))) return sendError(res, 400, 'invalid exits');
-    res.json(await deps.hints.engine.hint({ title, exits, ...(description === undefined ? {} : { description }) }));
+    const found = await deps.hints.engine.hint({ title, exits, ...(description === undefined ? {} : { description }) });
+    const here = connection();
+    const world = here === 'unknown' ? undefined : here;
+    const copy = world === 'sandbox' && deps.mirrored !== undefined && (await deps.mirrored(title));
+    res.json({ ...scopeHint(found, world, copy, exits), world: here });
   });
 
   app.get('/hints/rules', (_req, res) => {
@@ -181,13 +224,16 @@ export function createApp(deps: AppDeps): Express {
     if (typeof b.title !== 'string' || commands === undefined || commands.some((c) => typeof c !== 'string')) return sendError(res, 400, 'invalid rule', ['title and commands are required']);
     if (b.source !== 'owner' && b.source !== 'claude') return sendError(res, 400, 'invalid rule', ['source is owner or claude']);
     if (b.note !== undefined && typeof b.note !== 'string') return sendError(res, 400, 'invalid rule', ['note is text']);
-    const made = await deps.hints.addRule({ title: b.title, commands: commands as string[], source: b.source, ...(b.note === undefined ? {} : { note: b.note }) });
+    const made = await deps.hints.addRule({ title: b.title, commands: commands as string[], source: b.source, ...(b.note === undefined ? {} : { note: b.note }), ...taughtWorld() });
     if (!made.ok) return sendError(res, 400, 'invalid rule', [made.problem]);
     res.status(201).json({ rule: made.rule });
   });
 
+  // Each suggestion names the game it is for. One that already has a world keeps it; one made while no connection is known has none, and a client refuses it.
   app.get('/suggestions', (_req, res) => {
-    res.json({ suggestions: deps.getSuggestions ? deps.getSuggestions() : [] });
+    const world = connection();
+    const list = deps.getSuggestions ? deps.getSuggestions() : [];
+    res.json({ world, suggestions: list.map((s) => (s.world !== undefined || world === 'unknown' ? s : { ...s, world })) });
   });
 
   app.get('/characters', (_req, res) => {
@@ -219,6 +265,14 @@ export function createApp(deps: AppDeps): Express {
   app.post('/decisions', async (req: Request, res: Response) => {
     const checked = validateDecision(req.body);
     if (!checked.ok) return sendError(res, 400, 'invalid decision', checked.errors);
+    // The permission profile, server side (A77): a floor command (speak, spend or lose, destroy, kill a player) may be recorded as run BY ITSELF
+    // only while this server itself reports the Simulacrum with Claude training on. The client checks its own side; both must agree, and a
+    // spoofed body changes nothing because the profile is read here, never from the request.
+    if (checked.value.outcome === 'auto' && isFloorKind(checked.value.kind)) {
+      const status = deps.training?.status();
+      const profile = { world: toConnectionWorld(status?.world), training: status?.enabled === true };
+      if (!profileLiftsFloor(profile)) return sendError(res, 403, 'the permission profile does not allow this command to run by itself');
+    }
     // while training is on every decision is the trainer's and goes to its own ledger; a decision that CLAIMS to be the trainer's while it is off is refused
     const training = deps.training?.enabled() === true && deps.trainerDecisions !== undefined;
     if (checked.value.trainer !== undefined && !training) return sendError(res, 403, 'training is not on');
@@ -339,19 +393,32 @@ export function createApp(deps: AppDeps): Express {
 
   // ---- world memory (Phase 20): what the walks have shown, read-only ------------------------------------------------------
   const noWorld = (res: Response): void => sendError(res, 503, 'world memory not available');
+  // The room, candidate and statistics routes read the DSL's memory only. They say so in every answer (the body, or `X-Copilot-World` for the map file),
+  // and a request that names another world is refused, never answered from the DSL's data (A78).
+  const dslOnly = (req: Request, res: Response): boolean => {
+    const asked = req.query.world;
+    if (asked !== undefined && asked !== 'dsl') {
+      sendError(res, 404, 'this route answers for the dsl world only');
+      return false;
+    }
+    return true;
+  };
 
   app.get('/world/rooms/:id', (req, res) => {
     if (!deps.world) return noWorld(res);
     const id = String(req.params.id);
     if (!MAP_ID_PATTERN.test(id)) return sendError(res, 400, 'invalid room id');
+    if (!dslOnly(req, res)) return;
     const room = deps.world.room(id);
     if (room === undefined) return sendError(res, 404, 'unknown room');
-    res.json(room);
+    res.json({ ...room, world: 'dsl' });
   });
 
   // The candidate layer as a Shattered-Maps file (validated by the reader of shattered-maps-core). Candidates are evidence, not truth.
-  app.get('/world/candidates', (_req, res) => {
+  app.get('/world/candidates', (req, res) => {
     if (!deps.world) return noWorld(res);
+    if (!dslOnly(req, res)) return;
+    res.setHeader('X-Copilot-World', 'dsl');
     res.json(deps.world.candidates());
   });
 
@@ -367,12 +434,13 @@ export function createApp(deps: AppDeps): Express {
     const world = typeof req.query.world === 'string' ? req.query.world : 'dsl';
     const rooms = deps.world.near(world, title, exits);
     if (rooms === undefined) return sendError(res, 404, 'unknown world');
-    res.json({ rooms });
+    res.json({ world, rooms });
   });
 
-  app.get('/world/stats', (_req, res) => {
+  app.get('/world/stats', (req, res) => {
     if (!deps.world) return noWorld(res);
-    res.json(deps.world.stats());
+    if (!dslOnly(req, res)) return;
+    res.json({ ...deps.world.stats(), world: 'dsl' });
   });
 
   // ---- everything else -------------------------------------------------------------------------------------------------

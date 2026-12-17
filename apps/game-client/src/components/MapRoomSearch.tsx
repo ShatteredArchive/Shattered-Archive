@@ -15,6 +15,8 @@ import {
   type MatchGroup,
   type RoomMatches,
 } from '../features/worldmap/search';
+import type { Destination } from '../features/worldmap/route/destination';
+import { matchDestination } from '../features/worldmap/route/destinations';
 import styles from '../styles/WorldMapWindow.module.scss';
 
 export interface PickedMatches {
@@ -30,6 +32,8 @@ export interface MapRoomSearchProps {
   /** The rooms fog of war lets the player see; null when fog is off. */
   visible: ReadonlySet<string> | null;
   onPick: (picked: PickedMatches) => void;
+  /** Go to a match, or to every match of an area: offered when given. Built from the matches held here, so a match on a page not shown is as good as any. */
+  onGo?: (destination: Destination) => void;
   onClose: () => void;
 }
 
@@ -52,7 +56,7 @@ function summary(groups: readonly MatchGroup[], cut: boolean, fogged: boolean): 
   return cut ? `${found} Not every match is listed: type more of the name.${hidden}` : `${found}${hidden}`;
 }
 
-const MapRoomSearch: React.FC<MapRoomSearchProps> = ({ api, visible, onPick, onClose }) => {
+const MapRoomSearch: React.FC<MapRoomSearchProps> = ({ api, visible, onPick, onGo, onClose }) => {
   const [text, setText] = React.useState('');
   const [index, setIndex] = React.useState<WorldMapIndex | 'failed' | null>(null);
   const [answer, setAnswer] = React.useState<Answer | null>(null);
@@ -149,15 +153,38 @@ const MapRoomSearch: React.FC<MapRoomSearchProps> = ({ api, visible, onPick, onC
             <ul>
               {group.areas.map((area) => (
                 <li key={area.id}>
-                  <button type="button" className={styles.foundArea} onClick={() => void choose(area, '')}>
-                    {area.name} ({area.rooms.length})
-                  </button>
+                  <div className={styles.foundRow}>
+                    <button type="button" className={styles.foundArea} onClick={() => void choose(area, '')}>
+                      {area.name} ({area.rooms.length})
+                    </button>
+                    {onGo && (
+                      <button
+                        type="button"
+                        className={styles.goButton}
+                        aria-label={`Go to the ${area.rooms.length} matches in ${area.name}`}
+                        title="Go to the nearest of these rooms"
+                        onClick={() => onGo(matchDestination(area, ''))}
+                      >
+                        Go
+                      </button>
+                    )}
+                  </div>
                   <ul className={styles.foundRooms}>
                     {area.rooms.map((room) => (
-                      <li key={room.roomId}>
+                      <li key={room.roomId} className={styles.foundRow}>
                         <button type="button" onClick={() => void choose(area, room.roomId)}>
                           {room.label}
                         </button>
+                        {onGo && (
+                          <button
+                            type="button"
+                            className={styles.goButton}
+                            aria-label={`Go to ${room.label}`}
+                            onClick={() => onGo(matchDestination(area, room.roomId))}
+                          >
+                            Go
+                          </button>
+                        )}
                       </li>
                     ))}
                   </ul>

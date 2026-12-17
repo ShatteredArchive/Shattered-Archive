@@ -1,0 +1,9 @@
+// The shared HUD rules for every CUSTOM theme (Theme Creator), gated behind the single attribute value `custom`. Hand-written, not generated: it holds
+// no palette values. The variables (--sa-* and --sa-ui-*) come from the <style id="sa-custom-theme"> element that
+// features/hudLayout/customThemeSkin.ts writes at run time from the player's palette, so one set of rules serves every custom theme.
+// Loaded before the shell chunk, like a generated skin (themeRegistry.ts lazyThemedShell).
+@use './hudSkin';
+
+:root[data-hud-theme='custom'] {
+  @include hudSkin.skin;
+}

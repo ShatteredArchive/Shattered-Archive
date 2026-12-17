@@ -236,3 +236,49 @@ describe('MapRoomSearch', () => {
     expect(signals[0].aborted).toBe(true);
   });
 });
+
+describe('MapRoomSearch: going there', () => {
+  const onGo = jest.fn();
+  const openGo = async (api = fakeApi()) => {
+    const view = render(<MapRoomSearch api={api} visible={null} onPick={onPick} onGo={onGo} onClose={onClose} />);
+    await act(async () => undefined);
+    return { ...view, api };
+  };
+
+  it('offers no Go button when the window cannot take a destination', async () => {
+    await open();
+    type('road');
+    await wait();
+    expect(screen.queryByRole('button', { name: /^Go to/ })).not.toBeInTheDocument();
+  });
+
+  it('goes to one match, or to every match held for the area, without asking the site for anything more', async () => {
+    const { api } = await openGo();
+    type('road');
+    await wait();
+    const asked = api.search.mock.calls.length;
+    await press('Go to Mill Road (2 of 2)');
+    expect(onGo).toHaveBeenLastCalledWith({ roomIds: ['r2'], areaId: 'town', label: 'Mill Road (2 of 2)', source: 'search' });
+    await press('Go to the 2 matches in Old Town');
+    expect(onGo).toHaveBeenLastCalledWith({ roomIds: ['r1', 'r2'], areaId: 'town', label: 'Old Town', source: 'search' });
+    expect(api.search.mock.calls.length).toBe(asked);
+    expect(api.getArea).not.toHaveBeenCalled();
+    expect(onPick).not.toHaveBeenCalled();
+  });
+
+  it('goes to a match that sat on the second page of the site’s answer (the destination is built from every match held)', async () => {
+    const pages: Record<number, SearchResult> = {
+      0: { versionId: 'v1', q: 'road', total: 2, results: [hit('r1', 'town', 'Mill Road')], nextOffset: 1 },
+      1: { versionId: 'v1', q: 'road', total: 2, results: [hit('r2', 'town', 'Mill Road')], nextOffset: null },
+    };
+    const api = fakeApi({ search: async (_q, _signal, offset = 0) => ({ ok: true, value: pages[offset] }) });
+    await openGo(api);
+    type('road');
+    await wait();
+    expect(api.search).toHaveBeenCalledTimes(2);
+    await press('Go to Mill Road (2 of 2)');
+    expect(onGo).toHaveBeenLastCalledWith({ roomIds: ['r2'], areaId: 'town', label: 'Mill Road (2 of 2)', source: 'search' });
+    await press('Go to the 2 matches in Old Town');
+    expect(onGo.mock.calls.at(-1)?.[0].roomIds).toEqual(['r1', 'r2']);
+  });
+});

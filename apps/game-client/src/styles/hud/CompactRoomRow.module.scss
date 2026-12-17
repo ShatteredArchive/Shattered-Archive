@@ -21,19 +21,19 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: #f0f0f0;
+  color: var(--sa-ui-text, #f0f0f0);
 }
 
 .roomSector {
   flex-shrink: 0;
-  color: #9a9a9a;
+  color: var(--sa-ui-textMuted, #9a9a9a);
 }
 
 .exits {
   display: flex;
   align-items: center;
   gap: 3px;
-  color: #9a9a9a;
+  color: var(--sa-ui-textMuted, #9a9a9a);
   flex-shrink: 0;
 }
 
@@ -42,6 +42,6 @@
   border: none;
   padding: 1px 3px;
   font-size: 0.75rem;
-  color: #e0e0e0;
+  color: var(--sa-ui-text, #e0e0e0);
   cursor: pointer;
 }

@@ -14,3 +14,6 @@ Purpose: MIN_BUCKET_SAMPLES (20) is a constant, not a setting. 20 of 20 approval
 
 /buckets.ts
 Purpose: The one place the owner history per (sphere, kind) is counted, from the ledger, so it survives a server restart. Only approved, corrected and rejected count: auto and refused are not the owner judgement, and a line without sphere/kind (older lines) is skipped. readBucketTable is what the client trusts of a server answer.
+
+/profile.ts
+Purpose: The only thing that can lift the hard floor, and only for world sandbox AND Claude training on (owner decision 2026-12-11, A77). Fails closed: the default is `unknown`, `agreedWorld` is sandbox only when the server's and the browser's own readings both say so, and a hand-built profile with a non-boolean `training` or a differently cased world lifts nothing. Never stored, never a setting. The banner text is also a production dist needle (scripts/check-local-only.mjs): change it in both places.

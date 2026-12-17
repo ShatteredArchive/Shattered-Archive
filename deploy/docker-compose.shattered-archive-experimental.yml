@@ -199,6 +199,9 @@ services:
     restart: unless-stopped
     volumes:
       - "C:/Projects/DSL/GameLogs/ShatteredArchive/Docker/game-server:/repo/apps/game-server/log"
+      # The Simulacrum's own folder: connections to SANDBOX_LOG_TARGETS are logged here and never in the folder above, so the production
+      # game's logs hold production play only and Copilot can be told exactly which folder to follow.
+      - "C:/Projects/DSL/GameLogs/ShatteredArchive/Docker/game-server-simulacrum:/repo/apps/game-server/log-simulacrum"
     env_file:
       - ../apps/game-server/.env
     environment:
@@ -211,6 +214,10 @@ services:
       LOG_DATE_PARTITIONED: "true"
       LOG_FILE_PATH: "/repo/apps/game-server/log/server.log"
       JSON_LOG_FILE_PATH: "/repo/apps/game-server/log/server.log.jsonl"
+      # the same addresses as WORLD_TARGETS.sandbox in apps/copilot-server/src/world/worlds.ts
+      SANDBOX_LOG_TARGETS: "simulacrum.shatteredarchive.dev:4000,simulacrum-server.shatteredarchive.dev:65001,host.docker.internal:4000,localhost:4000"
+      SANDBOX_LOG_FILE_PATH: "/repo/apps/game-server/log-simulacrum/server.log"
+      SANDBOX_JSON_LOG_FILE_PATH: "/repo/apps/game-server/log-simulacrum/server.log.jsonl"
       LOG_RESPECT_SOH: "true"
       CORS_ORIGIN: "https://game-client.shatteredarchive.dev,https://web-client.shatteredarchive.dev"
     # Step 1 (.ai-plans-completed/completed/20260816-0701-simulacrum-mud-wiring.md) made simulacrum-server a real
@@ -489,6 +496,8 @@ services:
     volumes:
       # the game-server's jsonl logs, READ-ONLY: Copilot learns from them and never writes to them
       - "C:/Projects/DSL/GameLogs/ShatteredArchive/Docker/game-server:/logs:ro"
+      # the Simulacrum's jsonl logs (its own folder), READ-ONLY: followed only while the log source is `sandbox` (POST /control)
+      - "C:/Projects/DSL/GameLogs/ShatteredArchive/Docker/game-server-simulacrum:/logs-simulacrum:ro"
       # Copilot's private data (git-ignored in the DSL repo)
       - "C:/Projects/DSL/GameLogs/ShatteredArchive/Docker/copilot-server:/data"
       # the private test-character matrix (real test names), READ-ONLY: it tells a test character from a real one at login
@@ -502,16 +511,19 @@ services:
       COPILOT_LISTEN_HOST: "0.0.0.0"
       COPILOT_DATA_DIR: "/data"
       COPILOT_LOG_DIR: "/logs"
+      COPILOT_SANDBOX_LOG_DIR: "/logs-simulacrum"
       COPILOT_MATRIX_PATH: "/matrix/test-character-matrix.json"
       COPILOT_SPHERES_PATH: "/spheres/spheres.json"
       # Models are LOCAL ONLY. The default is the local Ollama of the Shattered-AI stack (ollama-code, published on the host at 41434) with
-      # gemma4:26b for both roles, loaded into the GPU when this server starts (and again at every Copilot switch-on). A model that is not
+      # gemma4:12b for both roles (see below), loaded into the GPU when this server starts (and again at every Copilot switch-on). A model that is not
       # installed is named in the log. Override in the shell before `up`: COPILOT_MODEL_BACKEND=fake is a deterministic stand-in that proposes
-      # only `look` (no GPU), none = no model (only the whoisic offer). Two local models cannot share 16 GB, so one model serves both roles.
+      # only `score` (no GPU), none = no model (only the whoisic offer). Two local models cannot share 16 GB, so one model serves both roles.
       COPILOT_MODEL_BACKEND: "${COPILOT_MODEL_BACKEND:-ollama}"
       COPILOT_OLLAMA_URL: "${COPILOT_OLLAMA_URL:-http://host.docker.internal:41434}"
-      COPILOT_WATCHER_MODEL: "${COPILOT_WATCHER_MODEL:-gemma4:26b}"
-      COPILOT_AGENT_MODEL: "${COPILOT_AGENT_MODEL:-gemma4:26b}"
+      # gemma4:12b (8 GB, fits the card whole) is the default since 2026-12-11 as the worst case to test from (A74, Phase 77 measures it against
+      # gemma4:26b, 18 GB, which does not fit 16 GB and runs partly on the CPU). Set both to gemma4:26b in the shell to go back.
+      COPILOT_WATCHER_MODEL: "${COPILOT_WATCHER_MODEL:-gemma4:12b}"
+      COPILOT_AGENT_MODEL: "${COPILOT_AGENT_MODEL:-gemma4:12b}"
       # milliseconds a model call may take; the cold load of an 18 GB model on a 16 GB card needs well over the server's 60 s default
       COPILOT_MODEL_TIMEOUT_MS: "${COPILOT_MODEL_TIMEOUT_MS:-180000}"
       # The Archive (the C# server deployed by Server/deploy-local.ps1, published on the host at 5000): monster and room lookups for the
@@ -519,6 +531,12 @@ services:
       # Empty it (COPILOT_ARCHIVE_URL=) to run with no lookups.
       COPILOT_ARCHIVE_URL: "${COPILOT_ARCHIVE_URL-http://host.docker.internal:5000}"
       COPILOT_ALLOWED_ORIGINS: "https://game-client.shatteredarchive.dev,http://game-client.shatteredarchive.dev,http://localhost:30080"
+    # Optional and git-ignored: COPILOT_BUILDER_URL (http://build.shatteredarchive.dev), COPILOT_BUILDER_TOKEN (a key that reads the local
+    # Builder) and COPILOT_BUILDER_WITHHOLD (lesserimpact.are keeps the discovery scenario's area hidden). Without the file the Simulacrum has
+    # no lookups and no room counts as mirrored from the DSL. Never put the key in the tracked deploy/.env.
+    env_file:
+      - path: ./.env.copilot
+        required: false
     expose:
       - "65100"
     networks:
@@ -796,6 +814,27 @@ services:
       shatteredarchive:
         aliases:
           - shattered-maps-client.shatteredarchive.dev
+
+  ############################################################
+  # DSL LOG VIEWER (dsl-log-viewer.shatteredarchive.com) — a static single-page app served by nginx on 5900. It moved here from the
+  # separate DslLogViewer repository on 2026-12-16 (docs/dsl-log-viewer/app.md). The edge already proxies the host to
+  # "dsl-log-viewer:5900" (nginx/edge-subdomains.conf), and the old repository's compose project runs a container of the SAME
+  # name, so this service is behind a profile: `docker compose ... up` does not start it, `--profile dsl-log-viewer` does.
+  # The switch from the old container to this one (stop and remove the old project's container first, same name) is the
+  # owner's step, written down in docs/dsl-log-viewer/app.md ("Deploy"); the dev stack's edge proxies the same host.
+  ############################################################
+  dsl-log-viewer:
+    build:
+      context: ..
+      dockerfile: deploy/dsl-log-viewer.Dockerfile
+    image: shatteredarchive-dsl-log-viewer
+    container_name: dsl-log-viewer
+    profiles: ["dsl-log-viewer"]
+    restart: unless-stopped
+    expose:
+      - "5900"
+    networks:
+      - sa-shared
 
   ############################################################
   # SOULSTEEL (soulsteel.shatteredarchive.dev) — additive like scrum-poker/mud-builder/auth:

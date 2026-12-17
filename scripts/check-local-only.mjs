@@ -47,7 +47,9 @@ export const FEATURES = [
     ],
     markerFile: 'services/copilot-core/src/contracts.ts',
     markerConst: 'COPILOT_BUNDLE_MARKER',
-    distNeedles: [],
+    // the Simulacrum permission profile (A77): its banner text exists only in a flagged build, so a production bundle or image that carries the
+    // profile (speak, destroy, spend and kill without the owner) is caught even if the bundle marker were somehow dropped
+    distNeedles: ['Copilot may speak, destroy, spend and kill'],
   },
   {
     name: 'Simulacrum Admin',

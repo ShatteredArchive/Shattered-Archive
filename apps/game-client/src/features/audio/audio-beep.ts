@@ -1,4 +1,5 @@
 // apps\game-client\src\features\audio\audio-beep.ts
+import { StripAnsi } from '@shatteredarchive/utils-client';
 import type { AudioSettings, BeepSound, InclusionRule } from './audio-settings-store';
 import { getAudioAssetBlob } from './audio-asset-store';
 
@@ -37,13 +38,32 @@ function getAudioContext(): AudioContext | null {
   return audioCtx;
 }
 
-async function ensureRunning(ctx: AudioContext) {
-  if (ctx.state === 'suspended') {
-    try {
-      await ctx.resume();
-    } catch {
-      // ignore
-    }
+// The longest a beep may wait for audio to start. resume() stays pending while the browser has seen no click or key
+// press, so waiting on it would save up every beep and play them all at once later: a late beep is dropped instead.
+const START_WAIT_MS = 250;
+
+async function ensureRunning(ctx: AudioContext): Promise<boolean> {
+  if (ctx.state === 'running') return true;
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    ctx.resume().catch(() => {}),
+    new Promise<void>((done) => {
+      timer = setTimeout(done, START_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+
+  return (ctx.state as AudioContextState) === 'running';
+}
+
+/** Call from a real click or key press: some browsers (iOS Safari above all) only let audio start from inside one. */
+export function unlockAudio(): void {
+  try {
+    const ctx = getAudioContext();
+    if (ctx && ctx.state !== 'running') void ctx.resume().catch(() => {});
+  } catch {
+    // no audio device, or the browser refuses another context
   }
 }
 
@@ -76,16 +96,23 @@ function playOscBeep(ctx: AudioContext, sound: Extract<BeepSound, { kind: 'osc' 
   osc.stop(now + dur);
 }
 
-// Cache decoded buffers by assetId/url to avoid repeated decode work
+// Decoded sounds by assetId/url: a repeat beep reads nothing from storage or the network.
 const decodedCache = new Map<string, AudioBuffer>();
 
-async function decodeToBuffer(ctx: AudioContext, key: string, blob: Blob): Promise<AudioBuffer | null> {
+/** Drops the decoded copy of a stored file, so a deleted file stops playing at once (LOCASSET-02). Safe for an id never played. */
+export function forgetDecodedAudio(assetId: string): void {
+  decodedCache.delete(`asset:${assetId}`);
+}
+
+/** The decoded sound for `key`, reading it only the first time. A failure is not cached, so a later beep tries again. */
+async function loadBuffer(ctx: AudioContext, key: string, read: () => Promise<Blob | null>): Promise<AudioBuffer | null> {
   const cached = decodedCache.get(key);
   if (cached) return cached;
 
   try {
-    const arr = await blob.arrayBuffer();
-    const buf = await ctx.decodeAudioData(arr);
+    const blob = await read();
+    if (!blob) return null;
+    const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
     decodedCache.set(key, buf);
     return buf;
   } catch {
@@ -108,7 +135,7 @@ export async function playBeepSound(sound: BeepSound) {
   const ctx = getAudioContext();
   if (!ctx) return;
 
-  await ensureRunning(ctx);
+  if (!(await ensureRunning(ctx))) return;
 
   if (sound.kind === 'osc') {
     playOscBeep(ctx, sound);
@@ -116,27 +143,14 @@ export async function playBeepSound(sound: BeepSound) {
   }
 
   if (sound.kind === 'asset') {
-    const blob = await getAudioAssetBlob(sound.assetId);
-    if (!blob) return;
-
-    const buffer = await decodeToBuffer(ctx, `asset:${sound.assetId}`, blob);
-    if (!buffer) return;
-
-    await playBuffer(ctx, buffer, sound.volume);
+    const buffer = await loadBuffer(ctx, `asset:${sound.assetId}`, () => getAudioAssetBlob(sound.assetId));
+    if (buffer) await playBuffer(ctx, buffer, sound.volume);
     return;
   }
 
   if (sound.kind === 'file') {
-    // NOTE: this fetches/decodes; use sparingly
-    try {
-      const res = await fetch(sound.url);
-      const blob = await res.blob();
-      const buffer = await decodeToBuffer(ctx, `url:${sound.url}`, blob);
-      if (!buffer) return;
-      await playBuffer(ctx, buffer, sound.volume);
-    } catch {
-      // ignore
-    }
+    const buffer = await loadBuffer(ctx, `url:${sound.url}`, async () => (await fetch(sound.url)).blob());
+    if (buffer) await playBuffer(ctx, buffer, sound.volume);
   }
 }
 
@@ -145,14 +159,18 @@ export type BeepDecision = { shouldBeep: false } | { shouldBeep: true; sound: Be
 export function decideBeepForLine(line: string, settings: AudioSettings): BeepDecision {
   if (!settings.beepsEnabled) return { shouldBeep: false };
 
+  // Rules are typed as the words on screen; the server puts colour codes in between them. BEL needs no stripping.
+  const hasRules = settings.excludePatterns.length > 0 || settings.includeRules.length > 0;
+  const visible = hasRules ? StripAnsi(line) : line;
+
   // exclusions win
-  if (settings.excludePatterns.length > 0 && matchesAny(line, settings.excludePatterns)) {
+  if (settings.excludePatterns.length > 0 && matchesAny(visible, settings.excludePatterns)) {
     return { shouldBeep: false };
   }
 
   // inclusion can force beeps (even without BEL)
   if (settings.includeRules.length > 0) {
-    const rule = matchIncludeRule(line, settings.includeRules);
+    const rule = matchIncludeRule(visible, settings.includeRules);
     if (rule) {
       return { shouldBeep: true, sound: rule.sound ?? settings.defaultBeep, reason: 'include' };
     }

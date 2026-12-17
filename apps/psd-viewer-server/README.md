@@ -35,3 +35,23 @@ pnpm --filter @shatteredarchive/psd-viewer-server start   # or: dev (tsx watch)
 ```
 
 Large composites need headroom; `dev`/`start` set `--max-old-space-size=8192`.
+
+## Size limit
+
+The decoder (`ag-psd`) refuses a file whose declared dimensions need more than 2 GB once decoded (its default memory
+limit). The request answers 500 `Failed to decode PSD: …` and the service keeps serving.
+
+```mermaid
+flowchart TD
+    A["GET /api/psd/png"] --> B["path inside Downloads and .psd"]
+    B --> C["read the file"]
+    C --> D["readPsd, composite only"]
+    D --> L["declared size over the 2 GB default limit"]
+    L --> X["500 with the decode error, server keeps serving"]
+    D --> E["PNG response, or 500 on a decode error"]
+```
+
+## Tests
+
+`src/psd-png.test.ts` starts the real service with its home directory pointed at a temporary folder and calls it over
+HTTP, so it never reads your `Downloads`.

@@ -4,7 +4,7 @@
   flex-direction: column;
   gap: 4px;
   padding: 6px 8px;
-  border-bottom: 1px solid #2c2c2c;
+  border-bottom: 1px solid var(--sa-ui-border, #2c2c2c);
 }
 
 .row {
@@ -17,12 +17,12 @@
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #8a8a8a;
+  color: var(--sa-ui-textMuted, #8a8a8a);
 }
 
 .choices {
   display: inline-flex;
-  border: 1px solid #3a3a3a;
+  border: 1px solid var(--sa-ui-border, #3a3a3a);
   border-radius: 4px;
   overflow: hidden;
 }
@@ -32,17 +32,17 @@
   padding: 3px 10px;
   font: inherit;
   font-size: 12px;
-  color: #cfcfcf;
-  background: #1d1d1d;
+  color: var(--sa-ui-text, #cfcfcf);
+  background: var(--sa-ui-surface1, #1d1d1d);
   cursor: pointer;
 
   & + & {
-    border-left: 1px solid #3a3a3a;
+    border-left: 1px solid var(--sa-ui-border, #3a3a3a);
   }
 
   &[aria-checked='true'] {
     background: #2d4a36;
-    color: #eaf6ee;
+    color: #eaf6ee; /* theme-keep: the selected choice is a fixed dark green, its text must stay light on every theme */
     font-weight: 600;
   }
 
@@ -56,7 +56,7 @@
   margin: 0;
   font-size: 12px;
   line-height: 1.35;
-  color: #a8a8a8;
+  color: var(--sa-ui-textMuted, #a8a8a8);
 }
 
 .confirm {
@@ -86,9 +86,9 @@
   font-size: 12px;
   border-radius: 4px;
   cursor: pointer;
-  border: 1px solid #5a5a5a;
-  background: #2a2a2a;
-  color: #e0e0e0;
+  border: 1px solid var(--sa-ui-borderStrong, #5a5a5a);
+  background: var(--sa-ui-surface2, #2a2a2a);
+  color: var(--sa-ui-text, #e0e0e0);
 
   &:focus-visible {
     outline: 2px solid #6aa0d8;

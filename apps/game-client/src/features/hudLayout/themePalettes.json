@@ -1,0 +1,423 @@
+{
+  "_comment": "The ten themes added by the new-themes item (the four first asked for, plus Dungeon Keep, Level 1, Level 3, Overworld, the Ocarina of Time Death Mountain and Lilac Dusk), one palette each. Every ui key is a token of themeTokens.json; hud values feed the HUD shell skin (--sa-accent, --sa-accent-glow, --sa-panel-bg, --sa-panel-border, --sa-shell-bg, --sa-warning, --sa-critical); terminal feeds the xterm theme and --sa-terminal-bg. rgb tokens are space-separated triplets. One JSON file because the skin generator and the mobile copy (checked by scripts/check-theme-palette-parity.mjs) read the same values.",
+  "palettes": {
+    "level-9": {
+      "label": "Level 9",
+      "hud": {
+        "accent": "#1a2bb8",
+        "accentGlow": "rgba(26, 43, 184, 0.35)",
+        "panelBg": "#d6d6da",
+        "panelBorder": "#8e8e96",
+        "shellBg": "#bdbdc3",
+        "warning": "#854f00",
+        "critical": "#b02000"
+      },
+      "ui": {
+        "bg": "#c0c0c6",
+        "surface1": "#d6d6da",
+        "surface2": "#e4e4e8",
+        "surface3": "#f2f2f5",
+        "strong": "#14141c",
+        "text": "#101018",
+        "textMuted": "#3a3a46",
+        "textDim": "#4b4b56",
+        "textInverse": "#f2f2f6",
+        "borderSubtle": "#b0b0b8",
+        "border": "#8a8a92",
+        "borderStrong": "#34343e",
+        "accent": "#1a2bb8",
+        "danger": "#971b00",
+        "ok": "#185622",
+        "warn": "#714300",
+        "shade-rgb": "16 16 24",
+        "tint-rgb": "16 16 24",
+        "accent-rgb": "26 43 184",
+        "scheme": "light"
+      },
+      "terminal": {
+        "background": "#000000",
+        "foreground": "#e0e0e0"
+      }
+    },
+    "dungeon-keep": {
+      "label": "Dungeon Keep",
+      "hud": {
+        "accent": "#5a78ff",
+        "accentGlow": "rgba(90, 120, 255, 0.40)",
+        "panelBg": "#16161a",
+        "panelBorder": "#5a5a62",
+        "shellBg": "#060608",
+        "warning": "#e0a030",
+        "critical": "#ff4a2a"
+      },
+      "ui": {
+        "bg": "#0a0a0c",
+        "surface1": "#1a1a1e",
+        "surface2": "#28282e",
+        "surface3": "#3a3a42",
+        "strong": "#c0c0c8",
+        "text": "#ececf2",
+        "textMuted": "#b8b8c0",
+        "textDim": "#a4a4ad",
+        "textInverse": "#0a0a0c",
+        "borderSubtle": "#2a2a30",
+        "border": "#56565e",
+        "borderStrong": "#9a9aa4",
+        "accent": "#6e89ff",
+        "danger": "#ff5739",
+        "ok": "#58c868",
+        "warn": "#e0a030",
+        "shade-rgb": "0 0 0",
+        "tint-rgb": "192 192 200",
+        "accent-rgb": "110 137 255",
+        "scheme": "dark"
+      },
+      "terminal": {
+        "background": "#000000",
+        "foreground": "#e0e0e0"
+      }
+    },
+    "level-1": {
+      "label": "Level 1",
+      "hud": {
+        "accent": "#1fe3d3",
+        "accentGlow": "rgba(31, 227, 211, 0.40)",
+        "panelBg": "#08303a",
+        "panelBorder": "#1f6a76",
+        "shellBg": "#021a20",
+        "warning": "#ffb347",
+        "critical": "#ff6a4a"
+      },
+      "ui": {
+        "bg": "#031c22",
+        "surface1": "#08303a",
+        "surface2": "#0e4450",
+        "surface3": "#176070",
+        "strong": "#7ff0e6",
+        "text": "#e0fbf8",
+        "textMuted": "#b7e5e3",
+        "textDim": "#abd7d6",
+        "textInverse": "#031c22",
+        "borderSubtle": "#0f3a44",
+        "border": "#1f6a76",
+        "borderStrong": "#3aa0a8",
+        "accent": "#1fe3d3",
+        "danger": "#ff9078",
+        "ok": "#58e090",
+        "warn": "#ffb347",
+        "shade-rgb": "0 0 0",
+        "tint-rgb": "127 240 230",
+        "accent-rgb": "31 227 211",
+        "scheme": "dark"
+      },
+      "terminal": {
+        "background": "#000000",
+        "foreground": "#e0e0e0"
+      }
+    },
+    "level-3": {
+      "label": "Level 3",
+      "hud": {
+        "accent": "#58f898",
+        "accentGlow": "rgba(88, 248, 152, 0.40)",
+        "panelBg": "#06260f",
+        "panelBorder": "#1b6a34",
+        "shellBg": "#021208",
+        "warning": "#ffb347",
+        "critical": "#ff5a3c"
+      },
+      "ui": {
+        "bg": "#021208",
+        "surface1": "#06260f",
+        "surface2": "#0b3a18",
+        "surface3": "#14582c",
+        "strong": "#a8ffc8",
+        "text": "#e2fbe8",
+        "textMuted": "#a0dcb2",
+        "textDim": "#97c9a5",
+        "textInverse": "#021208",
+        "borderSubtle": "#0c3a1a",
+        "border": "#1b6a34",
+        "borderStrong": "#3aa860",
+        "accent": "#58f898",
+        "danger": "#ff745b",
+        "ok": "#58f898",
+        "warn": "#ffb347",
+        "shade-rgb": "0 0 0",
+        "tint-rgb": "168 255 200",
+        "accent-rgb": "88 248 152",
+        "scheme": "dark"
+      },
+      "terminal": {
+        "background": "#000000",
+        "foreground": "#e0e0e0"
+      }
+    },
+    "overworld": {
+      "label": "Overworld",
+      "hud": {
+        "accent": "#0a4fd8",
+        "accentGlow": "rgba(10, 79, 216, 0.30)",
+        "panelBg": "#ffedc0",
+        "panelBorder": "#c9a76a",
+        "shellBg": "#e8cf94",
+        "warning": "#9a5410",
+        "critical": "#b83a10"
+      },
+      "ui": {
+        "bg": "#f0d8a0",
+        "surface1": "#ffedc0",
+        "surface2": "#fff6dc",
+        "surface3": "#ecd2a0",
+        "strong": "#302820",
+        "text": "#2a2018",
+        "textMuted": "#58442c",
+        "textDim": "#6b5639",
+        "textInverse": "#fff3d6",
+        "borderSubtle": "#e4cd9a",
+        "border": "#c9a76a",
+        "borderStrong": "#8a5a28",
+        "accent": "#0a4fd8",
+        "danger": "#aa360f",
+        "ok": "#1b6a24",
+        "warn": "#8c4c0f",
+        "shade-rgb": "42 32 24",
+        "tint-rgb": "42 32 24",
+        "accent-rgb": "10 79 216",
+        "scheme": "light"
+      },
+      "terminal": {
+        "background": "#000000",
+        "foreground": "#e0e0e0"
+      }
+    },
+    "death-mountain": {
+      "label": "Death Mountain",
+      "hud": {
+        "accent": "#ff7a30",
+        "accentGlow": "rgba(255, 122, 48, 0.45)",
+        "panelBg": "#2a0d08",
+        "panelBorder": "#6a2c1a",
+        "shellBg": "#140503",
+        "warning": "#ffc04a",
+        "critical": "#ff5a50"
+      },
+      "ui": {
+        "bg": "#1c0805",
+        "surface1": "#2c0e08",
+        "surface2": "#411810",
+        "surface3": "#5c2414",
+        "strong": "#e8a060",
+        "text": "#f6e4d4",
+        "textMuted": "#d0a890",
+        "textDim": "#b89885",
+        "textInverse": "#1c0805",
+        "borderSubtle": "#3a140c",
+        "border": "#6a2c1a",
+        "borderStrong": "#b0603a",
+        "accent": "#ff7a30",
+        "danger": "#ff5a50",
+        "ok": "#9ccf60",
+        "warn": "#ffc04a",
+        "shade-rgb": "0 0 0",
+        "tint-rgb": "232 160 96",
+        "accent-rgb": "255 122 48",
+        "scheme": "dark"
+      },
+      "terminal": {
+        "background": "#000000",
+        "foreground": "#e0e0e0"
+      }
+    },
+    "powder-punch": {
+      "label": "Powder Punch",
+      "hud": {
+        "accent": "#c61973",
+        "accentGlow": "rgba(216, 27, 126, 0.40)",
+        "panelBg": "#fde6e8",
+        "panelBorder": "#eba3bd",
+        "shellBg": "#f6cbd6",
+        "warning": "#a65117",
+        "critical": "#c62828"
+      },
+      "ui": {
+        "bg": "#f8d4dc",
+        "surface1": "#fde6e8",
+        "surface2": "#ffeadf",
+        "surface3": "#f7c9d6",
+        "strong": "#8e24aa",
+        "text": "#3b1030",
+        "textMuted": "#6e3a5c",
+        "textDim": "#7f4b6b",
+        "textInverse": "#ffffff",
+        "borderSubtle": "#f5c9d6",
+        "border": "#eba3bd",
+        "borderStrong": "#c2306f",
+        "accent": "#b41768",
+        "danger": "#b92525",
+        "ok": "#256b4b",
+        "warn": "#994a15",
+        "shade-rgb": "59 16 48",
+        "tint-rgb": "59 16 48",
+        "accent-rgb": "180 23 104",
+        "scheme": "light"
+      },
+      "terminal": {
+        "background": "#000000",
+        "foreground": "#e0e0e0"
+      }
+    },
+    "sky-high": {
+      "label": "Sky High",
+      "hud": {
+        "accent": "#1655a3",
+        "accentGlow": "rgba(28, 109, 208, 0.35)",
+        "panelBg": "#f2f7fc",
+        "panelBorder": "#7aa6cc",
+        "shellBg": "#6fb0e4",
+        "warning": "#9a5a00",
+        "critical": "#c0392b"
+      },
+      "ui": {
+        "bg": "#8fc4ec",
+        "surface1": "#f2f7fc",
+        "surface2": "#ffffff",
+        "surface3": "#dde5ee",
+        "strong": "#1f5f9f",
+        "text": "#10263c",
+        "textMuted": "#1c3752",
+        "textDim": "#24405d",
+        "textInverse": "#ffffff",
+        "borderSubtle": "#bcd6ec",
+        "border": "#7aa6cc",
+        "borderStrong": "#3f78ad",
+        "accent": "#134a8d",
+        "danger": "#89291f",
+        "ok": "#1d5639",
+        "warn": "#6c3f00",
+        "shade-rgb": "16 38 60",
+        "tint-rgb": "16 38 60",
+        "accent-rgb": "19 74 141",
+        "scheme": "light"
+      },
+      "terminal": {
+        "background": "#000000",
+        "foreground": "#e0e0e0"
+      }
+    },
+    "lilac-dusk": {
+      "label": "Lilac Dusk",
+      "hud": {
+        "accent": "#5a3fc8",
+        "accentGlow": "rgba(90, 63, 200, 0.30)",
+        "panelBg": "#ebe7f6",
+        "panelBorder": "#a99fd0",
+        "shellBg": "#cfc8e6",
+        "warning": "#905900",
+        "critical": "#bc382a"
+      },
+      "ui": {
+        "bg": "#d9d2ec",
+        "surface1": "#ebe7f6",
+        "surface2": "#f6f4fc",
+        "surface3": "#cbc2e4",
+        "strong": "#3d2c7a",
+        "text": "#1e1638",
+        "textMuted": "#463b6c",
+        "textDim": "#554b7c",
+        "textInverse": "#ffffff",
+        "borderSubtle": "#cfc7e8",
+        "border": "#a99fd0",
+        "borderStrong": "#6a5aa8",
+        "accent": "#5a3fc8",
+        "danger": "#a73225",
+        "ok": "#276747",
+        "warn": "#815000",
+        "shade-rgb": "30 22 56",
+        "tint-rgb": "30 22 56",
+        "accent-rgb": "90 63 200",
+        "scheme": "light"
+      },
+      "terminal": {
+        "background": "#000000",
+        "foreground": "#e0e0e0"
+      }
+    },
+    "jungle-fever": {
+      "label": "Jungle Fever",
+      "hud": {
+        "accent": "#f2b01e",
+        "accentGlow": "rgba(242, 176, 30, 0.40)",
+        "panelBg": "#10241a",
+        "panelBorder": "#2f5c3c",
+        "shellBg": "#08140d",
+        "warning": "#ff8c32",
+        "critical": "#ff5a3c"
+      },
+      "ui": {
+        "bg": "#0a1a10",
+        "surface1": "#11271a",
+        "surface2": "#19382a",
+        "surface3": "#25502f",
+        "strong": "#a4d86a",
+        "text": "#e4f2d8",
+        "textMuted": "#adcba0",
+        "textDim": "#a4be96",
+        "textInverse": "#0a1a10",
+        "borderSubtle": "#1c3a26",
+        "border": "#2f5c3c",
+        "borderStrong": "#5c9a4e",
+        "accent": "#f2b01e",
+        "danger": "#ff6e42",
+        "ok": "#8bd45a",
+        "warn": "#ff8c32",
+        "shade-rgb": "0 0 0",
+        "tint-rgb": "200 255 180",
+        "accent-rgb": "242 176 30",
+        "scheme": "dark"
+      },
+      "terminal": {
+        "background": "#000000",
+        "foreground": "#e0e0e0"
+      }
+    },
+    "high-contrast": {
+      "label": "High Contrast",
+      "hud": {
+        "accent": "#ffff00",
+        "accentGlow": "rgba(255, 255, 0, 0.45)",
+        "panelBg": "#000000",
+        "panelBorder": "#ffffff",
+        "shellBg": "#000000",
+        "warning": "#ffcc00",
+        "critical": "#ff8080"
+      },
+      "ui": {
+        "bg": "#000000",
+        "surface1": "#0a0a0a",
+        "surface2": "#141414",
+        "surface3": "#262626",
+        "strong": "#ffffff",
+        "text": "#ffffff",
+        "textMuted": "#e8e8e8",
+        "textDim": "#d0d0d0",
+        "textInverse": "#000000",
+        "borderSubtle": "#808080",
+        "border": "#cccccc",
+        "borderStrong": "#ffffff",
+        "accent": "#ffff00",
+        "danger": "#ff8080",
+        "ok": "#00ff66",
+        "warn": "#ffcc00",
+        "shade-rgb": "0 0 0",
+        "tint-rgb": "255 255 255",
+        "accent-rgb": "255 255 0",
+        "scheme": "dark"
+      },
+      "terminal": {
+        "background": "#000000",
+        "foreground": "#e0e0e0"
+      }
+    }
+  }
+}

@@ -1,5 +1,8 @@
 File Index
 
+/check-scripting-csp.test.mjs
+Purpose: Guards the three game-client Content-Security-Policy copies (the production and dev nginx includes and edge-copilot-csp.conf): no blob: workers or scripts, 'unsafe-eval' kept, dev equal to production apart from the site origin. Runs under test:guards.
+
 /coverage-final-to-summary.cjs
 Purpose: Converts coverage-final.json to coverage-summary.json with percentage calculations.
 
@@ -22,7 +25,19 @@ Purpose: The guard for every local-only feature (Copilot, Simulacrum Admin). A f
 Purpose: Writes features/simulacrumAdmin/commandTable.generated.ts from the sibling merc-mud repo's interp.c (default ../merc-mud/2.4/src/interp.c); --check fails when the committed file is stale. Resolves level symbols by value (the game's macros are unparenthesised). Its test (generate-simulacrum-admin-commands.test.mjs) is part of test:guards and skips the real-table case when the sibling repo is absent.
 
 /publish-map-renderer.mjs
-Purpose: Joins three compiled shattered-maps-core files (schema, hierarchy, render) into ONE strict IIFE for the C# site, with no bundler and no new dependency: it strips relative imports and exports, refuses any other import, a name declared twice and a missing public name, and normalizes CRLF so the bytes are the same on every machine. Writes the DSL repo wwwroot/js/maps/worldmap2.js and worldmap2.js.sha256; --check exits 1 when they differ from the build (run it before committing a change in the core). The C# side compares the hash in RendererBundleTests. Tests: publish-map-renderer.test.mjs (part of test:guards). Docs: docs/shattered-maps/surfaces.md.
+Purpose: Joins the compiled shattered-maps-core files named in MODULES into ONE strict IIFE (a new relative import in any of them must be added there, in dependency order; only test:guards notices, and CI does not run it) for the C# site, with no bundler and no new dependency: it strips relative imports and exports, refuses any other import, a name declared twice and a missing public name, and normalizes CRLF so the bytes are the same on every machine. Writes the DSL repo wwwroot/js/maps/worldmap2.js and worldmap2.js.sha256; --check exits 1 when they differ from the build (run it before committing a change in the core). The C# side compares the hash in RendererBundleTests. Tests: publish-map-renderer.test.mjs (part of test:guards). Docs: docs/shattered-maps/surfaces.md.
+
+/check-dependency-alerts.mjs
+Purpose: Says which Dependabot alerts pnpm-lock.yaml still matches and which exact `overrides` values sit inside a flagged range; the gates are --must-clear and --allow-open. It reads an alert list you fetch (it makes no network call) and knows only what GitHub flagged, so `pnpm audit` can name more. A range it cannot parse is an error, never "clean". Usage: docs/claude/dependencies-and-pnpm.md. Test: check-dependency-alerts.test.mjs (test:guards).
 
 /check-jest-workers.mjs
 Purpose: Fails when a package.json script, a workflow run line or a Dockerfile RUN line runs jest without --runInBand or --maxWorkers 1-4. Its matching rule is verdict() in .claude/hooks/jest-guard.js (one rule for the Claude hook and this check). Run by a step in .github/workflows/ci-test-coverage.yml and by test:guards. A YAML key other than run: (a step named "Run Jest per app") is a label and is skipped. A person who types a large --maxWorkers on purpose is not guarded: that was an owner decision.
+
+/tokenize-scss-colors.mjs
+Purpose: Rewrites game-client stylesheet colours to var(--sa-ui-<token>, <original literal>) so a theme can recolour them while Default and Slate & Amber stay identical. Roles come from the property (background, color, border, shadow, scrollbar, SCSS variable name) and the lightness of neutral greys; saturated colours are only taken from the "saturated" table of apps/game-client/src/features/hudLayout/themeTokens.json and everything else is printed as left alone. Pure black is never tokenised (the terminal fill and the shade colour). Idempotent. Always run verify-scss-tokens.mjs after --write; the two change together.
+
+/verify-scss-tokens.mjs
+Purpose: The proof for tokenize-scss-colors.mjs: colours read in order after every token is replaced by its fallback must equal the same reading of the file at git HEAD (or --base-dir). Also fails an unknown --sa-ui name, a component stylesheet that SETS a --sa-ui token (only styles/hud/themes/*.theme.scss may) and a skin that sets a name outside themeTokens.json (TH-06). Still correct after earlier phases are committed because both sides are resolved.
+
+/generate-theme-skins.mjs
+Purpose: Writes one GENERATED skin stylesheet per palette (the --sa-* HUD tokens and every --sa-ui-* token, then the shared mixin) into game-client styles/hud/themes/. Every palette value is validated before it is written into CSS, so a bad or hostile value fails with the palette and key named instead of reaching a stylesheet. Slate & Amber is not generated. `--check` writes nothing and also reports a generated file with no palette.

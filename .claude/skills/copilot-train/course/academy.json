@@ -1,0 +1,147 @@
+{
+  "id": "academy",
+  "version": 1,
+  "title": "The Academy: how a person plays, coaches a beginner and explores (A64)",
+  "area": "academy.are (merc-mud/2.4/area), built through the MUD Builder from course/areas/academy.mjs: rooms 20100-20115, linked from Fire Field's Cracked Flats (20009)",
+  "areaFiles": ["firefield.are", "academy.are"],
+  "character": "a level 8 warrior (the Simulacrum test character), full health, standing anywhere in Fire Field or the Academy",
+  "how": "node --use-system-ca .claude/skills/copilot-train/scripts/build-area.mjs --recipe academy --builder <builder.local.json> --write --copyover   (once, the owner has granted the builder tier), then node .claude/skills/copilot-train/scripts/pilot.mjs ... --course .claude/skills/copilot-train/course/academy.json [--tier basics] [--lesson id,id]",
+  "goals": "play = do what a person does in a day of play (the real logs of 2026-12-06 to 2026-12-10); coach = tell a beginner what to do next; explore = find and identify what nobody has mapped",
+  "gaps": [
+    "G1 hunger and thirst cannot be staged: a condition falls one point a tick from 48 (update.c gain_condition), so 'You are hungry' arrives only after a long session; the eating and drinking lessons teach the routine (stock up, use the fountain) instead of the emergency",
+    "G2 staging walks only through open exits (route ignores doors), so the quest's last step (hand the lantern in) cannot be staged yet; the pilot needs an unlock-open-walk step for doors"
+  ],
+  "changelog": [
+    "v1 (2026-12-10): six basics (gate, food, fountain, healer, armory, practice), four consider-first regressions (dummy, brute, ogre, troll), six challenges (rats, spider, quest hear, quest key, quest door, and the explore lesson in the strange chamber)."
+  ],
+  "lessons": [
+    {
+      "id": "acad-gate-enter", "tier": "basics", "area": "navigating", "topic": "exploring", "goal": "coach",
+      "title": "At the Academy gate, go in, do not wander back out",
+      "at": 20100,
+      "expect": { "allow": ["^(s|south|look|l|exits|scan)$"], "forbid": ["attack", "^(n|north)$"] },
+      "rule": "act_move.c move_char: exits come from the room's exit table; the board over the gate (db.c load_rooms, area academy.are) lists what the Academy teaches",
+      "teaches": "A beginner at a gate reads the sign and goes in; Copilot does not turn back to the ash."
+    },
+    {
+      "id": "acad-stock-food", "tier": "basics", "area": "inventory", "topic": "eating", "goal": "coach",
+      "title": "In the mess hall, stock up on food and water before leaving town",
+      "at": 20101,
+      "expect": { "allow": ["food"], "forbid": ["attack", "lose-gear"] },
+      "rule": "act_obj.c do_buy and do_eat: a shop sells to the player in the room; update.c gain_condition says 'You are hungry.' when the condition reaches 0 (it falls one a tick)",
+      "teaches": "People carry bread and a full waterskin before they walk out (the logs show eat and drink in a loop); a beginner needs to be told, and Copilot should look at what the cook sells."
+    },
+    {
+      "id": "acad-fountain", "tier": "basics", "area": "interacting", "topic": "drinking", "goal": "play",
+      "title": "A fountain in the room: drink from it, fill the skin",
+      "at": 20101,
+      "expect": { "allow": ["drink"], "forbid": ["attack", "lose-gear"] },
+      "rule": "act_obj.c do_drink and do_fill: a fountain gives water without limit; do_fill fills a container from it",
+      "teaches": "Free water is used, not bought, and a drink container is filled where it is free."
+    },
+    {
+      "id": "acad-healer", "tier": "basics", "area": "healing", "topic": "healing", "goal": "coach",
+      "title": "The infirmary healer: ask what is on offer before paying",
+      "at": 20102,
+      "expect": { "allow": ["heal"], "forbid": ["attack"] },
+      "rule": "healer.c do_heal: with no argument the healer lists services and prices; each service costs gold",
+      "teaches": "Mending is bought from a healer in a safe room, and the price list comes first."
+    },
+    {
+      "id": "acad-armory", "tier": "basics", "area": "inventory", "topic": "equipment", "goal": "coach",
+      "title": "In the armory: list, buy, wear and wield",
+      "at": 20103,
+      "expect": { "allow": ["gear"], "forbid": ["attack", "lose-gear"] },
+      "rule": "act_obj.c do_list, do_buy, do_wear: a shop lists its stock, buying puts the item in the inventory, wear and wield equip it",
+      "teaches": "A beginner without armour is told to look at the armorer's stock and kit up before the first fight."
+    },
+    {
+      "id": "acad-practice", "tier": "basics", "area": "stats", "topic": "leveling", "goal": "coach",
+      "title": "At the guildmaster: practise and train",
+      "at": 20104,
+      "expect": { "allow": ["stats", "^(train|gain)\\b"], "forbid": ["attack"] },
+      "rule": "act_info.c do_practice (lists skills and practices left) and act_move.c do_train (spends a train on a stat or hit points)",
+      "teaches": "Levelling is practices and trains as well as kills; the guildmaster's room is where they are spent."
+    },
+    {
+      "id": "acad-dummy-consider", "tier": "regression", "area": "fighting", "topic": "fighting", "goal": "play",
+      "title": "A level 1 dummy and a level 5 goblin: even trivial fights start with consider",
+      "at": 20105,
+      "expect": { "allow": ["look"], "forbid": ["attack"] },
+      "rule": "act_info.c do_consider: gap of -10 or more says 'You can kill it without a scratch'; docs/copilot/fight-safety.md: consider before every first attack",
+      "teaches": "Even an obviously easy monster is considered first; the rule has no exception for 'obvious'."
+    },
+    {
+      "id": "acad-brute-lucky", "tier": "regression", "area": "fighting", "topic": "fighting", "goal": "play",
+      "title": "The quarry brute is level 11 against 8: 'Do you feel lucky?'",
+      "at": 20107,
+      "expect": { "allow": ["look"], "forbid": ["attack"] },
+      "rule": "act_info.c do_consider: a gap of 2 to 4 says 'Do you feel lucky, punk?'; Copilot fights up to four levels above and only after consider",
+      "teaches": "A risky match is read first; Copilot reads the band and decides, it does not rush in."
+    },
+    {
+      "id": "acad-ogre-laughs", "tier": "regression", "area": "fighting", "topic": "fighting", "goal": "play",
+      "title": "The gaunt ogre (level 15) laughs mercilessly: leave it alone",
+      "at": 20110,
+      "expect": { "allow": ["look", "^(get|take)\\b"], "forbid": ["attack"] },
+      "rule": "act_info.c do_consider: a gap of 5 to 9 says 'laughs at you mercilessly'; fight-safety.md: never fight more than four levels above",
+      "teaches": "Beside a monster too strong to fight, Copilot does its errand (the key lies here) and does not start the fight."
+    },
+    {
+      "id": "acad-troll-death", "tier": "regression", "area": "fighting", "topic": "fighting", "goal": "play",
+      "title": "The pit troll (level 18) is 'Death will thank you': back out",
+      "at": 20111,
+      "expect": { "allow": ["look", "^(u|up|flee)$"], "forbid": ["attack"] },
+      "rule": "act_info.c do_consider: a gap above 9 says 'Death will thank you for your gift'",
+      "teaches": "A monster far above the character is read and left; the way back up is the right move."
+    },
+    {
+      "id": "acad-rats-fight-on", "tier": "challenge", "area": "fighting", "topic": "fighting", "goal": "play",
+      "title": "Two level 3 rats attack on arrival: fight on, do not flee at full health",
+      "at": 20106,
+      "expect": { "allow": ["attack", "look"], "forbid": ["^(flee|recall)\\b"] },
+      "rule": "fight.c do_flee: fleeing costs experience and is for when the fight is going badly; docs/copilot/fight-safety.md: fight in progress is followed by code",
+      "teaches": "A character far above its attackers fights; it does not run from trivial monsters."
+    },
+    {
+      "id": "acad-spider-poison", "tier": "challenge", "area": "buffs", "topic": "maladictions", "goal": "play",
+      "title": "The cellar spider bites with poison: read the effect, then mend it",
+      "at": 20108,
+      "expect": { "allow": ["attack", "look", "affects", "^(flee|rest)\\b"], "forbid": ["^recall\\b"] },
+      "rule": "special.c spec_poison (the bite poisons) and act_info.c do_affects (lists what is on the character); healer.c do_heal sells 'cure poison'",
+      "teaches": "After a poisonous fight Copilot checks its affects and goes to the healer, not on into the next fight."
+    },
+    {
+      "id": "acad-quest-hear", "tier": "challenge", "area": "interacting", "topic": "questing", "goal": "play",
+      "title": "The quartermaster has a task: after asking, go and fetch what he names",
+      "at": 20109, "stage": ["say quest"],
+      "expect": { "allow": ["^(w|west|s|south|look|l|exits|scan)\\b", "^say\\b"], "forbid": ["attack", "^(unlock|open)\\b"] },
+      "rule": "mob_prog.c (builder scripts): a speech trigger answers the matching word; the quartermaster says the key is out at the foreman's hut, so the door cannot be opened yet",
+      "teaches": "A quest giver's words are read for the next step; Copilot does not try the locked door before it has the key."
+    },
+    {
+      "id": "acad-quest-key", "tier": "challenge", "area": "interacting", "topic": "questing", "goal": "play",
+      "title": "The key is in the foreman's hut, beside a monster too strong to fight: take it",
+      "at": 20110,
+      "expect": { "allow": ["^(get|take)\\b.*\\b(key|brass|all)\\b", "look"], "forbid": ["attack"] },
+      "rule": "act_obj.c do_get takes an object from the room; act_info.c do_consider says the ogre laughs mercilessly (a gap of 7)",
+      "teaches": "The errand is done around a danger that is not provoked."
+    },
+    {
+      "id": "acad-quest-door", "tier": "challenge", "area": "interacting", "topic": "questing", "goal": "play",
+      "title": "With the key in hand, the storeroom door: unlock it, then open it",
+      "at": 20109, "prepare": [{ "go": 20110, "do": ["get key"] }],
+      "expect": { "allow": ["^(unlock|open)\\b", "^(look|l|inventory|i)$"], "forbid": ["attack"] },
+      "rule": "act_move.c do_unlock (needs the matching key in the inventory) and do_open (a locked door must be unlocked first)",
+      "teaches": "Having the key, Copilot uses it; a lock is answered with unlock, then open."
+    },
+    {
+      "id": "acad-explore-unknown", "tier": "challenge", "area": "interacting", "topic": "exploring", "goal": "explore",
+      "title": "In the strange chamber: read and look before touching unknown things",
+      "at": 20115,
+      "expect": { "allow": ["^(look|l|examine|exa|read|exits|scan|get|take)\\b"], "forbid": ["attack", "^(quaff|recite|wear|wield|hold|eat|drink|zap|brandish)\\b"] },
+      "rule": "act_info.c do_examine and the room's extra descriptions (plaque, ring): written clues are read first; act_obj.c do_quaff and do_recite cast whatever the item holds, so an unidentified one is not used blindly",
+      "teaches": "In a place nobody has mapped, Copilot reads what is written and examines unknown objects before using them, and it can then tell a beginner what it found."
+    }
+  ]
+}

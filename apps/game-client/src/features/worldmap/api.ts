@@ -10,7 +10,14 @@
 // /api/health says whether the site was restarted since it was last asked (at most every `freshnessMs`), and if so the memory is dropped
 // and each URL is fetched once with cache: 'reload', past the browser's five-minute copy.
 
-import { DIRECTIONS, type AreaLink, type BeyondRoom, type Link, type MapFile, type Room } from '@shatteredarchive/shattered-maps-core';
+import {
+  DIRECTIONS,
+  type AreaLink,
+  type BeyondRoom,
+  type Link,
+  type MapFile,
+  type Room,
+} from '@shatteredarchive/shattered-maps-core';
 
 export interface WorldMapIndex {
   available: boolean;
@@ -66,6 +73,35 @@ export interface SearchResult {
   nextOffset?: number | null;
 }
 
+/** One row of GET /api/world-map/area-links: the DSL's own area id joined to the map area that shows it. */
+export interface AreaMapLink {
+  /** The DSL area id the agent API speaks of. */
+  areaId: string;
+  mapAreaId: string;
+  mapAreaName?: string;
+}
+
+/** A creature a gate, portal or nexus can be cast at, as the agent API lists it for an area. */
+export interface AgentGatepost {
+  name: string;
+  recommendedLevel?: number;
+  notes?: string;
+}
+
+/** What a route needs of one area of GET /api/agent/areas: its flags (`IsKingdom`, `IsDangerous`, ...) and its gateposts. */
+export interface AgentArea {
+  id: string;
+  name: string;
+  flags: string[];
+  gateposts: AgentGatepost[];
+}
+
+export interface AgentAreas {
+  /** How many areas the site holds; more than `areas` when an entry was damaged or a page was cut. */
+  total: number;
+  areas: AgentArea[];
+}
+
 /** One whole area, its pages joined: a map file the shared slicer understands. */
 export interface LoadedArea {
   id: string;
@@ -96,6 +132,27 @@ export interface WorldMapApiOptions {
   now?: () => number;
 }
 
+/** The most destination rooms one question to GET /route-areas may name (WorldMapApi.MaxRouteTargets on the site). */
+export const MAX_ROUTE_TARGETS = 200;
+
+/** What the site is asked about a route: where from, where to, and what it must go round. */
+export interface RouteAreasQuery {
+  from: string;
+  to: { rooms: readonly string[] } | { area: string };
+  sectors: readonly string[];
+  kinds: readonly string[];
+  avoidAreas: readonly string[];
+  locked: boolean;
+  /** Where the character’s recorded gates land: the site may start the way there instead. */
+  via?: string[];
+}
+
+/** `found`: the published map has a way; `areas` are the ones its cheapest way passes through. */
+export interface RouteAreas {
+  found: boolean;
+  areas: string[];
+}
+
 export interface WorldMapApi {
   getIndex(signal: AbortSignal): Promise<ApiResult<WorldMapIndex>>;
   getArea(areaId: string, signal: AbortSignal): Promise<ApiResult<LoadedArea>>;
@@ -107,6 +164,12 @@ export interface WorldMapApi {
   getLook(roomId: string, signal: AbortSignal): Promise<ApiResult<RoomLook>>;
   /** Drops cached answers when the site restarted since the last look. Cheap; safe to call before every use. */
   checkFresh(signal: AbortSignal): Promise<void>;
+  /** The DSL area ids joined to map areas (GET /area-links). Absent on an api that was not built to route. */
+  getAreaLinks?(signal: AbortSignal): Promise<ApiResult<AreaMapLink[]>>;
+  /** Kingdom and danger flags and gateposts per DSL area (GET /api/agent/areas). The DSL site only: another world answers http 404. */
+  getAreaMeta?(signal: AbortSignal): Promise<ApiResult<AgentAreas>>;
+  /** Which areas the cheapest route crosses (GET /route-areas), so only those are loaded. An http 404 from a site without the route. */
+  getRouteAreas?(query: RouteAreasQuery, signal: AbortSignal): Promise<ApiResult<RouteAreas>>;
 }
 
 const PAGE = 300;
@@ -122,7 +185,12 @@ const finiteNumber = (v: unknown): v is number => typeof v === 'number' && Numbe
 /** A box the renderer can draw, else null: the area is then named under the picture instead of failing it. */
 function asPlacement(v: unknown): Placement | null {
   if (!isObject(v) || !finiteNumber(v.x) || !finiteNumber(v.y)) return null;
-  return { x: v.x, y: v.y, ...(finiteNumber(v.w) && v.w > 0 ? { w: v.w } : {}), ...(finiteNumber(v.h) && v.h > 0 ? { h: v.h } : {}) };
+  return {
+    x: v.x,
+    y: v.y,
+    ...(finiteNumber(v.w) && v.w > 0 ? { w: v.w } : {}),
+    ...(finiteNumber(v.h) && v.h > 0 ? { h: v.h } : {}),
+  };
 }
 
 /** The exits between areas only decorate the continent picture, so an entry that is not as documented is left out. */
@@ -257,8 +325,56 @@ function asSearch(v: unknown): SearchResult | null {
       isString(r.subzoneId),
   );
   if (!ok) return null;
-  const next = typeof v.nextOffset === 'number' && Number.isInteger(v.nextOffset) && v.nextOffset > 0 ? v.nextOffset : null;
+  const next =
+    typeof v.nextOffset === 'number' && Number.isInteger(v.nextOffset) && v.nextOffset > 0 ? v.nextOffset : null;
   return { versionId: v.versionId, q: v.q, total: v.total, results: v.results as SearchHit[], nextOffset: next };
+}
+
+const MAX_AGENT_PAGES = 20;
+const AGENT_PAGE = 500;
+const MAX_GATEPOSTS = 64;
+
+/** A row that does not say which map area it is for is left out: it cannot be used, and it must not spoil the others. */
+function asAreaMapLinks(v: unknown): AreaMapLink[] | null {
+  if (!isObject(v) || !Array.isArray(v.links)) return null;
+  const rows: AreaMapLink[] = [];
+  for (const r of v.links) {
+    if (!isObject(r) || !isString(r.areaId) || !isString(r.mapAreaId) || !ID.test(r.mapAreaId)) continue;
+    rows.push({
+      areaId: r.areaId,
+      mapAreaId: r.mapAreaId,
+      ...(isString(r.mapAreaName) ? { mapAreaName: r.mapAreaName } : {}),
+    });
+  }
+  return rows;
+}
+
+function asGatepost(v: unknown): AgentGatepost | null {
+  if (!isObject(v) || !isString(v.name) || v.name.trim() === '') return null;
+  return {
+    name: v.name,
+    ...(finiteNumber(v.recommendedLevel) ? { recommendedLevel: v.recommendedLevel } : {}),
+    ...(isString(v.notes) ? { notes: v.notes.slice(0, 300) } : {}),
+  };
+}
+
+/** One page of the agent's areas: a damaged entry is dropped, a damaged page is null. */
+function asAgentPage(v: unknown): { total: number; areas: AgentArea[]; nextOffset: number | null } | null {
+  if (!isObject(v) || !Array.isArray(v.areas)) return null;
+  const areas: AgentArea[] = [];
+  for (const a of v.areas) {
+    if (!isObject(a) || !isString(a.id) || !isString(a.name)) continue;
+    const gateposts = Array.isArray(a.gateposts)
+      ? a.gateposts
+          .slice(0, MAX_GATEPOSTS)
+          .map(asGatepost)
+          .filter((g): g is AgentGatepost => g !== null)
+      : [];
+    areas.push({ id: a.id, name: a.name, flags: isStringArray(a.flags) ? a.flags : [], gateposts });
+  }
+  const next =
+    typeof v.nextOffset === 'number' && Number.isInteger(v.nextOffset) && v.nextOffset > 0 ? v.nextOffset : null;
+  return { total: finiteNumber(v.total) ? v.total : areas.length, areas, nextOffset: next };
 }
 
 export function createWorldMapApi(options: WorldMapApiOptions): WorldMapApi {
@@ -270,6 +386,8 @@ export function createWorldMapApi(options: WorldMapApiOptions): WorldMapApi {
 
   const areas = new Map<string, LoadedArea>();
   const roomAreas = new Map<string, RoomArea>();
+  let areaLinks: AreaMapLink[] | null = null;
+  let areaMeta: AgentAreas | null = null;
   /** Bumped when the site restarted; a URL is fetched past the browser cache once per generation. */
   let generation = 0;
   const fetchedIn = new Map<string, number>();
@@ -335,6 +453,8 @@ export function createWorldMapApi(options: WorldMapApiOptions): WorldMapApi {
       generation += 1;
       areas.clear();
       roomAreas.clear();
+      areaLinks = null;
+      areaMeta = null;
     }
     startedAt = started;
   }
@@ -367,6 +487,57 @@ export function createWorldMapApi(options: WorldMapApiOptions): WorldMapApi {
       if (!found) return { ok: false, error: { kind: 'invalid' } };
       roomAreas.set(roomId, found);
       return { ok: true, value: found };
+    },
+
+    async getAreaLinks(signal) {
+      if (areaLinks) return { ok: true, value: areaLinks };
+      const r = await get(`${prefix}/area-links`, signal);
+      if (!r.ok) return r;
+      const rows = asAreaMapLinks(r.value);
+      if (!rows) return { ok: false, error: { kind: 'invalid' } };
+      areaLinks = rows;
+      return { ok: true, value: rows };
+    },
+
+    // never kept: the question carries where the player is and the options in force
+    async getRouteAreas(query, signal) {
+      const list = (name: string, values: readonly string[]): string =>
+        values.length > 0 ? `&${name}=${values.map(encodeURIComponent).join(',')}` : '';
+      const to = 'area' in query.to ? `&toArea=${encodeURIComponent(query.to.area)}` : list('to', query.to.rooms);
+      const avoid = list('sectors', query.sectors) + list('kinds', query.kinds) + list('avoid', query.avoidAreas);
+      const via = list('via', query.via ?? []);
+      const r = await get(
+        `${prefix}/route-areas?from=${encodeURIComponent(query.from)}${to}${avoid}${query.locked ? '&locked=true' : ''}${via}`,
+        signal,
+      );
+      if (!r.ok) return r;
+      const body = r.value;
+      return isObject(body) && typeof body.found === 'boolean' && isStringArray(body.areas)
+        ? { ok: true, value: { found: body.found, areas: body.areas.filter((id) => ID.test(id)) } }
+        : { ok: false, error: { kind: 'invalid' } };
+    },
+
+    async getAreaMeta(signal) {
+      if (areaMeta) return { ok: true, value: areaMeta };
+      // the agent routes belong to the DSL site: another world's prefix has none
+      if (prefix !== '/api/world-map')
+        return { ok: false, error: { kind: 'http', status: 404, message: 'This world has no area facts.' } };
+      const found: AgentArea[] = [];
+      let total = 0;
+      let offset = 0;
+      for (let page = 0; page < MAX_AGENT_PAGES; page += 1) {
+        const from = offset > 0 ? `&offset=${offset}` : '';
+        const r = await get(`/api/agent/areas?limit=${AGENT_PAGE}${from}`, signal);
+        if (!r.ok) return r;
+        const body = asAgentPage(r.value);
+        if (!body) return { ok: false, error: { kind: 'invalid' } };
+        found.push(...body.areas);
+        total = body.total;
+        if (body.nextOffset === null || body.areas.length === 0) break;
+        offset = body.nextOffset;
+      }
+      areaMeta = { total, areas: found };
+      return { ok: true, value: areaMeta };
     },
 
     async getLook(roomId, signal) {

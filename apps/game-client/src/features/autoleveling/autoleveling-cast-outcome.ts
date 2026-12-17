@@ -34,6 +34,9 @@ const FAILURES: readonly (readonly [string, FailureOutcome])[] = [
   // the game refuses to recast what is still up (server logs): trying again at once cannot help
   ['you are already protected', 'already-up'],
   ['you are already shifted out of phase', 'already-up'],
+  // dark immunity recast while it is up (47 times in the logs of 2026-11-24..12-04, every one with the affect showing; without this line the cast
+  // watch timed out and the cast was repeated, up to three in a row)
+  ['that person is already immune to the dark powers', 'already-up'],
   ['you are already airborne', 'already-up'],
   ['you are already flying', 'already-up'],
 ];

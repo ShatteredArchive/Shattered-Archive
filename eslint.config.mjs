@@ -17,6 +17,8 @@ const serverGlobs = [
   'apps/web-server/**',
   'apps/dsl-color-preview/**',
   'apps/dsl-log-preview/**',
+  // The log viewer's node:test files (they use URL and fs; its src/ stays browser code)
+  'apps/dsl-log-viewer/test/**/*.mjs',
   // Node build/maintenance scripts that live beside browser code or outside any package
   'apps/*/scripts/**/*.{js,cjs,mjs,ts}',
   'deploy/scripts/**/*.{js,cjs,mjs,ts}',

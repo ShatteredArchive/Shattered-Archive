@@ -9,9 +9,6 @@ Purpose: This file defines key technical terms and architectural components used
 /deploy.md
 Purpose: This file explains the internal deployment architecture including Docker, TLS, and nginx routing for the ShatteredArchive project.
 
-/dictation.md
-Purpose: Enables reliable, client-side voice dictation for MUD-style game commands.
-
 /docker.md
 Purpose: This file documents the Docker-based local development environment for ShatteredArchive.
 

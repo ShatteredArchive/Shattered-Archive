@@ -8,6 +8,7 @@
   - [Creature Lore](#creature-lore)
     - [Workflow](#workflow-1)
     - [API: POST /contribute/creaturelore](#api-post-contributecreaturelore)
+  - [Map discovery (Copilot)](#map-discovery-copilot)
   - [Shared Design Notes](#shared-design-notes)
   - [Server Implementation](#server-implementation)
   - [Client Components](#client-components)
@@ -120,6 +121,57 @@ At least one of `creatureLore` or `creatureLook` must be provided.
 
 ---
 
+## Map discovery (Copilot)
+
+Not a player feature: Copilot (the local training companion, never part of a production build) sends rooms it found beside a room the map knows, so a person can
+approve them. Two routes, one per world, and a payload is accepted only by the route of its own world (the Simulacrum's rooms are never DSL data):
+
+| Route | World | Where it exists |
+|---|---|---|
+| `POST /contribute/mapdiscovery` | `dsl` | every build; refuses any payload whose `world` is not `dsl` |
+| `POST /contribute/mapdiscovery/sandbox` | `sandbox` (the Simulacrum) | only the `CopilotLocal=true` build (`Controllers/Copilot/SandboxMapDiscoveryController.cs`); a production build has no such route and `Server/scripts/verify-prod-output.mjs` fails if its name is in a production dll |
+
+**Request body** (camelCase; at most 64 KB; no character name, no connection id, no description text, a map finding is about the world, not the player):
+
+```json
+{
+  "world": "dsl | sandbox (the connection's, never typed)",
+  "source": "copilot",
+  "session": "letters, digits, _ and - (max 64)",
+  "day": "YYYY-MM-DD",
+  "anchor": { "roomId": "a room of that world's map layer (az... for the DSL, mr... for the Simulacrum)", "title": "max 120" },
+  "rooms": [
+    {
+      "key": "payload-local name, 1-16 lower-case letters or digits",
+      "title": "max 120, no control characters",
+      "sector": "lower-case sector name (optional)",
+      "descKey": "hex hash of the description (optional)",
+      "seen": 1,
+      "exits": [{ "dir": "N|NE|E|SE|S|SW|W|NW|U|D", "toKey": "a room of this payload (optional)", "toTitle": "what the game's exit command names (optional)" }]
+    }
+  ]
+}
+```
+
+At most 60 rooms and 10 exits per room; every `toKey` names a room of the payload. The client's strict copy of the checks is `validateMapDiscovery` in
+`services/shattered-maps-core/src/discover/submission.ts`; the server's is `MapDiscoveryValidator` (`Server.Dsl/MapDiscovery/MapDiscovery.cs`).
+
+**Responses:** 200 `{ ok, hash, receivedAt }`; 400 a problem (a payload of another world, an anchor room of another world's map, a malformed field); 409 already
+exists; 413 over 64 KB; 429 more than 1000 pending; 503 the store failed.
+
+**Deduplication:** SHA-256 of the world, the anchor and every room (title, sector, desc key, exits) in a fixed order, case and spacing folded, so the same finding
+sent again, by another session or on another day or with other counts, is one row.
+
+**Storage and approval:** a pending row in the `map_discovery` table (`MapDiscoveryModel`; the stored payload holds the `world` the endpoint accepted it under beside
+the request). `dotnet run --project Server/Server.Jobs -c Release -- --map-discoveries` (also part of the full jobs run) shows each pending row with its anchor and
+rooms and asks `approve` or `reject` at the console (answers can be piped in; with no more input the rest stay pending). A row whose request world differs from the
+stored world, or that names a world the job does not know, is skipped and left pending. An approved row is written as one `map-discovery/1` JSON file, in the folder of
+its own world only: the DSL's in `Server.Web.Public/MapDiscoveryContributions/`, the Simulacrum's in the private `sandbox-source/discoveries/` folder beside the Simulacrum's
+map (outside every web root), carrying `verify: "Simulacrum-found, to be verified on the DSL"`, which it keeps for good. A rejected row writes nothing. Folding the
+files into a map is the map tooling's job, see [discovery.md](../shattered-maps/discovery.md).
+
+---
+
 ## Shared Design Notes
 
 - **ANSI codes are preserved** in stored payloads. Hashing uses ANSI-stripped text for deduplication, but storage keeps raw ANSI.
@@ -142,6 +194,7 @@ Key classes:
 - `ContributeCreatureLoreRequest` — request model for creature lore submissions
 - `ContributeController.Identify()` — `POST /contribute/identify`
 - `ContributeController.CreatureLore()` — `POST /contribute/creaturelore`
+- `ContributeController.MapDiscovery()` — `POST /contribute/mapdiscovery` (the DSL world); the intake, validator, hash and contribution file are in `Server.Dsl/MapDiscovery/`, the approval job is `Server.Jobs/Adhoc/ProcessMapDiscoveryJob.cs`
 
 Storage uses `DBManager.SaveData<ItemIdentificationModel>` and `DBManager.SaveData<CreatureLoreModel>` from `Server.Datastore`.
 

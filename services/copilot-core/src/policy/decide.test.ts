@@ -247,3 +247,51 @@ describe('decide: does not modify its inputs', () => {
     expect(JSON.stringify([s, MOVE_ON, st.game])).toBe(snapshot);
   });
 });
+
+describe('decide: the permission profile lifts the floor on the Simulacrum in training mode only (A77)', () => {
+  const lifting = { world: 'sandbox', training: true } as const;
+  const floorCommands: [string, ActionKind][] = [
+    ['drop sword', 'spend-or-lose'], ['say hi', 'speak'], ['quit', 'irreversible'], ['murder bob', 'pk'],
+  ];
+
+  it.each(floorCommands)('%s runs by itself under the lifting profile, with no rule at all', (command, kind) => {
+    const result = decide(suggestion({ command, kind: 'move', confidence: 0.9 }), normalizeSettings({}), state({ profile: lifting }), NOW);
+    expect(result).toEqual({ outcome: 'auto', reason: 'profile-allows', kind, ruleId: `world:${kind}` });
+  });
+
+  it.each([
+    ['the DSL in training mode', { world: 'dsl', training: true }],
+    ['the Simulacrum without training mode', { world: 'sandbox', training: false }],
+    ['an unknown world', { world: 'unknown', training: true }],
+    ['no profile at all', undefined],
+  ] as const)('%s keeps the floor', (_label, profile) => {
+    const result = decide(suggestion({ command: 'drop sword', kind: 'move', confidence: 0.9 }), MOVE_ON, state({ profile }), NOW);
+    expect(result).toMatchObject({ outcome: 'ask', reason: 'floor', kind: 'spend-or-lose' });
+  });
+
+  it('still asks on a stale feed, and the lifting profile changes nothing about a move', () => {
+    const stale = decide(suggestion({ command: 'drop sword', kind: 'move', confidence: 0.9 }), MOVE_ON, state({ profile: lifting }), NOW + 120_000);
+    expect(stale).toMatchObject({ outcome: 'ask', reason: 'stale' });
+    expect(decide(suggestion(), MOVE_ON, state({ profile: lifting }), NOW)).toEqual({ outcome: 'auto', reason: 'rule-allows', kind: 'move', ruleId: 'world:move' });
+    expect(decide(suggestion(), normalizeSettings({}), state({ profile: lifting }), NOW)).toMatchObject({ outcome: 'ask', reason: 'no-rule' });
+  });
+
+  it('keeps the confidence checks: a missing or very low rating does not run a floor command even under the lifting profile', () => {
+    expect(decide(suggestion({ command: 'say hi', kind: 'speak', confidence: null }), MOVE_ON, state({ profile: lifting }), NOW)).toMatchObject({ outcome: 'ask', reason: 'no-confidence' });
+    expect(decide(suggestion({ command: 'say hi', kind: 'speak', confidence: 0.1 }), MOVE_ON, state({ profile: lifting }), NOW)).toMatchObject({ outcome: 'escalate', reason: 'very-low-confidence' });
+  });
+
+  it('an unknown sphere is not run, even under the lifting profile', () => {
+    expect(decide(suggestion({ sphere: 'sky' as Sphere, command: 'say hi', kind: 'speak' }), MOVE_ON, state({ profile: lifting }), NOW)).toMatchObject({ outcome: 'ask', reason: 'no-rule' });
+  });
+
+  it('a command the classifier cannot place still escalates under the lifting profile', () => {
+    expect(decide(suggestion({ command: 'frobnicate', kind: 'move' }), MOVE_ON, state({ profile: lifting }), NOW)).toMatchObject({ outcome: 'escalate', reason: 'unknown-class' });
+  });
+
+  it('a producer that labels a floor command as a move still needs the profile (the classifier decides)', () => {
+    const settings = normalizeSettings({});
+    expect(decide(suggestion({ command: 'drop all', kind: 'move' }), settings, state(), NOW)).toMatchObject({ reason: 'floor' });
+    expect(decide(suggestion({ command: 'drop all', kind: 'move' }), settings, state({ profile: lifting }), NOW)).toMatchObject({ reason: 'profile-allows' });
+  });
+});

@@ -22,6 +22,7 @@ export const REFUSAL_TEXT: Record<GateRefusal, string> = {
   'user-typing': 'Not sent: you typed a moment ago. Approve again when you are done.',
   'autopilot-running': 'Not sent: Autopilot is running. Approve again when it stops.',
   'invalid-command': 'Not sent: the command is empty, over 200 characters, or holds a line break.',
+  'world-mismatch': 'Not sent: Copilot is reading one game and this window is connected to another. Reconnect so both match.',
 };
 
 export type ReviewAction = 'approved' | 'corrected' | 'rejected';

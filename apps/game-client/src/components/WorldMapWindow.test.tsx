@@ -271,6 +271,17 @@ describe('WorldMapWindow: following the player', () => {
     expect(statusLine()).toContain('One of 2 rooms (the biggest chance is the tightest dot)');
   });
 
+  it('says "You are here" when sure, with the unlikely room still marked', async () => {
+    const rooms = [
+      { id: 'r1', confidence: 0.97 },
+      { id: 'r2', confidence: 0.03 },
+    ];
+    await open({ ...here(town(), ['r1', 'r2']), rooms, sure: true } as Location);
+    expect(statusLine()).toContain('You are here');
+    expect(statusLine()).not.toContain('One of');
+    expect(picture().querySelectorAll('[data-current="true"]')).toHaveLength(2);
+  });
+
   it('says "probably" when only the title matched', async () => {
     await open(here(town(), ['r1'], 0, false));
     expect(statusLine()).toContain('You are probably here');
@@ -1343,6 +1354,37 @@ describe('WorldMapWindow: erasing the cloud backup from the gear', () => {
     await waitFor(() => expect(screen.getByTestId('map-backup-result')).toHaveTextContent('Backup erased from your account.'));
     expect(erase).toHaveBeenCalledTimes(1);
     expect(backup.sync).not.toHaveBeenCalled();
+  });
+});
+
+describe('WorldMapWindow: forgetting what the map learned from the gear', () => {
+  const opened = async () => {
+    setRoomData({ room: 'Somewhere', exits: [] });
+    const session = sessionOf(here(town(), ['r1']));
+    const forget = jest.fn(async () => undefined);
+    (session as unknown as { forget: jest.Mock }).forget = forget;
+    render(<WorldMapWindow isOpen onClose={onClose} session={session} api={makeApi()} settings={store} />);
+    await waitFor(() => expect(session.observe).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: 'Map settings' }));
+    return forget;
+  };
+
+  it('asks first, then forgets through the window’s own session', async () => {
+    const forget = await opened();
+    fireEvent.click(screen.getByRole('button', { name: 'Forget what the map learned…' }));
+    expect(forget).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, forget them' }));
+    await waitFor(() => expect(screen.getByTestId('map-forget-result')).toHaveTextContent('Forgotten.'));
+    expect(forget).toHaveBeenCalledTimes(1);
+  });
+
+  it('Escape closes the gear and with it the question, and nothing is forgotten', async () => {
+    const forget = await opened();
+    fireEvent.click(screen.getByRole('button', { name: 'Forget what the map learned…' }));
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.queryByRole('button', { name: 'Yes, forget them' })).toBeNull();
+    expect(forget).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 

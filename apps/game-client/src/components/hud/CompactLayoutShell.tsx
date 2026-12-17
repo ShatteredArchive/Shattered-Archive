@@ -17,11 +17,10 @@ import AffectsBlock from '../AffectsBlock';
 import { getCharacterIcon } from '../../features/hudLayout/characterIcon';
 import type { HudShellBaseProps } from './LayoutShellProps';
 
-// This shell IS the slate-amber theme's shell — it never represents any
-// other theme, so its label is a fixed constant, not a lookup. The registry
-// (features/hudLayout/themeRegistry.ts) is the single source of truth for
-// which theme is active; this component doesn't need to know.
-const FOOTER_LABEL = 'Slate & Amber';
+// Built for the slate-amber theme, and since reused by the generated themes (their skins differ, the layout is this one). The registry
+// (features/hudLayout/themeRegistry.ts) is the source of truth for which theme is active and passes its label as `themeLabel`;
+// without one this prints the theme the shell was built for.
+const DEFAULT_FOOTER_LABEL = 'Slate & Amber';
 
 export type CompactLayoutShellProps = HudShellBaseProps;
 
@@ -33,6 +32,7 @@ export const CompactLayoutShell: React.FC<CompactLayoutShellProps> = ({
   autoLevelRunState,
   onSightseeRescan,
   terminalSlotRef,
+  themeLabel,
 }) => {
   const { layoutVars, handleVerticalResizeMouseDown, handleChatResizeMouseDown, chatPaneRef } = useCompactLayoutSizing();
   const { characterName, raceName, className } = useCharacterIdentity();
@@ -62,7 +62,7 @@ export const CompactLayoutShell: React.FC<CompactLayoutShellProps> = ({
             autoLevelRunState={autoLevelRunState}
             onSightseeRescan={onSightseeRescan}
           />
-          <div className={`${styles.footerRow} sa-hud-footer-row`}>{FOOTER_LABEL}</div>
+          <div className={`${styles.footerRow} sa-hud-footer-row`}>{themeLabel ?? DEFAULT_FOOTER_LABEL}</div>
         </div>
       </div>
 

@@ -7,3 +7,11 @@ Testing useAccountModal: jsdom cannot reload the page, so useAccountModal.test.t
 useCharData compares each packet with the previous state (sameFields) and keeps the old object when nothing changed, so an unchanged char_data packet does not re-render HUD consumers; charDataStore is still updated on every packet. Tests count COMMITTED renders (React may call a component once more before bailing out).
 
 useOpponentStatus is mounted once per HUD consumer (classic StatusBlock, CompactVitalsRow, CompactWidgetSlot), so its staleness clock (setNow every 200 ms) runs only while an enemy line is inside ENEMY_STALE_MS and clears itself when stale; an always-on clock re-rendered every enemy bar 5x/s while idle. Its ts/label/pct handling for event:fighting:opponent is unchanged, and useOpponentStatus.test.ts counts renders to guard the idle case.
+
+useTerminal now also listens to `shatteredarchive:terminal-colors-changed` (features/terminal/terminalColors.ts) and sets xterm `options.theme` on the open terminal; the listener is removed in the same cleanup that disposes the terminal. Test: useTerminal.test.tsx mocks xterm and the font loader.
+
+useTerminal must re-fit through ShatteredArchiveTerminal.Instance.Fit(), never fitAddon.fit(): the singleton is what honours a fixed line width. Its initial font size and line height come from features/terminal/terminalFont.ts; later changes are applied by the singleton, not here.
+
+useAudioFiles.ts (Audio window Files tab) takes the window's draft settings and reads the SAVED settings at the moment of a delete, never from the render it was created in: a tab that saved a use of a file since the list was read must still refuse that file's deletion.
+
+useSessionLogs.ts and useAudioFiles.ts both take the storage estimate and the download link from features/storedFiles (the `StorageEstimateInfo` type moved there); keep them there so the two windows cannot drift apart. useAudioFiles keeps a deleted file's decoded sound from playing only because its `remove` goes through features/audio/audio-asset-files.ts; a direct deleteAudioAsset call there would bring that bug back.

@@ -10,6 +10,7 @@ describe('classifyFailureLine', () => {
     ['You are already shifted out of phase.', 'already-up'],
     ['You are already airborne.', 'already-up'],
     ['You are already flying.', 'already-up'],
+    ['That person is already immune to the dark powers.', 'already-up'],
     ['You are already standing.', null],
   ] as const)('%s is %s', (line, outcome) => expect(classifyFailureLine(line)).toBe(outcome));
 

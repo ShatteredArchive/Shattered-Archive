@@ -11,6 +11,8 @@ export interface Route {
   facts: string[];
   /** Accepted lessons for this exact situation. A proposed lesson is never here (E6). */
   lessons: Lesson[];
+  /** Commands the player said no to in this situation a short while ago (see rejections.ts). */
+  rejected?: string[];
   /** Every sphere that was asked, in order. */
   tried: Sphere[];
   /** What to try in this room, from the hint tiers (learned, instant, local, escalated): short lines, whatever sphere the situation belongs to. Absent: none. */

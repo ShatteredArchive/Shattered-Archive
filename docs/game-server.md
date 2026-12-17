@@ -143,6 +143,9 @@ Controlled via environment variables:
 | `LOG_MAX_FILE_SIZE` | (none) | Max log file size |
 | `LOG_MAX_FILES` | (none) | Max number of log files |
 | `LOG_DATE_PARTITIONED` | `false` | Date-partition log files |
+| `SANDBOX_LOG_TARGETS` | (none) | Comma-separated `host:port` entries (the Simulacrum's addresses). A connection whose first message names one of them is logged by a second logger, in `SANDBOX_JSON_LOG_FILE_PATH` / `SANDBOX_LOG_FILE_PATH`, never in the main folder. Both a target list and a JSONL path are needed, otherwise everything goes to one folder as before. The choice is made from the connect message, before any record of the connection is written (`connectTarget`, `isSandboxTarget`, `parseTargets` in `services/services-server/src/log-routing.ts`) |
+| `SANDBOX_JSON_LOG_FILE_PATH` | (none) | JSONL output of the sandbox connections (the compose file points it at `/repo/apps/game-server/log-simulacrum/server.log.jsonl`) |
+| `SANDBOX_LOG_FILE_PATH` | the JSONL path without `.jsonl` | Plain text twin of the sandbox log |
 | `LOG_RESPECT_SOH` | `true` | Hide a connection's log records between a SOH control char and the next one (password echo); `false` turns it off. Self-heals after 5 minutes |
 
 ---
@@ -157,4 +160,5 @@ When `LOG_RESPECT_SOH` is true, a SOH (Start of Header) character in a `game:rem
 - While it is off, **every** record of that connection is dropped, including GMCP; the SOH records themselves are never written.
 - It turns itself back on **5 minutes** after it went off, so an unpaired SOH (an engine that does not send the closing one, a connection lost mid-prompt) cannot silence logging indefinitely. A SOH that arrives after that starts a new suppression.
 - A connection's state is discarded when its socket closes, and the `client-closed` record is always written.
-- The decision is made once per record before winston fans it out to the console, text and JSONL transports (see `SohGate` in `services/services-server/src/logger-service.ts`).
+- The web client's command input and the phone app's Play command field use the same rule to mask what a player types while the span is open (`docs/game/hidden-input.md`, and the phone repository's `docs/features/hidden-input.md`).
+- The decision is made once per record before winston fans it out to the console, text and JSONL transports (see `SohGate` in `utils/utils-global/src/soh-gate.ts`, which `services/services-server/src/logger-service.ts` imports and re-exports).

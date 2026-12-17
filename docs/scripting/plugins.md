@@ -679,6 +679,8 @@ haste | {B | {Y
 
 **Purpose:** Automates the full quest cycle: runs an optional start alias, walks to the quest master, requests a quest, parses the assignment, navigates to the area, collects the item, turns it in, optionally buys a gem (and, above a QP threshold, an egg), rests, and repeats. Stops automatically on combat and can auto-resume once it clears. Per-quest and per-area stats are tracked in IndexedDB. Adapted from QuestBot.lua.
 
+The quest master's "Look in the general vicinity of AREA for ROOM!" line is also read by the map's Route Guide (not a plugin: `features/worldmap/route/`, see [docs/shattered-maps/route-guide.md](../shattered-maps/route-guide.md)): with its option "Guide me for quests" on, that room becomes the route destination. It only sets a destination; this plugin and its walking are untouched.
+
 **Configuration:**
 
 | Field | Type | Description |
@@ -732,33 +734,33 @@ Valid `startPoint` values: `justice_bind` (Arkane justice bind point), `icewall_
 
 ## Voice Dictation
 
-**Purpose:** Speech-to-text dictation into the play/command input and/or any other focused page text field. Choose the browser's built-in Web Speech API, or an optional downloadable advanced engine (wav2vec2 — a literal, non-generative acoustic model: no translation, no invented punctuation/wording, runs entirely in-browser and works offline once downloaded), plus language, custom vocabulary correction, and which of the two dictation targets are active.
+**Purpose:** Speech-to-text dictation into the play/command input and/or any other focused page text field, using your browser's built-in speech recognition, with a language choice, custom vocabulary correction, and which of the two dictation targets are active.
+
+Your browser does the recognition, and some browsers send the audio to their maker's service. Firefox has no speech recognition, so dictation is not available there.
 
 **Configuration:**
 
 | Field | Type | Description |
 |---|---|---|
-| Recognition engine | Select | Browser (built-in) or Advanced (downloaded wav2vec2 model) |
-| Language | Select | Used by the Browser engine; the Advanced engine only supports English models |
+| Language | Select | The language the recognizer listens for |
 | Custom language code (BCP-47) | String | Only used when Language is set to "Other" (e.g. `pt-BR`) |
-| Advanced engine model | Select | wav2vec2 Base (faster, smaller) or Large (more accurate) — used when engine is Advanced |
 | Custom vocabulary | Textarea | One MUD-specific word per line, applied as a fuzzy correction pass on transcribed text (single-word matching only) |
 | Dictate into the play area | Boolean | Restores the mic button in the command bar; only the play/command input |
 | Dictate into page items | Boolean | Adds a floating mic button that dictates into whatever text field is focused; everything except the command input |
-| Debug logging | Boolean | Logs engine load/download/update progress and recognition start/stop/errors |
+| Debug logging | Boolean | Logs applied settings and dictation starts |
 
 **Actions:**
 
 | Action | Description |
 |---|---|
-| Apply engine settings | Click after changing engine, language, or model — not applied live otherwise |
-| Download advanced model | Downloads (or reuses) the selected advanced model |
-| Check for engine update | Checks for and redownloads a newer version of the advanced model if known |
+| Apply speech settings | Click after changing the language or vocabulary — not applied live otherwise |
 | Apply target settings | Click after toggling the two dictation targets above — not applied live otherwise |
 
 **Notes:**
 - Text dictated into the command input has trailing sentence punctuation stripped (periods, commas, etc.) so it doesn't corrupt exact MUD command syntax; page-item dictation keeps natural punctuation.
-- Click a mic button to start, click it again to stop and transcribe.
+- Click a mic button to start, click it again to stop and transcribe. Nothing is sent until you press Enter.
+
+Developer notes: [docs/game/voice-dictation.md](../game/voice-dictation.md).
 
 ---
 

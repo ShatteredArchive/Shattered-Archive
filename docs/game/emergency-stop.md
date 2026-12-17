@@ -12,7 +12,7 @@ This describes the web client. The stop is a one-time cancel plus a hold: Resume
 |---|---|
 | `features/emergencyStop/emergencyStop.ts` | registry of stoppers, the hold, script marking. No imports |
 | `features/emergencyStop/matchEmergencyStop.ts` | pure match of a typed line |
-| `hooks/useGameCommand.ts` | the only caller of both: typed input |
+| `hooks/useGameCommand.ts` | the only caller of both: typed input. A line typed while the game asks for a password is never matched (`docs/game/hidden-input.md`), so a password equal to the binding stops nothing |
 | `components/EmergencyStopBar.tsx` | the "Automation stopped" bar with Resume |
 | `features/accessibility/accessibility-settings-store.ts` | `emergencyStopKey` |
 
@@ -41,6 +41,7 @@ Never call the match or `engageEmergencyStop` from a path that scripts, macros o
 |---|---|---|
 | Autopilot (`autopilot` stopper, `AutoLevelingEngine.emergencyStop`) | run or preparing start ends | starts only by hand |
 | questbot, crafting-helper, enchant, gourd scan | job ends | starts only by hand |
+| Route Guide walk (`route walk`, `features/worldmap/route/routeWalker.ts`, a feature of the map, not a plugin) | the walk ends (the stopper names `route walk`) and sends nothing | starts only by the Walk button, never by itself |
 | Copilot auto-run (local builds) | counts as running while its window is open, the focus is the AI agent and a rule is on | suggestions wait; the owner's Approve still sends |
 | roller, level-progress auto `worth` | nothing to cancel | not sent |
 | pending `doAfter` | cancelled | new ones run |
@@ -105,6 +106,7 @@ flowchart TD
 - Calling Autopilot's `stop()` writes `stopping...` even with no run, which is why the stop uses `emergencyStop()`.
 - A `doAfter` the player typed is treated as a script's: it is cancelled by the stop, and while held it cannot start a job.
 - Not covered: a script that schedules its own browser timer, or dispatches app events directly.
+- Typed `~` and `~~` both dispatch `shatteredarchive:clear-stack` (detail `{ emergency }`) just before the clear command is sent, so a script can drop its own queued work; automation that waits on a script uses `shatteredarchive:automation-hold` / `automation-release` (features/automationWait). See the Scripting help.
 - The client's queue drains in microtasks, so most of a typed stack is already with the game; clearing it is the clear command's job.
 - Moves the game discards after the clear leave the movement tracker waiting until its own timeout.
 

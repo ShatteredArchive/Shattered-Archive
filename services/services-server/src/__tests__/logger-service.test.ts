@@ -111,7 +111,8 @@ jest.mock('winston', () => {
 });
 
 import * as winston from 'winston';
-import { Logger, SohGate } from '../logger-service.js';
+import { Logger, SohGate, SOH_MAX_SUPPRESS_MS } from '../logger-service.js';
+import { SohGate as SharedSohGate, SOH_MAX_SUPPRESS_MS as SHARED_MAX } from '@shatteredarchive/utils-global';
 import { LogLevel, LoggerProps } from '@shatteredarchive/types-server';
 
 type FakeWinstonLogger = {
@@ -209,104 +210,9 @@ describe('Logger', () => {
     expect(fakeLogger.level).toBe(LogLevel.Error);
   });
 
-  describe('SOH gate (SohGate)', () => {
-    const SOH = '\u0001';
-    const MINUTE = 60 * 1000;
-
-    function makeGate(extra: Partial<ConstructorParameters<typeof SohGate>[0]> = {}) {
-      const clock = { t: 1_000_000 };
-      const gate = new SohGate({ enabled: true, now: () => clock.t, ...extra });
-      return { gate, clock };
-    }
-
-    it('drops the SOH record, suppresses until the second SOH, then resumes', () => {
-      const { gate } = makeGate();
-
-      expect(gate.shouldDrop('x', { data: SOH })).toBe(true);
-      expect(gate.shouldDrop('x', { data: 'hello' })).toBe(true);
-      expect(gate.shouldDrop('x', { data: SOH })).toBe(true);
-      expect(gate.shouldDrop('x', { data: 'visible' })).toBe(false);
-    });
-
-    it('only toggles for allowlisted event types when sohToggleEventTypes is set', () => {
-      const { gate } = makeGate({ sohToggleEventTypes: ['allowed:type'] });
-
-      expect(gate.shouldDrop('other:type', { data: SOH })).toBe(false);
-      expect(gate.shouldDrop('allowed:type', { data: SOH })).toBe(true);
-      expect(gate.shouldDrop('allowed:type', { data: 'hidden' })).toBe(true);
-    });
-
-    it('does nothing when disabled', () => {
-      const { gate } = makeGate({ enabled: false });
-
-      expect(gate.shouldDrop('x', { data: SOH })).toBe(false);
-      expect(gate.shouldDrop('x', { data: 'still visible' })).toBe(false);
-    });
-
-    it('turns logging back on 5 minutes after an unpaired SOH', () => {
-      const { gate, clock } = makeGate();
-
-      expect(gate.shouldDrop('x', { data: SOH })).toBe(true);
-
-      clock.t += 5 * MINUTE - 1;
-      expect(gate.shouldDrop('x', { data: 'still hidden at 4m59.999s' })).toBe(true);
-
-      clock.t += 1;
-      expect(gate.shouldDrop('x', { data: 'visible again at 5m' })).toBe(false);
-      expect(gate.shouldDrop('x', { data: 'and stays visible' })).toBe(false);
-    });
-
-    it('never lets a configured limit exceed 5 minutes, and honours a shorter one', () => {
-      const long = makeGate({ maxSuppressMs: 60 * MINUTE });
-      long.gate.shouldDrop('x', { data: SOH });
-      long.clock.t += 5 * MINUTE;
-      expect(long.gate.shouldDrop('x', { data: 'visible' })).toBe(false);
-
-      const short = makeGate({ maxSuppressMs: 10 * 1000 });
-      short.gate.shouldDrop('x', { data: SOH });
-      short.clock.t += 10 * 1000;
-      expect(short.gate.shouldDrop('x', { data: 'visible' })).toBe(false);
-
-      const junk = makeGate({ maxSuppressMs: Number.NaN });
-      junk.gate.shouldDrop('x', { data: SOH });
-      junk.clock.t += 5 * MINUTE;
-      expect(junk.gate.shouldDrop('x', { data: 'visible' })).toBe(false);
-    });
-
-    it('treats a SOH that arrives after the limit as a new opening, not a stale closing', () => {
-      const { gate, clock } = makeGate();
-
-      gate.shouldDrop('x', { data: SOH });
-      clock.t += 6 * MINUTE;
-
-      expect(gate.shouldDrop('x', { data: SOH })).toBe(true);
-      expect(gate.shouldDrop('x', { data: 'hidden: the new prompt' })).toBe(true);
-      expect(gate.shouldDrop('x', { data: SOH })).toBe(true);
-      expect(gate.shouldDrop('x', { data: 'visible' })).toBe(false);
-    });
-
-    it('keeps each connection on its own switch', () => {
-      const { gate } = makeGate();
-
-      expect(gate.shouldDrop('x', { data: SOH }, 'sim')).toBe(true);
-      expect(gate.shouldDrop('x', { data: 'sim hidden' }, 'sim')).toBe(true);
-
-      expect(gate.shouldDrop('x', { data: 'real session text' }, 'real')).toBe(false);
-      expect(gate.shouldDrop('x', { data: 'server record' })).toBe(false);
-
-      // a SOH on the real connection does not close the simulacrum connection's prompt
-      expect(gate.shouldDrop('x', { data: SOH }, 'real')).toBe(true);
-      expect(gate.shouldDrop('x', { data: 'sim still hidden' }, 'sim')).toBe(true);
-    });
-
-    it('forgets a connection when it ends, so a left-open SOH cannot outlive it', () => {
-      const { gate } = makeGate();
-
-      gate.shouldDrop('x', { data: SOH }, 'c1');
-      gate.endConnection('c1');
-
-      expect(gate.shouldDrop('x', { data: 'visible' }, 'c1')).toBe(false);
-    });
+  it('still exports the SOH gate from here, as the one shared class (the rule moved to utils-global)', () => {
+    expect(SohGate).toBe(SharedSohGate);
+    expect(SOH_MAX_SUPPRESS_MS).toBe(SHARED_MAX);
   });
 
   describe('Logger SOH wiring', () => {

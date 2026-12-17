@@ -74,6 +74,52 @@ const MapHelp: React.FC<MapHelpProps> = ({ onBack }) => (
       </li>
     </ul>
 
+    <h4>Going somewhere (Route)</h4>
+    <ul>
+      <li>
+        Choose a destination: select a room on the map, then press <strong>Route</strong> in the route window. Or press <strong>Go</strong> beside a match
+        in the room search (or beside an area, to go to the nearest of its matches), or beside an area in the area list. The map then draws the fastest way
+        it knows from where you are, in orange, and the destination is ringed in pink.
+      </li>
+      <li>
+        The <strong>route window</strong> is its own window, not part of the map: the <strong>route</strong> button on the map, or Game &gt; Route…, opens
+        it. Drag it by its title to move it anywhere in the client, and drag its corner to resize it; it stays open when the map is closed. It shows what to
+        do next in large text, and <strong>Steps</strong> unfolds the rest. <strong>Clear</strong> forgets the destination. Arriving clears it too.
+      </li>
+      <li>
+        While a route is on the map, its rooms are coloured orange and everything else is dimmed, so the way stands out; the dimming goes when the route does.
+        Past an area&apos;s edge the route&apos;s own path is kept, named, in the same orange, and the other faded rooms there reach a few rooms further.
+      </li>
+      <li>
+        The gear in the route window sets what to go round (water, the ocean, the air, mazes, dangerous areas, kingdoms you choose) and whether to go through
+        locked doors. With fog of war on, a room you have not seen is not named in the steps: only the direction is.
+      </li>
+      <li>
+        The route follows you as you walk, and finds a new way if you leave it. If it cannot tell which room you are in it says so, and shows the way
+        from the likeliest one. It moves nothing unless you press <strong>Walk</strong>.
+      </li>
+      <li>
+        <strong>Walk</strong>, in the route window, moves your character along the route one room at a time. <strong>Stop</strong>, the emergency stop or
+        closing the route window ends it. It also stops by itself, saying why, before a door (open it, then press Walk again), when a move fails, when a
+        fight starts, when you move yourself, or when it is no longer sure where you are.
+      </li>
+      <li>
+        <strong>Guide me for quests</strong>, in the route options (off to begin with): when a quest master says where to look, or you type{' '}
+        <strong>pq info</strong>, that room becomes the destination and the route window opens. Nothing walks.
+      </li>
+      <li>
+        <strong>Tales</strong>, in the route options: a tale that has its places written down can be followed. <strong>Follow</strong> makes its first
+        step the destination; arriving at a step makes the next one the destination when{' '}
+        <strong>Go on to the next tale step when I arrive</strong> is on, otherwise press <strong>Next step</strong>. Choosing another destination ends the
+        following. Tales that are not mapped yet are counted, not listed, and nothing walks.
+      </li>
+      <li>
+        <strong>Gateposts I have used</strong>, in the route options: when you cast gate, portal or nexus at a creature and arrive there, the client
+        remembers it, in this browser only, and a route may start with it (<strong>Use them as shortcuts</strong>). A Gate is only offered for a creature at most
+        three levels above you and not across an ocean to another continent. <strong>Forget</strong> removes one.
+      </li>
+    </ul>
+
     <h4>Mazes and tangled exits</h4>
     <p>
       An exit that does not lead to the room next to it is not drawn as a long line across the map. It is a small chip on the edge of the room, on the side
@@ -90,6 +136,11 @@ const MapHelp: React.FC<MapHelpProps> = ({ onBack }) => (
     <h4>Settings (the gear)</h4>
     <ul>
       <li>Other floors, room names on or off.</li>
+      <li>
+        <strong>Forget what the map learned</strong> (it asks first): the map learns from your walking which exits lead where, and which other exit lists and
+        descriptions a room shows (a season, a changed room). This throws that away for this game, so the map finds you from the published map alone again.
+        Your visited rooms and the rooms you added stay.
+      </li>
       <li>
         <strong>Fog of war</strong> (off by default): show only the rooms your account, or the character you play, has actually visited. A small eye in the
         title bar shows it is on. You can switch it off at any time. A room the map is less sure you were in is drawn fainter; it turns solid once the

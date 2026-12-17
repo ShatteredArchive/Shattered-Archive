@@ -19,6 +19,7 @@ their slices). No client renders the map yet (Phases 27 to 29).
 | `GET /api/world-map/room/{id}/look` | `{ versionId, roomId, title, rawTitle?, rawDescription?, exitsLine?, source }`: the room's text for a popup. `source: "observed"` is coloured (ANSI) text play has seen under that name and matching this room; `"map"` is the map's own plain description. 400 a malformed id, 404 an unknown room | both shapes (the Simulacrum's map always answers `"map"`) | `public, max-age=300` + `ETag` |
 | `GET /api/world-map/area-links` | `{ versionId, links: [{ areaId, continent, continentValue, mapAreaId, mapContinentId, mapAreaName }] }`: which Directions page area is which map area, by name; only a name that points at exactly one map area is listed, and a secret area never is. A Directions `areaId` is unique only with its `continent` | the DSL's map only | `public, max-age=300` + `ETag` |
 | `GET /api/world-map/search?q=&limit=&offset=` | `{ versionId, q, offset, shown, total, nextOffset, results: [{ roomId, title, areaId, areaName, subzoneId }] }`: titles containing q (2 to 100 characters, any case), by title then id; limit 1 to 100 (default 25) | both shapes | same, `VaryByQuery` |
+| `GET /api/world-map/route-areas?from=&to=\|toArea=&sectors=&kinds=&avoid=&locked=&via=` | `{ versionId, found, cost, areas }`: the areas the cheapest route from room `from` to any of the `to` rooms (comma separated, at most 200) or to area `toArea` passes through, in order. `sectors`, `kinds` and `avoid` (area ids) are what to go round, `locked=true` goes through locked doors. `via` (comma separated, at most 50) are rooms the player's own gates land in: each counts as reachable from `from` for the price of 8 moves. `found: false` when the published map has no such way; 404 a room or destination it does not have; 400 a bad question | both shapes | `public, max-age=300` + `ETag`, `VaryByQuery` |
 | `GET /api/world-map/candidates/index` | the candidate layer's `manifest.json` (credit, counts, continents) | local shape only | `no-cache` + `ETag` |
 | `GET /api/world-map/candidates/area/{id}` | one area file, gzip as stored (`Content-Encoding: gzip`) | local shape only | `no-cache` + `ETag` |
 
@@ -46,6 +47,10 @@ their slices). No client renders the map yet (Phases 27 to 29).
   IN the room is answered. The ETag covers the answer, because sightings change without a new publish.
 - **Following search pages.** `/search` answers one page; `nextOffset` is the next `offset` to ask for, and `null` on the last page. `total` is the number of
   matches, so a client that stops early can say how many it left out. Every `q`, `limit` and `offset` has its own cached answer and `ETag`.
+- **`route-areas` exists so a client never downloads the world to route.** It only chooses areas: the client loads those and searches them itself, so its
+  rules (unsure links and locked doors unused, a door costs 3 more, avoided rooms not crossed, the start's own area, sector and kind and the
+  destination's areas exempt, a room a shortcut lands in not judged by the avoid rules, a shortcut priced at 8) must stay those of `services/shattered-maps-core/src/route/findRoute.ts`, and change together with it. A client facing a
+  site without the route, or holding rooms of the player's own when the answer is `found: false`, searches by itself within its own limits.
 - A missing layer is an empty index, not an error. A **damaged** slice or manifest is `500 { "error" }`, never a partial map; a folder whose
   manifest does not say `"status": "audited"` is refused, so the candidate layer cannot be served through the public routes by pointing
   `WORLD_MAP_DIR` at it. An area missing from the manifest is 404 even if a file of that name exists.
@@ -218,8 +223,8 @@ flowchart LR
 | `Server.Web.Public/Controllers/HealthController.cs` | `GET /api/health` |
 | `Server.Dsl/AgentApi/HealthInfo.cs` | the payload: process start, version (unit-tested in `Server.Dsl.Tests/HealthInfoTests.cs`) |
 | `Server.Web.Public/Controllers/Copilot/CandidatesController.cs` | the two candidate routes; reads `COPILOT_CANDIDATES_DIR`; **excluded from the production build** |
-| `Server.Web.Public/Controllers/WorldMapController.cs` | the five audited routes; headers, 304, `VaryByQuery`; the folder is `WORLD_MAP_DIR` or `wwwroot/data/world-map` |
-| `Server.Dsl/AgentApi/WorldMapApi.cs` | the logic: index, paged area, neighbours, search, the failure rules (unit-tested in `WorldMapApiTests.cs`) |
+| `Server.Web.Public/Controllers/WorldMapController.cs` | the audited routes (the shared ones in `WorldMapControllerBase.cs`); headers, 304, `VaryByQuery`; the folder is `WORLD_MAP_DIR` or `wwwroot/data/world-map` |
+| `Server.Dsl/AgentApi/WorldMapApi.cs` | the logic: index, paged area, neighbours, search, route areas, the failure rules (unit-tested in `WorldMapApiTests.cs` and `WorldMapRouteAreasTests.cs`) |
 | `Server.Dsl/AgentApi/MapLayerFiles.cs` | the reader every map route uses: slug rule, folder boundary, 8 MiB cap, `ETag` (unit-tested in `MapLayerFilesTests.cs`). It carries no Copilot marker, so it ships in production and Phase 26 reuses it for the audited layer |
 | `Server/scripts/verify-prod-output.mjs` (+ `.test.mjs`) | builds both shapes into scratch folders and fails on a leak |
 | `Server/deploy-local.ps1`, `Server/docker-compose.yml` | the only places that turn the local shape on |
@@ -256,8 +261,27 @@ dotnet test C:\Projects\DSL\Server\Server.Dsl.Tests
 
 ## The Simulacrum's routes (local shape only)
 
-`GET /api/world-map/sandbox/index|area/{id}|room/{id}|neighbours/{id}|search` answer exactly like the DSL's routes, from the folder named by
+`GET /api/world-map/sandbox/index|area/{id}|room/{id}|neighbours/{id}|search|route-areas` answer exactly like the DSL's routes, from the folder named by
 `SANDBOX_WORLD_MAP_DIR` (mounted by the local compose file only). They are served by `SandboxWorldMapController` in `Controllers/Copilot`, so a
 production build has no such route: they answer 404 there, even when the variable is set (`playwright/prod-no-sandbox.mjs`, run through the
 scratch-site harness, checks this on a real production build). The DSL's `/api/world-map/area/walked`, `/search` and the rest never see a
 Simulacrum room. Details: [worlds.md](worlds.md).
+
+## Route planning for either world (production shape too)
+
+`GET /api/world-route/{world}/route-areas` (`WorldRouteController`, not under `Controllers/Copilot`, so **a production build has it**) takes the same query as
+`/api/world-map/route-areas` (`from`, `to` or `toArea`, `sectors`, `kinds`, `avoid`, `locked`, `via`) and answers for the world in the path: `dsl` or
+`sandbox` (the Simulacrum). The rules are `WorldMapApi.RouteAreas`, one code path; `WorldRouteService` only picks which map it reads from a table of
+worlds, so no branch in the route logic names a world. The header `X-Map-World` repeats the world.
+
+| Request | Answer |
+|---------|--------|
+| a world that is not in the table (`merc`, empty, `dsl/../sandbox`) | 404 `{ "error": "No such world." }`, no map read |
+| `sandbox` where the server has no Simulacrum map (the production compose sets no `SANDBOX_WORLD_MAP_DIR`) | 200 `{ "world": "sandbox", "available": false, "found": false, "cost": 0, "areas": [] }`: never an error, never the DSL's map |
+| a room that is not on THAT world's map | 404 `No such room in the world map.`, even when the other world has the id |
+| a malformed query | 400, the same text for every world |
+
+The Simulacrum's data stays where it was: `SimulacrumMapSource` reads `SANDBOX_WORLD_MAP_DIR` once and both this route and the local-only
+`SandboxWorldMapController` use that one map. `verify-prod-output.mjs` no longer forbids the variable's NAME in a production dll (the route reads it) but
+requires `WorldRouteController` in the web dll and `SimulacrumMapSource`, `WorldRouteService` and the variable in `Server.Dsl.dll` in both shapes; the map
+controller, the `world-map/sandbox` route text and a production compose file that names the variable or folder are still failures.

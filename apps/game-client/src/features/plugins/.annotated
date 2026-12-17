@@ -25,3 +25,6 @@ Purpose: Runs bundled plugin scripts as triggers, timers, or aliases within a ru
 Purpose: Registers and provides access to all core plugins for the game client.
 
 shared/regexCache.ts: patterns are tried as case-insensitive regexes with a literal-substring fallback for ones that do not compile; never pass g/y flags (a cached RegExp with lastIndex state would skip matches). shared/memoLast.ts keeps ONE remembered argument, so two call sites that alternate need their own instance (text-to-speech has one parser each for include and exclude).
+
+/routeOverrides.ts
+Purpose: Generic default-plus-edits store for a plugin's route lists: the saved value holds ONLY edited routes, so an untouched route keeps following later changes to the built-in default; an edit equal to the default is dropped, and an empty list is a real edit (walk nothing), not a reset. parseRouteOverrides is tolerant: a damaged value means all defaults. Used by the quest bot and its Routes field (components/PluginRoutesField.tsx).

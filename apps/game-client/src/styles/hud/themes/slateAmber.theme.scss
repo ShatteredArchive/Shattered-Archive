@@ -38,7 +38,7 @@
   // own rounded bottom edge" — caught live from a user screenshot, in both
   // the desktop and narrow layouts.
   .sa-hud-terminal-panel {
-    background: #000;
+    background: var(--sa-terminal-bg, #000); // not set by this theme, so black; a generated theme sets it to its terminal colour
     border-color: var(--sa-panel-border);
     border-radius: 8px;
   }

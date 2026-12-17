@@ -39,9 +39,22 @@ describe('roomFromSituation', () => {
 
 describe('formatHintFacts', () => {
   it('names the tier that answered, lists the commands and gives at most two notes', () => {
-    expect(formatHintFacts(answer())).toEqual(['Hint (instant): look fountain | enter orb', 'Hint note: one', 'Hint note: two']);
+    expect(formatHintFacts(answer())).toEqual(['Hint (instant), only guesses: look fountain | enter orb', 'Hint note: one', 'Hint note: two']);
     expect(formatHintFacts(answer({ tier: 'learned', notes: [] }))).toEqual(['Hint (taught): look fountain | enter orb']);
-    expect(formatHintFacts(answer({ tier: 'local' }))[0]).toBe('Hint (local model): look fountain | enter orb');
+    expect(formatHintFacts(answer({ tier: 'local' }))[0]).toBe('Hint (local model), only guesses: look fountain | enter orb');
+  });
+
+  it('puts what the logs prove first, says why, and keeps the guesses few', () => {
+    const found = answer({ commands: ['Enter Orb', 'look a', 'look b', 'look c', 'look d'], proven: ['enter orb'], notes: [] });
+    expect(formatHintFacts(found, 'dsl')).toEqual(['Hint (instant), answered in this room before: Enter Orb', 'Hint (instant), only guesses: look a | look b | look c']);
+    expect(formatHintFacts(answer({ proven: ['look fountain', 'enter orb'], notes: [] }))).toEqual(['Hint (instant), answered in this room before: look fountain | enter orb']);
+  });
+
+  it('calls the evidence DSL evidence on the Simulacrum, and names the other world of a taught rule', () => {
+    expect(formatHintFacts(answer({ proven: ['enter orb'], notes: [] }), 'sandbox')[0]).toBe('Hint (instant), answered in the DSL room of this name, not tried here: enter orb');
+    expect(formatHintFacts(answer({ tier: 'learned', taughtIn: 'dsl', notes: [] }), 'sandbox')).toEqual(['Hint (taught in the DSL): look fountain | enter orb']);
+    expect(formatHintFacts(answer({ tier: 'learned', taughtIn: 'sandbox', notes: [] }), 'dsl')).toEqual(['Hint (taught in the Simulacrum): look fountain | enter orb']);
+    expect(formatHintFacts(answer({ tier: 'learned', taughtIn: 'dsl', notes: [] }), 'dsl')).toEqual(['Hint (taught): look fountain | enter orb']);
   });
 
   it('says nothing for an answer with no commands, except that a ticket was filed', () => {
@@ -54,8 +67,22 @@ describe('createHintFacts', () => {
   it('asks the engine for the room of the situation, and gives its facts', async () => {
     const hint = jest.fn(async () => answer());
     const facts = await createHintFacts({ hint } as unknown as HintEngine)(makeSituation(), undefined);
-    expect(facts[0]).toBe('Hint (instant): look fountain | enter orb');
+    expect(facts[0]).toBe('Hint (instant), only guesses: look fountain | enter orb');
     expect(hint).toHaveBeenCalledWith(expect.objectContaining({ title: 'Market Square' }), undefined);
+  });
+
+  it('uses the DSL evidence on the Simulacrum only in a mirrored room', async () => {
+    const engine = { hint: async () => answer({ commands: ['enter orb', 'look statue'], proven: ['enter orb'], guesses: ['look statue'], notes: [] }) } as unknown as HintEngine;
+    const mirrored = jest.fn(async (title: string) => title === 'Market Square');
+    expect(await createHintFacts(engine, () => 'sandbox', mirrored)(makeSituation())).toEqual([
+      'Hint (instant), answered in the DSL room of this name, not tried here: enter orb',
+      'Hint (instant), only guesses: look statue',
+    ]);
+    expect(await createHintFacts(engine, () => 'sandbox', async () => false)(makeSituation())).toEqual(['Hint (instant), only guesses: look statue']);
+    expect(await createHintFacts(engine, () => 'sandbox')(makeSituation())).toEqual(['Hint (instant), only guesses: look statue']);
+    mirrored.mockClear();
+    await createHintFacts(engine, () => 'dsl', mirrored)(makeSituation());
+    expect(mirrored).not.toHaveBeenCalled(); // the DSL's own rooms need no check
   });
 
   it('asks nothing in a fight or with no room', async () => {

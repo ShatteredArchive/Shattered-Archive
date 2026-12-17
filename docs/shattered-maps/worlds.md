@@ -77,8 +77,12 @@ followed underneath, so "Automatic" always means what the connection says now. T
 `WorldMapControllerBase` (production code) holds the five routes and their caching. `WorldMapController` (`/api/world-map`) serves the DSL from
 `wwwroot/data/world-map` or `WORLD_MAP_DIR`. `SandboxWorldMapController` (`/api/world-map/sandbox`) lives in `Controllers/Copilot`, which the csproj
 removes from the build unless `CopilotLocal=true`, and reads `SANDBOX_WORLD_MAP_DIR` (mounted by the **local** compose file only). Without the
-variable it answers an empty map. `Server/scripts/verify-prod-output.mjs` fails a production build that holds `SandboxWorldMapController`,
-`SANDBOX_WORLD_MAP_DIR` or the route text, and a production compose file that names the variable or the folder.
+variable it answers an empty map. `Server/scripts/verify-prod-output.mjs` fails a production build that holds `SandboxWorldMapController` or the route text,
+and a production compose file that names the variable or the folder.
+
+**Routing is the one exception that ships (A69 Phase 70).** `WorldRouteController` (`/api/world-route/{world}/route-areas`) is in the production build and
+plans a route for `dsl` or `sandbox` with the same rules; the Simulacrum's data is still read from `SANDBOX_WORLD_MAP_DIR`, which production does not set, so
+there the answer is `available: false`. See [world-map-api.md](world-map-api.md), "Route planning for either world".
 
 ## The Simulacrum's full map: the game's own area files
 
@@ -103,8 +107,15 @@ flowchart LR
 pnpm --filter @shatteredarchive/shattered-maps-core build && pnpm --filter @shatteredarchive/mud-builder-server build
 node services/shattered-maps-core/scripts/import-merc.mjs --area-dir <merc-mud/2.4/area> --walked <walked layer> --out <audited-map.json> --report <report.json>
 node services/shattered-maps-core/scripts/check-against-builder.mjs --area-dir <merc-mud/2.4/area>
+node services/shattered-maps-core/scripts/integrate-discoveries.mjs --world sandbox --in <audited-map.json> --discoveries <sandbox-source/discoveries> --out <audited-map.json>
 node services/shattered-maps-core/scripts/publish-audited.mjs --in <audited-map.json> --out <the sandbox folder> --date YYYY-MM-DD
 ```
+
+`integrate-discoveries.mjs` puts back the findings Copilot made in the Simulacrum and a person approved ([discovery.md](discovery.md)): each becomes a new area of maybe rooms stamped "Simulacrum-found, to be verified on the DSL". Run it after every `import-merc.mjs`, which rebuilds the map from the area files alone and so has none of them. A DSL finding is not folded here: the DSL's map is the owner's audited pipeline.
+
+`import-merc.mjs --withhold <names>` leaves the named area files out of the layer (the names are area file names such as `lesserimpact.are`, a name that matches no listed file stops the run). Use it for an area the training map must not show, the Lesser Impact: the layer then has no room, link or text of it, and the one exit into it is reported as a dead exit. Replace the files of the served sandbox folder in place (it is bind-mounted into the C# container as `/app/world-map-sandbox`, so renaming the folder would leave the container looking at the old one).
+
+**The Arkane mirror.** The Simulacrum holds a copy of the DSL's Arkane continent (88 areas, `arkane_*.are`, vnums 21000 up, see docs/copilot/training-scenarios.md), so the sandbox layer also holds it. It is the Simulacrum's own layer: room ids are `mr<vnum>` and area ids `ma-<file>` (`areaIdOf` maps every character outside `a-z0-9-` of an area file name to `-`, so `arkane_stars_arena.are` is `ma-arkane-stars-arena`), never an `az` id of the DSL's layer, and a route started from a room of the other world answers `start-unmapped`. The same route between the same two rooms has the same directions on both layers (`services/shattered-maps-core/src/route/mirror.test.ts`).
 
 What the importer does with what the game does (each rule is from the game's source):
 

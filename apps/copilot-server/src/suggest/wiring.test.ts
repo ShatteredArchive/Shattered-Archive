@@ -80,7 +80,7 @@ describe('createSuggestionParts', () => {
     await t.parts.service.idle();
 
     const [suggestion] = t.parts.service.current();
-    expect(suggestion).toMatchObject({ character: 'Antlia-U', mode: 'exploration', command: 'look', kind: 'info', confidenceSource: 'model', situationKey: 'exploration:market-square' });
+    expect(suggestion).toMatchObject({ character: 'Antlia-U', mode: 'exploration', command: 'score', kind: 'info', confidenceSource: 'model', situationKey: 'exploration:market-square' });
     expect(t.parts.service.find(suggestion.id)).toBe(suggestion);
   });
 
@@ -97,8 +97,9 @@ describe('createSuggestionParts', () => {
     t.parts.service.poke();
     await t.parts.service.idle();
     expect(asked).toEqual([expect.objectContaining({ title: 'Market Square', exits: ['N'], description: 'A busy square.' })]);
+    expect(await t.parts.mirrored('Market Square')).toBe(false); // no Builder configured: nothing is known to be a copy
     expect(prompts[0]).toContain('HINTS FOR THIS ROOM');
-    expect(prompts[0]).toContain('- Hint (instant): look fountain');
+    expect(prompts[0]).toContain('- Hint (instant), only guesses: look fountain');
   });
 
   it('turns a correction into a proposed lesson through the same fake model', async () => {

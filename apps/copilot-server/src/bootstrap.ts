@@ -9,6 +9,7 @@ import {
   validateOccurrence,
   validateTicket,
   JsonlStore,
+  NeedsTracker,
   type Decision,
   type EscalationTicket,
   type Finding,
@@ -22,6 +23,7 @@ import { readMatrixFile } from './characters/matrixFile.js';
 import { CharacterService } from './characters/service.js';
 import { nodeLedgerFs, nodeWorldIo } from './fs.js';
 import { createLearning, type Learning } from './learning.js';
+import { createLogSource, type LogSourceSwitch } from './logSource.js';
 import { buildStateView } from './routes/state.js';
 import { Pipeline } from './tail/pipeline.js';
 import { createTeacher } from './teacher/service.js';
@@ -62,10 +64,13 @@ export async function startServer(
   config: CopilotServerConfig;
   pipeline: Pipeline;
   tailer: Tailer;
+  /** The Simulacrum's folder follower; present only when COPILOT_SANDBOX_LOG_DIR is set. */
+  sandboxTailer: Tailer | undefined;
   characters: CharacterService;
   suggestions: SuggestionParts | undefined;
   world: WorldMemory;
   learning: Learning;
+  logSource: LogSourceSwitch;
 }> {
   const config = loadConfig(env);
 
@@ -184,11 +189,13 @@ export async function startServer(
   // The log feed: tail the game-server jsonl, fold it into the game state. Stops when the server closes. The character registry sees
   // each batch first, so the active character is known when the world memory stores a room view.
   const fightWatch = createFightWatch();
+  const needs = new NeedsTracker();
   const pipeline = new Pipeline({
     onFeed: async (events) => {
       await characterFeed.handle(events);
       await worldFeed.handle(events);
       fightWatch.handle(events);
+      for (const event of events) needs.feed(event);
     },
   });
   // The hint tiers (learned rules, the instant word list, the local model when allowed, a ticket when nothing knows the room): no model is needed for them.
@@ -202,6 +209,7 @@ export async function startServer(
     lessons,
     hints: hints.engine,
     fight: { watch: fightWatch, world: () => router.current },
+    needs,
     trainer: { lessons: trainerLessons, tickets: trainerTickets },
     // each source knows a room only while the connection is of its own world, so at most one of them speaks for the current room
     mapEvidence: combineEvidence([world.edgeEvidence.bind(world), sandboxWorld.edgeEvidence.bind(sandboxWorld), audited?.edgeEvidence ?? noEvidence]),
@@ -210,7 +218,7 @@ export async function startServer(
   // Learning is OFF at every start: the owner turns Copilot on in the game client, which tells the server (POST /control). Off means the
   // tailer does no pass at all, and turning it on skips to the end of every file, so nothing written while off is ever learned.
   const learning = createLearning((on) => {
-    tailer.setPaused(!on);
+    applyTail();
     // either way the suggestions start over: no model call goes on while off, and nothing made before a switch is offered after it
     suggestions?.service.reset();
     log(`[copilot-server] learning ${on ? 'on' : 'off'}`);
@@ -236,18 +244,45 @@ export async function startServer(
       warming = false;
     }
   };
-  const tailer = new Tailer({
-    dir: config.logDir,
-    checkpointPath: path.join(config.dataDir, 'tail', 'checkpoints.json'),
-    onBatch: (batch) => pipeline.ingest(batch.lines),
-    onPollEnd: async () => {
-      await characterFeed.settle(Date.now());
-      // a pass that was already running when Copilot was switched off ends after the switch: it must not start a model call
-      if (learning.enabled()) suggestions?.service.poke();
-    },
-    ...tail,
+  // One tailer per game-log folder, and at most ONE of them reads at a time (the log source): the game state is one connection's, so the
+  // production game's folder and the Simulacrum's are never read together. The sandbox tailer exists only when its folder is configured.
+  const makeTailer = (dir: string, checkpointFile: string): Tailer =>
+    new Tailer({
+      dir,
+      checkpointPath: path.join(config.dataDir, 'tail', checkpointFile),
+      onBatch: (batch) => pipeline.ingest(batch.lines),
+      onPollEnd: async () => {
+        await characterFeed.settle(Date.now());
+        // a pass that was already running when Copilot was switched off ends after the switch: it must not start a model call
+        if (learning.enabled()) suggestions?.service.poke();
+      },
+      ...tail,
+    });
+  const tailer = makeTailer(config.logDir, 'checkpoints.json');
+  const sandboxTailer = config.sandboxLogDir === undefined ? undefined : makeTailer(config.sandboxLogDir, 'checkpoints-sandbox.json');
+  /** Reads only the followed folder, and only while Copilot is on. Turning a tailer on skips it to the end of its files (nothing missed while off is learned). */
+  function applyTail(): void {
+    const on = learning.enabled();
+    tailer.setPaused(!(on && logSource.current() === 'dsl'));
+    sandboxTailer?.setPaused(!(on && logSource.current() === 'sandbox'));
+  }
+  // The log source moves: both tailers stop at once, the old connection ends in every consumer (a synthetic close record, as if the socket had
+  // closed), the game state is forgotten, and only then does the followed folder start (its open connection is primed by the tailer).
+  let switching: Promise<void> = Promise.resolve();
+  const logSource = createLogSource(sandboxTailer !== undefined, (source) => {
+    log(`[copilot-server] log source: ${source}`);
+    tailer.setPaused(true);
+    sandboxTailer?.setPaused(true);
+    switching = switching.then(async () => {
+      const closed = JSON.stringify({ type: 'game:server:connection:client-closed', subtype: '', level: 'info', timestamp: new Date().toISOString(), payload: { code: 1000, reason: 'log-source-switch' } });
+      await pipeline.ingest([closed]);
+      pipeline.reset();
+      suggestions?.service.reset();
+      applyTail();
+    });
   });
   tailer.setPaused(true);
+  sandboxTailer?.setPaused(true);
   const stopTail = new AbortController();
   // Claude training mode: on only while Copilot is on and the connection is the Simulacrum's; it turns itself off when either stops holding.
   const training = createTraining({ world: () => router.current, learning: () => learning.enabled(), onChange: (on) => log(`[copilot-server] Claude training ${on ? 'on' : 'off'}`) });
@@ -260,7 +295,16 @@ export async function startServer(
     version: VERSION,
     startedAt: Date.now(),
     getState: () =>
-      buildStateView(pipeline.game, Date.now(), config.staleSeconds * 1000, pipeline.counters, tailer.stats, learning.enabled()),
+      buildStateView(
+        pipeline.game,
+        Date.now(),
+        config.staleSeconds * 1000,
+        pipeline.counters,
+        logSource.current() === 'sandbox' && sandboxTailer !== undefined ? sandboxTailer.stats : tailer.stats,
+        learning.enabled(),
+        logSource.current(),
+      ),
+    connectionWorld: () => router.current,
     getCharacters: () => characters.list(),
     getDescription: (codename) => characters.getDescription(codename),
     getSuggestions: () => {
@@ -282,7 +326,9 @@ export async function startServer(
     },
     teacher,
     hints,
+    mirrored: suggestions?.mirrored,
     learning,
+    logSource,
     world: {
       room: (id) => world.room(id),
       candidates: () => world.candidates(),
@@ -304,8 +350,9 @@ export async function startServer(
     suggestions?.service.stop();
   });
   void tailer.run(stopTail.signal);
+  if (sandboxTailer !== undefined) void sandboxTailer.run(stopTail.signal);
   void warmModel(6);
   log('[copilot-server] learning is off until the game client turns Copilot on');
   log(`[copilot-server] listening on ${config.host}:${config.port} (local-only)`);
-  return { server, config, pipeline, tailer, characters, suggestions, world, learning };
+  return { server, config, pipeline, tailer, sandboxTailer, characters, suggestions, world, learning, logSource };
 }

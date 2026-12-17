@@ -1,4 +1,4 @@
-import type { Sphere } from '@shatteredarchive/copilot-core';
+import { areaFact, areasOf, creatureFact, creaturesInRoom } from './archiveFacts.js';
 import type { Lookup } from './router.js';
 
 export interface HttpLookupOptions {
@@ -9,41 +9,36 @@ export interface HttpLookupOptions {
 }
 
 const MAX_FACTS = 3;
-const MAX_FACT_CHARS = 240;
-
-/** Which existing `/api/agent` endpoint answers for a sphere by room name. `interaction` and `things` have none yet (later phases add them). */
-const ENDPOINT: Record<Sphere, ((q: string) => string) | undefined> = {
-  world: (q) => `/api/agent/areas?q=${encodeURIComponent(q)}&limit=${MAX_FACTS}`,
-  fighting: (q) => `/api/agent/bestiary?q=${encodeURIComponent(q)}&limit=${MAX_FACTS}`,
-  things: undefined,
-  interaction: undefined,
-};
-
-/** The first array in a JSON answer (the agent endpoints wrap their list in one property). */
-function firstList(json: unknown): unknown[] {
-  if (Array.isArray(json)) return json;
-  if (typeof json !== 'object' || json === null) return [];
-  return Object.values(json).find((v): v is unknown[] => Array.isArray(v)) ?? [];
-}
+/** How many search results are read to find the rooms of exactly this title. */
+const ROOM_SEARCH_LIMIT = 50;
 
 /**
- * Lookups against the archive's public agent API (read-only JSON). Each fact is one short line of JSON. Any failure (no endpoint,
- * a timeout, a bad answer) is "no facts": the producer then works from the log alone.
+ * Lookups against the archive's public agent API (read-only JSON), for the room the character stands in: `fighting` gets the creatures
+ * recorded in a room of that title, `world` the same creatures (their level decides what is safe) and the areas those rooms belong to. `interaction` and `things` have none yet. Any failure (a
+ * timeout, a bad answer) is "no facts": the producer then works from the log alone.
  */
 export function httpLookup(options: HttpLookupOptions): Lookup {
   const doFetch = options.fetch ?? fetch;
   const base = options.baseUrl.replace(/\/+$/, '');
   return async (sphere, situation, signal) => {
-    const build = ENDPOINT[sphere];
-    const query = situation.game.room?.name;
-    if (build === undefined || query === undefined) return [];
+    const room = situation.game.room?.name;
+    if ((sphere !== 'world' && sphere !== 'fighting') || room === undefined) return [];
     const timeout = AbortSignal.timeout(options.timeoutMs ?? 5000);
+    const both = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const get = async (path: string): Promise<unknown> => {
+      const res = await doFetch(`${base}${path}`, { signal: both });
+      return res.ok ? res.json() : undefined;
+    };
     try {
-      const res = await doFetch(`${base}${build(query)}`, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
-      if (!res.ok) return [];
-      return firstList(await res.json())
-        .slice(0, MAX_FACTS)
-        .map((item) => JSON.stringify(item).slice(0, MAX_FACT_CHARS));
+      const here = creaturesInRoom(await get(`/api/agent/bestiary?q=${encodeURIComponent(room)}&limit=${ROOM_SEARCH_LIMIT}`), room);
+      const facts = here.slice(0, MAX_FACTS).map(creatureFact);
+      if (sphere === 'fighting') return facts;
+      for (const name of areasOf(here).slice(0, MAX_FACTS)) {
+        // without the area record the area's name is still a fact
+        const reply = await get(`/api/agent/areas?q=${encodeURIComponent(name)}&limit=${ROOM_SEARCH_LIMIT}`).catch(() => undefined);
+        facts.push(areaFact(name, reply));
+      }
+      return facts;
     } catch {
       return [];
     }

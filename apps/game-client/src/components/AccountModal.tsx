@@ -65,7 +65,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({ isOpen, onClose, con
                 Save pushes this connection's local scripts, plugin configs, and library writings to the cloud. Load
                 shows what it will replace and asks first. It replaces scripts/plugin configs with whatever was last
                 saved there (an empty cloud never wipes this device), and merges in any library writings saved from the
-                cloud (your local writings are never deleted by Load).
+                cloud (your local writings are never deleted by Load). Your custom colour themes go with them: Save and
+                Load merge them by newest edit and never delete a theme on either side.
               </div>
               <div className={styles.actionsColumn}>
                 <button type="button" className={styles.secondaryButton} onClick={handleSaveToCloud} disabled={busy}>

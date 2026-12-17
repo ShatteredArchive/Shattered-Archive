@@ -1,0 +1,12 @@
+{
+  "_comment": "Constants of the phone app that a stylesheet may name instead of writing a colour. --verify reads them as their literal, so a sheet that used COLORS.text and now says t.c('text', '#e6e6e6') compares equal. Keep in step with components/autoleveling/ui.tsx COLORS.",
+  "COLORS.bg": "#121212",
+  "COLORS.card": "#1f1f1f",
+  "COLORS.border": "#2f2f2f",
+  "COLORS.text": "#e6e6e6",
+  "COLORS.dim": "#888",
+  "COLORS.accent": "#4EC9B0",
+  "COLORS.danger": "#F44747",
+  "COLORS.warn": "#CE9178",
+  "COLORS.input": "#141414"
+}

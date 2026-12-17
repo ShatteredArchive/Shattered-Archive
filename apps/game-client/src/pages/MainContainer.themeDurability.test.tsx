@@ -4,6 +4,7 @@ import '@testing-library/jest-dom';
 import { MainContainer } from './MainContainer';
 import { setHudThemeId } from '../features/hudLayout/hudThemeStore';
 import { pluginHost } from '../features/plugins/pluginHost';
+import { getPalette } from '../features/hudLayout/themePalettes';
 
 // ---------------------------------------------------------------------------
 // Step 7's engine-durability claim: MainContainer owns the connection/plugin
@@ -28,12 +29,12 @@ jest.mock('../components/hud/DefaultThemeShell', () => ({
 
 jest.mock('../components/hud/CompactLayoutShell', () => ({
   __esModule: true,
-  default: () => <div>compact-shell</div>,
+  default: ({ themeLabel }: { themeLabel?: string }) => <div data-theme-label={themeLabel}>compact-shell</div>,
 }));
 
 jest.mock('../components/hud/CompactLayoutShellNarrow', () => ({
   __esModule: true,
-  default: () => <div>compact-shell-narrow</div>,
+  default: ({ themeLabel }: { themeLabel?: string }) => <div data-theme-label={themeLabel}>compact-shell-narrow</div>,
 }));
 
 jest.mock('../hooks/useVisualViewportHeight', () => ({
@@ -213,6 +214,9 @@ jest.mock('../hooks/useLibrary', () => {
   return { __esModule: true, useLibrary: stub, default: stub };
 });
 
+// Every theme built from a palette (themeRegistry.test.ts keeps the same list); each theme phase appends its id.
+const GENERATED_THEMES = ['level-9', 'dungeon-keep', 'level-1', 'level-3', 'overworld', 'death-mountain', 'powder-punch', 'sky-high', 'lilac-dusk', 'jungle-fever', 'high-contrast'] as const;
+
 function setViewportWidth(width: number) {
   Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: width });
   window.dispatchEvent(new Event('resize'));
@@ -274,5 +278,37 @@ describe('MainContainer — engine durability across a live theme switch', () =>
     // Never auto-disabled by switching away — matches themeRegistry.ts's
     // documented contract ("Never auto-DISABLES anything").
     expect(disableSpy).not.toHaveBeenCalled();
+  });
+
+  it.each(GENERATED_THEMES)('switches default -> %s -> default on the same MainContainer, keeping the connection, and sets and clears the theme attribute', async (themeId) => {
+    const enableSpy = jest.spyOn(pluginHost, 'enable');
+    render(<MainContainer />);
+    expect(await screen.findByText('classic-shell')).toBeInTheDocument();
+    expect(document.documentElement.getAttribute('data-hud-theme')).toBe('default');
+
+    act(() => {
+      setHudThemeId(themeId);
+    });
+    expect(await screen.findByText('compact-shell')).toHaveAttribute('data-theme-label', getPalette(themeId).label);
+    expect(document.documentElement.getAttribute('data-hud-theme')).toBe(themeId);
+
+    act(() => {
+      setHudThemeId('default');
+    });
+    expect(await screen.findByText('classic-shell')).toBeInTheDocument();
+    expect(document.documentElement.getAttribute('data-hud-theme')).toBe('default');
+
+    expect(connectionMountSpy).toHaveBeenCalledTimes(1);
+    expect(connectionCleanupSpy).not.toHaveBeenCalled();
+    // Level 9 has no onActivate: it must not switch on the plugin that belongs to Slate & Amber.
+    expect(enableSpy.mock.calls.filter(([id]) => id === 'world-time-and-identity')).toEqual([]);
+  });
+
+  it.each(GENERATED_THEMES)('shows %s on its own narrow shell at 600 px', async (themeId) => {
+    setViewportWidth(600);
+    window.localStorage.setItem('shatteredArchive.hudTheme.id.v1', themeId);
+    render(<MainContainer />);
+    expect(await screen.findByText('compact-shell-narrow')).toHaveAttribute('data-theme-label', getPalette(themeId).label);
+    expect(document.documentElement.getAttribute('data-hud-theme')).toBe(themeId);
   });
 });

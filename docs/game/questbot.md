@@ -24,7 +24,7 @@ flowchart TD
     EGG_CHECK -- No --> PQ_REQ[pq request find]
     BUY_EGG --> PQ_REQ
     PQ_REQ --> ITEM["Capture: Vile thieves have stolen..."]
-    ITEM --> AREA["Capture: Look in vicinity of area for room"]
+    ITEM --> AREA["Capture: Look in vicinity of area for room (the map's Route Guide reads the same line when Guide me for quests is on; it only sets a destination)"]
     AREA --> GO["May the gods go with you!"]
     GO --> AREA_KNOWN{"Area + room<br/>in config?"}
     AREA_KNOWN -- No --> BAD_QUEST["See: Bad quest area retry"]
@@ -159,7 +159,7 @@ QP, gold, and duration are recorded for every completed quest and persisted in I
 | Field | Default | Purpose |
 |-------|---------|---------|
 | `homeLocation` | `wargar` | Determines all navigation path arrays used |
-| `startAlias` | _(empty)_ | Alias name executed before each quest cycle |
+| `startAlias` | _(empty)_ | Alias name executed before each quest cycle. If the alias holds the automation (a script sends `shatteredarchive:automation-hold`, as the buff script does while it casts), the bot waits in state `buffing` until every hold is released, then walks. A release with `cancelled: true` (the player typed `~` during the buffs) stops the bot instead; a hold never released ends after its timeout (default 2 minutes) and the bot carries on with a warning. A stop, a fight or a dropped connection drops the wait. |
 | `beeContainer` | _(empty)_ | Container holding beeswax earplugs (e.g. `shelf`). Retrieved on auto-restart cycles only (`to_quest_master` path). Not retrieved on manual `pq start` or combat resume — use `startAlias` for those cases. Returned to container after resting |
 | `gemPouch` | `gem pouch` | Gem pouch to put blue gems into after buying. Leave blank to skip the put step |
 | `gemGoldThreshold` | `600` | Minimum gold required to trigger the gem merchant step. Set to `0` to always visit when the path is configured |

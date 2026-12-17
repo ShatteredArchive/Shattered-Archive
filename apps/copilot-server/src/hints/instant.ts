@@ -23,27 +23,41 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 }
 
 /** The instant answer's candidates and the commands known to work, as short command lines, never a struck-off one, no repeats. */
-export function commandsFromHints(json: unknown): { commands: string[]; notes: string[] } {
+export function commandsFromHints(json: unknown): { commands: string[]; notes: string[]; proven: string[]; guesses: string[] } {
   const hints = isRecord(json) && isRecord(json.hints) ? json.hints : undefined;
-  if (hints === undefined) return { commands: [], notes: [] };
+  if (hints === undefined) return { commands: [], notes: [], proven: [], guesses: [] };
   const struck = new Set((Array.isArray(hints.struckOff) ? hints.struckOff : []).flatMap((s) => (isRecord(s) && typeof s.command === 'string' ? [s.command.toLowerCase()] : [])));
-  const out: string[] = [];
-  const seen = new Set<string>();
-  const add = (command: unknown): void => {
-    if (typeof command !== 'string') return;
-    const line = command.trim();
-    const key = line.toLowerCase();
-    if (line === '' || struck.has(key) || seen.has(key)) return;
-    seen.add(key);
-    out.push(line);
+  /** A list that takes each usable command once: text, not struck off. */
+  const list = () => {
+    const lines: string[] = [];
+    const seen = new Set<string>();
+    const add = (command: unknown): void => {
+      if (typeof command !== 'string') return;
+      const line = command.trim();
+      const key = line.toLowerCase();
+      if (line === '' || struck.has(key) || seen.has(key)) return;
+      seen.add(key);
+      lines.push(line);
+    };
+    return { lines, add };
   };
-  // what the logs show the game answered comes before what the nouns suggest
-  for (const w of Array.isArray(hints.worked) ? hints.worked : []) if (isRecord(w)) add(w.command);
-  for (const c of Array.isArray(hints.candidates) ? hints.candidates : []) if (isRecord(c) && Array.isArray(c.commands)) for (const command of c.commands) add(command);
+  const out = list();
+  const nouns = list();
+  const candidates = (Array.isArray(hints.candidates) ? hints.candidates : []).flatMap((c) => (isRecord(c) && Array.isArray(c.commands) ? c.commands : []));
+  // what the logs show the game answered comes before what the nouns suggest: first what they prove about a thing here (the findings, which can
+  // name things the room text does not), then the candidates that have worked. The site's grader mirrors this (RoomHintGrader.InstantList).
+  for (const f of Array.isArray(hints.findings) ? hints.findings : []) if (isRecord(f) && Array.isArray(f.worked)) for (const command of f.worked) out.add(command);
+  for (const w of Array.isArray(hints.worked) ? hints.worked : []) if (isRecord(w)) out.add(w.command);
+  const evidence = out.lines.length; // everything so far is what the logs show; what the candidates add is a guess
+  for (const command of candidates) {
+    out.add(command);
+    nouns.add(command);
+  }
   const notes: string[] = [];
   if (hints.unlistedObjectSeen === true) notes.push('an unlisted object is here (a blank-indent line)');
   if (struck.size > 0) notes.push(`${struck.size} command${struck.size === 1 ? '' : 's'} struck off: the logs show the game rejecting them`);
-  return { commands: out.slice(0, MAX_TIER_COMMANDS), notes };
+  const commands = out.lines.slice(0, MAX_TIER_COMMANDS);
+  return { commands, notes, proven: commands.slice(0, evidence), guesses: nouns.lines.slice(0, MAX_TIER_COMMANDS) };
 }
 
 function exitLetters(room: HintRoom): string[] {

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DispatchEvent, ListenEvent } from '../features/event-emitter/event-dispatcher';
 import { dslToAnsi } from '../features/chat/dsl-to-ansi';
+import { isHiddenInputOpen } from '../features/hiddenInput/hiddenInputState';
 
 export interface UseGameConnectionResult {
   isConnected: boolean;
@@ -153,7 +154,8 @@ export function useGameConnection(): UseGameConnectionResult {
       // The single physical send point, for every source (typed, aliased, or
       // programmatic via shatteredarchive:send-command) — the one place a
       // "command was sent" signal can fire exactly once per real send.
-      DispatchEvent('shatteredarchive:command-sent', { text: data });
+      // Nothing that listens may see a line sent while the game's password prompt is open (the logger, a script, a counter).
+      DispatchEvent('shatteredarchive:command-sent', { text: isHiddenInputOpen() ? '' : data });
     } catch {
       // ignore
     }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Suggestion } from '@shatteredarchive/copilot-core';
+import { connectionAgreement, type Suggestion } from '@shatteredarchive/copilot-core';
 import type { CopilotApi } from './api';
 
 export interface SuggestionsView {
@@ -23,8 +23,9 @@ export function orderSuggestions(list: readonly Suggestion[]): Suggestion[] {
 /**
  * Polls the suggestions and the open-ticket count while mounted. A poll is scheduled only after the previous one answered, each is
  * aborted on unmount, and none starts after it. An offline server keeps the last list and marks it stale; it is never an error.
+ * `sending` is the world of this browser's own connection, read at each poll: a suggestion made for the other game is never listed (A78).
  */
-export function useSuggestions(api: CopilotApi, intervalMs = 3000): SuggestionsView {
+export function useSuggestions(api: CopilotApi, intervalMs = 3000, sending?: () => unknown): SuggestionsView {
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [stale, setStale] = useState(false);
   const [openTickets, setOpenTickets] = useState<number | null>(null);
@@ -41,7 +42,8 @@ export function useSuggestions(api: CopilotApi, intervalMs = 3000): SuggestionsV
       if (list.ok) {
         const live = new Set(list.value.map((s) => s.id));
         for (const id of dismissed.current) if (!live.has(id)) dismissed.current.delete(id); // the server has retired it
-        setSuggestions(orderSuggestions(list.value.filter((s) => !dismissed.current.has(s.id))));
+        const here = sending?.();
+        setSuggestions(orderSuggestions(list.value.filter((s) => !dismissed.current.has(s.id) && connectionAgreement(s.world, here) !== 'mismatch')));
         setStale(false);
       } else {
         setStale(true);
@@ -55,7 +57,7 @@ export function useSuggestions(api: CopilotApi, intervalMs = 3000): SuggestionsV
       controller.abort();
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [api, intervalMs]);
+  }, [api, intervalMs, sending]);
 
   const dismiss = useCallback((id: string): void => {
     dismissed.current.add(id);

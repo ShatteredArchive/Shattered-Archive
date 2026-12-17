@@ -5,16 +5,21 @@
 // omits `count` (it answers `{}` for 0) is shown as 0 rather than "undefined".
 import { act, renderHook } from '@testing-library/react';
 import { useAccountModal } from './useAccountModal';
+import { listCustomThemes, resetCustomThemeStoreForTests, upsertCustomTheme } from '../features/hudLayout/customThemeStore';
+import { CUSTOM_THEME_MAX_COUNT, makeCustomThemeId, type CustomTheme } from '../features/hudLayout/customThemeTypes';
+import { getPalette } from '../features/hudLayout/themePalettes';
 
 const mockCloud = {
   loadScripts: jest.fn(),
   loadPluginConfigs: jest.fn(),
   loadGlobalScripts: jest.fn(),
   loadAutolevelUserData: jest.fn(),
+  loadCustomThemes: jest.fn(),
   saveScripts: jest.fn(),
   savePluginConfigs: jest.fn(),
   saveGlobalScripts: jest.fn(),
   saveAutolevelUserData: jest.fn(),
+  saveCustomThemes: jest.fn(),
 };
 const mockLibrary = { saveLibraryToCloud: jest.fn(), loadLibraryFromCloud: jest.fn() };
 const mockWritePlugins = jest.fn();
@@ -28,6 +33,8 @@ jest.mock('../features/auth/cloudSync', () => ({
   loadPluginConfigs: (...a: unknown[]) => mockCloud.loadPluginConfigs(...a),
   loadGlobalScripts: (...a: unknown[]) => mockCloud.loadGlobalScripts(...a),
   loadAutolevelUserData: (...a: unknown[]) => mockCloud.loadAutolevelUserData(...a),
+  loadCustomThemes: (...a: unknown[]) => mockCloud.loadCustomThemes(...a),
+  saveCustomThemes: (...a: unknown[]) => mockCloud.saveCustomThemes(...a),
   saveScripts: (...a: unknown[]) => mockCloud.saveScripts(...a),
   savePluginConfigs: (...a: unknown[]) => mockCloud.savePluginConfigs(...a),
   saveGlobalScripts: (...a: unknown[]) => mockCloud.saveGlobalScripts(...a),
@@ -77,11 +84,12 @@ const EMPTY = { javascript: '', lua: '', python: '', typescript: '' };
 const SCRIPT = (id: string) => ({ id, kind: 'alias', name: id, alias: id, enabled: true, language: 'javascript', source: '' });
 const SCRIPTS_KEY = 'shatteredArchive.userScripts.dsl-mud';
 
-function setCloud(over: { scripts?: unknown; plugins?: unknown; globals?: unknown; autolevel?: unknown } = {}) {
+function setCloud(over: { scripts?: unknown; plugins?: unknown; globals?: unknown; autolevel?: unknown; themes?: unknown } = {}) {
   mockCloud.loadScripts.mockResolvedValue(over.scripts ?? ok([]));
   mockCloud.loadPluginConfigs.mockResolvedValue(over.plugins ?? ok([]));
   mockCloud.loadGlobalScripts.mockResolvedValue(over.globals ?? ok([]));
   mockCloud.loadAutolevelUserData.mockResolvedValue(over.autolevel ?? ok([]));
+  mockCloud.loadCustomThemes.mockResolvedValue(over.themes ?? ok([]));
 }
 
 function mount() {
@@ -106,6 +114,8 @@ beforeEach(() => {
   mockCloud.savePluginConfigs.mockResolvedValue(ok({}));
   mockCloud.saveGlobalScripts.mockResolvedValue(ok({}));
   mockCloud.saveAutolevelUserData.mockResolvedValue(ok({}));
+  mockCloud.saveCustomThemes.mockResolvedValue(ok({}));
+  resetCustomThemeStoreForTests();
   setCloud();
   confirmSpy = jest.spyOn(window, 'confirm').mockReturnValue(true);
   timeoutSpy = jest.spyOn(window, 'setTimeout').mockImplementation((() => 0) as never);
@@ -663,5 +673,217 @@ describe('handleLogout', () => {
     expect(mockClearToken).toHaveBeenCalledTimes(1);
     expect(result.current.isLoggedIn).toBe(false);
     expect(result.current.status).toEqual({ kind: 'ok', text: 'Logged out.' });
+  });
+});
+
+// ---- custom colour themes (CLOUDSYNC-01, CLOUDSYNC-02, E21, E22) ----
+
+const theme = (name: string, updatedAt: number, id: string = makeCustomThemeId()): CustomTheme => ({
+  id: id as CustomTheme['id'],
+  name,
+  updatedAt,
+  palette: { ...JSON.parse(JSON.stringify(getPalette('sky-high'))), label: name },
+});
+const keep = (t: CustomTheme) => upsertCustomTheme(t, { keepUpdatedAt: true });
+
+describe('handleSaveToCloud — custom themes', () => {
+  it('merges the cloud copy into this device BEFORE uploading, and uploads the union (a device that never loaded cannot wipe the cloud)', async () => {
+    const mine = theme('Mine', 5);
+    const theirs = theme('Theirs', 6);
+    keep(mine);
+    setCloud({ themes: ok([JSON.parse(JSON.stringify(theirs))]) });
+    const { result } = mount();
+
+    await act(() => result.current.handleSaveToCloud());
+
+    expect(mockCloud.saveCustomThemes).toHaveBeenCalledTimes(1);
+    const uploaded = mockCloud.saveCustomThemes.mock.calls[0][0] as CustomTheme[];
+    expect(uploaded.map((t) => t.name).sort()).toEqual(['Mine', 'Theirs']);
+    expect(listCustomThemes().map((t) => t.name).sort()).toEqual(['Mine', 'Theirs']);
+    expect(result.current.status?.kind).toBe('ok');
+  });
+
+  it('uploads the newer copy when both sides have the same theme, and says how many themes were saved', async () => {
+    const id = makeCustomThemeId();
+    keep(theme('Old name', 5, id));
+    setCloud({ themes: ok([theme('New name', 9, id)]) });
+    mockCloud.saveCustomThemes.mockResolvedValue(ok({ count: 1 }));
+    const { result } = mount();
+
+    await act(() => result.current.handleSaveToCloud());
+
+    expect((mockCloud.saveCustomThemes.mock.calls[0][0] as CustomTheme[]).map((t) => t.name)).toEqual(['New name']);
+    expect(result.current.status?.text).toContain('1 custom theme(s), and 0 auto-leveling record(s) to the cloud.');
+  });
+
+  it('does not mention themes when there are none', async () => {
+    const { result } = mount();
+    await act(() => result.current.handleSaveToCloud());
+    expect(result.current.status?.text).not.toContain('custom theme');
+  });
+
+  it('stops, uploading NOTHING, when the cloud holds a theme this version cannot read (saving would erase it)', async () => {
+    setCloud({ themes: ok([{ id: makeCustomThemeId(), name: 'From the future', palette: { ui: { newToken: 'x' } } }]) });
+    const { result } = mount();
+
+    await act(() => result.current.handleSaveToCloud());
+
+    expect(result.current.status).toEqual({ kind: 'err', text: expect.stringContaining('1 theme(s) in the cloud cannot be read by this version') });
+    expect(mockCloud.saveScripts).not.toHaveBeenCalled();
+    expect(mockCloud.saveCustomThemes).not.toHaveBeenCalled();
+  });
+
+  it('stops, uploading nothing, when the union would be over the limit of 30', async () => {
+    for (let i = 0; i < CUSTOM_THEME_MAX_COUNT; i += 1) keep(theme(`Local ${i}`, 1));
+    setCloud({ themes: ok([theme('One too many', 2)]) });
+    const { result } = mount();
+
+    await act(() => result.current.handleSaveToCloud());
+
+    expect(result.current.status?.text).toContain('do not fit under the limit of 30');
+    expect(mockCloud.saveScripts).not.toHaveBeenCalled();
+    expect(mockCloud.saveCustomThemes).not.toHaveBeenCalled();
+    expect(listCustomThemes()).toHaveLength(CUSTOM_THEME_MAX_COUNT);
+  });
+
+  it('leaves the themes out, and says so, when this browser will not let the client read its saved themes (never uploads an empty list over the cloud copy)', async () => {
+    setCloud({ themes: ok([theme('In the cloud', 2)]) });
+    const getItem = jest.spyOn(Storage.prototype, 'getItem').mockImplementation((key: string) => {
+      if (key === 'shatteredArchive.customThemes.v1') throw new Error('blocked');
+      return null;
+    });
+    const { result } = mount();
+
+    await act(() => result.current.handleSaveToCloud());
+    getItem.mockRestore();
+
+    expect(mockCloud.saveCustomThemes).not.toHaveBeenCalled();
+    expect(mockCloud.saveScripts).toHaveBeenCalled();
+    expect(result.current.status?.text).toContain('Custom themes were left out');
+  });
+
+  it('stops when a cloud theme cannot be stored on this device', async () => {
+    setCloud({ themes: ok([theme('In the cloud', 2)]) });
+    const setItem = jest.spyOn(Storage.prototype, 'setItem').mockImplementation((key: string) => {
+      if (key === 'shatteredArchive.customThemes.v1') throw new Error('full');
+    });
+    const { result } = mount();
+
+    await act(() => result.current.handleSaveToCloud());
+    setItem.mockRestore();
+
+    expect(result.current.status?.text).toContain('could not be stored on this device');
+    expect(mockCloud.saveScripts).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['look-ahead error', { themes: { kind: 'error', message: 'offline' } }, 'Save stopped: could not check what is already in the cloud (offline).'],
+  ])('stops when the %s of the themes fails', async (_name, cloud, text) => {
+    setCloud(cloud);
+    const { result } = mount();
+    await act(() => result.current.handleSaveToCloud());
+    expect(result.current.status).toEqual({ kind: 'err', text });
+    expect(mockCloud.saveScripts).not.toHaveBeenCalled();
+  });
+
+  it('logs out when the themes look-ahead finds an expired session, and when the themes upload does', async () => {
+    setCloud({ themes: { kind: 'unauthenticated' } });
+    const first = mount();
+    await act(() => first.result.current.handleSaveToCloud());
+    expect(first.result.current.status?.text).toContain('session expired');
+    expect(mockCloud.saveScripts).not.toHaveBeenCalled();
+    first.unmount();
+
+    setCloud();
+    mockCloud.saveCustomThemes.mockResolvedValue({ kind: 'unauthenticated' });
+    const second = mount();
+    await act(() => second.result.current.handleSaveToCloud());
+    expect(second.result.current.status?.text).toContain('session expired');
+  });
+
+  it('reports a refused themes upload by name', async () => {
+    mockCloud.saveCustomThemes.mockResolvedValue({ kind: 'error', message: "item[0]: 'palette.ui.bg' must be a #rrggbb colour" });
+    const { result } = mount();
+    await act(() => result.current.handleSaveToCloud());
+    expect(result.current.status).toEqual({ kind: 'err', text: "Save failed (custom themes): item[0]: 'palette.ui.bg' must be a #rrggbb colour" });
+  });
+});
+
+describe('handleLoadFromCloud — custom themes', () => {
+  it('adds a theme the device lacks and updates one the cloud has a newer copy of, never deleting a local theme', async () => {
+    const id = makeCustomThemeId();
+    keep(theme('Old', 5, id));
+    keep(theme('Only here', 5));
+    setCloud({ themes: ok([theme('New', 9, id), theme('Only in the cloud', 3)]) });
+    const { result } = mount();
+
+    await act(() => result.current.handleLoadFromCloud());
+
+    expect(listCustomThemes().map((t) => t.name).sort()).toEqual(['New', 'Only here', 'Only in the cloud']);
+    expect(result.current.status?.kind).toBe('ok');
+    expect(result.current.status?.text).toContain('Custom themes: 1 added, 1 updated.');
+    // themes apply live: nothing to reload for them
+    expect(timeoutSpy).not.toHaveBeenCalled();
+  });
+
+  it('says nothing about themes when the cloud has none, and keeps the local ones', async () => {
+    keep(theme('Mine', 5));
+    const { result } = mount();
+    await act(() => result.current.handleLoadFromCloud());
+    expect(result.current.status?.text).not.toContain('Custom themes');
+    expect(listCustomThemes()).toHaveLength(1);
+  });
+
+  it('does not touch themes when the user cancels the confirmation', async () => {
+    mockLoadLocalScripts.mockReturnValue([SCRIPT('a')]);
+    setCloud({ scripts: ok([SCRIPT('x')]), themes: ok([theme('In the cloud', 2)]) });
+    confirmSpy.mockReturnValue(false);
+    const { result } = mount();
+    await act(() => result.current.handleLoadFromCloud());
+    expect(listCustomThemes()).toHaveLength(0);
+  });
+
+  it('reports what did not fit, what could not be read and what could not be stored', async () => {
+    for (let i = 0; i < CUSTOM_THEME_MAX_COUNT; i += 1) keep(theme(`Local ${i}`, 1));
+    setCloud({ themes: ok([theme('No room', 2), { id: 'x' }]) });
+    const { result } = mount();
+    await act(() => result.current.handleLoadFromCloud());
+    expect(result.current.status?.text).toContain('1 theme(s) from the cloud did not fit under the limit of 30 and were left there.');
+    expect(result.current.status?.text).toContain('1 theme(s) in the cloud cannot be read by this version of the client.');
+  });
+
+  it('says so when this browser will not let the client read its themes, and when it cannot store one', async () => {
+    setCloud({ themes: ok([theme('In the cloud', 2)]) });
+    const getItem = jest.spyOn(Storage.prototype, 'getItem').mockImplementation((key: string) => {
+      if (key === 'shatteredArchive.customThemes.v1') throw new Error('blocked');
+      return null;
+    });
+    const first = mount();
+    await act(() => first.result.current.handleLoadFromCloud());
+    getItem.mockRestore();
+    expect(first.result.current.status?.text).toContain('Custom themes were not loaded');
+    first.unmount();
+
+    resetCustomThemeStoreForTests();
+    const setItem = jest.spyOn(Storage.prototype, 'setItem').mockImplementation((key: string) => {
+      if (key === 'shatteredArchive.customThemes.v1') throw new Error('full');
+    });
+    const second = mount();
+    await act(() => second.result.current.handleLoadFromCloud());
+    setItem.mockRestore();
+    expect(second.result.current.status?.text).toContain('1 theme(s) could not be stored on this device (write-failed).');
+  });
+
+  it('stops with the failing collection named when the themes cannot be fetched, and logs out when the session expired', async () => {
+    setCloud({ themes: { kind: 'error', message: 'boom' } });
+    const first = mount();
+    await act(() => first.result.current.handleLoadFromCloud());
+    expect(first.result.current.status).toEqual({ kind: 'err', text: 'Load failed (custom themes): boom' });
+    first.unmount();
+
+    setCloud({ themes: { kind: 'unauthenticated' } });
+    const second = mount();
+    await act(() => second.result.current.handleLoadFromCloud());
+    expect(second.result.current.status?.text).toContain('session expired');
   });
 });

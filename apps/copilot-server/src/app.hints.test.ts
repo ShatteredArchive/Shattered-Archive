@@ -7,17 +7,20 @@ import { makeRule } from './hints/rules';
 import { MemoryFs } from './testing/memoryFs';
 
 const ORIGIN = 'https://game-client.shatteredarchive.dev';
-let server: Server | undefined;
-afterEach(() => new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve())));
+const servers: Server[] = [];
+afterEach(async () => {
+  await Promise.all(servers.splice(0).map((s) => new Promise<void>((resolve) => s.close(() => resolve()))));
+});
 
-async function start(hints?: HintsApi): Promise<string> {
+async function start(hints?: HintsApi, extra: Partial<AppDeps> = {}): Promise<string> {
   const fs = new MemoryFs();
   const { store: decisions } = await JsonlStore.open<Decision>({ fs, path: '/d.jsonl', validate: validateDecision });
   const { store: tickets } = await JsonlStore.open<EscalationTicket>({ fs, path: '/t.jsonl', validate: validateTicket });
   const { store: lessons } = await JsonlStore.open<Lesson>({ fs, path: '/l.jsonl', validate: validateLesson });
-  const deps: AppDeps = { allowedOrigins: [ORIGIN], stores: { decisions, tickets, lessons }, version: '1', startedAt: 0, log: () => undefined, ...(hints ? { hints } : {}) };
-  server = createApp(deps).listen(0, '127.0.0.1');
-  await new Promise<void>((resolve) => server?.once('listening', resolve));
+  const deps: AppDeps = { allowedOrigins: [ORIGIN], stores: { decisions, tickets, lessons }, version: '1', startedAt: 0, log: () => undefined, ...(hints ? { hints } : {}), ...extra };
+  const server = createApp(deps).listen(0, '127.0.0.1');
+  servers.push(server);
+  await new Promise<void>((resolve) => server.once('listening', resolve));
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
@@ -45,8 +48,13 @@ describe('GET /hints', () => {
     const res = await fetch(`${base}/hints?title=Chamber%20of%20Rest&description=A%20round%20room.&exits=N,S`, { headers: { Origin: ORIGIN } });
     expect(res.status).toBe(200);
     expect(res.headers.get('access-control-allow-origin')).toBe(ORIGIN);
-    expect(await res.json()).toEqual({ tier: 'instant', commands: ['look fountain'], notes: [], tried: ['learned', 'instant'], ms: 3 });
+    expect(await res.json()).toEqual({ tier: 'instant', commands: ['look fountain'], notes: [], tried: ['learned', 'instant'], ms: 3, world: 'unknown' });
     expect(asked).toEqual([{ title: 'Chamber of Rest', exits: ['N', 'S'], description: 'A round room.' }]);
+  });
+
+  it('names the game the answer is for (A78)', async () => {
+    const base = await start(fakeHints().api, { connectionWorld: () => 'sandbox' });
+    expect(((await (await fetch(`${base}/hints?title=Hall`)).json()) as { world: string }).world).toBe('sandbox');
   });
 
   it('works with only a title', async () => {
@@ -106,5 +114,29 @@ describe('the rules the owner or Claude teach', () => {
     const base = await start(fakeHints().api);
     const res = await fetch(`${base}/hints/rules`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' }, body: JSON.stringify({ title: 'Hall', commands: ['look'], source: 'owner' }) });
     expect(res.status).toBe(403);
+  });
+});
+
+describe('hints and the two worlds (Phase 82)', () => {
+  const answering = (): HintsApi => ({
+    ...fakeHints().api,
+    engine: { hint: async () => ({ tier: 'instant', commands: ['enter orb', 'open n', 'look statue'], proven: ['enter orb'], guesses: ['open n', 'look statue'], notes: [], tried: ['instant'], ms: 1 }) },
+  });
+  const commands = async (base: string) => ((await (await fetch(`${base}/hints?title=Hall&exits=N`)).json()) as { commands: string[] }).commands;
+
+  it('gives the DSL evidence on the Simulacrum only for a mirrored room', async () => {
+    const asked: string[] = [];
+    const mirrored = async (title: string) => (asked.push(title), true);
+    expect(await commands(await start(answering(), { connectionWorld: () => 'sandbox', mirrored }))).toEqual(['enter orb', 'look statue']);
+    expect(asked).toEqual(['Hall']);
+    expect(await commands(await start(answering(), { connectionWorld: () => 'sandbox' }))).toEqual(['look statue']);
+    expect(await commands(await start(answering(), { connectionWorld: () => 'dsl', mirrored }))).toEqual(['enter orb', 'open n', 'look statue']);
+  });
+
+  it.each([['sandbox' as const], ['dsl' as const], [undefined]])('stamps a taught rule with the world of the connection (%s), never with one from the body', async (world) => {
+    const { api, rules } = fakeHints();
+    const base = await start(api, { connectionWorld: () => world });
+    expect((await post(`${base}/hints/rules`, { title: 'Hall', commands: ['look'], source: 'owner', world: 'dsl-made-up' })).status).toBe(201);
+    expect(rules[0].world).toBe(world);
   });
 });

@@ -2,16 +2,16 @@
 $bg: #2a1212;
 $border: #c94a4a;
 $text: #ffd9d9;
-$button-bg: #1a1a1a;
-$button-bg-hover: #2e2e2e;
-$button-bg-active: #101010;
-$button-border: #777;
-$button-text: #f0f0f0;
-$accent: #8bc34a;
+$button-bg: var(--sa-ui-surface1, #1a1a1a);
+$button-bg-hover: var(--sa-ui-surface3, #2e2e2e);
+$button-bg-active: var(--sa-ui-bg, #101010);
+$button-border: var(--sa-ui-borderStrong, #777);
+$button-text: var(--sa-ui-text, #f0f0f0);
+$accent: var(--sa-ui-accent, #8bc34a);
 
 /* Its own row in the command input bar (CommandInput.module.scss wraps for it). In flow, never over the terminal. */
 .bar {
-  color-scheme: dark;
+  color-scheme: var(--sa-ui-scheme, dark);
   flex-basis: 100%;
   display: flex;
   flex-wrap: wrap;

@@ -1,4 +1,4 @@
-import { formatCodename, isStale, type EscalationTicket, type JsonlStore, type Lesson } from '@shatteredarchive/copilot-core';
+import { formatCodename, isStale, nextNeedStep, type EscalationTicket, type JsonlStore, type Lesson, type NeedsTracker } from '@shatteredarchive/copilot-core';
 import type { CharacterService } from '../characters/service.js';
 import type { HintEngine } from '../hints/engine.js';
 import type { CopilotServerConfig } from '../config.js';
@@ -11,12 +11,17 @@ import { createFightGate } from '../fight/gate.js';
 import { httpMonsterLookup } from '../fight/monsterLookup.js';
 import type { FightWatch } from '../fight/watch.js';
 import type { World } from '../world/worlds.js';
+import { needsWorld } from '../needs/world.js';
+import { whyNeedsForbid } from '../needs/check.js';
+import { whyItCannotWork } from './check.js';
 import { createHintFacts } from './hintFacts.js';
+import { createSimulacrumIndex, isMirroredRoom, simulacrumLookup, simulacrumMonsterLookup } from './simulacrumLookup.js';
 import { httpLookup } from './lookup.js';
 import { createProducer } from './producer.js';
+import { Rejections } from './rejections.js';
 import { routeSituation, type Lookup } from './router.js';
 import { SuggestionService } from './service.js';
-import { inferMode, recentLines, situationKeyFor, type Situation } from './situation.js';
+import { inferMode, recentLines, sentCommands, situationKeyFor, type Situation } from './situation.js';
 import { readSpheres } from './spheres.js';
 
 export interface SuggestionParts {
@@ -26,6 +31,8 @@ export interface SuggestionParts {
   trainerCorrections?: CorrectionHandler;
   /** The model behind the producer (the server warms it at start and at every switch-on). */
   model: ModelClient;
+  /** Whether a Simulacrum room is one mirrored from the DSL (hints/scope.ts). */
+  mirrored: (title: string, signal?: AbortSignal) => Promise<boolean>;
 }
 
 export interface SuggestionWiring {
@@ -52,11 +59,14 @@ export interface SuggestionWiring {
    * keeps each lesson to its own world), and its corrections are handled apart from the owner's.
    */
   trainer?: { lessons: JsonlStore<Lesson>; tickets: JsonlStore<EscalationTicket> };
+  /** Hunger and thirst as the feed reported them. With it and a Builder, the Simulacrum gets its food and water steps from the code. */
+  needs?: NeedsTracker;
   /** The hint tiers (learned, instant, local, escalate), asked for every situation so the hint command is used regularly. Absent: no hints in the prompt. */
   hints?: HintEngine;
 }
 
 const RECENT_LINES = 12;
+const SENT_COMMANDS = 5;
 
 /** The model for the configured backend, or undefined for `none`. The Ollama client refuses anything that is not local. */
 export function createModel(config: CopilotServerConfig): ModelClient | undefined {
@@ -83,11 +93,31 @@ export async function createSuggestionParts(wiring: SuggestionWiring): Promise<S
   if (model === undefined) return undefined;
 
   const spheres = await readSpheres(config.spheresPath);
-  const lookup: Lookup = config.archiveUrl === undefined ? async () => [] : httpLookup({ baseUrl: config.archiveUrl });
+  const archiveLookup: Lookup = config.archiveUrl === undefined ? async () => [] : httpLookup({ baseUrl: config.archiveUrl });
+  const archiveMonsters = config.archiveUrl === undefined ? undefined : httpMonsterLookup({ baseUrl: config.archiveUrl });
+  // the Simulacrum is answered from the Builder's data (G4) and never from the DSL archive: without a Builder it has no lookups at all
+  const simulacrum = config.builder === undefined ? undefined : createSimulacrumIndex({ baseUrl: config.builder.url, token: config.builder.token, withhold: config.builder.withhold });
+  const world = (): World | undefined => wiring.fight?.world();
+  const lookup = simulacrumLookup(simulacrum, world, archiveLookup);
+  const mirrored = (title: string, signal?: AbortSignal) => isMirroredRoom(simulacrum, title, signal);
+  const monsterLookup = simulacrumMonsterLookup(simulacrum, world, archiveMonsters);
+  const rejections = new Rejections(now);
+  // only the Simulacrum: the shops, fountains and exits come from its Builder, and a fight comes first
+  const need = async (situation: Situation, signal?: AbortSignal) => {
+    const room = situation.game.room;
+    if (wiring.needs === undefined || simulacrum === undefined || world() !== 'sandbox' || room === undefined || situation.game.inFight) return undefined;
+    const state = wiring.needs.state;
+    if (!state.hungry && !state.thirsty) return undefined;
+    return nextNeedStep(state, needsWorld(await simulacrum.get(signal), room.name, room.exits));
+  };
   const producer = createProducer({
     model,
+    need,
+    rejected: (situationKey) => rejections.recent(situationKey),
+    check: (situation, command, route) =>
+      whyItCannotWork(situation, command, route, wiring.fight?.world()) ?? (wiring.needs === undefined ? undefined : whyNeedsForbid(wiring.needs.state, command)),
     route: (situation, options) =>
-      routeSituation(situation, { spheres, lookup, lessons: () => [...lessons.query(), ...(wiring.trainer?.lessons.query() ?? [])], world: wiring.fight?.world, ...(wiring.hints === undefined ? {} : { hints: createHintFacts(wiring.hints) }) }, options),
+      routeSituation(situation, { spheres, lookup, lessons: () => [...lessons.query(), ...(wiring.trainer?.lessons.query() ?? [])], world: wiring.fight?.world, ...(wiring.hints === undefined ? {} : { hints: createHintFacts(wiring.hints, wiring.fight?.world, mirrored) }) }, options),
     // movement takes its confidence from the walked map; with no map (or no evidence for this exit) every movement asks
     mapEvidence: (situation, command) => wiring.mapEvidence?.(situation.game.room?.name, command) ?? null,
     misrouteHint: spheres.misrouteHint,
@@ -97,7 +127,7 @@ export async function createSuggestionParts(wiring: SuggestionWiring): Promise<S
         : createFightGate({
             watch: wiring.fight.watch,
             world: wiring.fight.world,
-            monsterLookup: config.archiveUrl === undefined ? undefined : httpMonsterLookup({ baseUrl: config.archiveUrl }),
+            monsterLookup,
             now,
           }),
     now,
@@ -114,13 +144,14 @@ export async function createSuggestionParts(wiring: SuggestionWiring): Promise<S
       mode,
       game,
       lines: recentLines(pipeline.recent(), RECENT_LINES, (text) => characters.redact(text)),
+      sent: sentCommands(pipeline.recent(), SENT_COMMANDS, (text) => characters.redact(text)),
       now: now(),
       situationKey: situationKeyFor(mode, game),
       ...(fight?.active ? { fight } : {}),
     };
   };
 
-  const service = new SuggestionService({ producer, situation, tickets, now });
+  const service = new SuggestionService({ producer, situation, tickets, now, rejections });
   const corrections = createCorrectionHandler({
     model,
     lessons,
@@ -141,5 +172,5 @@ export async function createSuggestionParts(wiring: SuggestionWiring): Promise<S
           now,
           trainer: true,
         });
-  return { service, corrections, trainerCorrections, model };
+  return { service, corrections, trainerCorrections, model, mirrored };
 }

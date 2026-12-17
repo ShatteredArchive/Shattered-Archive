@@ -24,6 +24,7 @@
 import type { Coords, Direction, Link } from './schema.js';
 import type { MapSlice, SliceRoom } from './hierarchy.js';
 import { canonicalSector, TERRAIN, terrainFill } from './terrainPalette.js';
+import { isMaybeRoom, MAYBE_NOTE, MAYBE_STRIPE, maybePattern, maybePatternId } from './maybe.js';
 
 export interface RenderView {
   /** Always 'grid': a room is an octagon (the game has eight compass directions, N NE E SE S SW W NW, plus up and down). The hexagon layout was removed on 2026-11-14. */
@@ -66,9 +67,12 @@ export interface RenderView {
   /**
    * What lies past exits that leave the area, by the id of the room an exit lands in. For each such exit of the drawn floor (not up or down) a
    * faded tile is drawn one cell out (`data-beyond`, a click goes there like the arrow), with the room's name, its area's name written apart
-   * and its continent's when given; up to two rooms further on follow it. A cell already taken is left alone: the arrow is then all there is.
+   * and its continent's when given; up to `beyondDepth` rooms further on follow it, each named under its tile. A cell already taken is left
+   * alone: the arrow is then all there is.
    */
   beyond?: readonly BeyondRoom[];
+  /** How many rooms are drawn past the first one beyond the area: 0 to 6, default 2. */
+  beyondDepth?: number;
 }
 
 /** A room past the edge of the area shown. */
@@ -78,8 +82,10 @@ export interface BeyondRoom {
   areaName: string;
   /** Give it only when the room is on another continent than the area shown. */
   continentName?: string;
-  /** The rooms reached from there, in order, each by the exit that leads on from the one before. At most two are drawn. */
-  next?: readonly { dir: Direction; title: string }[];
+  /** The rooms reached from there, in order, each by the exit that leads on from the one before. At most `beyondDepth` are drawn. A `route` one is on the way the player is going: drawn in the route's colour. */
+  next?: readonly { dir: Direction; title: string; route?: boolean }[];
+  /** This room is on the way the player is going: its tile and the line to it are drawn in the route's colour. */
+  route?: boolean;
 }
 
 interface Palette {
@@ -124,8 +130,12 @@ const PALETTES: Readonly<Record<'light' | 'dark', Palette>> = {
   },
 };
 
-/** The most rooms drawn past the first one beyond the area. */
-const MAX_BEYOND_FURTHER = 2;
+/** The colour of the route, for the rooms past the edge that are on it (the viewer draws the route inside the area with the same colour). */
+const ROUTE_COLOR = '#ff9f1c';
+
+/** The rooms drawn past the first one beyond the area when the view does not say, and the most it may ask for. */
+const DEFAULT_BEYOND_FURTHER = 2;
+const MAX_BEYOND_FURTHER = 6;
 
 /** One step on the grid the way an exit points; none for up and down. */
 function step(dir: Direction): { dx: number; dy: number } {
@@ -569,7 +579,11 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
   const palette = PALETTES[view.theme === 'dark' ? 'dark' : 'light'];
   // The rooms past the area's edge, each given a free cell: the first one step out of the exit, the further ones on from it.
   const beyondById = new Map((view.beyond ?? []).map((room) => [room.id, room] as const));
-  const beyond: { link: Link; room: BeyondRoom; cx: number; cy: number; further: { title: string; cx: number; cy: number }[] }[] = [];
+  const furtherWanted =
+    view.beyondDepth !== undefined && Number.isFinite(view.beyondDepth)
+      ? Math.min(MAX_BEYOND_FURTHER, Math.max(0, Math.round(view.beyondDepth)))
+      : DEFAULT_BEYOND_FURTHER;
+  const beyond: { link: Link; room: BeyondRoom; cx: number; cy: number; further: { title: string; cx: number; cy: number; route: boolean }[] }[] = [];
   if (beyondById.size > 0) {
     const taken = new Set(occupied);
     const free = (cx: number, cy: number): boolean => !taken.has(`${Math.round(cx)},${Math.round(cy)}`);
@@ -582,14 +596,15 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
       let cx = from.x + dx;
       let cy = from.y + dy;
       take(cx, cy);
-      const further: { title: string; cx: number; cy: number }[] = [];
-      for (const next of (room.next ?? []).slice(0, MAX_BEYOND_FURTHER)) {
+      const further: { title: string; cx: number; cy: number; route: boolean }[] = [];
+      for (const next of (room.next ?? []).slice(0, furtherWanted)) {
         const on = step(next.dir);
         if ((on.dx === 0 && on.dy === 0) || !free(cx + on.dx, cy + on.dy)) break;
         cx += on.dx;
         cy += on.dy;
         take(cx, cy);
-        further.push({ title: next.title, cx, cy });
+        // the way carries on only from a first room that is itself on the route
+        further.push({ title: next.title, cx, cy, route: room.route === true && next.route === true });
       }
       beyond.push({ link, room, cx: from.x + dx, cy: from.y + dy, further });
     }
@@ -630,6 +645,7 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
   const tiles: string[] = [];
   const texts: string[] = [];
   const sectorsSeen = new Set<string>();
+  let maybeSeen = false;
   const pointsOf = new Map<string, string>(); // each drawn tile's outline, for the ring a trace puts on the room an exit lands in
   const doors: string[] = []; // drawn last, over the names, so a door is never hidden
   const locked: string[] = []; // after the unlocked ones: where an exit and its way back differ, the lock is what shows
@@ -725,13 +741,15 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
     // a room visited without certainty is drawn fainter, the less sure the fainter
     const faint = sureness !== undefined && sureness < 1 ? Math.round((0.3 + 0.7 * Math.max(0, sureness)) * 100) / 100 : null;
     const points = octagon(p.x, p.y, special ? size * special.scale : size);
+    const maybe = isMaybeRoom(room);
+    if (maybe) maybeSeen = true;
     const focus = slice.level === 'room' && room.id === slice.id;
     const context = room.context === true;
     const opacity = faint !== null ? ` opacity="${faint}" data-certainty="${n(Math.max(0, sureness as number))}"` : context ? ' opacity="0.7"' : '';
     // under a see-through tile, one in the surface colour: the lines of its links must not show through it
     if (faint !== null) tiles.push(`<polygon data-under="true" points="${points}" fill="${palette.halo}"/>`);
     tiles.push(
-      `<polygon data-room="${escapeXml(room.id)}"${focus ? ' data-focus="true"' : ''}${context ? ' data-context="true"' : ''} points="${points}"${terrain !== null ? ` data-sector="${canonicalSector(room.sector)}"` : ''}${special ? ` data-kind="${room.kind ?? 'tangled'}"` : ''} fill="${special ? specialFill : fill}" stroke="${focus ? '#1d4ed8' : special ? special.stroke : palette.stroke}" stroke-width="${focus ? 2.5 : 1}"${opacity}><title>${escapeXml(room.title)}</title></polygon>`,
+      `<polygon data-room="${escapeXml(room.id)}"${focus ? ' data-focus="true"' : ''}${context ? ' data-context="true"' : ''} points="${points}"${terrain !== null ? ` data-sector="${canonicalSector(room.sector)}"` : ''}${special ? ` data-kind="${room.kind ?? 'tangled'}"` : ''}${maybe ? ' data-maybe="true"' : ''} fill="${maybe ? `url(#${maybePatternId(palette.tile)})` : special ? specialFill : fill}" stroke="${focus ? '#1d4ed8' : maybe ? MAYBE_STRIPE : special ? special.stroke : palette.stroke}" stroke-width="${focus ? 2.5 : 1}"${maybe ? ' stroke-dasharray="3 2"' : ''}${opacity}><title>${escapeXml(room.title)}${maybe ? MAYBE_NOTE : ''}</title></polygon>`,
     );
     // Staircases, as in a rectangle inside the tile split down the middle: a green ▲ on the left for up, an orange ▼ on the right for down. Hover says which
     // room it goes to, a click goes there.
@@ -752,7 +770,7 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
     const nameLines = labels ? wrapLabel(room.title, LABEL_CHARS, LABEL_LINES) : [];
     nameLines.forEach((line, i) => {
       texts.push(
-        `<text x="${n(p.x)}" y="${n(p.y + size + 13 + nameDrop + i * 12)}" text-anchor="middle" font-size="10" font-family="sans-serif" fill="${palette.label}" stroke="${palette.halo}" stroke-width="3" stroke-linejoin="round" paint-order="stroke" pointer-events="none">${escapeXml(line)}</text>`,
+        `<text data-name-of="${escapeXml(room.id)}" x="${n(p.x)}" y="${n(p.y + size + 13 + nameDrop + i * 12)}" text-anchor="middle" font-size="10" font-family="sans-serif" fill="${palette.label}" stroke="${palette.halo}" stroke-width="3" stroke-linejoin="round" paint-order="stroke" pointer-events="none">${escapeXml(line)}</text>`,
       );
     });
     // The pills of a maze room, in the band under its name (or just under the tile when names are off).
@@ -847,8 +865,10 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
   });
   // The rooms past the area's edge: an inactive tile (a click goes there, as the arrow does) with the room's name, the area's written apart.
   const beyondLayer: string[] = [];
-  const faded = (cx: number, cy: number, scale: number): string =>
-    `<polygon points="${octagon(cx, cy, size * scale)}" fill="${palette.tile}" stroke="${palette.stroke}" stroke-width="1" stroke-dasharray="3 3"/>`;
+  const faded = (cx: number, cy: number, scale: number, route = false): string =>
+    `<polygon points="${octagon(cx, cy, size * scale)}" fill="${palette.tile}" stroke="${route ? ROUTE_COLOR : palette.stroke}" stroke-width="${route ? 2 : 1}" stroke-dasharray="3 3"${route ? ' data-beyond-route="true"' : ''}/>`;
+  const connector = (x1: number, y1: number, x2: number, y2: number, route: boolean): string =>
+    `<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke="${route ? ROUTE_COLOR : palette.candidate}" stroke-width="${route ? 2 : 1}" stroke-dasharray="2 4"/>`;
   const caption = (cx: number, top: number, text: string, fill: string, extra: string, maxLines: number): { svg: string; height: number } => {
     const wrapped = wrapLabel(text, LABEL_CHARS, maxLines);
     return {
@@ -865,18 +885,20 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
     const p = place(cx, cy);
     const from = at.get(link.from) as { x: number; y: number };
     const parts = [
-      `<line x1="${n(from.x)}" y1="${n(from.y)}" x2="${n(p.x)}" y2="${n(p.y)}" stroke="${palette.candidate}" stroke-width="1" stroke-dasharray="2 4"/>`,
+      connector(from.x, from.y, p.x, p.y, room.route === true),
     ];
     let previous = p;
     for (const next of further) {
       const q = place(next.cx, next.cy);
       parts.push(
-        `<line x1="${n(previous.x)}" y1="${n(previous.y)}" x2="${n(q.x)}" y2="${n(q.y)}" stroke="${palette.candidate}" stroke-width="1" stroke-dasharray="2 4"/>`,
-        `<g opacity="0.6">${faded(q.x, q.y, 0.6)}<title>${escapeXml(next.title)}</title></g>`,
+        connector(previous.x, previous.y, q.x, q.y, next.route),
+        `<g opacity="0.6">${faded(q.x, q.y, 0.6, next.route)}<title>${escapeXml(next.title)}</title></g>`,
       );
+      // its name sits under its tile, outside the fainter group, so it stays as readable as the first room's
+      if (labels && next.title !== '') parts.push(caption(q.x, q.y + size * 0.6 + 11, next.title, palette.label, ' data-beyond-further="true"', 2).svg);
       previous = q;
     }
-    parts.push(faded(p.x, p.y, 1));
+    parts.push(faded(p.x, p.y, 1, room.route === true));
     if (labels) {
       let top = p.y + size + 11;
       const name = caption(p.x, top, room.title, palette.label, '', 2);
@@ -933,5 +955,5 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
   const ghostAttr = ghostsSkipped ? ' data-ghosts="skipped"' : ghostCount > 0 ? ` data-ghosts="${ghostCount}"` : '';
   const sectorsAttr = sectorsSeen.size > 0 ? ` data-sectors="${TERRAIN.filter((t) => sectorsSeen.has(t.sector)).map((t) => t.sector).join(',')}"` : '';
   const title = escapeXml(slice.title);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" width="${n(width)}" height="${n(height)}" role="img" aria-label="${title}" data-layout="${escapeXml(view.layout)}" data-level="${escapeXml(slice.level)}" data-floor="${n(z)}"${view.trace !== undefined ? ` data-trace="${escapeXml(view.trace)}"` : ''}${boundsAttr}${ghostAttr}${tangles > 0 ? ` data-tangles="${tangles}"` : ''}${sectorsAttr}><title>${title}</title>${ghostLayers.join('')}${beyondLayer.length > 0 ? `<g data-layer="beyond">${beyondLayer.join('')}</g>` : ''}<g data-layer="links">${lines.join('')}</g><g data-layer="tiles">${tiles.join('')}</g>${traceLayer.length > 0 ? `<g data-layer="trace">${traceLayer.join('')}</g>` : ''}<g data-layer="labels">${texts.join('')}${doors.join('')}${locked.join('')}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" width="${n(width)}" height="${n(height)}" role="img" aria-label="${title}" data-layout="${escapeXml(view.layout)}" data-level="${escapeXml(slice.level)}" data-floor="${n(z)}"${view.trace !== undefined ? ` data-trace="${escapeXml(view.trace)}"` : ''}${boundsAttr}${ghostAttr}${tangles > 0 ? ` data-tangles="${tangles}"` : ''}${sectorsAttr}><title>${title}</title>${maybeSeen ? maybePattern(palette.tile) : ''}${ghostLayers.join('')}${beyondLayer.length > 0 ? `<g data-layer="beyond">${beyondLayer.join('')}</g>` : ''}<g data-layer="links">${lines.join('')}</g><g data-layer="tiles">${tiles.join('')}</g>${traceLayer.length > 0 ? `<g data-layer="trace">${traceLayer.join('')}</g>` : ''}<g data-layer="labels">${texts.join('')}${doors.join('')}${locked.join('')}</g></svg>`;
 }

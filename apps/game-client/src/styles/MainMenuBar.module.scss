@@ -13,8 +13,8 @@
 
   padding: 0 10px;
   border-radius: 4px;
-  background: #181818;
-  border: 1px solid #333;
+  background: var(--sa-ui-surface1, #181818);
+  border: 1px solid var(--sa-ui-border, #333);
   font-size: 0.8rem;
   user-select: none;
 
@@ -53,7 +53,7 @@
   font-size: 0.75rem;
 
   &:hover {
-    background: #1f1f1f;
+    background: var(--sa-ui-surface2, #1f1f1f);
   }
 }
 
@@ -79,8 +79,8 @@
   left: 0;
   min-width: 160px;
 
-  background: #141414;
-  border: 1px solid #232323;
+  background: var(--sa-ui-bg, #141414);
+  border: 1px solid var(--sa-ui-borderSubtle, #232323);
   border-radius: 3px;
   z-index: 2500;
 }
@@ -111,7 +111,7 @@
 
 /* Optional: nicer keyboard focus without changing layout */
 .subMenuLink:focus-visible {
-  outline: 1px solid #444;
+  outline: 1px solid var(--sa-ui-border, #444);
   outline-offset: -1px;
 }
 

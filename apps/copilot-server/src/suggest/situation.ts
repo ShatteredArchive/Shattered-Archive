@@ -1,5 +1,6 @@
 import { stripAnsi, type FightSnapshot, type GameState, type Mode } from '@shatteredarchive/copilot-core';
 import type { RingEvent } from '../tail/pipeline.js';
+import { isGameCommand } from './commands.js';
 
 /** What the producer is asked about: the character, what it is doing, and what the log shows right now. */
 export interface Situation {
@@ -9,6 +10,8 @@ export interface Situation {
   game: GameState;
   /** The last few lines of game text, ANSI removed and names already replaced. */
   lines: string[];
+  /** The last commands typed since logging in, oldest first (see sentCommands). */
+  sent?: string[];
   now: number;
   /** A stable key for this kind of situation: lessons and tickets are grouped by it. */
   situationKey: string;
@@ -31,6 +34,27 @@ export function recentLines(events: readonly RingEvent[], max: number, redact: (
       const text = stripAnsi(event.lines[j]).trim();
       if (text !== '') out.unshift(redact(text).slice(0, MAX_LINE_CHARS));
     }
+  }
+  return out;
+}
+
+/**
+ * The last `max` commands typed since the character logged in, oldest first, names replaced. Only commands the game knows are kept and never
+ * `password`, and nothing typed on a connection with no login seen: what is typed at a login prompt can never reach a model.
+ */
+export function sentCommands(events: readonly RingEvent[], max: number, redact: (text: string) => string): string[] {
+  const out: string[] = [];
+  for (let i = events.length - 1; i >= 0 && out.length < max; i--) {
+    const event = events[i];
+    if (event.type === 'login') break;
+    if (event.type === 'session') {
+      if (event.state === 'connected') return [];
+      break;
+    }
+    if (event.type !== 'command') continue;
+    const typed = stripAnsi(event.command).trim();
+    if (!isGameCommand(typed) || /^pas/i.test(typed)) continue;
+    out.unshift(redact(typed).slice(0, MAX_LINE_CHARS));
   }
   return out;
 }

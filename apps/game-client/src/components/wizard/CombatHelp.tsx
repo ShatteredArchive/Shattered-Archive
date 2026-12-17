@@ -96,6 +96,11 @@ const CombatHelp: React.FC<CombatHelpProps> = ({ onBack }) => (
       often.
     </p>
     <p>
+      <strong>delay</strong> on a buff is how long the game stays busy after you cast it, in seconds. Autopilot waits that long, on top of a
+      short base wait, for the game&apos;s answer before it counts a cast as missed and sends it again, so a slow cast is not cast twice. Leave
+      it empty to use the lag the game measured (shown in the box), or 1 second when nothing is known. A number you type replaces the measured one.
+    </p>
+    <p>
       If the game answers that you already have it (&quot;You are already protected.&quot;), or the tries run out, autopilot says so once and leaves
       it alone until it drops.
     </p>

@@ -37,3 +37,5 @@ Purpose: This file documents the structure, functionality, and developer guideli
 
 /autopilot.md
 Purpose: Developer notes for the autopilot wizard's data layer: where areas/classes/user records live, the seven synced record kinds and the contract with the server validator, the personal override layer for pre-loaded targets (key, only-differences, unmatched rule, text-safety rule), and manual cloud sync. Grows with work item 2026-11-13_editable-autopilot-targets-synced.
+
+themes.md (2026-12-05): end-user page for choosing a theme; the developer notes are docs/themes/.

@@ -1,0 +1,115 @@
+/* apps/game-client/src/styles/PluginRoutesField.module.scss */
+.field {
+  margin-bottom: 12px;
+  padding: 10px;
+  border: 1px solid var(--sa-ui-border, #2f2f2f);
+  border-radius: 6px;
+  background: var(--sa-ui-bg, #101010);
+}
+
+.label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--sa-ui-text, #e6e6e6);
+  margin-bottom: 4px;
+}
+
+.desc {
+  font-size: 0.75rem;
+  color: var(--sa-ui-textMuted, #a0a0a0);
+  margin-bottom: 6px;
+}
+
+.pickers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.input,
+.textarea {
+  width: 100%;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--sa-ui-border, #444);
+  background: var(--sa-ui-bg, #111);
+  color: var(--sa-ui-text, #f0f0f0);
+  font-size: 0.8rem;
+  box-sizing: border-box;
+  outline: none;
+
+  &:focus {
+    border-color: var(--sa-ui-accent, #8bc34a);
+    box-shadow: 0 0 0 1px rgb(var(--sa-ui-accent-rgb, 139 195 74) / 0.5);
+  }
+}
+
+.textarea {
+  font-family: monospace;
+  resize: vertical;
+  min-height: 100px;
+}
+
+.statusRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.badgeEdited,
+.badgeDefault {
+  font-size: 0.7rem;
+  padding: 1px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--sa-ui-border, #444);
+}
+
+.badgeEdited {
+  color: var(--sa-ui-accent, #8bc34a);
+  border-color: var(--sa-ui-accent, #8bc34a);
+}
+
+.badgeDefault {
+  color: var(--sa-ui-textMuted, #a0a0a0);
+}
+
+.count {
+  font-size: 0.72rem;
+  color: var(--sa-ui-textMuted, #a0a0a0);
+  margin-right: auto;
+}
+
+.button {
+  background: var(--sa-ui-surface2, #222);
+  color: var(--sa-ui-text, #ccc);
+  border: 1px solid var(--sa-ui-border, #444);
+  border-radius: 3px;
+  font-size: 0.75rem;
+  padding: 3px 8px;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--sa-ui-surface3, #333);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+.error {
+  margin-top: 4px;
+  font-size: 0.72rem;
+  color: var(--sa-ui-danger, #e57373);
+}
+
+.defaultHint {
+  margin-top: 6px;
+  font-size: 0.72rem;
+  color: var(--sa-ui-textMuted, #a0a0a0);
+  word-break: break-word;
+}

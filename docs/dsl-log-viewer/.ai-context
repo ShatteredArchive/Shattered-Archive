@@ -1,0 +1,7 @@
+Developer and user docs for the DSL log viewer (apps/dsl-log-viewer), a browser-only log reader that moved here from the separate DslLogViewer repository on 2026-12-16 (the docs/{service}/{feature}.md convention in docs/claude/work-item-workflow.md).
+
+app.md is the developer doc: files and flows, defence tracking, the damage-band measurements, the URL-load behaviour, ports, tests, the clean-jsonl script and the deploy and runbook sections. user-guide.md is for players and carries no implementation detail. The record formats for agents are in docs/agent/dsl-log-viewer-log-formats.md (id log-viewer-formats, indexed by docs-hub).
+
+The defence wording in apps/dsl-log-viewer/src/damageParser.ts, the web combat-compression plugin and the phone app copy change together; app.md has the list.
+
+Examples and fixtures use codenames only; no real character names (docs/standards/data-classification.md, PRIVNAME-02 in docs/standards/edge-cases/game-data-privacy.md).

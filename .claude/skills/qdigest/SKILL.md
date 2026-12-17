@@ -68,7 +68,6 @@ Host → container path mapping (bind mounts):
 | `C:/Projects/DSL` | `/workspace/dsl` |
 | `C:/Projects/DslMapper` | `/workspace/dsl-mapper` |
 | `C:/Projects/DslScripts` | `/workspace/dsl-scripts` |
-| `C:/Projects/DslLogViewer` | `/workspace/dsl-log-viewer` |
 | `C:/Projects/shatteredarchive-mobile` | `/workspace/shatteredarchive-mobile` |
 | `C:/Projects/merc-mud` | `/workspace/merc-mud` |
 

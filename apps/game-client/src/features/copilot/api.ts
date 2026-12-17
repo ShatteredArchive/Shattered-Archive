@@ -1,10 +1,12 @@
 import {
+  isConnectionWorld,
   readBucketTable,
   validateDecision,
   validateSuggestion,
   validateTicket,
   type BucketTable,
   type Decision,
+  type ConnectionWorld,
   type EscalationTicket,
   type Suggestion,
 } from '@shatteredarchive/copilot-core';
@@ -29,6 +31,8 @@ export interface ServerState {
   inFight: boolean;
   /** Whether the server is reading the game logs (the Copilot switch); absent from a server older than the switch. */
   learning?: boolean;
+  /** The game the server's log feed is connected to (A78); absent from a server older than the connection labels (then it counts as `unknown`). */
+  world?: ConnectionWorld;
   room: { name: string; sector: string; exits: string[] } | null;
 }
 
@@ -74,9 +78,9 @@ export interface CopilotApi {
   getTraining(signal: AbortSignal): Promise<ApiResult<TrainingStatus>>;
   /** Turn Claude training on or off. The server refuses (409) against anything but the Simulacrum; the answer is then `http` with that status. */
   setTraining(enabled: boolean, signal: AbortSignal): Promise<ApiResult<TrainingStatus>>;
-  /** The server's walked rooms with this title in one map world (`GET /world/near`); entries that are not rooms are dropped. */
+  /** The server's walked rooms with this title in one map world (`GET /world/near`); entries that are not rooms are dropped, and an answer for another world is refused (A78). */
   nearRooms(world: string, title: string, exits: string[], signal: AbortSignal): Promise<ApiResult<NearRoomWire[]>>;
-  /** Only suggestions that pass `validateSuggestion` are returned. */
+  /** Only suggestions that pass `validateSuggestion` and name the game they are for (A78) are returned: one without a world is refused. */
   getSuggestions(signal: AbortSignal): Promise<ApiResult<Suggestion[]>>;
   getCharacters(signal: AbortSignal): Promise<ApiResult<CharacterSummary[]>>;
   /** The tickets still open (what the agent could not settle and the owner or a teaching session must). Invalid ones are dropped. */
@@ -148,6 +152,7 @@ export function createCopilotApi(options: CopilotApiOptions): CopilotApi {
         typeof v.inFight === 'boolean' &&
         (v.lastEventAgeSeconds === null || typeof v.lastEventAgeSeconds === 'number') &&
         (v.learning === undefined || typeof v.learning === 'boolean') &&
+        (v.world === undefined || isConnectionWorld(v.world)) &&
         (v.room === null || isRecord(v.room));
       return valid ? { ok: true, value: v as unknown as ServerState } : { ok: false, reason: 'invalid' };
     },
@@ -172,7 +177,7 @@ export function createCopilotApi(options: CopilotApiOptions): CopilotApi {
       const res = await call(`/world/near?${query.toString()}`, {}, signal);
       if (!res.ok) return res;
       const list = isRecord(res.value) ? res.value.rooms : undefined;
-      if (!Array.isArray(list)) return { ok: false, reason: 'invalid' };
+      if (!Array.isArray(list) || !isRecord(res.value) || res.value.world !== world) return { ok: false, reason: 'invalid' };
       const rooms: NearRoomWire[] = [];
       for (const item of list) {
         if (!isRecord(item) || typeof item.title !== 'string' || typeof item.visits !== 'number' || typeof item.sameExits !== 'boolean' || !Array.isArray(item.exits)) continue;
@@ -192,7 +197,7 @@ export function createCopilotApi(options: CopilotApiOptions): CopilotApi {
       const suggestions: Suggestion[] = [];
       for (const item of list) {
         const checked = validateSuggestion(item);
-        if (checked.ok) suggestions.push(checked.value);
+        if (checked.ok && checked.value.world !== undefined) suggestions.push(checked.value);
       }
       return { ok: true, value: suggestions };
     },

@@ -50,7 +50,12 @@ export type LinkState = (typeof LINK_STATES)[number];
 export const CONTENT_KINDS = ['mob', 'item', 'unknown', 'player'] as const;
 export type ContentKind = (typeof CONTENT_KINDS)[number];
 
-export const SOURCE_KINDS = ['walked', 'azah', 'builder', 'archive', 'manual'] as const;
+/**
+ * Where a record came from. `copilot` is a room or exit Copilot proposed from its own walking and nobody has confirmed: it is the lowest confidence, never replaces
+ * an audited room, and the renderer draws such a room hatched (see maybe.ts). A reader from before this value refuses a file that carries it, so such a
+ * file is published only after the readers are built (the rule this file already gives for doors).
+ */
+export const SOURCE_KINDS = ['walked', 'azah', 'builder', 'archive', 'manual', 'copilot'] as const;
 export type SourceKind = (typeof SOURCE_KINDS)[number];
 
 /** Ids are lower-case, start with a letter or digit, and are safe in a path, a URL and an HTML attribute. */

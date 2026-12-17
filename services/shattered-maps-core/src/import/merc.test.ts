@@ -216,6 +216,8 @@ describe('names', () => {
     expect(areaIdOf('Mega1.are')).toBe('ma-mega1');
     expect(areaIdOf('odd name!.are')).toBe('ma-odd-name');
     expect(areaIdOf('!!!.are')).toBe('ma-area');
+    expect(areaIdOf('arkane_stars_arena.are')).toBe('ma-arkane-stars-arena');
+    expect(areaIdOf('a.b.are')).toBe('ma-a-b');
   });
 
   it('shows an area name without its level range and colour codes, or falls back to the file', () => {

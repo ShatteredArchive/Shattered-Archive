@@ -1,6 +1,6 @@
 // apps\game-client\src\features\audio\audio-runtime.ts
 import { getAudioSettings, subscribeAudioSettings } from './audio-settings-store';
-import { tryBeepForLine } from './audio-beep';
+import { tryBeepForLine, unlockAudio } from './audio-beep';
 import { ListenEvent } from '../event-emitter/event-dispatcher';
 
 const RUNTIME_KEY = '__shatteredarchive_audio_runtime__';
@@ -42,6 +42,12 @@ export function ensureAudioRuntimeAttached() {
       key: 'audio-runtime:game:telnet-raw-line',
     },
   );
+
+  // Unlock on every gesture, not just the first: iOS can suspend the audio again after the app is backgrounded.
+  const unlock = () => {
+    if (settingsCache.beepsEnabled) unlockAudio();
+  };
+  for (const gesture of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(gesture, unlock, true);
 
   rt.attached = true;
   rt.offSettings = typeof offSettings === 'function' ? offSettings : undefined;

@@ -80,6 +80,9 @@ export const MAX_MORE_CONDITIONS = 8;
 /** The largest "recast at N ticks left" a row may store. */
 export const MAX_RECAST_TICKS = 999;
 
+/** The longest cast delay (seconds the game stays busy after the buff) a buff row may store. The slowest measured buff is about 5 s. */
+export const MAX_BUFF_LAG_SEC = 60;
+
 /** The gates that sit beside `vitalsGate` and `onceKey` on every action that carries them (all optional). */
 export interface AutoLevelExtraGates {
   combatState?: AutoLevelCombatState;
@@ -95,7 +98,7 @@ export interface AutoLevelExtraGates {
 }
 
 export type AutoLevelAction =
-  | ({ kind: 'send'; cmd: string; vitalsGate?: AutoLevelVitalsGate; onceKey?: AutoLevelOnceKey } & AutoLevelExtraGates)
+  | ({ kind: 'send'; cmd: string; vitalsGate?: AutoLevelVitalsGate; onceKey?: AutoLevelOnceKey; lagSec?: number } & AutoLevelExtraGates)
   /**
    * Send cmd only if at least cooldownSec seconds have passed since it was last
    * sent by THIS engine run. Used for fight commands that have an in-game reuse
@@ -122,6 +125,8 @@ export type AutoLevelAction =
       everyTicks: number;
       vitalsGate?: AutoLevelVitalsGate;
       onceKey?: AutoLevelOnceKey;
+      /** Buff rows: seconds the game stays busy after this cast (the row's "delay"). Absent = what the engine learned or the server measured. */
+      lagSec?: number;
     } & AutoLevelExtraGates)
   | { kind: 'wait_ms'; ms: number }
   | { kind: 'wait_text'; text: string; caseInsensitive?: boolean; timeoutMs?: number }
@@ -149,6 +154,8 @@ export type AutoLevelAction =
        * duration is permanent and never due. Absent = only when the affect is missing.
        */
       atTicks?: number;
+      /** Seconds the game stays busy after this cast (the buff row's "delay"). Absent = what the engine learned or the server measured. */
+      lagSec?: number;
     } & AutoLevelExtraGates);
 
 export type AutoLevelPhaseTriplet = {

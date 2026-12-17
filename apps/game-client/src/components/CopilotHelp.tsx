@@ -19,8 +19,8 @@ const CopilotHelp: React.FC<CopilotHelpProps> = ({ onBack }) => (
     <h3>About Copilot</h3>
     <p>
       Copilot is a training companion that runs on your own machine, beside Autopilot. It watches your game, suggests the next command and learns from the
-      way you answer. <strong>It only suggests.</strong> Nothing reaches the game until you approve or correct it, unless you have switched on a rule
-      yourself in Settings.
+      way you answer. <strong>It only suggests.</strong> Nothing reaches the game until you approve or correct it, unless you have chosen <em>AI agent</em> and switched on a
+      rule yourself in Settings.
     </p>
 
     <h4>Getting started</h4>
@@ -76,11 +76,18 @@ const CopilotHelp: React.FC<CopilotHelpProps> = ({ onBack }) => (
       </li>
     </ul>
 
+    <h4>Training or AI agent</h4>
+    <p>
+      The row above the tabs says what Copilot is for. In <strong>Training</strong>, the default, every suggestion waits for you, whatever the settings say.
+      Choose <strong>AI agent</strong> to let a rule you have switched on run commands by itself; Copilot asks you once per browser session before it does.
+      Going back to Training takes effect at once and stops a command that was about to be sent.
+    </p>
+
     <h4>Settings and automatic approval</h4>
     <p>
-      Every kind of action starts as <strong>ask</strong>. In the Settings tab you can allow a kind to run by itself, with a confidence threshold. Even
-      then it only runs after you have answered at least 20 suggestions of that kind, and only when its confidence clears the threshold. Automatic
-      approval works only while the Copilot window is open.
+      Every kind of action starts as <strong>ask</strong>. In the Settings tab you can allow a kind to run by itself, with a confidence threshold, but only
+      in AI agent focus. Even then it only runs after you have answered at least 20 suggestions of that kind, and only when its confidence clears the
+      threshold. Automatic approval works only while the Copilot window is open, and never while your emergency stop is holding all automation.
     </p>
 
     <h4>What Copilot never does by itself</h4>

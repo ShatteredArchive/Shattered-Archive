@@ -27,6 +27,7 @@ import {
 import {
   ENEMY_BAND_FLOORS,
   MAX_MORE_CONDITIONS,
+  MAX_BUFF_LAG_SEC,
   MAX_RECAST_TICKS,
   type AutoLevelCombatState,
   type AutoLevelRidingState,
@@ -139,6 +140,11 @@ export interface BuffRow {
   retryUntilSet?: false;
   /** Recast while the affect is up once this many ticks or fewer remain. Affect-gated rows only; absent = when it drops. */
   recastAtTicks?: number;
+  /**
+   * Delay: seconds the game stays busy after this cast. Sets how long the engine waits for the game's answer before it counts a cast as
+   * missed, how far apart a retry is, and how long it expects the game to be busy with the next command. Absent = learned or measured.
+   */
+  lagSec?: number;
 }
 export interface FightRow {
   /** Only while mounted (`riding`) or only on foot (`walking`). Absent = all. See AutoLevelRidingState. */
@@ -263,7 +269,7 @@ export function normalizeRecord(rec: unknown): UserRecord | null {
  */
 export function normalizeRowOptions(row: unknown): unknown {
   if (!row || typeof row !== 'object' || Array.isArray(row)) return row;
-  const { combatState, ridingState, enemyGate, retryUntilSet, moreConditions, conditionMatch, recastAtTicks, ...rest } = row as Record<string, unknown>;
+  const { combatState, ridingState, enemyGate, retryUntilSet, moreConditions, conditionMatch, recastAtTicks, lagSec, ...rest } = row as Record<string, unknown>;
   const out: Record<string, unknown> = { ...rest };
   if (combatState === 'in' || combatState === 'out') out.combatState = combatState;
   if (ridingState === 'riding' || ridingState === 'walking') out.ridingState = ridingState;
@@ -276,6 +282,8 @@ export function normalizeRowOptions(row: unknown): unknown {
   if (typeof recastAtTicks === 'number' && Number.isInteger(recastAtTicks) && recastAtTicks >= 0 && recastAtTicks <= MAX_RECAST_TICKS) {
     out.recastAtTicks = recastAtTicks;
   }
+  // 0 is a real delay ("no lag"), so only a missing, negative, huge or non-number value is dropped
+  if (typeof lagSec === 'number' && Number.isFinite(lagSec) && lagSec >= 0 && lagSec <= MAX_BUFF_LAG_SEC) out.lagSec = lagSec;
   return out;
 }
 

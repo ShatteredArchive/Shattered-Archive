@@ -203,7 +203,7 @@ describe('tracing where a room’s tangled exits end up', () => {
 describe('room names', () => {
   const nameOf = (title: string): string[] => {
     const svg = draw(mapWith([room('a1', title, { coords: at(0, 0) })], []));
-    return [...svg.matchAll(/<text x="[^"]*" y="[^"]*" text-anchor="middle" font-size="10" font-family="sans-serif" fill="#222" stroke="#f4f5f7" stroke-width="3" stroke-linejoin="round" paint-order="stroke" pointer-events="none">([^<]*)<\/text>/g)].map((m) => m[1]);
+    return [...svg.matchAll(/<text data-name-of="[^"]*" x="[^"]*" y="[^"]*" text-anchor="middle" font-size="10" font-family="sans-serif" fill="#222" stroke="#f4f5f7" stroke-width="3" stroke-linejoin="round" paint-order="stroke" pointer-events="none">([^<]*)<\/text>/g)].map((m) => m[1]);
   };
 
   it('writes a name of up to three lines of sixteen characters whole', () => {

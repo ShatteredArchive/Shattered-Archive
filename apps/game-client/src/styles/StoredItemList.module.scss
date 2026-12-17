@@ -1,0 +1,122 @@
+/* styles/StoredItemList.module.scss
+   The list rows shared by Audio > Files and Session Logs. Every colour is a theme token with its original literal as the
+   fallback (TH-07), so an unthemed page looks as the Session Logs window always did. A change here is checked in BOTH windows. */
+
+/* The list scrolls inside the window body when there are many rows (TH-01, OVERLAY-01). */
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+  /* The window body is a flex column: without this the list shrinks to nothing on a short window instead of letting the body scroll. */
+  flex-shrink: 0;
+  /* Its own scrollbar follows the theme in any window that holds it (the Audio window sets no scheme of its own). */
+  color-scheme: var(--sa-ui-scheme, dark);
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: var(--sa-ui-surface1, #181818);
+  border: 1px solid var(--sa-ui-borderSubtle, #2a2a2a);
+  border-radius: 4px;
+  padding: 6px 8px;
+
+  &:hover {
+    background: var(--sa-ui-surface2, #222);
+  }
+}
+
+.itemMain {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.itemTitle {
+  font-weight: 600;
+  color: var(--sa-ui-text, #ddd);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  font-size: 0.72rem;
+  color: var(--sa-ui-textMuted, #9a9a9a);
+}
+
+.badge {
+  font-size: 0.7rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--sa-ui-surface2, #222);
+  border: 1px solid var(--sa-ui-border, #333);
+  color: var(--sa-ui-text, #ddd);
+}
+
+.badge_ok {
+  color: var(--sa-ui-ok, #9fe0a0);
+  border-color: var(--sa-ui-ok, #9fe0a0);
+}
+
+.badge_warn {
+  color: var(--sa-ui-warn, #e6b800);
+  border-color: var(--sa-ui-warn, #e6b800);
+}
+
+.badge_plain {
+  color: var(--sa-ui-text, #ddd);
+}
+
+.button,
+.dangerButton {
+  background: var(--sa-ui-surface2, #242424);
+  color: var(--sa-ui-text, #ddd);
+  border: 1px solid var(--sa-ui-border, #3a3a3a);
+  border-radius: 4px;
+  padding: 5px 10px;
+  font-size: 0.78rem;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--sa-ui-surface3, #333);
+    border-color: var(--sa-ui-accent, #6aa7ff);
+  }
+
+  &:active:not(:disabled) {
+    background: var(--sa-ui-surface1, #181818);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--sa-ui-accent, #6aa7ff);
+    outline-offset: 1px;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+/* The danger colour is the text and border on the same themed fill as every other button. */
+.dangerButton {
+  color: var(--sa-ui-danger, #ff9f9f);
+  border-color: var(--sa-ui-danger, #ff9f9f);
+}
+
+.notice {
+  background: var(--sa-ui-surface1, #181818);
+  border: 1px solid var(--sa-ui-danger, #ff9f9f);
+  color: var(--sa-ui-danger, #ff9f9f);
+  border-radius: 4px;
+  padding: 8px 10px;
+}
+
+.usage {
+  color: var(--sa-ui-text, #ddd);
+  font-size: 0.78rem;
+}

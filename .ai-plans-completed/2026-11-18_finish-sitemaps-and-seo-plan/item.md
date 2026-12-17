@@ -38,5 +38,5 @@ The owner (a plan list that is true) and search visitors to the public site, who
 ## Related
 
 - `.ai-plans-completed/closed-incomplete/20260805-1500-sitemaps-and-seo.md` (the plan to complete)
-- `.ai-plans/active/2026-11-18_active-and-closed-plan-reviews/findings.md` section 11 (the review's evidence)
+- `.ai-plans-completed/2026-11-18_active-and-closed-plan-reviews/findings.md` section 11 (the review's evidence)
 - `docs/standards/edge-cases/work-item-folders.md` (WORKITEM-02: a plan with unexecuted steps is not filed as completed)

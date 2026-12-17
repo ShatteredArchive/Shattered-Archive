@@ -18,7 +18,7 @@ describe('createFakeModel', () => {
   it('without a script, the watcher proposes look in the sphere named in the prompt (or world)', async () => {
     const model = createFakeModel();
     const named = await model.generate('watcher', 'SPHERE: fighting\nMODE: battle');
-    expect(named.ok && JSON.parse(named.text)).toMatchObject({ command: 'look', kind: 'info', sphere: 'fighting', confidence: 0.9 });
+    expect(named.ok && JSON.parse(named.text)).toMatchObject({ command: 'score', kind: 'info', sphere: 'fighting', confidence: 0.9 });
     const unnamed = await model.generate('watcher', 'no sphere here');
     expect(unnamed.ok && JSON.parse(unnamed.text).sphere).toBe('world');
   });

@@ -3,7 +3,7 @@
 A VS Code extension that renders Shattered Archive game-server `.jsonl` logs
 as a plain, ANSI-colorized transcript side-by-side with the file you're
 looking at — a lightweight sibling to the full
-[DslLogViewer](../../../DslLogViewer) web app, with none of its damage
+[DSL log viewer](../dsl-log-viewer/README.md) web app, with none of its damage
 parsing, playback controls, or other analysis. Just the game text, colored,
 in a panel you can search with VS Code's webview Find widget (`Ctrl+F` while
 the preview has focus; the panel opts in with `enableFindWidget: true`, since

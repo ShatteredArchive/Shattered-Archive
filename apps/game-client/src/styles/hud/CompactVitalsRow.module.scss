@@ -25,7 +25,7 @@
   padding: 2px 6px;
   border-radius: 999px;
   background: #3a2b1a;
-  color: #ffdf7a;
+  color: #ffdf7a; /* theme-keep: fixed dark background, so the text stays as it was */
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   box-sizing: border-box;
@@ -42,7 +42,7 @@
 .gaugeLabel {
   // Widened alongside the font-size bump to keep "MOVE" from clipping.
   width: 2.5rem;
-  color: #9a9a9a;
+  color: var(--sa-ui-textMuted, #9a9a9a);
   font-size: 0.7rem;
 }
 
@@ -54,7 +54,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #9a9a9a;
+  color: var(--sa-ui-textMuted, #9a9a9a);
   font-size: 0.7rem;
 }
 
@@ -62,7 +62,7 @@
   flex: 1;
   height: 6px;
   border-radius: 999px;
-  background: #222;
+  background: var(--sa-ui-surface2, #222);
   overflow: hidden;
 }
 
@@ -70,8 +70,8 @@
 // the classic layout's .hpSanctuary treatment (LayoutShell.module.scss).
 .track[data-sanctuary='true'] {
   box-shadow:
-    0 0 0 2px rgba(255, 255, 255, 0.9),
-    0 0 0 4px rgba(255, 255, 255, 0.2);
+    0 0 0 2px rgb(var(--sa-ui-tint-rgb, 255 255 255) / 0.9),
+    0 0 0 4px rgb(var(--sa-ui-tint-rgb, 255 255 255) / 0.2);
 
   .fill {
     filter: brightness(1.1);
@@ -120,7 +120,7 @@
   min-width: 4.5rem;
   text-align: right;
   font-variant-numeric: tabular-nums;
-  color: #e0e0e0;
+  color: var(--sa-ui-text, #e0e0e0);
 }
 
 .enemyRow {
@@ -134,7 +134,7 @@
   flex-wrap: wrap;
   gap: 10px;
   font-size: 0.7rem;
-  color: #9a9a9a;
+  color: var(--sa-ui-textMuted, #9a9a9a);
 }
 
 .statusPiece {

@@ -7,8 +7,11 @@ import { getAccessibilitySettings } from '../features/accessibility/accessibilit
 import { OutboundQueue } from '../features/commands/outbound-queue';
 import { DispatchEvent } from '../features/event-emitter/event-dispatcher';
 import { engageEmergencyStop } from '../features/emergencyStop/emergencyStop';
+import { CLEAR_STACK_EVENT } from '../features/automationWait/automationWait';
 import { matchEmergencyStop } from '../features/emergencyStop/matchEmergencyStop';
 import { dslToAnsi } from '../features/chat/dsl-to-ansi';
+import { HIDDEN_INPUT_DOTS, isHiddenInputOpen } from '../features/hiddenInput/hiddenInputState';
+import { useHiddenInputOpen } from '../features/hiddenInput/useHiddenInputOpen';
 
 /** One line in the terminal saying what the emergency stop ended and what goes on running. */
 function writeEmergencyStopNotice(stopped: string[]): void {
@@ -44,6 +47,17 @@ export function useGameCommand(options: UseGameCommandOptions): UseGameCommandRe
   const [inputValue, setInputValue] = useState('');
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
+
+  // A line recalled from the history must never appear in a masked field, and nothing may be left pointing into it.
+  const hiddenInputOpen = useHiddenInputOpen();
+  const [seenHiddenInputOpen, setSeenHiddenInputOpen] = useState(hiddenInputOpen);
+  if (seenHiddenInputOpen !== hiddenInputOpen) {
+    // Adjusted while rendering (React's way to reset state when a value changes), not in an effect that renders twice.
+    setSeenHiddenInputOpen(hiddenInputOpen);
+    if (hiddenInputOpen) setHistoryIndex(null);
+    // Whatever is in the field when the prompt ends was typed under the mask (or before it): it must not turn into plain text.
+    else setInputValue('');
+  }
 
   const selectInputAll = useCallback(() => {
     const el = inputRef?.current;
@@ -88,6 +102,17 @@ export function useGameCommand(options: UseGameCommandOptions): UseGameCommandRe
 
     const txt = inputValue;
 
+    // The game is asking for a password (the hidden-input span is open). The state is read here, at Enter, so a line typed
+    // under the mask can never take the normal path. The line goes out once, byte for byte: no alias, no split, no prefix, no
+    // emergency-stop match, no queue, no history entry, and the terminal shows dots, never the text.
+    if (isHiddenInputOpen()) {
+      DispatchEvent('shatteredarchive:write-terminal', { rawText: dslToAnsi(`{D> ${HIDDEN_INPUT_DOTS}{x\n\n`) });
+      sendRaw(txt);
+      setHistoryIndex(null);
+      setInputValue('');
+      return;
+    }
+
     // The player's emergency stop. It is read before anything else the line could mean, ignores the local-prefix setting, and
     // lives only here: typed input is the one thing that may set it off. The line itself is never logged.
     const settings = getAccessibilitySettings();
@@ -117,6 +142,9 @@ export function useGameCommand(options: UseGameCommandOptions): UseGameCommandRe
     if (action.flushQueue) {
       queue.flushPending();
       RuntimeSingleton.Runtime?.cancelDoAfterTimers();
+      // Typed input only (RUNLOOP-08): scripts hook this to drop their own queued work (a buff run, a cast chain) before the
+      // clear-stack command goes to the game.
+      DispatchEvent(CLEAR_STACK_EVENT, { emergency: stopLines !== null });
     }
 
     for (const line of action.lines) {
@@ -142,7 +170,7 @@ export function useGameCommand(options: UseGameCommandOptions): UseGameCommandRe
     } else {
       selectInputAll();
     }
-  }, [inputValue, isConnected, history, queue, selectInputAll]);
+  }, [inputValue, isConnected, history, queue, selectInputAll, sendRaw]);
 
   const handleKeyDown: React.KeyboardEventHandler<HTMLInputElement> = useCallback(
     (e) => {
@@ -154,6 +182,7 @@ export function useGameCommand(options: UseGameCommandOptions): UseGameCommandRe
 
       if (e.key === 'ArrowUp') {
         e.preventDefault();
+        if (isHiddenInputOpen()) return;
         if (history.length === 0) return;
 
         if (historyIndex === null) {
@@ -173,6 +202,7 @@ export function useGameCommand(options: UseGameCommandOptions): UseGameCommandRe
 
       if (e.key === 'ArrowDown') {
         e.preventDefault();
+        if (isHiddenInputOpen()) return;
         if (history.length === 0) return;
         if (historyIndex === null) return;
 

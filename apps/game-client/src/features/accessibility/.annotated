@@ -2,3 +2,6 @@ File Index
 
 /accessibility-command.ts
 Purpose: Processes and transforms raw accessibility commands into structured actions for execution.
+
+/highContrastMigration.ts
+Purpose: One-time move of the old Prefer high contrast UI flag to the High Contrast theme (runs from main.tsx before the first render). Drops the flag last so a failed write repeats harmlessly; never touches the rest of the player's CSS or settings.

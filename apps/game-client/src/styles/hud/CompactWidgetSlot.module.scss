@@ -7,9 +7,9 @@
 }
 
 .label {
-  color: #9a9a9a;
+  color: var(--sa-ui-textMuted, #9a9a9a);
 }
 
 .value {
-  color: #e0e0e0;
+  color: var(--sa-ui-text, #e0e0e0);
 }

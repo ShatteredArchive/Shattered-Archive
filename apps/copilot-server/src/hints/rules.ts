@@ -5,6 +5,7 @@
 // from it still goes through the policy gate and the owner. Copilot never writes a rule itself.
 
 import type { JsonlStore } from '@shatteredarchive/copilot-core';
+import { isWorld, type World } from '../world/worlds.js';
 import type { HintRoom, TierFn } from './types.js';
 
 export const RULE_SOURCES = ['owner', 'claude'] as const;
@@ -23,6 +24,8 @@ export interface HintRule {
   at: number;
   /** Why, in a sentence (optional). */
   note?: string;
+  /** The world of the connection when it was taught; absent when none was known. */
+  world?: World;
 }
 
 export const MAX_COMMANDS = 8;
@@ -52,6 +55,7 @@ export function ruleProblem(value: unknown): string | null {
   if (!RULE_SOURCES.includes(r.source as RuleSource)) return 'source is not owner or claude';
   if (typeof r.at !== 'number' || !Number.isFinite(r.at)) return 'at is not a time';
   if (r.note !== undefined && (typeof r.note !== 'string' || r.note.length > MAX_NOTE_CHARS)) return 'note is not text of a sensible length';
+  if (r.world !== undefined && !isWorld(r.world)) return 'world is not a known world';
   return null;
 }
 
@@ -66,6 +70,7 @@ export interface NewRule {
   commands: string[];
   source: RuleSource;
   note?: string;
+  world?: World;
 }
 
 /** Builds a rule from what was taught, or says why it cannot be one. Commands are trimmed and a repeat is dropped. */
@@ -81,6 +86,7 @@ export function makeRule(input: NewRule, at: number): { ok: true; rule: HintRule
     source: input.source,
     at,
     ...(input.note === undefined ? {} : { note: input.note }),
+    ...(input.world === undefined ? {} : { world: input.world }),
   };
   const problem = ruleProblem(rule);
   return problem === null ? { ok: true, rule } : { ok: false, problem };
@@ -95,6 +101,7 @@ export function learnedTier(store: Pick<JsonlStore<HintRule>, 'query'>): TierFn 
     const found = store.query((r) => r.roomKey === key);
     if (found.length === 0) return null;
     const best = [...found].sort((a, b) => Number(b.source === 'owner') - Number(a.source === 'owner') || b.at - a.at)[0];
-    return { commands: best.commands, notes: [`taught by ${best.source === 'owner' ? 'you' : 'Claude'}${best.note ? `: ${best.note}` : ''}`] };
+    const notes = [`taught by ${best.source === 'owner' ? 'you' : 'Claude'}${best.note ? `: ${best.note}` : ''}`];
+    return { commands: best.commands, notes, ...(best.world === undefined ? {} : { taughtIn: best.world }) };
   };
 }

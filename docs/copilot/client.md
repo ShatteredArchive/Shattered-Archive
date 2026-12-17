@@ -255,5 +255,5 @@ typing, allowed otherwise, refusals recorded, bad commands; link; loader; index)
 
 `components/HelpInfoButton.tsx` is the blue round indicator (aria-pressed, named "Help: <topic>", it stops a pointer press so it never starts a window drag) and `components/CopilotHelp.tsx` is the article. The window keeps one
 `helpOpen` flag: while it is on the article replaces the body and what was there is only `hidden` (never unmounted, so the suggestion list keeps running and automatic approval goes on working); Escape closes the help first. The
-help is plain text for a person who has just turned Copilot on; keep it in step with `docs/copilot/user-guide.md` of the DSL repository when behaviour changes. The map window carries the same indicator with `MapHelp.tsx`.
+help is plain text for a person who has just turned Copilot on; keep it in step with `docs/copilot/user-guide.md` of the DSL repository when behaviour changes. Its "Training or AI agent" and "Settings and automatic approval" sections say when a command can run by itself (the focus, the 20 answers, the emergency stop); change them with `autoApprove.ts`. The map window carries the same indicator with `MapHelp.tsx`.
 Tests: `CopilotWindow.help.test.tsx`, `HelpInfoButton.test.tsx`, `MapHelp.test.tsx`; browser check `playwright/help-ui.mjs` in the Copilot plan folder.

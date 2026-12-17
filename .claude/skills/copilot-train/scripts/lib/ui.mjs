@@ -18,11 +18,40 @@ export async function startTraining(page) {
   if ((await sw.getAttribute('aria-checked')) !== 'true') await sw.click();
   await page.waitForFunction(() => /Online|Stale/.test(document.querySelector('[role="dialog"] [role="status"]')?.textContent ?? ''), null, { timeout: 30000 });
   await win.getByRole('button', { name: 'Settings' }).click();
-  const toggle = win.getByLabel('Claude training');
+  const toggle = win.getByRole('checkbox', { name: 'Claude training', exact: true });
   await toggle.waitFor({ state: 'visible', timeout: 30000 }); // shown only while the server says the connection is the Simulacrum's
   if (!(await toggle.isChecked())) await toggle.click();
-  await win.getByLabel('Claude training is on').waitFor({ state: 'visible', timeout: 15000 });
+  await win.getByRole('status', { name: 'Claude training is on' }).waitFor({ state: 'visible', timeout: 15000 });
   await win.getByRole('button', { name: 'Suggestions' }).click();
+  return assertConnections(page, 'Simulacrum', 'Simulacrum'); // A78: the pilot is only ever on the Simulacrum, and says so from both sides
+}
+
+/** The window's connection line as plain data: what Copilot reads from, what it sends to, and whether the window calls that agreement. */
+export function parseConnections(text, agreement) {
+  const receiving = /Receiving from:\s*([^\n]*?)\s*(?:Sending to:|$)/s.exec(text ?? '')?.[1]?.trim();
+  const sending = /Sending to:\s*([^\n]*?)\s*(?:They differ|$)/s.exec(text ?? '')?.[1]?.trim();
+  return { receiving: receiving ?? '', sending: sending ?? '', agreement: agreement ?? '' };
+}
+
+/** Reads the two labels the window always shows (A78: "Receiving from" and "Sending to"). */
+export async function readConnections(page) {
+  const line = dialog(page).getByRole('group', { name: 'Copilot connections' });
+  await line.waitFor({ state: 'visible', timeout: 15000 });
+  return parseConnections(await line.innerText(), await line.getAttribute('data-agreement'));
+}
+
+/** Waits for the window to name both connections as given and to call them in agreement; throws with what it saw otherwise. */
+export async function assertConnections(page, receiving, sending) {
+  const deadline = Date.now() + 15000;
+  let seen = await readConnections(page);
+  while ((seen.receiving !== receiving || seen.sending !== sending || seen.agreement !== 'agree') && Date.now() < deadline) {
+    await page.waitForTimeout(250);
+    seen = await readConnections(page);
+  }
+  if (seen.receiving !== receiving || seen.sending !== sending || seen.agreement !== 'agree') {
+    throw new Error(`the window says it receives from "${seen.receiving}" and sends to "${seen.sending}" (${seen.agreement}); expected ${receiving} on both sides and agreement`);
+  }
+  return seen;
 }
 
 /** Turns training off (best effort: it also turns itself off when the connection closes). */
@@ -30,7 +59,7 @@ export async function stopTraining(page) {
   try {
     const win = dialog(page);
     await win.getByRole('button', { name: 'Settings' }).click();
-    const toggle = win.getByLabel('Claude training');
+    const toggle = win.getByRole('checkbox', { name: 'Claude training', exact: true });
     if (await toggle.isChecked()) await toggle.click();
   } catch {
     /* the window may be gone already */

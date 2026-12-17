@@ -1,6 +1,6 @@
 // apps/game-client/src/components/CopilotReview.tsx
 import React from 'react';
-import type { Suggestion } from '@shatteredarchive/copilot-core';
+import { profileLiftsFloor, type ConnectionWorld, type PermissionProfile, type Suggestion } from '@shatteredarchive/copilot-core';
 import styles from '../styles/CopilotWindow.module.scss';
 import type { CopilotApi } from '../features/copilot/api';
 import { createAutoApprover, type AutoApprover, type AutoResult } from '../features/copilot/autoApprove';
@@ -20,6 +20,13 @@ interface CopilotReviewProps {
   settings: SettingsStore;
   /** Training: nothing runs by itself. AI agent: the rules above decide. */
   focus: FocusStore;
+  /**
+   * What the connection permits, read at each decision: the Simulacrum in Claude's training mode lifts the hard floor, nothing else does.
+   * Absent: the floor holds.
+   */
+  profile?: () => PermissionProfile;
+  /** The world of this browser's own connection, read at each poll: a suggestion made for the other game is not listed (A78). Absent: none is filtered. */
+  sending?: () => ConnectionWorld;
   /** Poll period, for tests. */
   intervalMs?: number;
 }
@@ -49,26 +56,28 @@ function logLine(entry: ReviewLogEntry): string {
  * Answers go through `createReviewer`, so a command reaches the game only through the command gate. The buttons are disabled while
  * the server is unreachable: the list shown is then the last good one.
  */
-const CopilotReview: React.FC<CopilotReviewProps> = ({ api, gate, settings, focus, intervalMs }) => {
-  const view = useSuggestions(api, intervalMs);
+const CopilotReview: React.FC<CopilotReviewProps> = ({ api, gate, settings, focus, profile, sending, intervalMs }) => {
+  const view = useSuggestions(api, intervalMs, sending);
   const abort = React.useRef(new AbortController());
   const approver = React.useRef<AutoApprover | undefined>(undefined);
   React.useEffect(() => {
     abort.current = new AbortController(); // a fresh one per mount: the previous is aborted by its cleanup
     const controller = abort.current;
     // closing the window aborts the signal, so nothing it had not yet sent is sent afterwards
-    approver.current = createAutoApprover({ api, gate, settings: settings.get, focus: focus.get, held: isEmergencyStopHeld, signal: () => controller.signal });
+    approver.current = createAutoApprover({ api, gate, settings: settings.get, focus: focus.get, held: isEmergencyStopHeld, signal: () => controller.signal, ...(profile ? { profile } : {}) });
     // While a rule could run a command by itself, Copilot counts as running automation for the emergency stop. There is nothing to
     // cancel: the hold (`held` above) is what stops it.
     const offStop = onEmergencyStop('copilot', () =>
-      focus.get() !== 'training' && Object.values(settings.get().rules).some((rule) => rule.enabled) ? 'Copilot' : undefined,
+      focus.get() !== 'training' && (Object.values(settings.get().rules).some((rule) => rule.enabled) || (profile !== undefined && profileLiftsFloor(profile())))
+        ? 'Copilot'
+        : undefined,
     );
     return () => {
       offStop();
       controller.abort();
       approver.current = undefined;
     };
-  }, [api, gate, settings, focus]);
+  }, [api, gate, settings, focus, profile]);
   // built when the owner answers (the signal is read then), never during render
   const reviewer = () => createReviewer({ api, gate, signal: () => abort.current.signal });
 
