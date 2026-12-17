@@ -1,5 +1,6 @@
 // src/components/LogPlaybackXterm.tsx
 import { useState, useEffect, useRef, ChangeEvent, FC } from "react";
+import { btnStyle, optionLabelStyle, optionGroupStyle } from "./toolbarStyles";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -946,40 +947,43 @@ const LogPlaybackXterm: FC = () => {
 
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
-      <div style={{ padding: 8, background: "#222", color: "#fff", flexShrink: 0 }}>
-        <input type="file" accept=".log,.txt,.jsonl" onChange={onFile} />
+      <div style={{ padding: 8, background: "#222", color: "#fff", flexShrink: 0, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+        <input type="file" accept=".log,.txt,.jsonl" onChange={onFile} style={{ color: "#ccc" }} />
         <input
           type="text"
           placeholder="or paste URL…"
           value={urlInput}
           onChange={e => setUrlInput(e.target.value)}
           onKeyDown={e => e.key === "Enter" && loadFromUrl()}
-          style={{ marginLeft: 8, width: 360, background: "#333", color: "#fff", border: "1px solid #555", padding: "2px 6px" }}
+          style={{ width: 360, background: "#333", color: "#fff", border: "1px solid #555", padding: "2px 6px", fontSize: 12 }}
         />
-        <button onClick={loadFromUrl} disabled={urlLoading} style={{ marginLeft: 4 }}>
+        <button onClick={loadFromUrl} disabled={urlLoading} style={btnStyle}>
           {urlLoading ? "Loading…" : "Load URL"}
         </button>
-        {urlError && <span style={{ marginLeft: 8, color: "#f88" }}>{urlError}</span>}
+        {urlError && <span style={{ color: "#f88", fontSize: 12 }}>{urlError}</span>}
         {entries.length > 0 && (
           <>
-            {(
-              [
-                ["skipAll",    skipAll,    setSkipAll,    "Skip damage summaries"] as const,
-                ["skipRounds", skipRounds, setSkipRounds, "Skip round summaries"]  as const,
-                ["skipInline", skipInline, setSkipInline, "Skip inline summaries"] as const,
-              ] as const
-            ).map(([id, val, setter, label]) => (
-              <label key={id} style={{ marginLeft: 8 }}>
-                <input type="checkbox" checked={val} onChange={e => setter(e.target.checked)} />{" "}{label}
-              </label>
-            ))}
-            <button onClick={showWholeLog}>Show Whole Log</button>
-            <button onClick={copyAsHtml}>Copy HTML</button>
-            <button onClick={downloadHtml}>Download HTML</button>
-            <button onClick={copyAsBBCode}>Copy BBCode</button>
-            <button onClick={downloadBBCode}>Download BBCode</button>
-            <button onClick={copyPlainText}>Copy Plain Text</button>
-            <button onClick={downloadPlainText}>Download Plain Text</button>
+            <button onClick={showWholeLog} style={btnStyle}>Show Whole Log</button>
+            <button onClick={copyAsHtml} style={btnStyle}>Copy HTML</button>
+            <button onClick={downloadHtml} style={btnStyle}>Download HTML</button>
+            <button onClick={copyAsBBCode} style={btnStyle}>Copy BBCode</button>
+            <button onClick={downloadBBCode} style={btnStyle}>Download BBCode</button>
+            <button onClick={copyPlainText} style={btnStyle}>Copy Plain Text</button>
+            <button onClick={downloadPlainText} style={btnStyle}>Download Plain Text</button>
+            <span style={optionGroupStyle}>
+              {(
+                [
+                  ["skipAll",    skipAll,    setSkipAll,    "Skip damage summaries"] as const,
+                  ["skipRounds", skipRounds, setSkipRounds, "Skip round summaries"]  as const,
+                  ["skipInline", skipInline, setSkipInline, "Skip inline summaries"] as const,
+                ] as const
+              ).map(([id, val, setter, label]) => (
+                <label key={id} style={optionLabelStyle}>
+                  <input type="checkbox" checked={val} onChange={e => setter(e.target.checked)} style={{ cursor: "pointer" }} />
+                  {label}
+                </label>
+              ))}
+            </span>
             {!playbackActive ? (
               <button onClick={() => {
                 term.current?.clear();
@@ -987,16 +991,16 @@ const LogPlaybackXterm: FC = () => {
                 setTime(0);
                 setPlaybackActive(true);
                 setPlaying(true);
-              }}>▶️ Start Playback</button>
+              }} style={btnStyle}>▶️ Start Playback</button>
             ) : (
               <>
-                <button onClick={() => setPlaying((p) => !p)}>
+                <button onClick={() => setPlaying((p) => !p)} style={btnStyle}>
                   {playing ? "❚❚ Pause" : "▶ Resume"}
                 </button>
-                <button onClick={() => setTime((t) => Math.max(0, t - tickTimer))}>
+                <button onClick={() => setTime((t) => Math.max(0, t - tickTimer))} style={btnStyle}>
                   « {tickTimer}s
                 </button>
-                <button onClick={() => setTime((t) => Math.min(duration, t + tickTimer))}>
+                <button onClick={() => setTime((t) => Math.min(duration, t + tickTimer))} style={btnStyle}>
                   {tickTimer}s »
                 </button>
                 <button onClick={() => {
@@ -1004,8 +1008,8 @@ const LogPlaybackXterm: FC = () => {
                   setPlaybackActive(false);
                   const t = term.current;
                   if (t) { t.clear(); renderAllEntries(t, entries, skipAll, skipRounds, skipInline); }
-                }}>⏮ Exit Playback</button>
-                <span style={{ marginLeft: 12, color: "#aaa" }}>
+                }} style={btnStyle}>⏮ Exit Playback</button>
+                <span style={{ fontSize: 11, color: "#aaa" }}>
                   {new Date(time * 1000).toISOString().slice(11, 19)} /{" "}
                   {new Date(duration * 1000).toISOString().slice(11, 19)}
                 </span>

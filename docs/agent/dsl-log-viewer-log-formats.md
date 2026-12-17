@@ -5,7 +5,7 @@ kind: protocol
 tags: [dsl, log-viewer, jsonl, playback, bbcode, ansi, export, blank-lines, clean-log, game-server]
 repo: ShatteredArchive
 paths: [apps/dsl-log-viewer/src/components/LogPlayback.tsx, apps/dsl-log-viewer/src/components/LogPasteViewer.tsx, apps/dsl-log-viewer/src/damageParser.ts, apps/dsl-log-viewer/scripts/build-clean-jsonl.mjs]
-verified_date: 2026-12-16
+verified_date: 2026-12-17
 verified_commit: 31d5545d+working-tree
 status: current
 ---

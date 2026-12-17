@@ -14,6 +14,7 @@ For players, what to click: [user-guide.md](user-guide.md). Record shapes for ag
 | `apps/dsl-log-viewer/src/App.tsx` | The two tabs, **JSONL Playback** and **Paste / Text Log**. Nothing else. |
 | `apps/dsl-log-viewer/src/components/LogPlayback.tsx` | The jsonl reader (`parseLog`), the xterm terminal, timed playback, the URL loader, the exports (`collectAnsiLines`, `recordLines`, `ansiToBBCode`). |
 | `apps/dsl-log-viewer/src/components/LogPasteViewer.tsx` | The text reader: format detection, the on-screen render, "Show Whole Log" popup, the exports including "Copy as Image". |
+| `apps/dsl-log-viewer/src/components/toolbarStyles.ts` | The one look of the toolbar buttons and options (`btnStyle`, `optionLabelStyle`, `optionGroupStyle`), used by both tabs. The corner radius and font come from the template defaults in `src/index.css`; a new toolbar button takes `btnStyle` so the two tabs stay alike. |
 | `apps/dsl-log-viewer/src/damageParser.ts` | The shared parser: damage verbs and bands, defence rules, per-round and per-fight summaries, ANSI to HTML. Pure functions, no DOM. Both tabs use it. |
 | `apps/dsl-log-viewer/scripts/build-clean-jsonl.mjs` | `clean-jsonl`: builds a small jsonl from a raw log plus a hand-cleaned text copy of it. |
 | `apps/dsl-log-viewer/scripts/corpus-hp-rounds.mjs`, `corpus-hp-analyse.mjs` | Reproduce the damage-band measurements (below). They need the private game-server log corpus. |
@@ -204,6 +205,60 @@ flowchart TD
   D --> E["Container dsl-log-viewer on sa-shared, port 5900, unchanged name"]
   E --> F["Edge route unchanged: proxies to dsl-log-viewer:5900"]
 ```
+
+## Switching the live container
+
+The owner's steps; nothing in the repository runs them. State on 2026-12-16, read from the running container (`docker inspect dsl-log-viewer`, read only):
+compose project `dsl-log-viewer`, service `dsl-log-viewer`, working directory `C:\Projects\DslLogViewer`, file `docker-compose.yml` there, image
+`dsl-log-viewer-dsl-log-viewer`, restart policy `unless-stopped`, on the network `sa-shared` only with the alias `dsl-log-viewer`, no published port. The new
+service has the same container name, network, alias and port 5900, so the edge route needs no change.
+
+1. **Build the new image without starting anything** (from the repository root; use the `-p` and `-f` you normally use for that stack):
+
+   ```
+   docker compose -f deploy/docker-compose.yml --profile dsl-log-viewer build dsl-log-viewer
+   ```
+
+2. **Optional proof under another name**, on a loopback port, before touching the live one:
+
+   ```
+   docker run -d --name dsl-log-viewer-proof -p 127.0.0.1:22990:5900 shatteredarchive-dsl-log-viewer
+   curl -s http://127.0.0.1:22990/ | grep -o "assets/[A-Za-z0-9_.-]*" | sort -u
+   docker rm -f dsl-log-viewer-proof
+   ```
+
+   The asset names must equal the files in `apps/dsl-log-viewer/dist/assets` of the same checkout. The Playwright check `dsl-log-viewer-check.mjs` in
+   `tools/browser-test` (Shattered-AI) can be pointed at that address.
+3. **Switch.** Stop and remove the old project's container, then start the new service only. The viewer is unavailable between the two commands; the edge
+   resolves the name at request time, so it answers again as soon as the new container is up.
+
+   ```
+   docker compose -f C:\Projects\DslLogViewer\docker-compose.yml down
+   docker compose -f deploy/docker-compose.yml --profile dsl-log-viewer up -d --no-deps dsl-log-viewer
+   ```
+
+   `down` leaves `sa-shared` alone (the old file declares it external). The old image stays in the local cache.
+4. **Check through the edge** with the production host name, on the machine that runs the edge:
+
+   ```
+   curl -s -H "Host: dsl-log-viewer.shatteredarchive.com" http://127.0.0.1/ | grep -o "assets/[A-Za-z0-9_.-]*" | sort -u
+   ```
+
+   The page must come back with the same asset names as step 2. Then open https://dsl-log-viewer.shatteredarchive.com/ and load an invented log. This
+   command was written from the edge configuration (`deploy/nginx/edge-subdomains.conf`, that host listens on 80 behind the TLS front); the first real run
+   after the switch is its proof.
+5. **Roll back** if the page is wrong: remove the new container and bring the old project back from its folder, which this move does not touch:
+
+   ```
+   docker compose -f deploy/docker-compose.yml --profile dsl-log-viewer rm -sf dsl-log-viewer
+   docker compose -f C:\Projects\DslLogViewer\docker-compose.yml up -d
+   ```
+
+   Add `--build` to the second command if the old image was pruned.
+6. **Tidy up** once the owner is satisfied: remove the `profiles` line from the service in both compose files, stop using the old repository's compose files,
+   and archive the old repository on GitHub. Until then do not delete `C:\Projects\DslLogViewer`.
+
+The same service exists in `deploy/docker-compose.shattered-archive-experimental.yml` for the dev stack; the steps are the same with that file.
 
 ## Known limits
 

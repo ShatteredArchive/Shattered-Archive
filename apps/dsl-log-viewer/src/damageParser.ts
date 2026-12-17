@@ -1,4 +1,4 @@
-// Damage parsing utilities for DslLogViewer
+// Damage parsing utilities for the DSL log viewer
 // Values ported from apps/game-client/src/features/combat/damage/damage-map.ts
 
 export const DAMAGE_VALUES: Record<string, number> = {

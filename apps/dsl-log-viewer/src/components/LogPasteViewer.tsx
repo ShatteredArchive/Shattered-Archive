@@ -1,5 +1,6 @@
 // src/components/LogPasteViewer.tsx
-import { useState, useEffect, useRef, type CSSProperties, type ChangeEvent, type FC } from "react";
+import { useState, useEffect, useRef, type ChangeEvent, type FC } from "react";
+import { btnStyle, optionLabelStyle, optionGroupStyle } from "./toolbarStyles";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -912,13 +913,13 @@ const LogPasteViewer: FC = () => {
             <button onClick={downloadBBCode} style={btnStyle}>Download BBCode</button>
             <button onClick={copyPlainText}  style={btnStyle}>{copiedKey === "plain"  ? "✓ Copied!" : "Copy Plain Text"}</button>
             <button onClick={copyAsImage}    style={btnStyle}>{copiedKey === "image"  ? "✓ Copied!" : "Copy as Image"}</button>
-            <span style={{ marginLeft: 4, borderLeft: "1px solid #444", paddingLeft: 8, display: "flex", gap: 12, alignItems: "center" }}>
+            <span style={optionGroupStyle}>
               {([
                 ["skipAll",    skipAll,    setSkipAll,    "Skip damage summaries"] as const,
                 ["skipRounds", skipRounds, setSkipRounds, "Skip round summaries"]  as const,
                 ["skipInline", skipInline, setSkipInline, "Skip inline summaries"] as const,
               ]).map(([id, val, set, label]) => (
-                <label key={id} style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12, color: "#bbb", cursor: "pointer", userSelect: "none" }}>
+                <label key={id} style={optionLabelStyle}>
                   <input type="checkbox" checked={val} onChange={e => set(e.target.checked)} style={{ cursor: "pointer" }} />
                   {label}
                 </label>
@@ -957,9 +958,5 @@ const LogPasteViewer: FC = () => {
   );
 };
 
-const btnStyle: CSSProperties = {
-  background: "#2e2e2e", color: "#ddd", border: "1px solid #444",
-  padding: "2px 8px", cursor: "pointer", fontSize: 12,
-};
 
 export default LogPasteViewer;
