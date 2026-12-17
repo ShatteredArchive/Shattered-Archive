@@ -27,6 +27,7 @@ apps/scrum-poker-server: 63000
 # Shattered-Maps (the 22000/22080 pair is reserved for it; only the client exists so far, a dev tool run with `vite`)
 apps/shattered-maps-client: 22080 (the Vite dev server, `pnpm dev`)
 apps/shattered-maps-client container, published on 127.0.0.1 only: 22081 (reaches the same app as https://maps.shatteredarchive.dev/ through the edge)
+apps/dsl-log-viewer: 5900 (the Vite dev server, `pnpm dev`; the container listens on 5900 too, on the `sa-shared` network, not published, behind the compose profile `dsl-log-viewer`; the edge proxies dsl-log-viewer.shatteredarchive.com to it)
 
 # Soulsteel
 apps/soulsteel-client: 64080

@@ -50,6 +50,54 @@
 }
 
 /* -------------------------------------------------
+   REVEAL BUTTON (the eye: only while the game asks for a password)
+-------------------------------------------------- */
+
+.revealButton {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--sa-ui-borderStrong, #555);
+  background: var(--sa-ui-surface1, #1a1a1a);
+  color: var(--sa-ui-text, #f0f0f0);
+  cursor: pointer;
+  user-select: none;
+
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    background 120ms ease;
+}
+
+.revealButton:hover:not(:disabled) {
+  background: var(--sa-ui-surface2, #242424);
+}
+
+.revealButton:focus-visible {
+  outline: none;
+  border-color: var(--sa-ui-accent, #8bc34a);
+  box-shadow: 0 0 0 1px rgb(var(--sa-ui-accent-rgb, 139 195 74) / 0.5);
+}
+
+.revealButton:active:not(:disabled) {
+  background: var(--sa-ui-surface3, #2e2e2e);
+}
+
+/* The text is showing. */
+.revealButton[aria-pressed='true'] {
+  border-color: var(--sa-ui-accent, #8bc34a);
+  box-shadow: 0 0 0 1px rgb(var(--sa-ui-accent-rgb, 139 195 74) / 0.45);
+}
+
+.revealButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* -------------------------------------------------
    RECORDING STATES (INPUT)
 -------------------------------------------------- */
 

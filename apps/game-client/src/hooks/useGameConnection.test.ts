@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { DispatchEvent, ListenEvent } from '../features/event-emitter/event-dispatcher';
+import { startHiddenInputTracking } from '../features/hiddenInput/hiddenInputState';
 import { useGameConnection } from './useGameConnection';
 
 /** A stand-in for the browser WebSocket that records what the client writes and lets the test play the server. */
@@ -155,6 +156,68 @@ describe('events of a replaced socket', () => {
 
     expect(events).toHaveLength(afterServerClose);
     expect(result.current.isConnected).toBe(false);
+    unmount();
+  });
+});
+
+describe('what other features hear while the game asks for a password (C4, C17, E7)', () => {
+  const SOH = '\u0001';
+  let heard: string[];
+  let stopTracking: () => void;
+  let stopHearing: () => void;
+
+  beforeEach(() => {
+    heard = [];
+    stopTracking = startHiddenInputTracking();
+    stopHearing = ListenEvent<{ text: string }>('shatteredarchive:command-sent', (p) => heard.push(p.text), {
+      key: 'useGameConnection.test::command-sent',
+    });
+  });
+
+  afterEach(() => {
+    stopHearing();
+    stopTracking();
+  });
+
+  const raw = (payload: string) => act(() => DispatchEvent('game:remote-server:raw', { payload }));
+
+  it('announces an empty text for a typed line and for a script line, while the socket still gets the real text', () => {
+    const { result, unmount } = connect();
+    const socket = FakeSocket.instances[0];
+    act(() => socket.open());
+    raw(`Password: ${SOH}`);
+
+    act(() => result.current.sendRaw('hunter2'));
+    sendCommand('p4ss;word');
+
+    expect(heard).toEqual(['', '']);
+    expect(sentData(socket).map((m) => m.data)).toEqual(['hunter2', 'p4ss;word']);
+    unmount();
+  });
+
+  it('still echoes a script line as before (the redaction is the announcement only)', () => {
+    const { unmount } = connect();
+    act(() => FakeSocket.instances[0].open());
+    raw(SOH);
+
+    sendCommand('look');
+
+    expect(echoes).toHaveLength(1);
+    expect(echoes[0]).toContain('look');
+    unmount();
+  });
+
+  it('announces the real text again once the span has closed', () => {
+    const { result, unmount } = connect();
+    act(() => FakeSocket.instances[0].open());
+    raw(SOH);
+    act(() => result.current.sendRaw('hunter2'));
+    raw(SOH);
+
+    act(() => result.current.sendRaw('look'));
+    sendCommand('score');
+
+    expect(heard).toEqual(['', 'look', 'score']);
     unmount();
   });
 });

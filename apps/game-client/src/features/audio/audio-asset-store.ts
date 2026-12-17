@@ -9,6 +9,17 @@ type StoredAsset = {
   mime: string;
   blob: Blob;
   createdAt: number;
+  /** Byte size, written at save. Records saved before it existed have none; the list reads the blob's size for those. */
+  size?: number;
+};
+
+/** What the Files tab lists: everything about a stored file except its bytes. */
+export type AudioAssetInfo = {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  createdAt: number;
 };
 
 function openDb(): Promise<IDBDatabase> {
@@ -61,6 +72,7 @@ export async function saveAudioAsset(file: File): Promise<{ assetId: string; nam
     mime: file.type || 'application/octet-stream',
     blob: file,
     createdAt: Date.now(),
+    size: file.size,
   };
 
   await tx<void>('readwrite', (store, done, fail) => {
@@ -93,4 +105,23 @@ export async function deleteAudioAsset(assetId: string): Promise<void> {
     req.onsuccess = () => done(undefined);
     req.onerror = () => fail(req.error);
   });
+}
+
+/** Every stored file, newest first. The store hands back each record with its blob, so a long list reads every file once. */
+export async function listAudioAssets(): Promise<AudioAssetInfo[]> {
+  const records = await tx<StoredAsset[]>('readonly', (store, done, fail) => {
+    const req = store.getAll();
+    req.onsuccess = () => done(req.result as StoredAsset[]);
+    req.onerror = () => fail(req.error);
+  });
+
+  return records
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      mime: r.mime,
+      size: typeof r.size === 'number' ? r.size : (r.blob?.size ?? 0),
+      createdAt: r.createdAt,
+    }))
+    .sort((a, b) => b.createdAt - a.createdAt);
 }

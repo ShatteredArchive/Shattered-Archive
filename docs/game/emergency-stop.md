@@ -12,7 +12,7 @@ This describes the web client. The stop is a one-time cancel plus a hold: Resume
 |---|---|
 | `features/emergencyStop/emergencyStop.ts` | registry of stoppers, the hold, script marking. No imports |
 | `features/emergencyStop/matchEmergencyStop.ts` | pure match of a typed line |
-| `hooks/useGameCommand.ts` | the only caller of both: typed input |
+| `hooks/useGameCommand.ts` | the only caller of both: typed input. A line typed while the game asks for a password is never matched (`docs/game/hidden-input.md`), so a password equal to the binding stops nothing |
 | `components/EmergencyStopBar.tsx` | the "Automation stopped" bar with Resume |
 | `features/accessibility/accessibility-settings-store.ts` | `emergencyStopKey` |
 

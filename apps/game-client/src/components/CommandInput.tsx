@@ -1,10 +1,20 @@
 // apps/game-client/src/components/CommandInput.tsx
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import styles from '../styles/CommandInput.module.scss';
 import { useGameCommand } from '../hooks/useGameCommand';
 import { CommandInputProps } from '../types/chat-types/command-input-props';
 import { DispatchEvent } from '../features/event-emitter/event-dispatcher';
 import { EmergencyStopBar } from './EmergencyStopBar';
+import { useHiddenInputOpen } from '../features/hiddenInput/useHiddenInputOpen';
+
+/** An eye, drawn here so the bar needs no icon package. `slashed` is the same eye struck through (the text is showing). */
+const EyeIcon: React.FC<{ slashed: boolean }> = ({ slashed }) => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
+    <circle cx="12" cy="12" r="3" />
+    {slashed ? <line x1="3" y1="3" x2="21" y2="21" /> : null}
+  </svg>
+);
 
 export const CommandInput: React.FC<CommandInputProps> = ({
   sendRaw,
@@ -24,6 +34,25 @@ export const CommandInput: React.FC<CommandInputProps> = ({
     isConnected,
     inputRef,
   });
+
+  // While the game asks for a password the field shows dots, and an eye button can show the text. What the eye shows is a
+  // choice for one prompt only: it starts hidden each time the prompt opens or ends (adjusted while rendering, as React advises).
+  const hiddenOpen = useHiddenInputOpen();
+  const [revealed, setRevealed] = useState(false);
+  const [seenHiddenOpen, setSeenHiddenOpen] = useState(hiddenOpen);
+  if (seenHiddenOpen !== hiddenOpen) {
+    setSeenHiddenOpen(hiddenOpen);
+    setRevealed(false);
+  }
+  const masked = hiddenOpen && !revealed;
+  // Browsers put the caret at the start when an input's type changes. The eye remembers it and puts it back, so a player who
+  // pressed it to check one character carries on typing where they were.
+  const caretRef = useRef<{ start: number; end: number } | null>(null);
+  useLayoutEffect(() => {
+    const caret = caretRef.current;
+    caretRef.current = null;
+    if (caret) (inputRef.current as HTMLInputElement).setSelectionRange(caret.start, caret.end);
+  }, [masked]);
 
   const status = autoLevelRunState?.status ?? 'idle';
   const isRunning = status === 'running';
@@ -96,13 +125,19 @@ export const CommandInput: React.FC<CommandInputProps> = ({
         ref={inputRef}
         id="game-command-input"
         className={styles.commandInput}
-        type="text"
+        // One element, whatever the state: only `type` changes, so focus, caret and value survive the eye.
+        type={masked ? 'password' : 'text'}
         // Mobile soft keyboards default to sentence-case; MUD commands are
         // case-sensitive, so let the user's keyboard decide the first letter's
         // case rather than auto-capitalizing / auto-correcting it.
         autoCapitalize="none"
         autoCorrect="off"
         autoComplete="off"
+        // Ask password managers to leave this field alone: it is the game's password prompt, not a web login.
+        data-lpignore="true"
+        data-1p-ignore="true"
+        data-bwignore="true"
+        data-form-type="other"
         //spellCheck={false}
         value={inputValue}
         onChange={(e) => setInputValue(e.target.value)}
@@ -110,6 +145,29 @@ export const CommandInput: React.FC<CommandInputProps> = ({
         placeholder={!isConnected ? 'Connect to a server to begin' : 'Type commands…'}
         disabled={!isConnected}
       />
+
+      {hiddenOpen ? (
+        <button
+          type="button"
+          className={styles.revealButton}
+          // A press must not take focus (and the caret) away from the field. Chrome also moves the caret to the start when the mouse
+          // is released over a button, after the click, so the release is cancelled too (checked in a real browser).
+          onMouseDown={(e) => e.preventDefault()}
+          onMouseUp={(e) => e.preventDefault()}
+          onClick={() => {
+            // The eye exists only beside the field, so the ref is set; a text or password input always has a caret.
+            const el = inputRef.current as HTMLInputElement;
+            caretRef.current = { start: Number(el.selectionStart), end: Number(el.selectionEnd) };
+            setRevealed((r) => !r);
+          }}
+          disabled={!isConnected}
+          aria-pressed={revealed}
+          aria-label={revealed ? 'Hide typed text' : 'Show typed text'}
+          title={revealed ? 'Hide what you type' : 'Show what you type'}
+        >
+          <EyeIcon slashed={revealed} />
+        </button>
+      ) : null}
 
       {modeActive ? (
         <div ref={panelRef} className={styles.autoLevelWrap}>

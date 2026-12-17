@@ -183,6 +183,9 @@ Purpose: (constraint) rendered beside the map window, not inside it, and portale
 /EmergencyStopBar.tsx
 Purpose: Rendered by CommandInput as its own row (CommandInput.module.scss wraps for it); Resume only lifts the hold and keeps the input focus.
 
+/CommandInput.tsx (hidden input)
+Purpose: (constraint) while the game's hidden-input span is open the SAME input element switches type to password and an eye button appears beside it: swapping elements would lose focus, caret and value, so only the type changes. The eye cancels BOTH mousedown and mouseup: Chrome moves the caret to the start when the mouse is released over a button, after the click handler, which only a real-browser check showed (jsdom cannot), and a layout effect restores the caret the type switch also loses. What the eye shows resets at every prompt, and the field is emptied (in useGameCommand) the moment the prompt ends. Tests: CommandInput.hiddenInput.test.tsx; the real-browser check is Shattered-AI/tools/browser-test/hidden-input-check.mjs.
+
 /AccessibilitySettingsModal.tsx
 Purpose: The emergency stop binding field is deliberately outside the local-prefix disable, and warns when the binding equals or starts another typed key.
 
@@ -211,7 +214,10 @@ Purpose: While a route has a room on the drawn floor the svg carries data-route-
 Purpose: The touch handler also moves the pane sideways by hand: the wrapper and xterm's scroll element are `touch-action: none`, so a fixed line width wider than the screen could not be panned natively. Tests: Terminal.test.tsx.
 
 /AudioSettingsModal.tsx
-Purpose: A sound file is stored (IndexedDB) the moment it is chosen, so the draft can point at it and play it; Save and every way of cancelling are what delete the files no longer referenced, so never delete one while editing (Remove then Cancel must keep the sound). The exclusions box holds raw text and is split into phrases only on Save: splitting on each keystroke ate spaces and new lines. Tests: AudioSettingsModal.test.tsx.
+Purpose: A sound file is stored (IndexedDB) the moment it is chosen, so the draft can point at it and play it; Save and every way of cancelling are what delete the files no longer referenced, so never delete one while editing on the Sounds or Inclusions tabs (Remove then Cancel must keep the sound). The one exception is the Files tab (AudioFilesTab.tsx, plan 2026-12-15_manage-local-indexeddb-assets-ui): its Delete is immediate and independent of Save and Cancel, which is safe only because it refuses any file the draft or the saved settings use. The exclusions box holds raw text and is split into phrases only on Save: splitting on each keystroke ate spaces and new lines. Tests: AudioSettingsModal.test.tsx.
 
 /GraphicsSettingsModal.tsx
 Purpose: Line width and Theme apply at once through their own stores; only the other fields use the Save/Discard draft. Font size and Line height are drafted here but stored by features/terminal/terminalFont.ts; the dialog keeps no storage of its own. A WebGL renderer was weighed and declined 2026-12-12 (its "Prefer WebGL" checkbox never did anything): peak MUD output is far inside what the DOM renderer handles, and Terminal.tsx touch scrolling measures `.xterm-rows`, which WebGL does not create.
+
+/SessionLogsModal.tsx
+Purpose: The window is mounted only while open (the exported component returns null otherwise), so every open starts from the stored settings and no effect resets state; keep it that way, a reset effect trips the react-hooks lint cap. The limit field (LimitControls) is keyed by the stored limit: a change from the confirm or from another tab remounts it, which is what clears a half-open confirm. A session being written is refused on the first Delete click with the reason (E8); any other row asks first. Its tests start the real logger (startSessionLog) against a memory store instead of mocking the hook, so the window is proven against real recorder notifications. It is on the theme audit list as `session-logs` (Shattered-AI tools/browser-test/lib/theme-surfaces.mjs). Tests: SessionLogsModal.test.tsx.

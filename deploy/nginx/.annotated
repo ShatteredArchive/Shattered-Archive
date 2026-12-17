@@ -32,3 +32,6 @@ Purpose: LOCAL-ONLY vhost simulacrum-admin.shatteredarchive.dev: three read-only
 
 /edge-copilot-csp.conf
 Purpose: (updated) the dev CSP override shared by BOTH local-only features: connect-src adds the Copilot origin and the Simulacrum Admin origin. A guard test requires it to equal includes/security-headers-scripting-dev.conf except for those two origins.
+
+/dsl-log-viewer.conf
+Purpose: Server block of the log viewer container (not the edge): listens on 5900, serves the built single-page app with an index.html fallback. The edge reaches it as dsl-log-viewer:5900 over sa-shared (edge-subdomains.conf), so the container name and this port change together with that proxy_pass.

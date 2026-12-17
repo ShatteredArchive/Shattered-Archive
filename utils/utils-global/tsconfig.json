@@ -6,8 +6,14 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "lib": ["ES2023"],
+
+    // Pure/isomorphic: NO ambient node/DOM types in shipped code. The Node servers, the browser client and (by a
+    // parity-checked copy) the phone app run this code, so the clock and any I/O are always passed in.
+    "types": [],
+
     "declaration": true,
     "declarationMap": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts", "dist", "node_modules"]
 }

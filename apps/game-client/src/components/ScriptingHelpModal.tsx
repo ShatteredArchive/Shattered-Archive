@@ -2269,23 +2269,17 @@ Jovar               — icewall_port start`}</pre>
               Voice Dictation
             </h4>
             <p>
-              Speech-to-text dictation into the play/command input and/or any other focused page text field. One
-              plugin covers both which recognition engine to use and where it dictates to.
+              Speech-to-text dictation into the play/command input and/or any other focused page text field, using your
+              browser&apos;s built-in speech recognition.
+            </p>
+            <p>
+              Your browser does the recognition, and some browsers send the audio to their maker&apos;s service. Firefox
+              has no speech recognition, so dictation is not available there.
             </p>
             <ul className={styles.list}>
               <li>
-                <em>Recognition engine</em>: <strong>Browser</strong> uses your browser's built-in recognition;{' '}
-                <strong>Advanced</strong> downloads a wav2vec2 model that runs entirely in-browser — a literal,
-                non-generative model (no translation, no invented punctuation/wording) chosen so dictated commands
-                come back verbatim, and works offline once downloaded
-              </li>
-              <li>
-                <em>Language</em>: used by the Browser engine only; pick <strong>Other</strong> and set a custom
-                BCP-47 code (e.g. <code>pt-BR</code>) for anything not listed
-              </li>
-              <li>
-                <em>Advanced engine model</em>: wav2vec2 Base (smaller/faster) or Large (more accurate), English
-                only
+                <em>Language</em>: pick <strong>Other</strong> and set a custom BCP-47 code (e.g. <code>pt-BR</code>) for
+                anything not listed
               </li>
               <li>
                 <em>Custom vocabulary</em>: one MUD-specific word per line (mob/spell/item/room names) — applied as
@@ -2301,8 +2295,7 @@ Jovar               — icewall_port start`}</pre>
               </li>
             </ul>
             <p>
-              Actions: <strong>Apply engine settings</strong> (click after changing engine/language/model),{' '}
-              <strong>Download advanced model</strong>, <strong>Check for engine update</strong>, and{' '}
+              Actions: <strong>Apply speech settings</strong> (click after changing the language or vocabulary) and{' '}
               <strong>Apply target settings</strong> (click after toggling the two dictation targets above).
             </p>
             <div className={styles.callout}>

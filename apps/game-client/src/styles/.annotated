@@ -24,6 +24,9 @@ Purpose: Compiles every stylesheet outside themes/ with the real Sass compiler (
 /CommandInput.module.scss (2026-12-04)
 Purpose: Its `::placeholder` reads textDim with the browser's own #757575 as fallback: the browser paints a placeholder that grey whatever the theme, which is under 3:1 on the light themes' bg token.
 
+/CommandInput.module.scss (hidden input)
+Purpose: `.revealButton` (the eye) is the only control here that exists just while the game asks for a password; it reads the same tokens as the mic and auto-level buttons, with their literals as fallbacks, and has hover, focus-visible, active, pressed (`[aria-pressed='true']`) and disabled states.
+
 /WorldMapWindow.module.scss (2026-12-05)
 Purpose: Deliberately NOT tokenised by the theme work (--sa-ui-*): the picture, its overlays and its dark scrollbars are one dark island whose surface equals the renderer's label halo; a light theme's text token on it would be unreadable. Do not run scripts/tokenize-scss-colors.mjs over it, and exempt it from any all-stylesheet colour-scheme rule.
 

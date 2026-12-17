@@ -11,6 +11,32 @@ const click = () => {
   return { event: { stopPropagation } as unknown as React.MouseEvent, stopPropagation };
 };
 
+describe('useMainMenuBar — Session Logs', () => {
+  it('opens the window, stops the click and closes every menu; closing hides only that window', () => {
+    const { result } = renderHook(() => useMainMenuBar());
+    act(() => result.current.toggleRootMenu('Game'));
+    act(() => result.current.toggleGameSettings(click().event));
+    const open = click();
+
+    act(() => result.current.openSessionLogs(open.event));
+
+    expect(open.stopPropagation).toHaveBeenCalledTimes(1);
+    expect(result.current.isSessionLogsOpen).toBe(true);
+    expect(result.current.openRootMenu).toBeNull();
+    expect(result.current.isGameSettingsOpen).toBe(false);
+    expect(result.current.isAccessibilityModalOpen).toBe(false);
+
+    act(() => result.current.closeSessionLogs());
+    expect(result.current.isSessionLogsOpen).toBe(false);
+  });
+
+  it('opens from code with no click event', () => {
+    const { result } = renderHook(() => useMainMenuBar());
+    act(() => result.current.openSessionLogs());
+    expect(result.current.isSessionLogsOpen).toBe(true);
+  });
+});
+
 describe('useMainMenuBar — the menu', () => {
   it('starts with every menu and modal closed', () => {
     const { result } = renderHook(() => useMainMenuBar());
@@ -20,6 +46,7 @@ describe('useMainMenuBar — the menu', () => {
     expect(result.current.isGraphicsModalOpen).toBe(false);
     expect(result.current.isAudioModalOpen).toBe(false);
     expect(result.current.isAccessibilityModalOpen).toBe(false);
+    expect(result.current.isSessionLogsOpen).toBe(false);
     expect(result.current.isCreatureLoreModalOpen).toBe(false);
   });
 

@@ -4,6 +4,7 @@ import styles from '../styles/AudioSettingsModal.module.scss';
 import { useWindowLayer } from '../hooks/useWindowLayer';
 import { useResizableModal } from '../hooks/useResizableModal';
 import { ResizeGrip } from './ResizeGrip';
+import { AudioFilesTab } from './AudioFilesTab';
 import {
   getAudioSettings,
   setAudioSettings,
@@ -12,9 +13,11 @@ import {
   type InclusionRule,
 } from '../features/audio/audio-settings-store';
 import { playBeepSound } from '../features/audio/audio-beep';
-import { saveAudioAsset, deleteAudioAsset } from '../features/audio/audio-asset-store';
+import { saveAudioAsset } from '../features/audio/audio-asset-store';
+import { assetIds } from '../features/audio/audio-asset-usage';
+import { removeAudioFile } from '../features/audio/audio-asset-files';
 
-type TabId = 'general' | 'inclusions' | 'exclusions' | 'sounds';
+type TabId = 'general' | 'inclusions' | 'exclusions' | 'sounds' | 'files';
 
 export interface AudioSettingsModalProps {
   isOpen: boolean;
@@ -53,18 +56,11 @@ function ensureOsc(sound: BeepSound): Extract<BeepSound, { kind: 'osc' }> {
   return { kind: 'osc', frequencyHz: 880, durationMs: 60, volume: 0.18, type: 'sine' };
 }
 
-/** The stored audio files these settings use. */
-function assetIds(settings: AudioSettings): string[] {
-  return [settings.defaultBeep, ...settings.includeRules.map((r) => r.sound)].flatMap((s) =>
-    s?.kind === 'asset' ? [s.assetId] : [],
-  );
-}
-
 /** Deletes the files in `candidates` that `keep` no longer uses. A file that will not delete is only wasted space. */
 function deleteUnused(candidates: string[], keep: AudioSettings) {
   const used = new Set(assetIds(keep));
   for (const id of new Set(candidates)) {
-    if (!used.has(id)) void deleteAudioAsset(id).catch(() => {});
+    if (!used.has(id)) void removeAudioFile(id).catch(() => {});
   }
 }
 
@@ -181,6 +177,14 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({ isOpen, 
             >
               Sounds
             </button>
+
+            <button
+              type="button"
+              className={`${styles.navItem} ${active === 'files' ? styles.navItemActive : ''}`}
+              onClick={() => setActive('files')}
+            >
+              Files
+            </button>
           </div>
 
           <div className={styles.rightPane}>
@@ -216,6 +220,8 @@ export const AudioSettingsModal: React.FC<AudioSettingsModalProps> = ({ isOpen, 
                 </div>
               </div>
             )}
+
+            {active === 'files' && <AudioFilesTab draft={draft} />}
 
             {active === 'exclusions' && (
               <div className={styles.section}>

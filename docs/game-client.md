@@ -185,6 +185,7 @@ Timers run a script on a repeating interval (in milliseconds). The timer system 
 - `RuntimeSingleton` starts the gate before it loads scripts, skips the 250 ms tick unless live, resets timer intervals on going live, forgets the AFK flag at a drop and writes the `[Timers]` lines.
 - A delayed action that must not outlive its connection uses `scheduleDroppable()`; a repeating one follows `subscribeSession()` (as `pluginScriptRunner` does).
 - With no open socket, `shatteredarchive:send-command` is neither echoed nor sent. Events of a replaced socket are ignored.
+- While the game asks for a password (a hidden-input span), a typed line is sent byte for byte with no echo of its text (the terminal shows dots) and `shatteredarchive:command-sent` carries an empty text (`docs/game/hidden-input.md`).
 - At a drop the autopilot run and the quest bot stop, a waiting Auto Respell recast is cancelled (and its memory of what was up forgotten), and Auto Group forgets lookups in flight (`docs/game/autopilot.md`, `docs/scripting/plugins.md`).
 - A user script's own `setTimeout` / `setInterval` is not paused.
 - Tests: `sessionGate.test.ts`, `runtimeSingleton.test.ts`, `userScriptRuntime.doAfter.test.ts`, `pluginScriptRunner.test.ts`, `useGameConnection.test.ts`.
@@ -235,7 +236,7 @@ These events are emitted by `useGameConnection` (`apps/game-client/src/hooks/use
 ### `game:remote-server:open`
 
 **Emitted by:** `useGameConnection` → `emitSocketOpen`
-**Listened by:** `RuntimeSingleton` (indirectly via redispatch)
+**Listened by:** `RuntimeSingleton` (indirectly via redispatch); the session log recorder (`sessionLog::game:remote-server:open`)
 
 Signals that the WebSocket connection to the game server has opened.
 
@@ -253,7 +254,7 @@ Signals that the WebSocket connection to the game server has opened.
 ### `game:remote-server:raw`
 
 **Emitted by:** `useGameConnection` → `emitServerRaw`
-**Listened by:** `RuntimeSingleton` → redispatched as `shatteredarchive:raw-data`
+**Listened by:** `RuntimeSingleton` → redispatched as `shatteredarchive:raw-data`; the session log recorder (`sessionLog::game:remote-server:raw`)
 
 Raw text data from the MUD, exactly as received from the game server.
 
@@ -306,7 +307,7 @@ An error from the game server or the WebSocket layer.
 ### `game:remote-server:close`
 
 **Emitted by:** `useGameConnection` → `emitSocketClosed` or `emitServerClose`
-**Listened by:** `RuntimeSingleton` → redispatched as `shatteredarchive:server-closed`; `sessionGate` (see [Timers and a dropped connection](#timers-and-a-dropped-connection))
+**Listened by:** `RuntimeSingleton` → redispatched as `shatteredarchive:server-closed`; `sessionGate` (see [Timers and a dropped connection](#timers-and-a-dropped-connection)); the session log recorder (`sessionLog::game:remote-server:close`)
 
 The connection to the game server was closed. `type` distinguishes client-initiated (`socket-closed`) vs server-initiated (`server-closed`) closes.
 
@@ -420,11 +421,29 @@ Used for diagnostic logging of text to the browser console without terminal outp
 **Emitted by:** `UserScriptRuntime` (default `sendCommand` impl), aliases, scripts
 **Listened by:** `useGameConnection`
 
-Sends a command string to the MUD. The command is echoed to the terminal in green before being sent.
+Sends a command string to the MUD. The command is echoed to the terminal in green before being sent. A line the player types while the game asks for a password does not use this event: it goes straight to the socket, shown as dots (`docs/game/hidden-input.md`).
 
 ```ts
 {
   cmd: string; // Command text to send, e.g. "look" or "kill orc"
+}
+```
+
+---
+
+### `shatteredarchive:command-sent`
+
+**Emitted by:** `useGameConnection` → `sendTelnetData`, after the line is written to the socket
+**Listened by:** the session log recorder (`features/sessionLog/sessionLogRuntime.ts`, under its own listener key)
+
+A line was physically sent to the MUD. It fires for every sender (typed, aliases, scripts, Autopilot), because
+`sendTelnetData` is the one place a line leaves. The recorder stores it as a `game:client:input` record unless a
+hidden-input span (a password) is open. See [docs/game/session-logs.md](game/session-logs.md). While that span is open the
+`text` is empty for every sender, so nothing that listens can see a password ([docs/game/hidden-input.md](game/hidden-input.md)).
+
+```ts
+{
+  text: string; // The line that was sent ('' while a hidden-input span is open)
 }
 ```
 

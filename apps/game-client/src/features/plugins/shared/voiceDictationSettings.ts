@@ -7,21 +7,15 @@
 // dedicated localStorage key so it can be read directly without depending on
 // host storage internals.
 
-export type VoiceDictationEngineKind = 'browser' | 'advanced';
-
 export interface VoiceDictationSettings {
-  engine: VoiceDictationEngineKind;
   language: string; // BCP-47, e.g. "en-US"
-  advancedModel: string; // model id understood by advancedSttEngine.ts
   customVocabulary: string[]; // MUD-specific words/names, see voiceDictationVocabulary.ts
 }
 
 const STORAGE_KEY = 'shatteredArchive.plugins.speechToText.engineSettings';
 
 export const DEFAULT_VOICE_DICTATION_SETTINGS: VoiceDictationSettings = {
-  engine: 'browser',
   language: 'en-US',
-  advancedModel: 'Xenova/wav2vec2-base-960h',
   customVocabulary: [],
 };
 

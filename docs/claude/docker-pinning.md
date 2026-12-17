@@ -50,7 +50,7 @@ in the package index but not yet baked into the upstream image layer.
 
 Update this table when new patched images are published.
 
-> **IDE linter counts seen 2026-10-04** (they appeared when `DslLogViewer/Dockerfile` was edited, so the linter works now): `node:26.10.0-alpine3.24` 4 high, 0 critical; `nginx:1.31.6-alpine` 3 high, 0 critical;
+> **IDE linter counts seen 2026-10-04** (they appeared when `DslLogViewer/Dockerfile` was edited, so the linter works now; that file was in the separate DslLogViewer repository, the image is now built from `deploy/dsl-log-viewer.Dockerfile` with the same pins as the other images): `node:26.10.0-alpine3.24` 4 high, 0 critical; `nginx:1.31.6-alpine` 3 high, 0 critical;
 > the replaced `node:26.1.0-alpine3.23` had 4 critical and 28 high, and the unpinned `node:22-alpine` of DslScripts 10 high. The high ones are in the node / nginx binaries (no upstream fix yet); the registry digests of both
 > new tags were re-read the same day and match the pins.
 

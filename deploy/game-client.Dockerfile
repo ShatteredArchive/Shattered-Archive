@@ -19,6 +19,7 @@ COPY apps/auth-server/package.json ./apps/auth-server/package.json
 COPY apps/copilot-server/package.json ./apps/copilot-server/package.json
 COPY apps/dsl-color-preview/package.json ./apps/dsl-color-preview/package.json
 COPY apps/dsl-log-preview/package.json ./apps/dsl-log-preview/package.json
+COPY apps/dsl-log-viewer/package.json ./apps/dsl-log-viewer/package.json
 COPY apps/game-server/package.json ./apps/game-server/package.json
 COPY apps/mud-builder-client/package.json ./apps/mud-builder-client/package.json
 COPY apps/mud-builder-server/package.json ./apps/mud-builder-server/package.json

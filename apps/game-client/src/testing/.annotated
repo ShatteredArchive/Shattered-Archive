@@ -14,3 +14,7 @@ Purpose: (relation) windowStubModule(label) stands in for a window MainContainer
 
 /mainContainerHarness.tsx (route window, 2026-12-06)
 Purpose: (gotcha) RouteWindow is stubbed here like the map window (a dialog named route-window-stub), and its close button closes the REAL shared store (routeWindow.ts is module-level and outlives a test), so the page's open/close wiring is tested against the store, not against a mock flag.
+
+/fakeIndexedDb.ts
+Purpose: Hand-written IndexedDB fake for jsdom tests (open and upgrade, multi-store transactions with rollback, array keyPaths, key ranges, getAll with a count).
+Gotcha: it injects the failures real stores must survive: a failed or blocked open, a failing request, a failure at COMMIT (how a full disk usually shows up, with no request error), a silent abort, a version change, and a connection closed without notice. Values are copied through JSON, so a Blob cannot be stored. Not a full implementation: add a method here when a store needs it, with a test. Used by features/sessionLog/sessionLogStore.test.ts. Window and hook tests do not use it: they run against `memorySessionLogStore`, which the same contract suite proves equal to the IndexedDB store.

@@ -1,0 +1,10 @@
+Learns from the game's raw text whether a hidden-input span is open (the MUD brackets a password prompt with two SOH marks) so the command input can be masked while it is (plan .ai-plans/active/2026-12-15_mask-password-input-during-soh-gate). `hiddenInputState.ts` is the tracker (a module-level flag, subscribers and one `startHiddenInputTracking()`); `useHiddenInputOpen.ts` is `useSyncExternalStore` over it.
+
+Rules the code cannot say by itself:
+- The tracker owns a `SohGate` of its own. The session logger (`features/sessionLog`) has another and must keep following the stream whether or not this runs; the tracker's span also ends on `open` and `close` events and on its own timer, which the logger's gate never sees. Both read the same utils-global rule, so they agree on where a span begins and ends.
+- The state is per page, not per connection: the web client has one connection at a time, so the gate is used without a connection id and `open` / `close` events end the span (a span left open by a dropped connection never masks the next session).
+- The 5-minute timer exists because the gate only notices an expired span when the next chunk arrives, and an unpaired mark may be followed by nothing: without it the field would stay masked for ever.
+- Listener keys are the tracker's own (`HIDDEN_INPUT_LISTENER_KEYS`): the event bus keeps one listener per key and a default-key listener replaces any other on the same event. Starting twice (StrictMode, hot reload) returns the first stop and changes nothing.
+- A chunk holding both marks flips once, so it OPENS the span (same one-flip-per-record rule as the server's log).
+
+Tests: `hiddenInputState.test.ts` drives the real event bus with fake timers; `useHiddenInputOpen.test.tsx` covers the hook.

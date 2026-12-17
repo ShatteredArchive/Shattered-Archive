@@ -2,7 +2,7 @@
 
 How Copilot (and any other walker) tells a room the map knows from the edge of something unmapped. The code is `services/shattered-maps-core/src/discover/`
 (pure: a view and a map index in, a finding out; no I/O, no world named). The plan is Phases 57 to 65 of
-`.ai-plans/active/2026-11-05_copilot-ai-training-sibling-to-autopilot` (amendment A67). Later phases add the explorer, the "maybe" rooms, the submission to
+`../DSL/.ai-plans/active/2026-11-05_copilot-ai-training-sibling-to-autopilot` (amendment A67). Later phases add the explorer, the "maybe" rooms, the submission to
 the C# site and the approval job; this page grows with them.
 
 ## One world at a time

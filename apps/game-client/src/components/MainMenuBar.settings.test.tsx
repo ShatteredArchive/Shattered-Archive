@@ -96,6 +96,22 @@ describe('MainMenuBar — the Settings items open the real windows', () => {
     expect(screen.queryByRole('dialog', { name: 'Accessibility Settings' })).toBeNull();
   });
 
+  it('Session Logs… closes the menu and shows the Session Logs window, which its close button hides again', () => {
+    openSettings();
+    expect(screen.queryByRole('dialog', { name: 'Session Logs' })).toBeNull();
+
+    fireEvent.click(screen.getByText('Session Logs…'));
+
+    expect(gameMenuOpen()).toBe(false);
+    expect(settingsOpen()).toBe(false);
+    expect(screen.getByRole('dialog', { name: 'Session Logs' })).toBeInTheDocument();
+    // no logger is started in this test, so the window says why it cannot list anything
+    expect(screen.getByRole('radio', { name: /Always/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: 'Session Logs' })).toBeNull();
+  });
+
   it('Escape closes the window that was opened from the menu', () => {
     openSettings();
     fireEvent.click(screen.getByText('Audio…'));

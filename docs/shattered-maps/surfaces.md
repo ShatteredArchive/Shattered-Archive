@@ -27,7 +27,7 @@ flowchart TD
   CHK["publish-map-renderer.mjs --check"] -.->|"exit 1 when the build and the checked-in bundle differ"| BUN
 ```
 
-- **No bundler, no new dependency.** The compiled files the renderer needs (`schema.js`, `hierarchy.js`, `fog.js`, `terrainPalette.js`, `render.js`) are joined in
+- **No bundler, no new dependency.** The compiled files the renderer needs (`schema.js`, `hierarchy.js`, `fog.js`, `terrainPalette.js`, `maybe.js`, `render.js`) are joined in
   that order; the script refuses any other import, a name declared twice, and a missing public name. A new `renderSvg` option (`theme`, `certainty`, `beyond`)
   therefore reaches the website only when the bundle is republished, and a page draws it only once it passes the option. The output exposes only
   `window.ShatteredMapsCore = { renderSvg, sliceMap, applyFog, escapeXml, MAX_RENDER_ROOMS, DIRECTIONS, TERRAIN }` (frozen).

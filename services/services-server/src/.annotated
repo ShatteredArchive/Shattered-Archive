@@ -23,6 +23,8 @@ Purpose: This file re-exports all services to simplify imports throughout the ap
 
 /logger-service.ts
 Purpose: Provides structured logging with file rotation, JSON formatting, and SOH detection for server applications.
+Gotcha: SohGate itself lives in utils/utils-global/src/soh-gate.ts (moved 2026-12-15 so the clients can share the rule) and is
+re-exported from here so old imports work; its unit cases are in utils-global, only the Logger wiring is tested here.
 Gotcha: the SOH switch (SohGate) is per connection and decided ONCE per record in Logger.write, before winston runs: winston
 gives every transport its own copy of a record, so a gate inside the transports flips once per transport (it only worked
 because there were exactly three). A switch left off self-heals after 5 minutes (SOH_MAX_SUPPRESS_MS). Callers with several

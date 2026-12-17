@@ -1,0 +1,15 @@
+DSL log viewer: a browser app to paste or load a game log, play it back, tally damage and defences, and export it. Moved here on 2026-12-16 from the separate DslLogViewer repository (imported as one commit, no history; the old repository is archived by the owner later).
+
+Tests are `node:test` files in `test/` (run by `pnpm --filter @shatteredarchive/dsl-log-viewer test`), not jest. They import `src/damageParser.ts` directly, so that file must stay loadable by Node's type stripping: no enums, namespaces or constructor parameter properties.
+
+`src/damageParser.ts` parses the same defence wordings as the web and mobile combat-compression plugins (`apps/game-client/src/features/plugins/core-plugins/combat-compression.plugin.ts` and the mobile copy): change the wordings in all three together.
+
+The package has no eslint config of its own: the root `eslint.config.mjs` lints it, and its `lint` script allows 0 warnings. Two `set-state-in-effect` rules are switched off on one line each, with the reason beside them; do not restructure those effects as part of a lint pass (no component tests cover playback).
+
+Built with vite 8 and the swc React plugin like `apps/shattered-maps-client`: the older vite 6 failed under the root `esbuild` override (plan amendment A1 of `.ai-plans/active/2026-12-16_move-dsl-log-viewer-into-main-repo`).
+
+The live container is named `dsl-log-viewer`, listens on 5900 and sits on network `sa-shared`: the edge route in `deploy/nginx/edge-subdomains.conf` depends on exactly that, so keep all three when touching the image or compose service.
+
+`test/fixtures/*.txt` are invented logs written from the line shapes the parser reads (each shape one defence kind, a marker, a proc, a non-damage line that carries a damage word, and so on). The tests count lines in the file with their own regexes and compare with the parser, so adding a line changes the counts written in the comments of `duel-a/b/c.test.mjs`; the arena-fight pair is built so both views total the same fight. Coverage of `src/damageParser.ts` from these fixtures equals the old suite's (91.15% lines, 88.77% branches): keep it there when changing either.
+
+Every example log, fixture and doc here uses invented names (codenames only); real player names and log text must never be added (`docs/standards/edge-cases/game-data-privacy.md`, PRIVNAME-01 and PRIVNAME-02).

@@ -55,6 +55,22 @@ that are **more than 24 hours old**, and writes a report; it never changes anyth
 reviewed change (every `FROM` + its version comment, the Known-CVE table in `docker-pinning.md`, then a frozen-lockfile install).
 Never auto-update, and never adopt a version younger than 24 hours.
 
+### Fixing advisories
+Judge "fixed" from the lockfile, never from a `package.json` change: another parent or an override can still resolve a
+flagged copy. `scripts/check-dependency-alerts.mjs` compares every resolved version, and every exact `overrides` value,
+with each alert's range.
+
+```
+gh api --paginate "repos/ShatteredArchive/Shattered-Archive/dependabot/alerts?state=open&per_page=100" > alerts.json
+node scripts/check-dependency-alerts.mjs --alerts alerts.json                      # what the lockfile still matches
+node scripts/check-dependency-alerts.mjs --alerts alerts.json --must-clear tar     # exit 1 while tar is flagged
+node scripts/check-dependency-alerts.mjs --alerts alerts.json --allow-open 175,188 # exit 1 on anything else
+```
+
+An override added for one advisory goes stale when the next one covers its version, so run the check after any override
+or lockfile change (edge cases DEPS-01 to DEPS-03 in `docs/standards/edge-cases/dependency-remediation.md`). The alert
+list only holds what GitHub has flagged; `pnpm audit` can name more.
+
 ### Mechanical rule checks
 `.ai-rules.md` (repo root) is the short rule list the local qwen agent loads; it must not contradict CLAUDE.md or these pages. The
 detectors for the pinning, Docker and security rules live in `../Shattered-AI/tools/gates`

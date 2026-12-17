@@ -160,4 +160,5 @@ When `LOG_RESPECT_SOH` is true, a SOH (Start of Header) character in a `game:rem
 - While it is off, **every** record of that connection is dropped, including GMCP; the SOH records themselves are never written.
 - It turns itself back on **5 minutes** after it went off, so an unpaired SOH (an engine that does not send the closing one, a connection lost mid-prompt) cannot silence logging indefinitely. A SOH that arrives after that starts a new suppression.
 - A connection's state is discarded when its socket closes, and the `client-closed` record is always written.
-- The decision is made once per record before winston fans it out to the console, text and JSONL transports (see `SohGate` in `services/services-server/src/logger-service.ts`).
+- The web client's command input and the phone app's Play command field use the same rule to mask what a player types while the span is open (`docs/game/hidden-input.md`, and the phone repository's `docs/features/hidden-input.md`).
+- The decision is made once per record before winston fans it out to the console, text and JSONL transports (see `SohGate` in `utils/utils-global/src/soh-gate.ts`, which `services/services-server/src/logger-service.ts` imports and re-exports).

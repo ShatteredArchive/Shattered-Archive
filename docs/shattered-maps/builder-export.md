@@ -125,7 +125,7 @@ A missing area or subzone, a file name the Builder would not take (`^[A-Za-z0-9_
   replaced and exhausted room numbers; numbers used outside the export; a room with no exits, description or sector; `~`, line breaks and control
   characters; every line of the report.
 - `apps/shattered-maps-client/src/neutral/builderExport.test.ts` and `components/ExportPanel.test.tsx`: the form, the report and errors on screen, the two downloads.
-- `.ai-plans/active/2026-11-05_copilot-ai-training-sibling-to-autopilot/api-check/phase-24_builder-preview.check.test.ts`: a 12-room export sent to the
+- `../DSL/.ai-plans/active/2026-11-05_copilot-ai-training-sibling-to-autopilot/api-check/phase-24_builder-preview.check.test.ts`: a 12-room export sent to the
   Builder's real `POST /api/import/area/preview` route (a real HTTP request to the Builder's own Express app on an empty temporary area directory):
   status 200, `errors: []`, `summary: { rooms: 12 }`, and the Builder's canonical text equal to the exported text. The `PUT` is never called.
 - `playwright/mapper-export.mjs` in the same folder: the panel in the container, the downloads parsed with the Builder's parser, and no request to

@@ -126,7 +126,7 @@ export const PATTERNS: LinePattern[] = [
     pattern: `^[\\w\\-\\s,']+ senses (your|[\\w\\-\\s,']+) attack coming and avoids its blow\\.$`,
     defaultSquelch: true,
   },
-  // 2026-12-02 defence set (also tallied by DslLogViewer's damageParser). Self danger sense, slip and
+  // 2026-12-02 defence set (also tallied by apps/dsl-log-viewer/src/damageParser.ts). Self danger sense, slip and
   // pit guard wording is the owner's; the corpus predates them. The one corpus-confirmed form is the
   // bystander pit guard line ("Maiko catches a gnome student's blow on her forearms.").
   {

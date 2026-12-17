@@ -99,6 +99,11 @@ function playOscBeep(ctx: AudioContext, sound: Extract<BeepSound, { kind: 'osc' 
 // Decoded sounds by assetId/url: a repeat beep reads nothing from storage or the network.
 const decodedCache = new Map<string, AudioBuffer>();
 
+/** Drops the decoded copy of a stored file, so a deleted file stops playing at once (LOCASSET-02). Safe for an id never played. */
+export function forgetDecodedAudio(assetId: string): void {
+  decodedCache.delete(`asset:${assetId}`);
+}
+
 /** The decoded sound for `key`, reading it only the first time. A failure is not cached, so a later beep tries again. */
 async function loadBuffer(ctx: AudioContext, key: string, read: () => Promise<Blob | null>): Promise<AudioBuffer | null> {
   const cached = decodedCache.get(key);

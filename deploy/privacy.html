@@ -269,7 +269,7 @@
 
     <main class="wrap">
       <h1>Privacy &amp; Cookies</h1>
-      <p class="updated">Applies to <code>shatteredarchive.dev</code> and its subdomains, and to the Shattered Archive mobile app for Android. Last updated 15 August 2026.</p>
+      <p class="updated">Applies to <code>shatteredarchive.dev</code> and its subdomains, and to the Shattered Archive mobile app for Android. Last updated 14 December 2026.</p>
 
       <p class="lede">
         ShatteredArchive is an independent fan project. The services on
@@ -622,6 +622,27 @@
               </td>
               <td>30 days, or when the room expires — whichever is first</td>
             </tr>
+            <tr>
+              <td><code>sa_session_logs_v1</code></td>
+              <td>IndexedDB, game client only</td>
+              <td>
+                Your own session logs, only if you turn logging on (Game, Settings, Session Logs). Held on your
+                device, never sent to us, downloadable and deletable in that window.
+              </td>
+              <td>Until you delete it, hit your size limit, or clear site data</td>
+            </tr>
+            <tr>
+              <td>
+                <code>shatteredarchive.sessionLog.settings.v1</code>,
+                <code>shatteredarchive.sessionLog.thisSession.v1</code>
+              </td>
+              <td>Local storage and session storage, game client only</td>
+              <td>
+                Remembers your Session Logs choice (always, or this browser session only) and the optional size
+                limit. Written only when you choose something other than the defaults (Off, no limit).
+              </td>
+              <td>Until cleared; the this-session value ends when the tab closes</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -710,6 +731,23 @@
           your machine.
         </li>
         <li>Character names and in-game identifiers may appear in those logs, as user-provided input.</li>
+        <li>
+          The game client can keep a <strong>session log</strong> on your own device: what the game sent you and the
+          commands you sent, so you can download it as a file. It is off until you turn it on in Game, Settings,
+          Session Logs. Text you type while the game asks for a password is not kept. The log stays in your browser's
+          IndexedDB, nothing in it is sent to us, and you can delete it in the same window or by clearing the site's
+          data. It can contain your character name and what happened in the game, so share a file only with someone
+          you trust.
+        </li>
+        <li>
+          The Android app can also keep a <strong>session log</strong> in the phone's app storage. This is off unless
+          you turn it on in Settings, Session Logs. Text you type while the game asks for a password is never kept.
+          Nothing is sent to ShatteredArchive; you can share or delete each session from the same screen.
+        </li>
+        <li>
+          Voice Dictation in the game client uses your browser's built-in speech recognition. Some browsers send the
+          recorded audio to their maker's service under that maker's privacy policy.
+        </li>
       </ul>
 
       <h3>All services — server logs</h3>

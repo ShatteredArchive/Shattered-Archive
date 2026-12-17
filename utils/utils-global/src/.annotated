@@ -2,6 +2,19 @@ File Index
 
 /index.ts
 Purpose: This file exports a server greeting function and ANSI stripping utility.
+Gotcha: the package is ESM ("type": "module"), so every relative export carries a .js extension. It has no ambient Node or DOM
+types ("types": [] in tsconfig) because Node servers and the browser client import it: pass the clock and anything else
+environmental in.
 
 /strip-ansi.ts
 Purpose: Removes ANSI escape codes from input string.
+
+/soh-gate.ts
+Purpose: The hidden-input rule: two SOH characters bracket a password prompt and everything between them must not be logged.
+Gotcha: one flip per RECORD, so a record holding both marks leaves the span open until the 5-minute self-heal. A Uint8Array is
+recognised by its tag, not instanceof (a Buffer from another realm, as in a jest vm context, fails instanceof). Tests and the
+isOpen(connectionId) answers whether a span is open, for a client that masks its input field; it applies the same 5-minute heal as shouldDrop, so the two always agree, and it never changes what the next shouldDrop returns. Tests and the shared cases file (its expectOpen and query steps): soh-gate.test.ts, soh-gate.cases.json (the phone app runs a copy of both).
+
+/session-log-records.ts
+Purpose: Record shapes of a client-side session log, equal to the game server JSONL lines (type, subtype, level, timestamp, payload).
+Gotcha: a sent line is a JSON STRING payload ({"type":"data","data":...} as text) with an empty subtype, exactly as the server logs the client message. Game text is stored raw. recordBytes counts UTF-8 without TextEncoder (no DOM or Node types here). Tests and the shared cases file: session-log-records.test.ts, session-log-records.cases.json (the phone app runs a copy of both).

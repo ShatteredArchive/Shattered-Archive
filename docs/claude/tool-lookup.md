@@ -10,7 +10,7 @@ package's own docs (the exact version the lockfile pins), then Context7 pinned t
 call it when you need it.
 
 - **When:** BEFORE writing code against a library whose installed MAJOR version is newer than your training (`lib_versions` with
-  `risky: true` lists them; today that includes jest 30, vite 8, nodemailer 9, dotenv 17, uuid 13), and when unsure how one of our
+  `risky: true` lists them; today that includes jest 30, vite 8, nodemailer 10, dotenv 17, uuid 13), and when unsure how one of our
   own services behaves. The `docs-nudge` hook reminds you when an edit newly imports such a library with no lookup this session.
 - **Report bad docs:** if a result was wrong, stale or about the wrong library, call `report_doc_issue` with the right answer. It is
   not served again for that query, and a supplied correction becomes a `docs/agent/corrections/<library>.md` page that outranks

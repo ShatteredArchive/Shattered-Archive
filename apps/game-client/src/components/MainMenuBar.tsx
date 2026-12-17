@@ -5,6 +5,7 @@ import { useMainMenuBar } from '../hooks/useMainMenuBar';
 import GraphicsSettingsModal from './GraphicsSettingsModal';
 import AudioSettingsModal from './AudioSettingsModal';
 import AccessibilitySettingsModal from './AccessibilitySettingsModal';
+import SessionLogsModal from './SessionLogsModal';
 import ThemeCreatorModal from './ThemeCreatorModal';
 
 interface MainMenuBarProps {
@@ -71,6 +72,10 @@ export const MainMenuBar: React.FC<MainMenuBarProps> = ({
     isThemeCreatorOpen,
     openThemeCreator,
     closeThemeCreator,
+
+    isSessionLogsOpen,
+    openSessionLogs,
+    closeSessionLogs,
   } = useMainMenuBar();
 
   const rootRef = React.useRef<HTMLDivElement | null>(null);
@@ -143,6 +148,10 @@ export const MainMenuBar: React.FC<MainMenuBarProps> = ({
 
                 <div className={styles.subMenuItem} onClick={openThemeCreator}>
                   Theme Creator…
+                </div>
+
+                <div className={styles.subMenuItem} onClick={openSessionLogs}>
+                  Session Logs…
                 </div>
               </div>
             </div>
@@ -376,6 +385,7 @@ export const MainMenuBar: React.FC<MainMenuBarProps> = ({
       <AudioSettingsModal isOpen={isAudioModalOpen} onClose={closeAudioModal} />
       <AccessibilitySettingsModal isOpen={isAccessibilityModalOpen} onClose={closeAccessibilityModal} />
       <ThemeCreatorModal isOpen={isThemeCreatorOpen} onClose={closeThemeCreator} />
+      <SessionLogsModal isOpen={isSessionLogsOpen} onClose={closeSessionLogs} />
     </>
   );
 };

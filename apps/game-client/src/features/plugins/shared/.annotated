@@ -1,10 +1,10 @@
 File Index
 
-/advancedSttEngine.ts
-Purpose: Dynamic-import wrapper around @huggingface/transformers running a wav2vec2 CTC model (literal, non-generative — no translation/rewording risk); tracks a download manifest, detects prior installs, and handles update checks.
+/retiredSpeechEngineCleanup.ts
+Purpose: Deletes the removed in-page speech engine's data on every start, with no marker key on purpose (it also catches a part-finished download). The localStorage removal stays ahead of the first await. Its without-window branch is tested in the .node.test.ts sibling.
 
 /voiceDictationSettings.ts
-Purpose: Small localStorage-backed settings store written/read by the merged voice-dictation plugin (engine, language, advanced model choice, custom vocabulary).
+Purpose: Small localStorage-backed settings store written/read by the merged voice-dictation plugin (language, custom vocabulary). Settings saved for the removed in-page engine carry extra keys, which are ignored.
 
 /voiceDictationVocabulary.ts
-Purpose: Word-level fuzzy correction of transcribed text toward a user-maintained MUD vocabulary list (neither STT engine supports true recognition-time vocabulary biasing).
+Purpose: Word-level fuzzy correction of transcribed text toward a user-maintained MUD vocabulary list (the browser recognizer cannot be biased at recognition time). The mobile app holds a verbatim port. It also changes ordinary words that are close to a listed one ("read" toward "bread").

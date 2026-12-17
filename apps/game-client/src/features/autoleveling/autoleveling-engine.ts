@@ -207,7 +207,7 @@ const REST_STEP_LABELS = new Set(['rest.startOfRound', 'rest.endOfRound']);
 const DAMAGE_LINE_RE = new RegExp(DAMAGE_LINE_PATTERN, 'm');
 
 /** A "round" ends this long after the last observed damage line with no new one — mirrors
- *  DslLogViewer's proven ROUND_GAP_MS gap-since-last-damage heuristic. */
+ *  the DSL log viewer's (apps/dsl-log-viewer) proven ROUND_GAP_MS gap-since-last-damage heuristic. */
 const ROUND_GAP_MS = 1000;
 
 /** After a room scan's "[Exits:" line arrives, wait this long for the mob lines that follow it

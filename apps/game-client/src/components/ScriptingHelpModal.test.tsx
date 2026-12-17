@@ -125,3 +125,30 @@ describe('ScriptingHelpModal — clear-stack and holds', () => {
     expect(sample).toContain(String(MAX_HOLD_TIMEOUT_MS));
   });
 });
+
+describe('ScriptingHelpModal — Voice Dictation', () => {
+  /** The text of the section: everything between its heading and the next one. */
+  const sectionText = () => {
+    render(<ScriptingHelpModal isOpen onClose={jest.fn()} />);
+    const parts: string[] = [];
+    let node = document.getElementById('plugin-voice-dictation')!.nextElementSibling;
+    while (node && node.tagName !== 'H4') {
+      parts.push(node.textContent ?? '');
+      node = node.nextElementSibling;
+    }
+    return parts.join(' ').replace(/\s+/g, ' ');
+  };
+
+  it('describes the browser recognizer and where the audio can go', () => {
+    const text = sectionText();
+
+    expect(text).toContain("using your browser's built-in speech recognition");
+    expect(text).toContain("some browsers send the audio to their maker's service");
+    expect(text).toContain('Firefox has no speech recognition, so dictation is not available there.');
+    expect(text).toContain('Apply speech settings');
+  });
+
+  it('says nothing about the removed engine', () => {
+    expect(sectionText()).not.toMatch(/advanced|wav2vec|recognition engine|download|offline/i);
+  });
+});

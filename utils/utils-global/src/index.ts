@@ -6,4 +6,6 @@ export function greetServer(name: string): string {
   return `Hello, ${name} from utils-global`;
 }
 
-export * from './strip-ansi';
+export * from './strip-ansi.js';
+export * from './soh-gate.js';
+export * from './session-log-records.js';

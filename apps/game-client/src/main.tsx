@@ -5,6 +5,8 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
 import { migrateHighContrastPreference } from './features/accessibility/highContrastMigration';
+import { startHiddenInputTracking } from './features/hiddenInput/hiddenInputState';
+import { startSessionLog } from './features/sessionLog/sessionLogRuntime';
 import './styles/Global.module.scss';
 
 const root = document.getElementById('root') as HTMLElement;
@@ -37,6 +39,10 @@ if (__SIMULACRUM_ADMIN_LOCAL__) {
 // The migration promise never rejects; render regardless of its outcome.
 void connectionIdMigrationReady.then(() => {
   migrateHighContrastPreference();
+  // Before the first render, so the recorder is listening before any connection can open. Idempotent (StrictMode, HMR).
+  startSessionLog();
+  // Also before the first render: a prompt that arrives with the first bytes must already mask the field. Idempotent.
+  startHiddenInputTracking();
   ReactDOM.createRoot(root).render(
     <React.StrictMode>
       <App />

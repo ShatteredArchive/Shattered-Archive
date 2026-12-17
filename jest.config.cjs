@@ -31,6 +31,7 @@ const LOCAL_CONFIG_PACKAGES = [
   '<rootDir>/services/merc-area',
   '<rootDir>/services/scrum-poker-core',
   '<rootDir>/services/shattered-maps-core',
+  '<rootDir>/utils/utils-global',
 ];
 
 const LOCAL_CONFIG_IGNORES = [
@@ -50,6 +51,7 @@ const LOCAL_CONFIG_IGNORES = [
   '/services/merc-area/',
   '/services/scrum-poker-core/',
   '/services/shattered-maps-core/',
+  '/utils/utils-global/',
 ];
 
 module.exports = {
@@ -91,6 +93,8 @@ module.exports = {
       moduleFileExtensions: ['ts', 'js', 'json', 'node'],
 
       moduleNameMapper: {
+        // utils-global is ESM with `.js` specifiers inside; map it to its source so a server test never needs its dist.
+        '^@shatteredarchive/utils-global$': '<rootDir>/utils/utils-global/src/index.ts',
         '^(\\.{1,2}/.*)\\.js$': '$1',
       },
 

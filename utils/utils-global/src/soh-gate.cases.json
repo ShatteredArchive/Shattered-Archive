@@ -1,0 +1,153 @@
+{
+  "_comment": "Shared fixture: run by utils-global/src/soh-gate.test.ts and, through the parity copy, by the phone app's test suite. A payload of the form {\"$bytes\": [..]} stands for a Uint8Array of those bytes; the harness revives it. A maxSuppressMs of \"NaN\" stands for Number.NaN. 'advanceMs' moves the injected clock before the step. Records use event type 'x' unless stated.",
+  "containsSoh": [
+    { "name": "plain string without SOH", "payload": "hello", "expect": false },
+    { "name": "string with SOH", "payload": "a\u0001b", "expect": true },
+    { "name": "lone SOH string", "payload": "\u0001", "expect": true },
+    { "name": "empty string", "payload": "", "expect": false },
+    { "name": "null", "payload": null, "expect": false },
+    { "name": "number", "payload": 1, "expect": false },
+    { "name": "bytes with SOH", "payload": { "$bytes": [104, 1, 105] }, "expect": true, "revive": true },
+    { "name": "bytes without SOH", "payload": { "$bytes": [104, 105] }, "expect": false, "revive": true },
+    { "name": "record with data string holding SOH", "payload": { "data": "\u0001" }, "expect": true },
+    { "name": "record with text string holding SOH", "payload": { "text": "pw\u0001" }, "expect": true },
+    { "name": "record with data bytes holding SOH", "payload": { "data": { "$bytes": [1] } }, "expect": true, "revive": true },
+    { "name": "record with text bytes holding SOH", "payload": { "text": { "$bytes": [97, 1] } }, "expect": true, "revive": true },
+    { "name": "record with data bytes without SOH", "payload": { "data": { "$bytes": [97] } }, "expect": false, "revive": true },
+    { "name": "record whose other fields hold SOH", "payload": { "type": "\u0001", "other": "\u0001" }, "expect": false },
+    { "name": "record with a non-text data field", "payload": { "data": 5, "text": { "nested": "\u0001" } }, "expect": false }
+  ],
+  "scenarios": [
+    {
+      "name": "drops the SOH record, suppresses until the second SOH, then resumes",
+      "steps": [
+        { "payload": { "data": "\u0001" }, "expectDrop": true },
+        { "payload": { "data": "hello" }, "expectDrop": true },
+        { "payload": { "data": "\u0001" }, "expectDrop": true },
+        { "payload": { "data": "visible" }, "expectDrop": false }
+      ]
+    },
+    {
+      "name": "a record holding both marks flips once and so keeps the span open",
+      "steps": [
+        { "payload": { "data": "\u0001pw\u0001" }, "expectDrop": true },
+        { "payload": { "data": "still hidden" }, "expectDrop": true }
+      ]
+    },
+    {
+      "name": "only toggles for allowlisted event types when a list is set",
+      "options": { "sohToggleEventTypes": ["allowed:type"] },
+      "steps": [
+        { "eventType": "other:type", "payload": { "data": "\u0001" }, "expectDrop": false },
+        { "eventType": "allowed:type", "payload": { "data": "\u0001" }, "expectDrop": true },
+        { "eventType": "allowed:type", "payload": { "data": "hidden" }, "expectDrop": true },
+        { "eventType": "other:type", "payload": { "data": "other types are dropped while the span is open" }, "expectDrop": true }
+      ]
+    },
+    {
+      "name": "does nothing when disabled",
+      "options": { "enabled": false },
+      "steps": [
+        { "payload": { "data": "\u0001" }, "expectDrop": false },
+        { "payload": { "data": "still visible" }, "expectDrop": false }
+      ]
+    },
+    {
+      "name": "turns logging back on 5 minutes after an unpaired SOH",
+      "steps": [
+        { "payload": { "data": "\u0001" }, "expectDrop": true },
+        { "advanceMs": 299999, "payload": { "data": "still hidden at 4m59.999s" }, "expectDrop": true },
+        { "advanceMs": 1, "payload": { "data": "visible again at 5m" }, "expectDrop": false },
+        { "payload": { "data": "and stays visible" }, "expectDrop": false }
+      ]
+    },
+    {
+      "name": "a configured limit above 5 minutes is capped at 5 minutes",
+      "options": { "maxSuppressMs": 3600000 },
+      "steps": [
+        { "payload": { "data": "\u0001" }, "expectDrop": true },
+        { "advanceMs": 300000, "payload": { "data": "visible" }, "expectDrop": false }
+      ]
+    },
+    {
+      "name": "a shorter configured limit is honoured",
+      "options": { "maxSuppressMs": 10000 },
+      "steps": [
+        { "payload": { "data": "\u0001" }, "expectDrop": true },
+        { "advanceMs": 10000, "payload": { "data": "visible" }, "expectDrop": false }
+      ]
+    },
+    {
+      "name": "a NaN limit falls back to 5 minutes",
+      "options": { "maxSuppressMs": "NaN" },
+      "steps": [
+        { "payload": { "data": "\u0001" }, "expectDrop": true },
+        { "advanceMs": 299999, "payload": { "data": "hidden" }, "expectDrop": true },
+        { "advanceMs": 1, "payload": { "data": "visible" }, "expectDrop": false }
+      ]
+    },
+    {
+      "name": "a zero or negative limit falls back to 5 minutes",
+      "options": { "maxSuppressMs": -5 },
+      "steps": [
+        { "payload": { "data": "\u0001" }, "expectDrop": true },
+        { "advanceMs": 299999, "payload": { "data": "hidden" }, "expectDrop": true },
+        { "advanceMs": 1, "payload": { "data": "visible" }, "expectDrop": false }
+      ]
+    },
+    {
+      "name": "a SOH that arrives after the limit starts a new span, not a stale closing",
+      "steps": [
+        { "payload": { "data": "\u0001" }, "expectDrop": true },
+        { "advanceMs": 360000, "payload": { "data": "\u0001" }, "expectDrop": true },
+        { "payload": { "data": "hidden: the new prompt" }, "expectDrop": true },
+        { "payload": { "data": "\u0001" }, "expectDrop": true },
+        { "payload": { "data": "visible" }, "expectDrop": false }
+      ]
+    },
+    {
+      "name": "keeps each connection on its own switch",
+      "steps": [
+        { "connectionId": "sim", "payload": { "data": "\u0001" }, "expectDrop": true },
+        { "connectionId": "sim", "payload": { "data": "sim hidden" }, "expectDrop": true },
+        { "connectionId": "real", "payload": { "data": "real session text" }, "expectDrop": false },
+        { "payload": { "data": "server record without a connection" }, "expectDrop": false },
+        { "connectionId": "real", "payload": { "data": "\u0001" }, "expectDrop": true },
+        { "connectionId": "sim", "payload": { "data": "sim still hidden" }, "expectDrop": true }
+      ]
+    },
+    {
+      "name": "forgets a connection when it ends, so a left-open SOH cannot outlive it",
+      "steps": [
+        { "connectionId": "c1", "payload": { "data": "\u0001" }, "expectDrop": true },
+        { "op": "end", "connectionId": "c1" },
+        { "connectionId": "c1", "payload": { "data": "visible" }, "expectDrop": false }
+      ]
+    },
+    {
+      "name": "ending a connection that was never hidden changes nothing",
+      "steps": [
+        { "op": "end", "connectionId": "never-seen" },
+        { "connectionId": "never-seen", "payload": { "data": "visible" }, "expectDrop": false }
+      ]
+    },
+    {
+      "name": "bytes payloads toggle the same as strings",
+      "steps": [
+        { "payload": { "$bytes": [1] }, "revive": true, "expectDrop": true },
+        { "payload": { "$bytes": [112, 119] }, "revive": true, "expectDrop": true },
+        { "payload": { "data": { "$bytes": [1] } }, "revive": true, "expectDrop": true },
+        { "payload": { "data": "visible" }, "expectDrop": false }
+      ]
+    },
+    {"name":"isOpen follows the pair: closed, open between the marks, closed after the second","steps":[{"op":"query","expectOpen":false},{"payload":{"data":"Password:\u0001"},"expectDrop":true,"expectOpen":true},{"payload":{"data":"typed"},"expectDrop":true,"expectOpen":true},{"op":"query","expectOpen":true},{"payload":{"data":"\u0001"},"expectDrop":true,"expectOpen":false},{"payload":{"data":"visible"},"expectDrop":false,"expectOpen":false}]},
+    {"name":"isOpen: a chunk holding both marks flips once, so it opens","steps":[{"payload":{"data":"\u0001pw\u0001"},"expectDrop":true,"expectOpen":true},{"payload":{"data":"\u0001"},"expectDrop":true,"expectOpen":false}]},
+    {"name":"isOpen is false exactly at 5 minutes, true one millisecond before","steps":[{"payload":{"data":"\u0001"},"expectDrop":true,"expectOpen":true},{"op":"query","advanceMs":299999,"expectOpen":true},{"op":"query","advanceMs":1,"expectOpen":false},{"payload":{"data":"visible"},"expectDrop":false,"expectOpen":false}]},
+    {"name":"isOpen: asking after the limit does not change what the next record gets, and a new SOH opens a new span","steps":[{"payload":{"data":"\u0001"},"expectDrop":true,"expectOpen":true},{"op":"query","advanceMs":300000,"expectOpen":false},{"payload":{"data":"\u0001"},"expectDrop":true,"expectOpen":true},{"payload":{"data":"hidden"},"expectDrop":true,"expectOpen":true}]},
+    {"name":"isOpen is per connection","steps":[{"connectionId":"c1","payload":{"data":"\u0001"},"expectDrop":true,"expectOpen":true},{"op":"query","connectionId":"c2","expectOpen":false},{"op":"query","connectionId":"c1","expectOpen":true},{"connectionId":"c2","payload":{"data":"visible"},"expectDrop":false,"expectOpen":false}]},
+    {"name":"isOpen is false after the connection ends","steps":[{"connectionId":"c1","payload":{"data":"\u0001"},"expectDrop":true,"expectOpen":true},{"op":"end","connectionId":"c1","expectOpen":false}]},
+    {"name":"isOpen: a type outside the allowlist never opens the span","options":{"sohToggleEventTypes":["raw"]},"steps":[{"eventType":"other","payload":{"data":"\u0001"},"expectDrop":false,"expectOpen":false},{"eventType":"raw","payload":{"data":"\u0001"},"expectDrop":true,"expectOpen":true},{"eventType":"other","payload":{"data":"seen by the gate"},"expectDrop":true,"expectOpen":true}]},
+    {"name":"isOpen is false on a disabled gate","options":{"enabled":false},"steps":[{"payload":{"data":"\u0001"},"expectDrop":false,"expectOpen":false}]},
+    {"name":"isOpen: a record without a connection id is its own switch","steps":[{"payload":{"data":"\u0001"},"expectDrop":true,"expectOpen":true},{"op":"query","connectionId":"c1","expectOpen":false}]}
+  ]
+}

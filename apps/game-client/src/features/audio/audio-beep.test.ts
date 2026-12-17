@@ -267,6 +267,32 @@ describe('playing a sound file', () => {
     expect(ctx().gains[0].value).toBe(0.5);
   });
 
+  it('forgets a deleted file: it is read again on the next play and, with the file gone, makes no sound (E5)', async () => {
+    const { beep, assets } = load();
+    assets.getAudioAssetBlob.mockResolvedValueOnce(blob()).mockResolvedValue(null);
+
+    await beep.playBeepSound(asset);
+    expect(ctx().sources).toHaveLength(1);
+
+    beep.forgetDecodedAudio(asset.assetId);
+    await beep.playBeepSound(asset);
+
+    expect(assets.getAudioAssetBlob).toHaveBeenCalledTimes(2);
+    expect(ctx().sources).toHaveLength(1);
+  });
+
+  it('keeps the decoded copy of a file that was not forgotten, and forgetting one that never played is harmless', async () => {
+    const { beep, assets } = load();
+    assets.getAudioAssetBlob.mockResolvedValue(blob());
+
+    await beep.playBeepSound(asset);
+    beep.forgetDecodedAudio('some-other-file');
+    await beep.playBeepSound(asset);
+
+    expect(assets.getAudioAssetBlob).toHaveBeenCalledTimes(1);
+    expect(ctx().sources).toHaveLength(2);
+  });
+
   it('stays silent for a file that is gone or is not audio', async () => {
     const { beep, assets } = load();
     assets.getAudioAssetBlob.mockResolvedValueOnce(null).mockResolvedValue(blob());

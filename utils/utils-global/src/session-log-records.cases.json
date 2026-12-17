@@ -1,0 +1,73 @@
+{
+  "_comment": "Shared fixture: run by utils-global/src/session-log-records.test.ts and, through the parity copy, by the phone app's tests. Each expectedLine is the literal JSONL line (with its newline) the builder must produce. Game names in text are codenames.",
+  "records": [
+    {
+      "name": "raw text keeps CRLF",
+      "builder": "buildRawRecord",
+      "args": ["You see a door.\r\n", "2026-12-15T10:00:00.000Z"],
+      "expectedLine": "{\"type\":\"game:remote-server:raw\",\"subtype\":\"raw\",\"level\":\"debug\",\"timestamp\":\"2026-12-15T10:00:00.000Z\",\"payload\":{\"type\":\"raw\",\"data\":\"You see a door.\\r\\n\"}}\n"
+    },
+    {
+      "name": "raw ANSI colour codes are kept (C8)",
+      "builder": "buildRawRecord",
+      "args": ["\u001b[1;31mRed\u001b[0m", "2026-12-15T10:00:01.250Z"],
+      "expectedLine": "{\"type\":\"game:remote-server:raw\",\"subtype\":\"raw\",\"level\":\"debug\",\"timestamp\":\"2026-12-15T10:00:01.250Z\",\"payload\":{\"type\":\"raw\",\"data\":\"\\u001b[1;31mRed\\u001b[0m\"}}\n"
+    },
+    {
+      "name": "raw OSC title and BEL are kept (C9)",
+      "builder": "buildRawRecord",
+      "args": ["\u001b]0;Title\u0007ding", "2026-12-15T10:00:02.000Z"],
+      "expectedLine": "{\"type\":\"game:remote-server:raw\",\"subtype\":\"raw\",\"level\":\"debug\",\"timestamp\":\"2026-12-15T10:00:02.000Z\",\"payload\":{\"type\":\"raw\",\"data\":\"\\u001b]0;Title\\u0007ding\"}}\n"
+    },
+    {
+      "name": "input is a JSON string payload with no subtype",
+      "builder": "buildInputRecord",
+      "args": ["look", "2026-12-15T10:00:03.000Z"],
+      "expectedLine": "{\"type\":\"game:client:input\",\"subtype\":\"\",\"level\":\"debug\",\"timestamp\":\"2026-12-15T10:00:03.000Z\",\"payload\":\"{\\\"type\\\":\\\"data\\\",\\\"data\\\":\\\"look\\\"}\"}\n"
+    },
+    {
+      "name": "input with quotes and a non-ASCII character",
+      "builder": "buildInputRecord",
+      "args": ["say \"hi\" ✓", "2026-12-15T10:00:04.000Z"],
+      "expectedLine": "{\"type\":\"game:client:input\",\"subtype\":\"\",\"level\":\"debug\",\"timestamp\":\"2026-12-15T10:00:04.000Z\",\"payload\":\"{\\\"type\\\":\\\"data\\\",\\\"data\\\":\\\"say \\\\\\\"hi\\\\\\\" ✓\\\"}\"}\n"
+    },
+    {
+      "name": "connect carries the target as the server's first client message",
+      "builder": "buildConnectRecord",
+      "args": ["mud.example.test", 4000, "2026-12-15T10:00:00.000Z"],
+      "expectedLine": "{\"type\":\"game:client:input\",\"subtype\":\"\",\"level\":\"debug\",\"timestamp\":\"2026-12-15T10:00:00.000Z\",\"payload\":\"{\\\"type\\\":\\\"connect\\\",\\\"host\\\":\\\"mud.example.test\\\",\\\"port\\\":4000}\"}\n"
+    },
+    {
+      "name": "session start from the open event",
+      "builder": "buildSessionStartRecord",
+      "args": [{ "host": "mud.example.test", "port": 4000, "startedMidConnection": false }, "2026-12-15T10:00:00.000Z"],
+      "expectedLine": "{\"type\":\"game:client:session:start\",\"subtype\":\"\",\"level\":\"debug\",\"timestamp\":\"2026-12-15T10:00:00.000Z\",\"payload\":{\"host\":\"mud.example.test\",\"port\":4000,\"startedMidConnection\":false}}\n"
+    },
+    {
+      "name": "session start after logging was turned on mid-connection",
+      "builder": "buildSessionStartRecord",
+      "args": [{ "host": "mud.example.test", "port": 4000, "startedMidConnection": true }, "2026-12-15T10:05:00.000Z"],
+      "expectedLine": "{\"type\":\"game:client:session:start\",\"subtype\":\"\",\"level\":\"debug\",\"timestamp\":\"2026-12-15T10:05:00.000Z\",\"payload\":{\"host\":\"mud.example.test\",\"port\":4000,\"startedMidConnection\":true}}\n"
+    },
+    {
+      "name": "session end carries the reason",
+      "builder": "buildSessionEndRecord",
+      "args": ["connection closed", "2026-12-15T11:00:00.000Z"],
+      "expectedLine": "{\"type\":\"game:client:session:end\",\"subtype\":\"\",\"level\":\"debug\",\"timestamp\":\"2026-12-15T11:00:00.000Z\",\"payload\":{\"reason\":\"connection closed\"}}\n"
+    }
+  ],
+  "recordBytes": [
+    { "name": "empty", "text": "", "bytes": 0 },
+    { "name": "ASCII with a newline", "text": "abc\n", "bytes": 4 },
+    { "name": "two-byte character", "text": "é", "bytes": 2 },
+    { "name": "three-byte character", "text": "€", "bytes": 3 },
+    { "name": "surrogate pair is one four-byte character", "text": "😀", "bytes": 4 },
+    { "name": "lone high surrogate counts three", "text": "\ud83d", "bytes": 3 },
+    { "name": "high surrogate followed by a letter counts three plus one", "text": "\ud83da", "bytes": 4 },
+    { "name": "lone low surrogate counts three", "text": "\ude00", "bytes": 3 }
+  ],
+  "timestamps": [
+    { "ms": 0, "iso": "1970-01-01T00:00:00.000Z" },
+    { "ms": 1765792800123, "iso": "2025-12-15T10:00:00.123Z" }
+  ]
+}

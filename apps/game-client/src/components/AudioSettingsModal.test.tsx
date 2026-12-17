@@ -2,15 +2,22 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom';
 import { AudioSettingsModal } from './AudioSettingsModal';
 import { getAudioSettings, setAudioSettings, type AudioSettings } from '../features/audio/audio-settings-store';
-import { playBeepSound } from '../features/audio/audio-beep';
-import { deleteAudioAsset, saveAudioAsset } from '../features/audio/audio-asset-store';
+import { forgetDecodedAudio, playBeepSound } from '../features/audio/audio-beep';
+import { deleteAudioAsset, listAudioAssets, saveAudioAsset } from '../features/audio/audio-asset-store';
 
-jest.mock('../features/audio/audio-beep', () => ({ playBeepSound: jest.fn() }));
-jest.mock('../features/audio/audio-asset-store', () => ({ saveAudioAsset: jest.fn(), deleteAudioAsset: jest.fn() }));
+jest.mock('../features/audio/audio-beep', () => ({ playBeepSound: jest.fn(), forgetDecodedAudio: jest.fn() }));
+jest.mock('../features/audio/audio-asset-store', () => ({
+  saveAudioAsset: jest.fn(),
+  deleteAudioAsset: jest.fn(),
+  listAudioAssets: jest.fn(),
+  getAudioAssetBlob: jest.fn(),
+}));
 
 const play = playBeepSound as jest.Mock;
+const forget = forgetDecodedAudio as jest.Mock;
 const store = saveAudioAsset as jest.Mock;
 const remove = deleteAudioAsset as jest.Mock;
+const list = listAudioAssets as jest.Mock;
 
 const OSC = { kind: 'osc', frequencyHz: 880, durationMs: 60, volume: 0.18, type: 'sine' } as const;
 const base: AudioSettings = {
@@ -39,8 +46,10 @@ beforeEach(() => {
   window.localStorage.clear();
   onClose.mockClear();
   play.mockClear();
+  forget.mockClear();
   store.mockReset();
   remove.mockReset().mockResolvedValue(undefined);
+  list.mockReset().mockResolvedValue([]);
 });
 
 describe('General', () => {
@@ -140,6 +149,8 @@ describe('Sounds', () => {
 
     expect(getAudioSettings().defaultBeep).toEqual({ kind: 'asset', assetId: 'new', volume: 0.9 });
     expect(remove.mock.calls).toEqual([['old']]);
+    // The decoded copy of the replaced file goes with it, so it cannot keep playing (E7).
+    await waitFor(() => expect(forget.mock.calls).toEqual([['old']]));
   });
 
   it('goes back from a file to a tone', () => {
@@ -229,6 +240,7 @@ describe('Inclusions', () => {
     click('Save');
 
     await waitFor(() => expect(remove).toHaveBeenCalledWith('bob'));
+    await waitFor(() => expect(forget).toHaveBeenCalledWith('bob'));
     expect(getAudioSettings().includeRules).toEqual([other]);
   });
 
@@ -245,6 +257,68 @@ describe('Inclusions', () => {
     close();
 
     expect(remove.mock.calls).toEqual([['unsaved']]);
+    await waitFor(() => expect(forget.mock.calls).toEqual([['unsaved']]));
     expect(getAudioSettings().includeRules).toEqual([other]);
+  });
+});
+
+describe('Files tab', () => {
+  const stored = { id: 'new', name: 'ding.wav', mime: 'audio/wav', size: 1024, createdAt: 1 };
+
+  it('is the fifth tab and says when no files are stored (E15)', async () => {
+    open();
+    tab('Files');
+    expect(await screen.findByText('No sound files are stored. Choose one on the Sounds tab.')).toBeInTheDocument();
+  });
+
+  it('lists a file chosen on the Sounds tab, refuses to delete it while the draft uses it, and deletes it once the draft stops (E2, E9)', async () => {
+    store.mockResolvedValue({ assetId: 'new' });
+    list.mockResolvedValue([stored]);
+    open();
+    tab('Sounds');
+    await choose(screen.getByLabelText(/Choose local audio/));
+
+    tab('Files');
+    expect(await screen.findByText('ding.wav')).toBeInTheDocument();
+    expect(screen.getByText(/Used by the default sound/)).toBeInTheDocument();
+    click('Delete ding.wav');
+    expect(await screen.findByRole('alert')).toHaveTextContent('This file is used by the default sound.');
+    expect(remove).not.toHaveBeenCalled();
+
+    tab('Sounds');
+    click('Use oscillator');
+    tab('Files');
+    expect(await screen.findByText(/Not used/)).toBeInTheDocument();
+    click('Delete ding.wav');
+    click('Confirm delete of ding.wav');
+
+    await waitFor(() => expect(remove).toHaveBeenCalledWith('new'));
+    await waitFor(() => expect(forget).toHaveBeenCalledWith('new'));
+  });
+
+  it('refuses a file the saved settings use even though the draft changed it (a Cancel would bring it back) (E1)', async () => {
+    list.mockResolvedValue([stored]);
+    open({ defaultBeep: { kind: 'asset', assetId: 'new', volume: 0.3 } });
+    tab('Sounds');
+    click('Use oscillator');
+    tab('Files');
+    await screen.findByText('ding.wav');
+
+    click('Delete ding.wav');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This file is used by the default sound.');
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('a delete on the Files tab is not part of Cancel: Cancel does not delete a file that is in use by the saved settings', async () => {
+    list.mockResolvedValue([stored]);
+    open({ defaultBeep: { kind: 'asset', assetId: 'new', volume: 0.3 } });
+    tab('Files');
+    await screen.findByText('ding.wav');
+
+    click('Cancel');
+
+    expect(remove).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

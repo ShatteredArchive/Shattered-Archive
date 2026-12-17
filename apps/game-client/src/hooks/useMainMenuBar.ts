@@ -17,6 +17,7 @@ export function useMainMenuBar() {
   const [isAudioModalOpen, setIsAudioModalOpen] = useState(false);
   const [isAccessibilityModalOpen, setIsAccessibilityModalOpen] = useState(false);
   const [isThemeCreatorOpen, setIsThemeCreatorOpen] = useState(false);
+  const [isSessionLogsOpen, setIsSessionLogsOpen] = useState(false);
 
   const [isCreatureLoreModalOpen, setIsCreatureLoreModalOpen] = useState(false);
 
@@ -75,6 +76,14 @@ export function useMainMenuBar() {
 
   const closeThemeCreator = () => setIsThemeCreatorOpen(false);
 
+  const openSessionLogs = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    closeAllMenus();
+    setIsSessionLogsOpen(true);
+  };
+
+  const closeSessionLogs = () => setIsSessionLogsOpen(false);
+
   const openCreatureLoreModal = (e?: React.MouseEvent) => {
     e?.stopPropagation();
     closeAllMenus();
@@ -103,6 +112,10 @@ export function useMainMenuBar() {
     isThemeCreatorOpen,
     openThemeCreator,
     closeThemeCreator,
+
+    isSessionLogsOpen,
+    openSessionLogs,
+    closeSessionLogs,
 
     isCreatureLoreModalOpen,
     openCreatureLoreModal,

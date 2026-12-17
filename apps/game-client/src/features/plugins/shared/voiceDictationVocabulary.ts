@@ -1,9 +1,9 @@
 // apps/game-client/src/features/plugins/shared/voiceDictationVocabulary.ts
 //
 // Word-level fuzzy correction toward a user-maintained vocabulary list
-// (MUD-specific mob/spell/item/room names) that neither the browser Web
-// Speech API nor the advanced wav2vec2 engine has any native way to be
-// biased toward — see voice-dictation.plugin.ts's customVocabulary field.
+// (MUD-specific mob/spell/item/room names) that the browser Web Speech API has
+// no way to be biased toward — see voice-dictation.plugin.ts's
+// customVocabulary field.
 // Single-word matching only; multi-word phrase correction isn't attempted.
 
 function levenshtein(a: string, b: string): number {

@@ -11,3 +11,7 @@ useOpponentStatus is mounted once per HUD consumer (classic StatusBlock, Compact
 useTerminal now also listens to `shatteredarchive:terminal-colors-changed` (features/terminal/terminalColors.ts) and sets xterm `options.theme` on the open terminal; the listener is removed in the same cleanup that disposes the terminal. Test: useTerminal.test.tsx mocks xterm and the font loader.
 
 useTerminal must re-fit through ShatteredArchiveTerminal.Instance.Fit(), never fitAddon.fit(): the singleton is what honours a fixed line width. Its initial font size and line height come from features/terminal/terminalFont.ts; later changes are applied by the singleton, not here.
+
+useAudioFiles.ts (Audio window Files tab) takes the window's draft settings and reads the SAVED settings at the moment of a delete, never from the render it was created in: a tab that saved a use of a file since the list was read must still refuse that file's deletion.
+
+useSessionLogs.ts and useAudioFiles.ts both take the storage estimate and the download link from features/storedFiles (the `StorageEstimateInfo` type moved there); keep them there so the two windows cannot drift apart. useAudioFiles keeps a deleted file's decoded sound from playing only because its `remove` goes through features/audio/audio-asset-files.ts; a direct deleteAudioAsset call there would bring that bug back.
