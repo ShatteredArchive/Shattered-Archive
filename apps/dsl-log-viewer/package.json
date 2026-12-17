@@ -10,8 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "lint": "eslint src --max-warnings=0",
-    "test": "node --test test/",
-    "test:coverage": "node --test --experimental-test-coverage test/",
+    "test": "node --test \"test/*.test.mjs\"",
+    "test:coverage": "node --test --experimental-test-coverage \"test/*.test.mjs\"",
     "clean-jsonl": "node scripts/build-clean-jsonl.mjs"
   },
   "dependencies": {
