@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, type MouseEvent } from 'react';
-import { renderSvg, sliceMap, type MapFile } from '@shatteredarchive/shattered-maps-core';
+import { marksOfSvg, renderSvg, sliceMap, type MapFile } from '@shatteredarchive/shattered-maps-core';
 import type { ItemStatus } from '../review';
 import { busiestFloor, children, floorsOf, type Focus } from '../zoom';
 import styles from '../../styles/SliceView.module.scss';
@@ -41,6 +41,8 @@ export default function SliceView({ map, focus, floor, onFloor, onFocus, onSelec
     () => (slice === null || chooser || unplacedContinent ? '' : renderSvg(slice, { layout: 'grid', z: focus.level === 'room' ? undefined : z })),
     [slice, chooser, unplacedContinent, focus.level, z],
   );
+  // the legend lists only the marks the drawn picture holds (the renderer names them in data-marks)
+  const marks = useMemo(() => marksOfSvg(svg), [svg]);
 
   // mark the rooms the curator has already decided on, and the selected one, on the drawn tiles
   useEffect(() => {
@@ -117,16 +119,16 @@ export default function SliceView({ map, focus, floor, onFloor, onFocus, onSelec
           )}
           {focus.level !== 'continent' && (
             <ul className={styles.legend} aria-label="How to read the map">
-              <li data-kind="confirmed">solid line: walked both ways</li>
-              <li data-kind="candidate">dashed: seen once, or imported</li>
-              <li data-kind="conflict">red, dotted: two sightings disagree</li>
-              <li data-kind="unknown">? an exit that goes somewhere unknown</li>
-              <li data-kind="offpage">→ a link that leaves this page</li>
-              {svg.includes('data-tangled="twist"') && <li data-kind="twist">round chip on a room's edge: the exit on that side does not lead straight on</li>}
-              {svg.includes('data-tangled="teleport"') && <li data-kind="teleport">square chip: an exit that lands far away (a teleport)</li>}
-              {svg.includes('data-pill=') && <li data-kind="pill">IN way in · OUT leaves the area · END dead end · 1-WAY no way back</li>}
+              {marks.has('walked') && <li data-kind="confirmed">solid line: walked both ways</li>}
+              {marks.has('candidate') && <li data-kind="candidate">dashed: seen once, or imported</li>}
+              {marks.has('conflict') && <li data-kind="conflict">red, dotted: two sightings disagree</li>}
+              {marks.has('gap') && <li data-kind="unknown">? an exit that goes somewhere unknown</li>}
+              {marks.has('offpage') && <li data-kind="offpage">→ a link that leaves this page</li>}
+              {marks.has('twist') && <li data-kind="twist">round chip on a room's edge: the exit on that side does not lead straight on</li>}
+              {marks.has('teleport') && <li data-kind="teleport">square chip: an exit that lands far away (a teleport)</li>}
+              {marks.has('pill') && <li data-kind="pill">IN way in · OUT leaves the area · END dead end · 1-WAY no way back</li>}
               {svg.includes('data-sectors=') && <li data-kind="terrain">tile colour: the terrain of the room (grey: not known yet)</li>}
-              {svg.includes('data-kind=') && <li data-kind="hexagon">amber or purple tile: a maze, or a room with such an exit</li>}
+              {marks.has('maze') && <li data-kind="hexagon">amber or purple tile: a maze, or a room with such an exit</li>}
             </ul>
           )}
           {focus.level !== 'continent' && (

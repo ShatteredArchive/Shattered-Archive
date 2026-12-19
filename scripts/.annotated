@@ -41,3 +41,6 @@ Purpose: The proof for tokenize-scss-colors.mjs: colours read in order after eve
 
 /generate-theme-skins.mjs
 Purpose: Writes one GENERATED skin stylesheet per palette (the --sa-* HUD tokens and every --sa-ui-* token, then the shared mixin) into game-client styles/hud/themes/. Every palette value is validated before it is written into CSS, so a bad or hostile value fails with the palette and key named instead of reaching a stylesheet. Slate & Amber is not generated. `--check` writes nothing and also reports a generated file with no palette.
+
+/check-locator-parity.mjs
+Purpose: Two GROUPS of the core (locate, route) are copied into the phone app, each with its own target folder and its own spelling of the schema import (the phone keeps one hand-written schema, in locate/). A new import in a copied file needs its sibling in that group or the script refuses it, and any `from` of a path it cannot resolve is refused, multi-line imports included. cases.json of each group is copied whole and run by both apps (PORT-04). After changing a copied file run it with --write and tell the owner which phone files it wrote; the phone repository is committed separately.

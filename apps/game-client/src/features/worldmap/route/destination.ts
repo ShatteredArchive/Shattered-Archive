@@ -4,7 +4,7 @@
 // send the player somewhere they no longer mean). Setting one writes nothing to the visit store or its backup: a route may name rooms the
 // player has not seen, and choosing them must not count as having been there (MAPID-04).
 
-export type DestinationSource = 'map' | 'search' | 'area' | 'quest' | 'tale';
+export type DestinationSource = 'map' | 'search' | 'area' | 'quest' | 'quest-master' | 'tale';
 
 export interface Destination {
   /** The rooms that count as arriving: one room, or every room of an area. */
@@ -18,7 +18,7 @@ export interface Destination {
 
 export const MAX_DESTINATION_ROOMS = 5000;
 const MAX_LABEL = 120;
-const SOURCES: readonly DestinationSource[] = ['map', 'search', 'area', 'quest', 'tale'];
+const SOURCES: readonly DestinationSource[] = ['map', 'search', 'area', 'quest', 'quest-master', 'tale'];
 
 export interface DestinationStore {
   get(): Destination | null;

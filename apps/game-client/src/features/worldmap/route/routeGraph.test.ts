@@ -5,6 +5,7 @@ import {
   type Direction,
   type Link,
   type MapFile,
+  type TypedLink,
 } from '@shatteredarchive/shattered-maps-core';
 import type { ApiResult, LoadedArea, RoomArea, WorldMapApi, WorldMapIndex } from '../api';
 import { areaCorridor, createRouteGraph } from './routeGraph';
@@ -37,6 +38,7 @@ function areaPage(
   rooms: RoomSpec[],
   links: Link[],
   kind: 'consistent' | 'maze' = 'consistent',
+  typedLinks: TypedLink[] = [],
 ): LoadedArea {
   const map: MapFile = {
     version: 1,
@@ -69,6 +71,7 @@ function areaPage(
       },
     ],
     links,
+    ...(typedLinks.length > 0 ? { typedLinks } : {}),
   };
   return { id, name: `Area ${id}`, continentId: 'c1', versionId: 'v1', credits: [], map };
 }
@@ -95,6 +98,18 @@ function world(): Record<string, LoadedArea> {
     c: areaPage('c', [{ id: 'c1' }], []),
   };
 }
+
+const typed = (id: string, from: string, to: string | null, extra: Partial<TypedLink> = {}): TypedLink => ({
+  id,
+  from,
+  command: 'enter tempest',
+  to,
+  state: to === null ? 'unknown-target' : 'confirmed',
+  confidence: 0.9,
+  offPage: false,
+  traversals: 5,
+  ...extra,
+});
 
 const HTTP_404: ApiResult<never> = { ok: false, error: { kind: 'http', status: 404, message: 'none' } };
 
@@ -151,6 +166,55 @@ describe('expand', () => {
     ]);
     expect(next.ok && 'sector' in next.node).toBe(false);
     expect(next.ok && 'z' in next.node).toBe(false);
+  });
+
+  describe('exits by a typed command', () => {
+    // foothills f1 -s-> beneath f2, whose typed exit leads into the air area t (two rooms), one more typed exit has no known target
+    const typedWorld = (links: TypedLink[]): Record<string, LoadedArea> => ({
+      f: areaPage('f', [{ id: 'f1' }, { id: 'f2' }], [lnk('f1', 'S', 'f2')], 'consistent', links),
+      t: areaPage('t', [{ id: 't1', sector: 'air' }, { id: 't2', sector: 'air' }], [lnk('t1', 'N', 't2')], 'maze'),
+    });
+    const typedIndex: WorldMapIndex = { ...index, areas: ['f', 't'].map((id) => ({ id, name: `Area ${id}`, continentId: 'c1', rooms: 1 })) };
+
+    it('gives the typed exit as an edge of its own room that sends its command, beside the compass exits', async () => {
+      const { api } = fakeApi(typedWorld([typed('t-enter', 'f2', 't1', { offPage: true })]));
+      const graph = createRouteGraph({ api, index: typedIndex, signal });
+      const f2 = await graph.expand('f2');
+      expect(f2.ok && f2.node.edges).toEqual([{ to: 't1', dir: null, kind: 'typed', command: 'enter tempest', state: 'confirmed' }]);
+      const f1 = await graph.expand('f1');
+      expect(f1.ok && f1.node.edges.map((e) => e.kind)).toEqual(['exit']); // only the room it starts in has it
+    });
+
+    it('keeps every typed exit of one room, in the order the map lists them', async () => {
+      const { api } = fakeApi(typedWorld([typed('t-enter', 'f2', 't1'), typed('t-other', 'f2', 't2', { command: 'enter well' })]));
+      const f2 = await createRouteGraph({ api, index: typedIndex, signal }).expand('f2');
+      expect(f2.ok && f2.node.edges.map((e) => [e.to, e.command])).toEqual([
+        ['t1', 'enter tempest'],
+        ['t2', 'enter well'],
+      ]);
+    });
+
+    it('leaves out a typed exit whose target is not known, and keeps an area without any as it was', async () => {
+      const { api } = fakeApi(typedWorld([typed('t-gap', 'f2', null)]));
+      const graph = createRouteGraph({ api, index: typedIndex, signal });
+      const f2 = await graph.expand('f2');
+      expect(f2.ok && f2.node.edges).toEqual([]);
+      const t1 = await graph.expand('t1');
+      expect(t1.ok && t1.node.edges.map((e) => e.kind)).toEqual(['exit']);
+    });
+
+    it('lets findRoute cross it from the foothills into the next area, loading it by the room the exit reaches', async () => {
+      const { api, calls } = fakeApi(typedWorld([typed('t-enter', 'f2', 't1', { offPage: true })]));
+      const r = await findRoute(createRouteGraph({ api, index: typedIndex, signal }), ['f1'], ['t2'], {}, signal);
+      expect(r.ok && r.path.hops.map((h) => `${h.from}>${h.to}`)).toEqual(['f1>f2', 'f2>t1', 't1>t2']);
+      expect(calls.getRoomArea).toEqual(['f1', 't1']); // the start and the room the typed exit reaches are placed by the site, like an off-page exit's target
+    });
+
+    it('does not cross a typed exit the map is unsure of', async () => {
+      const { api } = fakeApi(typedWorld([typed('t-enter', 'f2', 't1', { state: 'conflict', offPage: true })]));
+      const r = await findRoute(createRouteGraph({ api, index: typedIndex, signal }), ['f1'], ['t1'], {}, signal);
+      expect(r).toMatchObject({ ok: false, reason: 'no-route' });
+    });
   });
 
   it('gives a room with no exit an empty list of edges', async () => {

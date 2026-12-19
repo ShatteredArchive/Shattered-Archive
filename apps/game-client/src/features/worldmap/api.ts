@@ -11,12 +11,15 @@
 // and each URL is fetched once with cache: 'reload', past the browser's five-minute copy.
 
 import {
+  COMMAND_PATTERN,
   DIRECTIONS,
+  LINK_STATES,
   type AreaLink,
   type BeyondRoom,
   type Link,
   type MapFile,
   type Room,
+  type TypedLink,
 } from '@shatteredarchive/shattered-maps-core';
 
 export interface WorldMapIndex {
@@ -88,12 +91,26 @@ export interface AgentGatepost {
   notes?: string;
 }
 
-/** What a route needs of one area of GET /api/agent/areas: its flags (`IsKingdom`, `IsDangerous`, ...) and its gateposts. */
+/** What was seen of gates, portals and nexuses aimed at an area's gateposts: sightings from the owner's logs, not the game's rules. */
+export interface AgentGateRules {
+  /** Casts that counted (worked or not): at least 1. */
+  attempts: number;
+  /** Casts that took the character there: 0 to `attempts`. */
+  successes: number;
+  /** The sector of the room cast from, to the casts that worked from it. */
+  castSectors: Record<string, number>;
+  /** The latest month (yyyy-MM) a cast counted. */
+  lastSeenMonth?: string;
+}
+
+/** What a route needs of one area of GET /api/agent/areas: its flags (`IsKingdom`, `IsDangerous`, ...), its gateposts and what was seen of gates to them. */
 export interface AgentArea {
   id: string;
   name: string;
   flags: string[];
   gateposts: AgentGatepost[];
+  /** Absent from a site that does not say, and for an area nothing was seen of. */
+  gateRules?: AgentGateRules;
 }
 
 export interface AgentAreas {
@@ -153,6 +170,34 @@ export interface RouteAreas {
   areas: string[];
 }
 
+/** What the site is asked when no way exists: which areas near the destination a way does exist from, under the same options. */
+export interface ApproachesQuery {
+  /** The destination's area. */
+  toArea: string;
+  sectors: readonly string[];
+  kinds: readonly string[];
+  avoidAreas: readonly string[];
+  locked: boolean;
+}
+
+/** An area from which a way exists, as the site names it (GET /approaches). A suggestion, never a route. */
+export interface Approach {
+  areaId: string;
+  name: string;
+  continentName: string | null;
+  /** How many zones away from the destination (1 = next to it). */
+  hops: number;
+  /** The sector of the room the way starts from; null when the map does not say. */
+  startSector: string | null;
+}
+
+export interface Approaches {
+  /** Nearest first. */
+  approaches: Approach[];
+  /** How many areas qualify, which can be more than are listed. */
+  total: number;
+}
+
 export interface WorldMapApi {
   getIndex(signal: AbortSignal): Promise<ApiResult<WorldMapIndex>>;
   getArea(areaId: string, signal: AbortSignal): Promise<ApiResult<LoadedArea>>;
@@ -170,6 +215,8 @@ export interface WorldMapApi {
   getAreaMeta?(signal: AbortSignal): Promise<ApiResult<AgentAreas>>;
   /** Which areas the cheapest route crosses (GET /route-areas), so only those are loaded. An http 404 from a site without the route. */
   getRouteAreas?(query: RouteAreasQuery, signal: AbortSignal): Promise<ApiResult<RouteAreas>>;
+  /** Areas near the destination a way exists from when the options leave none (GET /approaches). An http 404 from a site without it. */
+  getApproaches?(query: ApproachesQuery, signal: AbortSignal): Promise<ApiResult<Approaches>>;
 }
 
 const PAGE = 300;
@@ -234,6 +281,8 @@ interface AreaPage {
     subzones: { id: string; name: string; kind: string; rooms: Room[] }[];
   };
   links: Link[];
+  /** Exits by a typed command that start in this page's rooms; empty from a site that has none or does not send the field. */
+  typedLinks: TypedLink[];
   nextOffset: number | null;
   credits: string[];
   beyond: BeyondRoom[];
@@ -257,6 +306,33 @@ function asBeyond(v: unknown): BeyondRoom[] {
     });
   }
   return rooms;
+}
+
+/**
+ * The page's typed-command exits ("enter tempest"). The route search follows them, so an entry that is not as documented is left out and
+ * never an error: one bad entry must not hide the rest of the area, and a site from before the field sends none.
+ */
+function asTypedLinks(v: unknown): TypedLink[] {
+  if (!Array.isArray(v)) return [];
+  const out: TypedLink[] = [];
+  for (const e of v) {
+    if (!isObject(e) || !isString(e.id) || !ROOM_ID.test(e.id) || !isString(e.from) || !ROOM_ID.test(e.from)) continue;
+    if (!isString(e.command) || e.command.length > 80 || !COMMAND_PATTERN.test(e.command)) continue;
+    if (!(LINK_STATES as readonly unknown[]).includes(e.state) || typeof e.offPage !== 'boolean') continue;
+    if (e.to !== null && !(isString(e.to) && ROOM_ID.test(e.to))) continue;
+    if ((e.state === 'unknown-target') !== (e.to === null)) continue;
+    out.push({
+      id: e.id,
+      from: e.from,
+      command: e.command,
+      to: e.to,
+      state: e.state as TypedLink['state'],
+      confidence: typeof e.confidence === 'number' && e.confidence >= 0 && e.confidence <= 1 ? e.confidence : 0,
+      offPage: e.offPage,
+      traversals: typeof e.traversals === 'number' && Number.isInteger(e.traversals) && e.traversals >= 0 ? e.traversals : 0,
+    });
+  }
+  return out;
 }
 
 function asLook(v: unknown, wanted: string): RoomLook | null {
@@ -292,6 +368,7 @@ function asAreaPage(v: unknown): AreaPage | null {
     versionId: v.versionId,
     area: area as AreaPage['area'],
     links: v.links as Link[],
+    typedLinks: asTypedLinks(v.typedLinks),
     nextOffset: next,
     credits: isStringArray(v.credits) ? v.credits : [],
     beyond: asBeyond(v.beyond),
@@ -358,6 +435,26 @@ function asGatepost(v: unknown): AgentGatepost | null {
   };
 }
 
+const MAX_RULE_SECTORS = 32;
+
+/** The gate sightings of an area, or null when the field is absent or makes no sense (then the area simply has none: no claim is made). */
+function asGateRules(v: unknown): AgentGateRules | null {
+  if (!isObject(v) || !isObject(v.castSectors)) return null;
+  const { attempts, successes } = v;
+  if (!finiteNumber(attempts) || !finiteNumber(successes)) return null;
+  if (!Number.isInteger(attempts) || !Number.isInteger(successes) || attempts < 1 || successes < 0 || successes > attempts) return null;
+  const castSectors: Record<string, number> = {};
+  for (const [sector, count] of Object.entries(v.castSectors).slice(0, MAX_RULE_SECTORS)) {
+    if (finiteNumber(count) && Number.isInteger(count) && count > 0) castSectors[sector.slice(0, 40)] = count;
+  }
+  return {
+    attempts,
+    successes,
+    castSectors,
+    ...(isString(v.lastSeenMonth) && /^\d{4}-\d{2}$/.test(v.lastSeenMonth) ? { lastSeenMonth: v.lastSeenMonth } : {}),
+  };
+}
+
 /** One page of the agent's areas: a damaged entry is dropped, a damaged page is null. */
 function asAgentPage(v: unknown): { total: number; areas: AgentArea[]; nextOffset: number | null } | null {
   if (!isObject(v) || !Array.isArray(v.areas)) return null;
@@ -370,7 +467,14 @@ function asAgentPage(v: unknown): { total: number; areas: AgentArea[]; nextOffse
           .map(asGatepost)
           .filter((g): g is AgentGatepost => g !== null)
       : [];
-    areas.push({ id: a.id, name: a.name, flags: isStringArray(a.flags) ? a.flags : [], gateposts });
+    const gateRules = asGateRules(a.gateRules);
+    areas.push({
+      id: a.id,
+      name: a.name,
+      flags: isStringArray(a.flags) ? a.flags : [],
+      gateposts,
+      ...(gateRules === null ? {} : { gateRules }),
+    });
   }
   const next =
     typeof v.nextOffset === 'number' && Number.isInteger(v.nextOffset) && v.nextOffset > 0 ? v.nextOffset : null;
@@ -517,6 +621,36 @@ export function createWorldMapApi(options: WorldMapApiOptions): WorldMapApi {
         : { ok: false, error: { kind: 'invalid' } };
     },
 
+    // never kept, like the route: the answer depends on the options in force
+    async getApproaches(query, signal) {
+      if (!ID.test(query.toArea)) return { ok: false, error: { kind: 'invalid' } };
+      const list = (name: string, values: readonly string[]): string =>
+        values.length > 0 ? `&${name}=${values.map(encodeURIComponent).join(',')}` : '';
+      const avoid = list('sectors', query.sectors) + list('kinds', query.kinds) + list('avoid', query.avoidAreas);
+      const r = await get(
+        `${prefix}/approaches?toArea=${encodeURIComponent(query.toArea)}${avoid}${query.locked ? '&locked=true' : ''}`,
+        signal,
+      );
+      if (!r.ok) return r;
+      const body = r.value;
+      if (!isObject(body) || !Array.isArray(body.approaches) || !finiteNumber(body.total))
+        return { ok: false, error: { kind: 'invalid' } };
+      const approaches = body.approaches.flatMap((row): Approach[] => {
+        if (!isObject(row) || !isString(row.areaId) || !ID.test(row.areaId) || !isString(row.name)) return [];
+        if (!finiteNumber(row.hops)) return [];
+        return [
+          {
+            areaId: row.areaId,
+            name: row.name,
+            continentName: isString(row.continentName) ? row.continentName : null,
+            hops: row.hops,
+            startSector: isString(row.startSector) ? row.startSector : null,
+          },
+        ];
+      });
+      return { ok: true, value: { approaches, total: body.total } };
+    },
+
     async getAreaMeta(signal) {
       if (areaMeta) return { ok: true, value: areaMeta };
       // the agent routes belong to the DSL site: another world's prefix has none
@@ -555,6 +689,7 @@ export function createWorldMapApi(options: WorldMapApiOptions): WorldMapApi {
       const subzones: { id: string; name: string; kind: string; rooms: Room[] }[] = [];
       const byId = new Map<string, (typeof subzones)[number]>();
       const links: Link[] = [];
+      const typedLinks = new Map<string, TypedLink>();
       const beyond = new Map<string, BeyondRoom>();
       let head: AreaPage | null = null;
       let offset = 0;
@@ -575,6 +710,7 @@ export function createWorldMapApi(options: WorldMapApiOptions): WorldMapApi {
           into.rooms.push(...sz.rooms);
         }
         links.push(...body.links);
+        for (const t of body.typedLinks) typedLinks.set(t.id, t);
         for (const room of body.beyond) beyond.set(room.id, room);
         if (body.nextOffset === null) {
           const map = {
@@ -587,6 +723,8 @@ export function createWorldMapApi(options: WorldMapApiOptions): WorldMapApi {
               },
             ],
             links,
+            // the field only when there is one: an area without typed exits is the map it always was
+            ...(typedLinks.size > 0 ? { typedLinks: [...typedLinks.values()] } : {}),
           } as unknown as MapFile;
           const loaded: LoadedArea = {
             id: head.area.id,

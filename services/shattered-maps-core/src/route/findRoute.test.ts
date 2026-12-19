@@ -56,6 +56,75 @@ const lineWithDetour: Record<string, Spec> = {
 
 const ids = (path: { hops: { to: string }[]; start: string }): string[] => [path.start, ...path.hops.map((h) => h.to)];
 
+describe('findRoute: typed exits', () => {
+  const enter = (to: string, extra: Partial<RouteEdge> = {}): RouteEdge => ({ to, dir: null, kind: 'typed', command: 'enter tempest', ...extra });
+  /** foothills f - south - beneath b, whose typed exit leads into the air maze i, then one more maze room e */
+  const world = (typed: RouteEdge[] = [enter('i')]): Record<string, Spec> => ({
+    f: { exits: { S: 'b' } },
+    x: { exits: { E: 'f' } },
+    b: { exits: { N: 'f' }, extra: typed },
+    i: { area: 'tempest', kind: 'maze', sector: 'air', exits: { N: 'e' } },
+    e: { area: 'tempest', kind: 'maze', sector: 'air' },
+  });
+
+  it('crosses a typed exit at one step and sends its command (MAPID-13)', async () => {
+    const result = await findRoute(graphOf(world()), ['f'], ['i']);
+    expect(result.ok && ids(result.path)).toEqual(['f', 'b', 'i']);
+    expect(result.ok && result.cost).toBe(2);
+    expect(result.ok && routeSteps(result.path).map((s) => [s.dir, s.command, s.shortcut])).toEqual([
+      ['S', 's', null],
+      [null, 'enter tempest', null],
+    ]);
+  });
+
+  it('uses it only from the room that has it (MAPID-07): a walk that never reaches that room finds no way', async () => {
+    const elsewhere = world([]);
+    elsewhere.x = { exits: { E: 'f' }, extra: [enter('i')] }; // the typed exit hangs on a room the walk from f never stands in
+    expect(await findRoute(graphOf(elsewhere), ['f'], ['i'])).toMatchObject({ ok: false, reason: 'no-route' });
+    const from = await findRoute(graphOf(world()), ['x'], ['i']);
+    expect(from.ok && ids(from.path)).toEqual(['x', 'f', 'b', 'i']); // a start elsewhere still reaches it by walking
+  });
+
+  it('never crosses a typed exit whose target is unknown or in conflict, and counts it as unreliable (MAPID-06)', async () => {
+    for (const state of ['unknown-target', 'conflict'] as const) {
+      const result = await findRoute(graphOf(world([enter('i', { state })])), ['f'], ['i']);
+      expect(result).toMatchObject({ ok: false, reason: 'no-route' });
+      expect(result.skips.unreliable).toBe(1);
+    }
+    const fine = await findRoute(graphOf(world([enter('i', { state: 'confirmed' })])), ['f'], ['i']);
+    expect(fine.ok).toBe(true);
+  });
+
+  it('costs one like an exit, so it wins over a longer walk and loses to a shorter one', async () => {
+    const long = world();
+    long.f = { exits: { S: 'b', E: 'p1' } };
+    long.p1 = { exits: { E: 'p2' } };
+    long.p2 = { exits: { E: 'p3' } };
+    long.p3 = { exits: { E: 'i' } };
+    const typedWins = await findRoute(graphOf(long), ['f'], ['i']);
+    expect(typedWins.ok && ids(typedWins.path)).toEqual(['f', 'b', 'i']);
+    long.f = { exits: { S: 'b', E: 'i' } };
+    const walkWins = await findRoute(graphOf(long), ['f'], ['i']);
+    expect(walkWins.ok && ids(walkWins.path)).toEqual(['f', 'i']);
+  });
+
+  it('judges the room it arrives in by the avoid rules like an exit: a goal deeper in an avoided maze is blocked, the first room is not (E16)', async () => {
+    const rules = { avoidSubzoneKinds: ['maze' as const], avoidSectors: ['air'] };
+    const deeper = await findRoute(graphOf(world()), ['f'], ['e'], rules);
+    expect(deeper).toMatchObject({ ok: false, reason: 'no-route' });
+    expect(deeper.skips.sector).toBe(1); // the room entered is air, so the sector rule is the one that matched
+    // the goal is judged before the rules, so the room a typed exit lands in is reachable when it is the goal itself
+    const first = await findRoute(graphOf(world()), ['f'], ['i'], rules);
+    expect(first.ok && ids(first.path)).toEqual(['f', 'b', 'i']);
+    // the goal's area exempts only the area rule: the maze and air rules still apply in it
+    const sameArea = await findRoute(graphOf(world()), ['f'], ['e'], { ...rules, goalAreas: ['tempest'] });
+    expect(sameArea).toMatchObject({ ok: false, reason: 'no-route' });
+    // with the rules lifted (the player allowed mazes and air) the way is found
+    const lifted = await findRoute(graphOf(world()), ['f'], ['e'], {});
+    expect(lifted.ok && ids(lifted.path)).toEqual(['f', 'b', 'i', 'e']);
+  });
+});
+
 describe('findRoute', () => {
   it('finds the cheapest of two paths', async () => {
     const result = await findRoute(graphOf(lineWithDetour), ['a'], ['d']);

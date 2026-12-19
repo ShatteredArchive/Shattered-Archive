@@ -43,6 +43,16 @@ describe('routeSteps', () => {
     ]);
   });
 
+  it('sends the command of a typed exit, with no direction, shortcut or floor change', () => {
+    const [step] = routeSteps({ start: 'a', goal: 'b', hops: [hop('a', 'b', { kind: 'typed', command: 'enter tempest' })] });
+    expect(step).toEqual({ from: 'a', to: 'b', dir: null, command: 'enter tempest', door: null, floorChange: null, shortcut: null });
+  });
+
+  it('sends nothing for an edge with no direction and no command, rather than guess one', () => {
+    const [step] = routeSteps({ start: 'a', goal: 'b', hops: [hop('a', 'b', { kind: 'typed' })] });
+    expect(step.command).toBe('');
+  });
+
   it('carries a shortcut with its own command and no direction', () => {
     const shortcut = { spell: 'portal' as const, label: 'portal to a guard', command: 'cast portal guard' };
     const [step] = routeSteps({ start: 'a', goal: 'b', hops: [hop('a', 'b', { kind: 'shortcut', shortcut })] });

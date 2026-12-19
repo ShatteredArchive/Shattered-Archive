@@ -44,7 +44,7 @@ ambiguous titles (52 in the first run) are in the report, and a wrong colour is 
 
 ## Where it is shown
 
-The key above the legend lists the terrains drawn on the floor (plus **Not known yet** for grey tiles); the Mapper's legend has a line for it; tiles carry `data-sector` and the picture's root `data-sectors`.
+The key above the legend lists the terrains drawn on the floor (plus **Not known yet** for grey tiles); the Mapper's legend has a line for it, and the game window's legend lists only the terrains the picture's `data-sectors` names (see [legend.md](legend.md)); tiles carry `data-sector` and the picture's root `data-sectors`.
 Tangled and maze rooms keep their own tile colours (amber, purple), so their terrain is not shown.
 
 ## Tests

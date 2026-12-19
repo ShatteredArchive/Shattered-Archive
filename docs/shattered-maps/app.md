@@ -117,7 +117,7 @@ Everything of the new viewer is in `src/neutral/` (index: `src/neutral/.annotate
 
 The picture is `renderSvg` from `shattered-maps-core`, injected as markup (every text in it is escaped; no script, style sheet or external reference),
 so the exporter and the viewer draw the same thing: confirmed links solid, candidates dashed, conflicts red and dotted, an exit with an unknown target a
-stub ending in `?` (a gap), a link that leaves the page a stub ending in an arrow. Under it: the legend, the counts of gaps, conflicts and
+stub ending in `?` (a gap), a link that leaves the page a stub ending in an arrow. Under it: the legend (only the marks the picture holds, read from its `data-marks`: [legend.md](legend.md)), the counts of gaps, conflicts and
 off-page links, the rooms of the floor as buttons (the drawing itself cannot be tabbed through), and a list of the gaps and conflicts.
 The zoom control is a toolbar: one tab stop, the arrow keys, Home and End between the levels that exist.
 

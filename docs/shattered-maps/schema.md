@@ -52,6 +52,26 @@ flowchart TD
 - **Aliases.** A merged-away room has `aliasOf` (the room that absorbed it) and no exits. `resolveAlias` follows a chain of merges
   to the live room and gives up (null) on a loop or a chain longer than 16.
 
+## Typed exits (a way on that is a typed command)
+
+The ten compass directions are the only exits a room can have. Some ways on are typed words: `enter tempest` from the foot of a storm, `enter gate` in a
+chamber. These are `typedLinks` on the map file, a list beside `links`, never a direction and never part of an exit slot:
+
+```mermaid
+flowchart LR
+  A["Room A (exits N, E)"] -->|"link N (compass exit)"| B["Room B"]
+  A -->|"typed link: enter tempest"| C["Room C (an arena)"]
+  C -->|"link E (walked back)"| A
+```
+
+- A typed link has `id` (shared with the ids of `links`, so one id names one thing), `from`, `command` (lower-case words separated by single
+  spaces, letters, digits, apostrophe and hyphen, at most 80 characters), `to` (null exactly when the state is `unknown-target`), `state`,
+  `confidence`, `offPage`, `traversals` and optionally `lastWalked` and `sources`. It has no `dir`, no reverse and no `door`.
+- The field is optional: a map without typed links is exactly what it was, and is written without the field. A reader from before the field
+  rejects a file that carries it (the strict reader refuses unknown fields), so data with typed links is published only after the readers are built.
+- Routing treats a typed link as a one-step exit that sends its `command`; `unknown-target` and `conflict` links are never crossed. The walker
+  replay (`replay:world`) records only compass moves, so a typed link is added by hand or by a later counter, never by the replay.
+
 ## Identity
 
 A room's identity is its `id`: `mintId('r', taken, random)` makes `r` plus ten characters from a 32-letter alphabet. **The id is never
@@ -145,11 +165,11 @@ stateDiagram-v2
 
 `validateMapFile(value)` / `parseMapFile(text, maxChars = 40,000,000)` never throw. They report up to 20 problems, each with the path
 of the value. Unknown fields are errors; every string and list has a cap (`LIMITS` in `schema.ts`: 16 continents, 4,000 areas,
-20,000 subzones, 60,000 rooms, 240,000 links, 200-character names, 8,000-character descriptions, 16 sources, 64 history entries);
+20,000 subzones, 60,000 rooms, 240,000 links, 2,000 typed links, 200-character names, 8,000-character descriptions, 16 sources, 64 history entries);
 ids match `^[a-z0-9][a-z0-9._:-]{0,63}$`; numbers are whole and bounded. The references must hold: every link starts and ends at a
 live room (a link marked `offPage` may end at a room on another page, that is in another file, as in the per-area candidate files of the
 [import](import-azah.md)), every exit slot names a link that starts there in that direction (and the other way round), an unknown-target link has
-no target and every other link has one, vnums are unique among live rooms, aliases end at a live room. A map that passes is the
+no target and every other link has one (typed links follow the same rule and share the link ids), vnums are unique among live rooms, aliases end at a live room. A map that passes is the
 same object handed back, typed.
 
 ## Output

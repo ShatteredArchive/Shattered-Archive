@@ -51,7 +51,7 @@ Relations are applied in order and `of` must already be placed (a relation that 
 | blue octagon / smaller purple octagon | a loop / a teleport subzone | `data-kind="loop"`, `"teleport"` |
 | **purple octagon** | a room with a twisting or teleporting exit, in an ordinary subzone | `data-kind="tangled"` |
 
-The root element carries `data-tangles` (how many stubs the floor has). Up and down exits are never judged by the grid. The Mapper's legend and the C# page's legend explain the symbols (the Mapper only when the picture has them).
+The root element carries `data-tangles` (how many stubs the floor has). Up and down exits are never judged by the grid. The legends explain the symbols, each listing only the marks the picture's `data-marks` names (see [legend.md](legend.md)).
 
 **Marking mazes.** A subzone's `kind` is data. `scripts/mark-kinds.mjs --propose` lists subzones where at least 30 same-subzone exits exist and at least 30% of them do not lead straight on (worst first; the detector never changes a map); the owner confirms a kinds file (`{ "<subzone id>": "maze" }`) and `mark-kinds.mjs --kinds ... --out ...` writes it. On the DSL map it proposed 8 subzones (Great Library of the History of Algoron 67%, Sanctuary of the Light 59%, Machine Dreams 46%, Demon Spawning Pits 45%, Mountain Pass 40%, Realm of the Endless 39%, Death Garden 32%, Dreamscapes 31%); all 8 are marked for now (owner's answer), kept in `world-map/layout/kinds-proposed.json`.
 The Siege's Mist is only part of its area, so it is not a maze subzone but its exits still draw as purple octagons with chips.

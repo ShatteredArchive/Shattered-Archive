@@ -12,6 +12,7 @@ import { createStunHighlightPlugin } from './core-plugins/stun-highlight.plugin'
 import { createEnchantPlugin } from './core-plugins/enchant.plugin';
 import { createGourdPlugin } from './core-plugins/gourd.plugin';
 import { createAutoGroupPlugin } from './core-plugins/auto-group.plugin';
+import { createAutoRescuePlugin } from './core-plugins/auto-rescue.plugin';
 import { createPeoplePlugin } from './core-plugins/people.plugin';
 import { createHighlighterPlugin } from './core-plugins/highlighter.plugin';
 import { createAffectEchoPlugin } from './core-plugins/affect-echo.plugin';
@@ -95,6 +96,11 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
     id: 'auto-group',
     manifest: createAutoGroupPlugin().manifest,
     create: createAutoGroupPlugin,
+  },
+  {
+    id: 'auto-rescue',
+    manifest: createAutoRescuePlugin().manifest,
+    create: createAutoRescuePlugin,
   },
   {
     id: 'highlighter',

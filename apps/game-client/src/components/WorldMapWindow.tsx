@@ -25,7 +25,7 @@
 // from game text), writes no script, style sheet or external reference. Nothing else from the map is written as markup. See docs/shattered-maps/surfaces.md.
 
 import React from 'react';
-import { applyFog, renderSvg, sliceMap } from '@shatteredarchive/shattered-maps-core';
+import { applyFog, marksOfSvg, renderSvg, sectorsOfSvg, sliceMap } from '@shatteredarchive/shattered-maps-core';
 import styles from '../styles/WorldMapWindow.module.scss';
 import { useFloatingPanel } from '../hooks/useFloatingPanel';
 import { useWindowLayer } from '../hooks/useWindowLayer';
@@ -55,7 +55,7 @@ import AddRoomPanel from './AddRoomPanel';
 import HelpInfoButton from './HelpInfoButton';
 import MapAreaPicker from './MapAreaPicker';
 import MapHelp from './MapHelp';
-import MapLegend from './MapLegend';
+import MapLegend, { type Overlay } from './MapLegend';
 import MapRoomModal from './MapRoomModal';
 import MapRoomSearch, { type PickedMatches } from './MapRoomSearch';
 import MapTutorialCard from './MapTutorialCard';
@@ -373,6 +373,11 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
     return { __html: svg };
   }, [area, z, prefs.labels, prefs.floors, visited, picked, routeSummary, routeAt, searchable]);
 
+  // What the legend explains: the marks and terrains the drawn floor has (the renderer lists them on the picture's root), and, below, the marks
+  // this window puts on top of it.
+  const legendMarks = React.useMemo(() => marksOfSvg(html?.__html ?? ''), [html]);
+  const legendSectors = React.useMemo(() => sectorsOfSvg(html?.__html ?? ''), [html]);
+
   // ---- pan and zoom ----
   const viewportRef = React.useRef<HTMLDivElement>(null);
   const stageRef = React.useRef<HTMLDivElement>(null);
@@ -590,6 +595,23 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
     }
     draw(run);
   }, [html, ahead, ringed, unsure]);
+
+  // The marks drawn above, read back off the stage for the legend, so its keys are those of what is on the screen. Set only when the list differs.
+  const [overlays, setOverlays] = React.useState<readonly Overlay[]>([]);
+  React.useLayoutEffect(() => {
+    const stage = stageRef.current;
+    const found: Overlay[] = [];
+    if (stage && html !== null) {
+      const svg = stage.querySelector('svg');
+      if (stage.querySelector('[data-route-line]')) found.push('route');
+      if (stage.querySelector('[data-destination]')) found.push('goal');
+      if (svg?.hasAttribute('data-route-active')) found.push('dim');
+      if (stage.querySelector('[data-you-are-here]')) found.push('you');
+      if (stage.querySelector('[data-selected]')) found.push('selected');
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads what the layout effects above drew into the DOM; the updater returns the old list when nothing differs, so no second render follows
+    setOverlays((before) => (before.join() === found.join() ? before : found));
+  }, [html, ahead, ringed, unsure, playerRoomIds, player, prefs.here, picked]);
 
   // Peeking: the rooms fog would hide are marked, so they are drawn dimmed and can be told from the visited ones.
   const unvisited = React.useCallback(
@@ -1143,7 +1165,7 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
           </button>
         </div>
 
-        {panelOpen === 'legend' && <MapLegend onClose={() => setPanelOpen(null)} />}
+        {panelOpen === 'legend' && <MapLegend onClose={() => setPanelOpen(null)} marks={legendMarks} sectors={legendSectors} overlays={overlays} />}
         {panelOpen === 'areas' && (
           <MapAreaPicker
             api={api}

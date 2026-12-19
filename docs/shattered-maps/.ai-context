@@ -27,3 +27,5 @@ log-audit.md (2026-11-27): how the published map is brought up to the logs, the 
 route-guide.md (2026-12-09) is the game client's destination, route, Walk, quest and tale guidance and gate shortcuts, a map feature and not a plugin; its W1 to W4 After diagrams are the true Before for the next change. locating.md gained the variants, the trail and what is learned and how it fades (W5); its half-lives (45 and 180 days) are chosen, not measured. The data the client reads is only what the site already serves (route-areas, area-links, agent/areas).
 
 discovery.md is the rule for telling a known room from the edge of an unmapped area (findings, confidence, the area evidence, measured on the real walk to The Lesser Impact); the explorer, maybe-rooms and the submission job are added to it by their phases (A67).
+
+legend.md (2026-12-18) is how the three legends (the C# page, the game window, the Mapper) list only the keys for the marks on the drawn floor or continent: the renderer's `data-marks` list, the game window's own overlays, the empty-legend rule and the checklist for adding a mark; its W1 and W2 After diagrams are the true Before for the next change.

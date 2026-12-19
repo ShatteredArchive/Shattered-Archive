@@ -746,6 +746,43 @@ describe('observe: sure with a little chance left elsewhere', () => {
   });
 });
 
+describe('observe: an arrival by a typed command into look-alike rooms', () => {
+  // the foot of a mountain in one area; its typed exit leads into an air area whose rooms share one title and one exit set (MAPID-02)
+  const foot = area('wild', 'The Wilds', [room('f1', 'Beneath the Peak', ['N', 'S'])]);
+  const air = area(
+    'storm',
+    'Inside the Storm',
+    ['a1', 'a2', 'a3'].map((id) => room(id, 'Inside the Storm', ['N', 'E', 'S', 'W'], { sector: 'air' })),
+  );
+  const inside = (id: string) => hit(id, 'Inside the Storm', 'storm', 'Inside the Storm');
+  const api = () =>
+    fakeApi({
+      search: (q) =>
+        q.startsWith('Beneath')
+          ? ok({ versionId: 'v1', q, total: 1, results: [hit('f1', 'Beneath the Peak', 'wild', 'The Wilds')] })
+          : ok({ versionId: 'v1', q, total: 3, results: [inside('a1'), inside('a2'), inside('a3')] }),
+      areas: { wild: foot, storm: air },
+    });
+
+  it('finds the area it led to by the title, with no move to follow, and does not call one of the look-alikes the room', async () => {
+    const session = createWorldMapSession(api());
+    const start = await session.observe({ title: 'Beneath the Peak', exits: ['N', 'S'] }, signal());
+    expect(start).toMatchObject({ status: 'located', sure: true });
+    // "enter storm" is not a compass move: the arrival carries none
+    const entered = await session.observe({ title: 'Inside the Storm', exits: ['N', 'E', 'S', 'W'], move: null, changed: true }, signal());
+    expect(entered).toMatchObject({ status: 'located', area: { id: 'storm' }, sure: false });
+    expect(entered && 'roomIds' in entered && entered.roomIds.slice().sort()).toEqual(['a1', 'a2', 'a3']);
+  });
+
+  it('stays unsure after a second arrival that shows the same look-alike room, since nothing tells the rooms apart', async () => {
+    const session = createWorldMapSession(api());
+    await session.observe({ title: 'Inside the Storm', exits: ['N', 'E', 'S', 'W'], move: null, changed: true }, signal());
+    const again = await session.observe({ title: 'Inside the Storm', exits: ['N', 'E', 'S', 'W'], move: 'N', changed: true }, signal());
+    expect(again).toMatchObject({ status: 'located', sure: false });
+    expect(again && 'roomIds' in again && again.roomIds).toHaveLength(3);
+  });
+});
+
 describe('observe: the trail of the walk', () => {
   // the gate, then look-alike corridors c1..c4 in a row; the map is not certain of the links between them
   const row = () =>

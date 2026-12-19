@@ -23,3 +23,6 @@ Purpose: Types the __SIMULACRUM_ADMIN_LOCAL__ build constant that vite.config.ts
 
 /main.tsx
 Purpose: Third local-only branch (the map window's second world): `if (__SIMULACRUM_ADMIN_LOCAL__)` imports `./features/worldmap/localWorld`, which is the only file that names the Simulacrum's world and its route; keep it a branch and an import of its own (not merged into the Simulacrum Admin one) so a production build drops both and `scripts/check-local-only.mjs` can fail a production dist that holds `api/world-map/sandbox`. The render callback after `connectionIdMigrationReady` is covered by main.render.test.tsx; the flag branches by main.mapWorld.test.tsx, main.simulacrumAdmin.test.tsx and main.copilot.test.tsx.
+
+/features/questWalk.ts
+Purpose: The only way the quest bot plugin may start a route walk (the route registers the provider in useWorldMap bindQuestWalk, MainContainer binds it); the counterpart of features/questMasterPath.ts, which goes the other way. The plugin may call start() only after the player typed pq start (RUNLOOP-14). It holds the route walker bind() for the length of a walk it started, because the route window is usually closed and the walker then listens for no fight or lost connection. Tests: features/questWalk.test.ts, features/worldmap/useRoute.test.tsx.

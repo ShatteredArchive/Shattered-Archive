@@ -16,7 +16,9 @@ documented there. This page is the server side: `apps/copilot-server/src/world/`
 | `memory.ts` | `WorldMemory`: identity, evidence, baseline, the file, and the read side (`room`, `candidates`, `edgeEvidence`) |
 | `feed.ts` | `createWorldFeed`: turns the pipeline's feed batches into views and gives them to a `ViewSink` (the memory, or in a replay the Azah tracer) |
 | `replay.ts`, `replayCli.ts`, `replayMain.ts` | `Replay`: game-server jsonl through the same path as live play, one target only; `pnpm replay:world` writes a walked layer from years of logs |
+| `typedExits.ts`, `typedExitsCli.ts`, `typedExitsMain.ts` | `pnpm audit:typed-exits`: counts the typed exits (`enter tempest` and its abbreviations) the DSL players used; the replay never makes a link of one (see "Typed exits" below) |
 | `auditCli.ts`, `auditMain.ts` | `pnpm audit:rooms`: what the logs last showed of each published room (the Shattered Maps log audit, [log-audit.md](../shattered-maps/log-audit.md)); not part of the world memory |
+| `regionTrace.ts`, `regionTraceCli.ts`, `regionTraceMain.ts` | `pnpm audit:region-trace`: for a chosen set of room titles, counts the compass moves between rooms told apart by title, exits and description, and writes a walked layer of just that region (see "Region trace" below) |
 | `traceCli.ts`, `traceMain.ts` | `pnpm replay:trace`: walks the community map (Azah) with the logs and writes a verdict per room and link |
 
 ## How a view gets in (diagram D14)
@@ -167,6 +169,23 @@ flowchart TD
 - **`replay:trace --world dsl --logs <folder> --azah <candidates folder> --out <report file>`** does not build a layer: it follows the walk on
   Azah's graph and writes the verdicts (see [verification](../shattered-maps/verification.md)). `--world dsl` is required.
 - A session is one play day plus the codename, so a move that crosses midnight records no link (the rooms on both sides are still seen).
+- **Typed exits.** The replay (and live play) makes a link only from a bare compass move (`direction.ts` `commandDirection`), so `enter tempest` never
+  makes one. `audit:typed-exits --logs <folder> --out <counts file> [--from] [--to]` counts them instead: a typed command that was the ONE command since the
+  previous room and led to a room that differs (title and exits) from the one it was typed in, by (room before, room after, longest command). Abbreviations
+  (`enter t`, `enter tem`) are counted with the longest form seen. The file holds room titles, the command, the count, the days, the first day and the last month
+  (an exit is offered for publication at 3 sightings on 2 days) and the connections seen by target; no character name and no line of text, and it
+  belongs outside the repository. Only the DSL's own port is read; nothing typed before the login counts. Limits: a typed exit into a room that looks the
+  same (title and exits) shows no new room and is not counted; the map file's typed links are written from this file by hand or by a later step (see the
+  [schema](../shattered-maps/schema.md)).
+
+- **Region trace.** The replay joins a move only when it can tell WHICH of the rooms it has seen the character is in, so a region of look-alike rooms (a desert,
+  a ruin, an air volume) comes out with most exits unjoined and many copies of one room. `audit:region-trace --logs <folder> --out <layer file> --title <room title>...
+  [--from] [--to]` counts the same moves (one movement command since the previous room, one session, DSL port only) with a room identified by title, exits and
+  description: look-alike rooms are ONE node and every move between nodes is counted. It keeps the rooms asked for and the rooms a move joins them to, writes the
+  walked layer in the replay's shape (`add-area.mjs --walked` reads it; a way walked to two places is a `conflict` only when the second is walked at least twice
+  and makes up a tenth of the walks) and, beside it, `<layer>.report.json` with titles and numbers (every target of every exit, the days, the connections by
+  target). Limits: two different rooms that look the same are one node, a move between look-alike rooms shows no new room and is not counted, and the layer holds
+  room descriptions, so it belongs outside the repository. Typed exits (`enter tempest`) are not compass moves: `audit:typed-exits` counts them.
 
 ## Limits to know
 

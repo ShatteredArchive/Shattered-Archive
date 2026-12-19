@@ -3,7 +3,8 @@
  * one over the published area pages, a test builds one from a table), and the search in `findRoute.ts` only asks it for one room at a time.
  *
  * The search never trusts a link the map is unsure of: an edge whose `state` is `unknown-target` or `conflict` is not traversed whatever the
- * graph builder did (classifier MAPID-06), and an edge of kind `shortcut` is honoured only when it leaves a start room (MAPID-07).
+ * graph builder did (classifier MAPID-06), and an edge of kind `shortcut` is honoured only when it leaves a start room (MAPID-07). An edge of kind
+ * `typed` is an ordinary edge of its own room (cost 1, judged by the avoid rules like an exit) whose step sends a typed command (MAPID-13).
  */
 
 import type { Direction, Door, LinkState, SubzoneKind } from '../schema.js';
@@ -23,9 +24,11 @@ export interface RouteShortcut {
 
 export interface RouteEdge {
   to: string;
-  /** The exit slot; `null` for a shortcut. */
+  /** The exit slot; `null` for a shortcut and for a typed exit. */
   dir: Direction | null;
-  kind: 'exit' | 'shortcut';
+  kind: 'exit' | 'shortcut' | 'typed';
+  /** The line a `typed` edge sends (`enter tempest`), kept byte for byte by the sender. */
+  command?: string;
   /** The map's evidence for the link. Absent means confirmed. `unknown-target` and `conflict` are never traversed. */
   state?: LinkState;
   /** The exit has a door, or a door recorded as locked. */

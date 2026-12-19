@@ -48,8 +48,11 @@ import { startVisitRecorder } from '../features/worldmap/fog/visitRecorder';
 import { subscribeLevelProgress } from '../features/charData/levelProgressStore';
 import {
   sharedGateDetector,
+  sharedQuestGiverLearner,
+  sharedRecallTracker,
   sharedPositionService,
   sharedQuestGuide,
+  bindQuestWalk,
   sharedTaleGuide,
 } from '../features/worldmap/useWorldMap';
 import { connectionIdForHost } from '../features/connection/connectionId';
@@ -199,9 +202,13 @@ export const MainContainer: React.FC = () => {
   React.useEffect(() => sharedPositionService().bind(), []);
   // the quest master’s line can arrive with no map or route window open
   React.useEffect(() => sharedQuestGuide().bind(), []);
+  React.useEffect(() => bindQuestWalk(), []);
   React.useEffect(() => sharedTaleGuide().bind(), []);
   // learns a gate, portal or nexus from a cast that worked; it also keeps the level the Gate rule needs
   React.useEffect(() => sharedGateDetector().bind(), []);
+  // the room a recall leads to, which the quest master's walk starts from
+  React.useEffect(() => sharedRecallTracker().bind(), []);
+  React.useEffect(() => sharedQuestGiverLearner().bind(), []);
   React.useEffect(() => subscribeLevelProgress(() => undefined), []);
   // the rooms the player has certainly stood in, for the map's fog of war (recorded always; nothing leaves the browser)
   React.useEffect(() => startVisitRecorder(), []);

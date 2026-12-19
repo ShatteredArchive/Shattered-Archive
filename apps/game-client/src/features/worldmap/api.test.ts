@@ -646,6 +646,75 @@ describe('getArea: the rooms past the edge', () => {
   });
 });
 
+describe('getArea: exits by a typed command', () => {
+  const typed = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    from: 'r1',
+    command: 'enter tempest',
+    to: 'r2',
+    state: 'confirmed',
+    confidence: 0.9,
+    offPage: false,
+    traversals: 12,
+    ...extra,
+  });
+
+  it('joins them across pages, each once by id, and puts them on the map file', async () => {
+    const { api } = make([
+      { body: { ...page('town', [room('r1', 'A')], 1), typedLinks: [typed('t1'), typed('t2', { command: "enter dragon's gate" })] } },
+      { body: { ...page('town', [room('r2', 'B')], null), typedLinks: [typed('t2', { command: "enter dragon's gate" }), typed('t3', { to: null, state: 'unknown-target' })] } },
+    ]);
+    const r = await api.getArea('town', signal());
+    expect(r.ok && (r.value.map as { typedLinks?: { id: string; command: string; to: string | null }[] }).typedLinks?.map((l) => [l.id, l.command, l.to])).toEqual([
+      ['t1', 'enter tempest', 'r2'],
+      ['t2', "enter dragon's gate", 'r2'],
+      ['t3', 'enter tempest', null],
+    ]);
+  });
+
+  it('leaves the field off the map when the site sends none, sends an empty list or sends something that is not a list', async () => {
+    const { api } = make([
+      { body: page('a', [room('r1', 'A')], null) },
+      { body: { ...page('b', [room('r1', 'A')], null), typedLinks: [] } },
+      { body: { ...page('c', [room('r1', 'A')], null), typedLinks: 'enter tempest' } },
+    ]);
+    for (const id of ['a', 'b', 'c']) {
+      const r = await api.getArea(id, signal());
+      expect(r.ok && 'typedLinks' in r.value.map).toBe(false);
+    }
+  });
+
+  it('drops an entry that is not as documented without failing the area, and keeps the good ones', async () => {
+    const { api } = make([
+      {
+        body: {
+          ...page('town', [room('r1', 'A')], null),
+          typedLinks: [
+            typed('good'),
+            'enter tempest',
+            typed('Bad Id'),
+            typed('bad-from', { from: 7 }),
+            typed('bad-command', { command: 'Enter Tempest' }),
+            typed('long-command', { command: 'enter ' + 'a'.repeat(80) }),
+            typed('no-command', { command: undefined }),
+            typed('bad-state', { state: 'maybe' }),
+            typed('bad-offpage', { offPage: 'no' }),
+            typed('bad-to', { to: 'Not An Id' }),
+            typed('target-with-unknown-state', { state: 'unknown-target' }),
+            typed('no-target-with-confirmed-state', { to: null }),
+            typed('odd-numbers', { confidence: 5, traversals: -2 }),
+          ],
+        },
+      },
+    ]);
+    const r = await api.getArea('town', signal());
+    const kept = r.ok ? (r.value.map as { typedLinks?: { id: string; confidence: number; traversals: number }[] }).typedLinks : undefined;
+    expect(kept?.map((l) => l.id)).toEqual(['good', 'odd-numbers']);
+    expect(kept?.[1]).toMatchObject({ confidence: 0, traversals: 0 }); // a number out of range is not trusted
+    expect(kept?.[0]).toMatchObject({ confidence: 0.9, traversals: 12 });
+  });
+});
+
 describe('getLook', () => {
   const observed = {
     roomId: 'az1',
@@ -815,6 +884,36 @@ describe('getAreaMeta', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('reads what the site has seen of gates, and trusts none of it when it is damaged', async () => {
+    const good = { attempts: 4, successes: 3, castSectors: { ocean: 3, ignored: 0, odd: 'x', half: 1.5 }, lastSeenMonth: '2026-11' };
+    const { api } = make([
+      {
+        body: {
+          total: 8,
+          nextOffset: null,
+          areas: [
+            agentArea('ok', { gateRules: good }),
+            agentArea('nomonth', { gateRules: { attempts: 1, successes: 0, castSectors: {}, lastSeenMonth: 'last spring' } }),
+            agentArea('none'),
+            agentArea('zero', { gateRules: { attempts: 0, successes: 0, castSectors: {} } }),
+            agentArea('more', { gateRules: { attempts: 1, successes: 2, castSectors: {} } }),
+            agentArea('frac', { gateRules: { attempts: 1.5, successes: 1, castSectors: {} } }),
+            agentArea('text', { gateRules: { attempts: '2', successes: 1, castSectors: {} } }),
+            agentArea('nosectors', { gateRules: { attempts: 2, successes: 1 } }),
+          ],
+        },
+      },
+    ]);
+    const r = await meta(api);
+    const byId = (id: string) => (r.ok ? r.value.areas.find((a) => a.id === id) : undefined);
+    expect(byId('ok')?.gateRules).toEqual({ attempts: 4, successes: 3, castSectors: { ocean: 3 }, lastSeenMonth: '2026-11' });
+    expect(byId('nomonth')?.gateRules).toEqual({ attempts: 1, successes: 0, castSectors: {} });
+    for (const id of ['none', 'zero', 'more', 'frac', 'text', 'nosectors']) {
+      expect(byId(id)).toBeDefined();
+      expect(byId(id)).not.toHaveProperty('gateRules');
+    }
+  });
+
   it('follows nextOffset page by page and counts the areas it was given when the total is missing', async () => {
     const { api, calls } = make([
       { body: { nextOffset: 2, areas: [agentArea('a1', { flags: ['IsKingdom'] }), agentArea('a2')] } },
@@ -942,5 +1041,61 @@ describe('getRouteAreas', () => {
       ok: false,
       error: { kind: 'http', status: 404 },
     });
+  });
+});
+
+describe('getApproaches', () => {
+  const ask = { toArea: 'a1', sectors: [], kinds: [], avoidAreas: [], locked: false };
+  const row = { areaId: 'a-2', name: 'Port', continentName: 'Oceans', hops: 1, startSector: 'ocean' };
+
+  it('asks with the destination area and everything to go round, and reads the areas it names', async () => {
+    const { api, calls } = make([{ body: { versionId: 'v', areaId: 'a1', total: 7, approaches: [row] } }]);
+    const r = await api.getApproaches!(
+      { toArea: 'a1', sectors: ['swim', 'air'], kinds: ['maze'], avoidAreas: ['k1'], locked: true },
+      signal(),
+    );
+    expect(r).toEqual({ ok: true, value: { total: 7, approaches: [row] } });
+    expect(calls[0].url).toBe(`${BASE}/api/world-map/approaches?toArea=a1&sectors=swim,air&kinds=maze&avoid=k1&locked=true`);
+  });
+
+  it('leaves empty lists out, asks again every time, and reads a missing continent and sector as unknown', async () => {
+    const loose = { areaId: 'a-3', name: 'Cove', hops: 2 };
+    const { api, calls } = make([
+      { body: { total: 1, approaches: [loose] } },
+      { body: { total: 0, approaches: [] } },
+    ]);
+    expect(await api.getApproaches!(ask, signal())).toEqual({
+      ok: true,
+      value: { total: 1, approaches: [{ ...loose, continentName: null, startSector: null }] },
+    });
+    await api.getApproaches!(ask, signal());
+    expect(calls.map((c) => c.url)).toEqual(Array(2).fill(`${BASE}/api/world-map/approaches?toArea=a1`));
+  });
+
+  it('keeps only the rows that are well formed', async () => {
+    const bad = [{ ...row, areaId: 'NOT AN ID' }, { ...row, name: 5 }, { ...row, hops: 'x' }, 'text', { areaId: 'a-4' }];
+    const { api } = make([{ body: { total: 6, approaches: [...bad, row] } }]);
+    expect(await api.getApproaches!(ask, signal())).toEqual({ ok: true, value: { total: 6, approaches: [row] } });
+  });
+
+  it.each([
+    ['no total', { approaches: [] }],
+    ['no list', { total: 0 }],
+    ['a list that is not a list', { total: 0, approaches: 'x' }],
+    ['no object', []],
+  ])('calls an answer with %s invalid', async (_, body) => {
+    const { api } = make([{ body }]);
+    expect(await api.getApproaches!(ask, signal())).toEqual({ ok: false, error: { kind: 'invalid' } });
+  });
+
+  it('asks nothing for an area id that is not one', async () => {
+    const { api, calls } = make([]);
+    expect(await api.getApproaches!({ ...ask, toArea: '../x' }, signal())).toEqual({ ok: false, error: { kind: 'invalid' } });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('passes on what a site without the route answers', async () => {
+    const { api } = make([{ status: 404, body: {} }]);
+    expect(await api.getApproaches!(ask, signal())).toMatchObject({ ok: false, error: { kind: 'http', status: 404 } });
   });
 });

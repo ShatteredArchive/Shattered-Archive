@@ -25,7 +25,7 @@ export const BUNDLE_NAME = 'worldmap2.js';
 export const HASH_NAME = 'worldmap2.js.sha256';
 
 /** The modules in dependency order, and what the page may call. Anything else a module imports is an error. */
-export const MODULES = ['schema.js', 'hierarchy.js', 'fog.js', 'terrainPalette.js', 'maybe.js', 'render.js'];
+export const MODULES = ['schema.js', 'hierarchy.js', 'fog.js', 'terrainPalette.js', 'maybe.js', 'marks.js', 'render.js'];
 export const PUBLIC_NAMES = [
   'renderSvg',
   'sliceMap',
@@ -34,6 +34,7 @@ export const PUBLIC_NAMES = [
   'MAX_RENDER_ROOMS',
   'DIRECTIONS',
   'TERRAIN',
+  'parseMarks',
 ];
 
 /** Removes the module syntax from one compiled file; returns its code and the relative modules it imports. */

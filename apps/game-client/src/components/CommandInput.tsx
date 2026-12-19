@@ -124,9 +124,12 @@ export const CommandInput: React.FC<CommandInputProps> = ({
       <input
         ref={inputRef}
         id="game-command-input"
-        className={styles.commandInput}
-        // One element, whatever the state: only `type` changes, so focus, caret and value survive the eye.
-        type={masked ? 'password' : 'text'}
+        // Always type="text", never "password": Chrome (Mac too) ignores autocomplete="off" on a password field and offers the
+        // saved sign-in for this site ("Manage passwords…") over the game. The dots come from CSS (-webkit-text-security), so
+        // the field is one element whatever the state and focus, caret and value survive the eye.
+        type="text"
+        className={`${styles.commandInput} ${masked ? styles.commandInputMasked : ''}`}
+        data-masked={masked ? 'true' : 'false'}
         // Mobile soft keyboards default to sentence-case; MUD commands are
         // case-sensitive, so let the user's keyboard decide the first letter's
         // case rather than auto-capitalizing / auto-correcting it.

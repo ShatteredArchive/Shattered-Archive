@@ -94,6 +94,31 @@ describe('publishAudited', () => {
     expect(town.continents[0].areas.map((a) => a.id)).toEqual(['town']);
   });
 
+  it('puts a typed exit in the slice of the area it starts in, marks it off-page from where its target is, and adds nothing when there is none', () => {
+    const map = sampleMap();
+    map.typedLinks = [
+      { id: 't-gate', from: 'r4', command: 'enter mill', to: 'r6', state: 'confirmed', confidence: 0.9, offPage: false, traversals: 7, sources: [{ kind: 'walked', credit: 'Typed Credit' }] },
+      { id: 't-well', from: 'r3', command: 'climb well', to: 'r5', state: 'candidate', confidence: 0.5, offPage: true, traversals: 3 },
+    ];
+    const result = publishAudited(map, { publishedAt: DAY });
+    const [town, forest] = result.areas.map((a) => a.map);
+    expect(town.typedLinks?.map((l) => [l.id, l.command, l.offPage])).toEqual([
+      ['t-gate', 'enter mill', true], // the target is in the forest, whatever the input says
+      ['t-well', 'climb well', false], // the target is in the town, whatever the input says
+    ]);
+    expect(forest).not.toHaveProperty('typedLinks'); // no typed exit starts there
+    expect(result.manifest?.credits).toContain('Typed Credit');
+    for (const a of result.areas) expect(validateMapFile(a.map)).toMatchObject({ ok: true });
+    // a map without typed exits publishes slices with no such field at all
+    for (const a of publishAudited(sampleMap(), { publishedAt: DAY }).areas) expect(Object.keys(a.map)).not.toContain('typedLinks');
+  });
+
+  it('refuses a map whose typed exit starts in a room that is not in it', () => {
+    const map = sampleMap();
+    map.typedLinks = [{ id: 't-x', from: 'ghost', command: 'enter mill', to: 'r6', state: 'confirmed', confidence: 1, offPage: false, traversals: 1 }];
+    expect(publishAudited(map, { publishedAt: DAY })).toMatchObject({ ok: false });
+  });
+
   it('marks a link off-page exactly when its target is in another area, whatever the input says', () => {
     const map = sampleMap();
     map.links.find((l) => l.id === 'l-r4-e')!.offPage = false; // leads to the forest, but the input forgot to say so

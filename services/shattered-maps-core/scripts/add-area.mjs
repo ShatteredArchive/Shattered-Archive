@@ -3,18 +3,23 @@
  * Adds one area the map lacks from the walked layer (src/publish/addArea.ts) and writes the whole map for publish-audited.mjs. Prints the
  * rooms for a person to check.
  *
- *   node services/shattered-maps-core/scripts/add-area.mjs --in <map.json> --walked <walked layer> --title <a room title of the area>
- *     --area-id <slug> --area-name <name> --out <map.json> [--is "<walked title>=<published room id>"]...
+ *   node services/shattered-maps-core/scripts/add-area.mjs (--in <map.json> | --published <audited folder>) --walked <walked layer>
+ *     --title <a room title of the area> --area-id <slug> --area-name <name> --out <map.json>
+ *     [--is "<walked title>=<published room id>"]... [--stop-at "<walked title>"]... [--sector-subzone "<sector>=<name>=<kind>"]...
+ *
+ * --stop-at: a title the flood never adds nor crosses (a neighbouring place the map also lacks). --sector-subzone: the rooms of a sector go to a
+ * subzone of their own with that kind (maze, teleport, loop, consistent). --published reads an audited folder instead of a whole-map file.
  */
 /* global console, process */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readPublishedFolder } from './published-folder.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 function parseArgs(argv, flags) {
-  const args = { same: [] };
+  const args = { same: [], stopAt: [], sectorSubzones: [] };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--') continue;
@@ -23,6 +28,8 @@ function parseArgs(argv, flags) {
     const value = argv[(i += 1)];
     if (value === undefined) throw new Error(`${arg} needs a value`);
     if (name === 'is') args.same.push(value);
+    else if (name === 'stop-at') args.stopAt.push(value);
+    else if (name === 'sector-subzone') args.sectorSubzones.push(value);
     else args[name] = value;
   }
   return args;
@@ -40,8 +47,9 @@ async function loadCore() {
 }
 
 export async function run(argv, log = console.log) {
-  const args = parseArgs(argv, ['in', 'walked', 'title', 'area-id', 'area-name', 'out', 'is']);
-  for (const need of ['in', 'walked', 'title', 'area-id', 'area-name', 'out']) if (!args[need]) throw new Error(`--${need} is required`);
+  const args = parseArgs(argv, ['in', 'published', 'walked', 'title', 'area-id', 'area-name', 'out', 'is', 'stop-at', 'sector-subzone']);
+  for (const need of ['walked', 'title', 'area-id', 'area-name', 'out']) if (!args[need]) throw new Error(`--${need} is required`);
+  if (Boolean(args.in) === Boolean(args.published)) throw new Error('give exactly one of --in and --published');
   refuseWebRoot(args.out);
   const same = Object.fromEntries(
     args.same.map((pair) => {
@@ -51,18 +59,27 @@ export async function run(argv, log = console.log) {
     }),
   );
   const core = await loadCore();
+  const sectorSubzones = args.sectorSubzones.map((text) => {
+    const rule = core.parseSectorSubzone(text);
+    if ('error' in rule) throw new Error(rule.error);
+    return rule;
+  });
   const read = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
   const walked = read(args.walked);
-  const result = core.addAreaFromWalk(read(args.in), walked.map ?? walked, {
+  const result = core.addAreaFromWalk(args.published ? readPublishedFolder(core, args.published) : read(args.in), walked.map ?? walked, {
     startTitle: args.title,
     areaId: args['area-id'],
     areaName: args['area-name'],
     same,
+    stopAt: args.stopAt,
+    sectorSubzones,
   });
   if (!result.ok) throw new Error(result.reason);
   fs.writeFileSync(args.out, JSON.stringify(result.map), 'utf8');
   const r = result.report;
   log(`area ${r.areaId} on continent ${r.continentId}: ${r.rooms.length} rooms, ${r.links} new links`);
+  for (const zone of r.subzones) log(`  subzone ${zone.id} "${zone.name}" (${zone.kind}): ${zone.rooms} rooms`);
+  for (const stop of r.skipped) log(`  stopped at "${stop.title}": ${stop.records} walked record${stop.records === 1 ? '' : 's'} not added`);
   for (const room of r.rooms) log(`  ${room.id}  ${room.title}  (${room.records} record${room.records === 1 ? '' : 's'})`);
   for (const way of r.entries) log(`entered from ${way.from} ${way.dir} -> ${way.to}`);
   for (const way of r.blocked) log(`left alone (leads elsewhere already): ${way.from} ${way.dir}, a walk went to ${way.to}`);

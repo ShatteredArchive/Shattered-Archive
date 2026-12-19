@@ -49,12 +49,12 @@ describe('SliceView: gaps, conflicts and links that leave the page', () => {
     expect(onSelectRoom).toHaveBeenLastCalledWith('r-barn');
   });
 
-  it('explains how to read the lines', () => {
+  it('explains how to read the lines this picture draws (it has no dashed candidate line, so no key for one)', () => {
     show();
+    expect(q('svg line[data-state="candidate"]')).toHaveLength(0);
     const legend = screen.getByRole('list', { name: 'How to read the map' });
     expect(within(legend).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
       'solid line: walked both ways',
-      'dashed: seen once, or imported',
       'red, dotted: two sightings disagree',
       '? an exit that goes somewhere unknown',
       '→ a link that leaves this page',
@@ -118,7 +118,61 @@ describe('SliceView: gaps, conflicts and links that leave the page', () => {
     };
     show({ map: plain, focus: { level: 'subzone', id: 's' } });
     expect(screen.queryByText(/tile colour/)).toBeNull();
-    expect(screen.getByText('solid line: walked both ways')).toBeTruthy();
+  });
+
+  it('lists only the keys of the marks on the picture: a picture with no links has none, and the list stays', () => {
+    const plain: MapFile = {
+      version: 1,
+      continents: [
+        {
+          id: 'c',
+          name: 'C',
+          areas: [{ id: 'a', name: 'A', placement: null, sources: [], subzones: [{ id: 's', name: 'S', kind: 'consistent', rooms: [nroom('p1', 'One', 0, 0), nroom('p2', 'Two', 1, 0)] }] }],
+        },
+      ],
+      links: [],
+    };
+    show({ map: plain, focus: { level: 'subzone', id: 's' } });
+    const legend = screen.getByRole('list', { name: 'How to read the map' });
+    expect(within(legend).queryAllByRole('listitem')).toHaveLength(0);
+    expect(screen.queryByText('solid line: walked both ways')).toBeNull();
+    expect(screen.queryByText('? an exit that goes somewhere unknown')).toBeNull();
+  });
+
+  it('shows a key for a single kind of mark alone, here an exit nobody has followed', () => {
+    const gap: MapFile = {
+      version: 1,
+      continents: [
+        {
+          id: 'c',
+          name: 'C',
+          areas: [{ id: 'a', name: 'A', placement: null, sources: [], subzones: [{ id: 's', name: 'S', kind: 'consistent', rooms: [nroom('p1', 'One', 0, 0, { exits: { N: 'g1' } })] }] }],
+        },
+      ],
+      links: [nlink('g1', 'p1', 'N', null)],
+    };
+    show({ map: gap, focus: { level: 'subzone', id: 's' } });
+    const legend = screen.getByRole('list', { name: 'How to read the map' });
+    expect(within(legend).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['? an exit that goes somewhere unknown']);
+  });
+
+  it('follows the picture when it changes: the keys of marks that went are removed', () => {
+    const plain: MapFile = {
+      version: 1,
+      continents: [
+        {
+          id: 'c',
+          name: 'C',
+          areas: [{ id: 'a', name: 'A', placement: null, sources: [], subzones: [{ id: 's', name: 'S', kind: 'consistent', rooms: [nroom('p1', 'One', 0, 0), nroom('p2', 'Two', 1, 0)] }] }],
+        },
+      ],
+      links: [],
+    };
+    const { view } = show();
+    expect(screen.getByText('red, dotted: two sightings disagree')).toBeTruthy();
+    view.rerender(<SliceView map={plain} focus={{ level: 'subzone', id: 's' }} floor={null} selectedRoom={null} onFloor={jest.fn()} onFocus={jest.fn()} onSelectRoom={jest.fn()} />);
+    expect(screen.queryByText('red, dotted: two sightings disagree')).toBeNull();
+    expect(within(screen.getByRole('list', { name: 'How to read the map' })).queryAllByRole('listitem')).toHaveLength(0);
   });
 
   it('says when rooms have no position, and draws no gap list when there is nothing to list', () => {

@@ -15,6 +15,8 @@
     "audit:rooms": "tsx src/world/auditMain.ts",
     "replay:trace": "tsx src/world/traceMain.ts",
     "audit:actions": "tsx src/world/auditActionsMain.ts",
+    "audit:typed-exits": "tsx src/world/typedExitsMain.ts",
+    "audit:region-trace": "tsx src/world/regionTraceMain.ts",
     "export:bundle": "cross-env NODE_USE_SYSTEM_CA=1 tsx src/teacher/main.ts export",
     "import:finding": "cross-env NODE_USE_SYSTEM_CA=1 tsx src/teacher/main.ts import",
     "accept:ticket": "cross-env NODE_USE_SYSTEM_CA=1 tsx src/teacher/main.ts accept",

@@ -70,6 +70,8 @@ export const LIMITS = {
   maxSubzones: 20_000,
   maxRooms: 60_000,
   maxLinks: 240_000,
+  maxTypedLinks: 2_000,
+  command: 80,
   shortText: 200,
   description: 8_000,
   maxSources: 16,
@@ -240,12 +242,43 @@ export interface Link {
   door?: Door;
 }
 
+/**
+ * What a player may type as the command of a typed exit: lower-case words (letters, digits, `'` and `-`) separated by single spaces, the first
+ * word starting with a letter, at most 80 characters. It is sent to the game as it stands.
+ */
+export const COMMAND_PATTERN = /^[a-z][a-z0-9'-]*( [a-z0-9'-]+)*$/;
+
+/**
+ * An exit taken by a typed command (`enter tempest`) instead of a compass direction. It has no exit slot on its room: the room's `exits` only
+ * hold the ten directions, so a typed link is listed beside `links` and a reader from before it simply never sees it (MAPID-13). The fields
+ * mean what they mean on a `Link`; there is no `dir`, `reverse` or `door`: the way back is another typed link or a direction.
+ */
+export interface TypedLink {
+  id: string;
+  from: string;
+  /** The line sent to the game, e.g. `enter tempest` (see `COMMAND_PATTERN`). */
+  command: string;
+  /** The room the command leads to; `null` exactly when the state is `unknown-target`. */
+  to: string | null;
+  state: LinkState;
+  /** 0 to 1. */
+  confidence: number;
+  /** The target lies outside the area the link starts in (or outside the slice, in a slice). */
+  offPage: boolean;
+  /** Times the command was seen to lead there. */
+  traversals: number;
+  lastWalked?: string;
+  sources?: MapSource[];
+}
+
 export interface MapFile {
   version: typeof MAP_SCHEMA_VERSION;
   /** When the file was written (`YYYY-MM-DD` or a UTC timestamp). */
   generatedAt?: string;
   continents: Continent[];
   links: Link[];
+  /** Exits by a typed command. Absent when the map has none, so a map without them is the same file as before. */
+  typedLinks?: TypedLink[];
 }
 
 export function isDirection(value: unknown): value is Direction {

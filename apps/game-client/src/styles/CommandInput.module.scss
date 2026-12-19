@@ -44,6 +44,11 @@
   box-shadow: 0 0 0 1px rgb(var(--sa-ui-accent-rgb, 139 195 74) / 0.5);
 }
 
+/* The game's password prompt: dots without type="password", which makes Chrome offer the saved sign-in over the game. */
+.commandInputMasked {
+  -webkit-text-security: disc;
+}
+
 .commandInput:disabled {
   opacity: 0.6;
   cursor: not-allowed;

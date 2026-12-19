@@ -7,6 +7,8 @@
 
 import React from 'react';
 import type { Direction, RouteStep } from '@shatteredarchive/shattered-maps-core';
+import type { Approach } from '../features/worldmap/api';
+import { gateHint } from '../features/worldmap/route/gateHints';
 import type {
   AvoidOption,
   IgnoredOption,
@@ -25,6 +27,33 @@ export interface MapRoutePanelProps {
   visible: ReadonlySet<string> | null;
   /** The tale being followed, shown under the next step with its Next step and Stop following buttons. */
   tale?: { state: TaleState; next: () => void; stop: () => void };
+  /** Lifts the route options named: the Allow button of a no-route answer that names some. Without it the button is not drawn. */
+  onAllow?: (options: readonly AvoidOption[]) => void;
+}
+
+/** The most areas named in "a way through ...": the rest are counted. */
+const MAX_VIA_AREAS = 4;
+
+/** A list in words: "water", "water and oceans", "water, oceans and air". */
+function wordsOf(options: readonly AvoidOption[]): string {
+  const words = options.map((option) => OPTION_WORDS[option]);
+  return [words.slice(0, -1).join(', '), words[words.length - 1]].filter(Boolean).join(' and ');
+}
+
+/** "Allowing it gives a way through A › B › C and 2 more." */
+function viaText(many: boolean, via: readonly string[]): string {
+  const lead = many ? 'Allowing them together gives a way' : 'Allowing it gives a way';
+  if (via.length === 0) return `${lead}.`;
+  const shown = via.slice(0, MAX_VIA_AREAS).join(' › ');
+  const rest = via.length - MAX_VIA_AREAS;
+  return `${lead} through ${shown}${rest > 0 ? ` and ${rest} more` : ''}.`;
+}
+
+/** "Puxnu'kiza (Oceans), 1 zone away, starting in ocean": one area a way exists from. */
+function approachText(approach: Approach, hint: string | null): string {
+  const where = approach.continentName === null ? approach.name : `${approach.name} (${approach.continentName})`;
+  const away = `${approach.hops} zone${approach.hops === 1 ? '' : 's'} away`;
+  return `${where}, ${away}${approach.startSector === null ? '' : `, starting in ${approach.startSector}`}${hint === null ? '' : `; ${hint}`}`;
 }
 
 const DIRECTION_WORDS: Record<Direction, string> = {
@@ -123,8 +152,11 @@ const TaleLine: React.FC<NonNullable<MapRoutePanelProps['tale']>> = ({ state, ne
   );
 };
 
-const MapRoutePanel: React.FC<MapRoutePanelProps> = ({ state, settings, visible, tale }) => {
+const MapRoutePanel: React.FC<MapRoutePanelProps> = ({ state, settings, visible, tale, onAllow }) => {
   const [folded, setFolded] = React.useState(true);
+  // the options a no-route answer says would open a way, and so the Allow button's target
+  const blockers: readonly AvoidOption[] =
+    state.phase !== 'no-route' ? [] : state.blockedBy !== null ? [state.blockedBy] : state.blockedByMany;
   const summary = state.phase === 'route' || state.phase === 'tentative' ? state.route : null;
   const at = state.phase === 'route' ? state.at : 0;
   const ignored = 'ignored' in state ? state.ignored : [];
@@ -149,9 +181,13 @@ const MapRoutePanel: React.FC<MapRoutePanelProps> = ({ state, settings, visible,
       case 'arrived':
         return state.sure ? 'You have arrived.' : 'You are probably at the destination.';
       case 'no-route':
-        return state.blockedBy === null
-          ? 'No way was found on the map from here.'
-          : `No way was found while avoiding ${OPTION_WORDS[state.blockedBy]}. Allow it in the route options to get one.`;
+        if (state.blockedBy !== null)
+          return `No way was found while avoiding ${OPTION_WORDS[state.blockedBy]}. ${viaText(false, state.via)}`;
+        if (state.blockedByMany.length > 0)
+          return `No way was found while avoiding ${wordsOf(state.blockedByMany)} together. ${viaText(true, state.via)}`;
+        return state.nothingHelps && optionChips(settings, ignored).some((chip) => chip.applied)
+          ? 'No way was found on the map from here, and none of the route options you have on would open one.'
+          : 'No way was found on the map from here.';
       case 'limit':
         return 'The way is too long to search. Choose a nearer destination.';
       case 'error':
@@ -169,6 +205,16 @@ const MapRoutePanel: React.FC<MapRoutePanelProps> = ({ state, settings, visible,
       : 'The site does not say which areas are kingdoms, so that option is not applied.',
   );
 
+  // What the site has seen of gates to the areas the route is blocked towards: the destination's own areas (every rule that is not an approach) and each approach.
+  const approachIds = state.phase === 'no-route' ? new Set(state.approaches.map((a) => a.areaId)) : new Set<string>();
+  const destinationGates =
+    state.phase === 'no-route'
+      ? Object.entries(state.gateRules)
+          .filter(([areaId]) => !approachIds.has(areaId))
+          .map(([, rules]) => gateHint(rules))
+          .filter((hint): hint is string => hint !== null)
+      : [];
+
   return (
     <div className={route.body} role="group" aria-label="Route" data-state={state.phase}>
       {destination && (
@@ -179,6 +225,33 @@ const MapRoutePanel: React.FC<MapRoutePanelProps> = ({ state, settings, visible,
       <p className={route.headline} role="status" aria-live="polite" data-testid="route-headline">
         {headline}
       </p>
+      {onAllow && blockers.length > 0 && (
+        <button type="button" className={route.action} data-testid="route-allow" onClick={() => onAllow(blockers)}>
+          Allow {wordsOf(blockers)}
+        </button>
+      )}
+      {state.phase === 'no-route' && state.approaches.length > 0 && (
+        <>
+          <p className={route.note} data-testid="route-approaches-intro">
+            With the options you have on, a way does exist from these areas near the destination. This is a suggestion, not a route:
+          </p>
+          <ul className={route.approaches} aria-label="Areas a way exists from" data-testid="route-approaches">
+            {state.approaches.map((approach) => (
+              <li key={approach.areaId}>{approachText(approach, gateHint(state.gateRules[approach.areaId]))}</li>
+            ))}
+          </ul>
+          {state.moreApproaches > 0 && (
+            <p className={route.note} data-testid="route-approaches-more">
+              {state.moreApproaches} more not shown.
+            </p>
+          )}
+        </>
+      )}
+      {destinationGates.length > 0 && (
+        <p className={route.note} data-testid="route-gate-hint">
+          Seen in the destination's area: {destinationGates.join('; ')}. Not a promise, a gate can still fail.
+        </p>
+      )}
       {tale && <TaleLine {...tale} />}
       {ignoredText.map((text) => (
         <p key={text} className={route.note}>

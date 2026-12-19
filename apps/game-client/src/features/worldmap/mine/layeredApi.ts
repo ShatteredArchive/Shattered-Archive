@@ -93,6 +93,8 @@ export function withLayer(base: WorldMapApi, store: LayerStore, world: string): 
     // the route reads what the site says about areas; the player's own rooms add none of it
     getAreaLinks: base.getAreaLinks?.bind(base),
     getAreaMeta: base.getAreaMeta?.bind(base),
+    // a suggestion only: the player's own rooms neither add to it nor change what it says about the site's map
+    getApproaches: base.getApproaches?.bind(base),
     // the site does not know the player's own rooms: with any of them its "no way" is not the last word, so it is answered as "cannot say"
     getRouteAreas:
       routeAreas &&

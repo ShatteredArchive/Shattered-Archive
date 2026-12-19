@@ -5,10 +5,13 @@ import {
   type Direction,
   type Link,
   type MapFile,
+  type TypedLink,
 } from '@shatteredarchive/shattered-maps-core';
 import type {
   AgentArea,
   ApiResult,
+  Approaches,
+  ApproachesQuery,
   LoadedArea,
   RoomArea,
   WorldMapApi,
@@ -111,6 +114,18 @@ function world(): Record<string, LoadedArea> {
   };
 }
 
+// a2 south into d: d1 swims, d2 is the ocean, d3 is the goal. Water and the ocean are both in the way.
+function twoBarriers(): Record<string, LoadedArea> {
+  return {
+    ...world(),
+    d: areaPage(
+      'd',
+      [{ id: 'd1', sector: 'swim' }, { id: 'd2', sector: 'ocean' }, { id: 'd3' }],
+      [lnk('d1', 'S', 'd2'), lnk('d2', 'S', 'd3')],
+    ),
+  };
+}
+
 const areaLinks: AreaLink[] = [
   { from: 'a', to: 'b', dir: 'E', count: 1 },
   { from: 'b', to: 'c', dir: 'E', count: 1 },
@@ -137,6 +152,10 @@ interface FakeOptions {
   areas?: Record<string, LoadedArea>;
   /** A site that has GET /route-areas, answering this. */
   routeAreas?: (query: RouteAreasQuery) => ApiResult<RouteAreas> | Promise<ApiResult<RouteAreas>>;
+  /** A site that has GET /approaches, answering this. */
+  approaches?: (query: ApproachesQuery) => ApiResult<Approaches> | Promise<ApiResult<Approaches>>;
+  /** The site holds gate sightings for the areas kb (map area b) and dd (map area d). */
+  gateRules?: boolean;
 }
 
 function fakeApi(options: FakeOptions = {}) {
@@ -157,14 +176,27 @@ function fakeApi(options: FakeOptions = {}) {
     roomGate: null as { room: string; nth: number; promise: Promise<void> } | null,
     roomCalls: {} as Record<string, number>,
     asked: [] as RouteAreasQuery[],
+    askedApproaches: [] as ApproachesQuery[],
   };
   const where = (roomId: string): string | undefined =>
     Object.keys(areas).find((id) =>
       areas[id].map.continents[0].areas[0].subzones[0].rooms.some((r) => r.id === roomId),
     );
   const agentAreas: AgentArea[] = [
-    { id: 'kb', name: 'Kingdom of B', flags: ['IsKingdom'], gateposts: [] },
-    { id: 'dd', name: 'Danger D', flags: ['IsDangerous'], gateposts: [] },
+    {
+      id: 'kb',
+      name: 'Kingdom of B',
+      flags: ['IsKingdom'],
+      gateposts: [],
+      ...(options.gateRules ? { gateRules: { attempts: 5, successes: 4, castSectors: { ocean: 4 } } } : {}),
+    },
+    {
+      id: 'dd',
+      name: 'Danger D',
+      flags: ['IsDangerous'],
+      gateposts: [],
+      ...(options.gateRules ? { gateRules: { attempts: 1, successes: 1, castSectors: { forest: 1 } } } : {}),
+    },
   ];
   const api = {
     checkFresh: async () => {
@@ -209,6 +241,14 @@ function fakeApi(options: FakeOptions = {}) {
           getRouteAreas: async (query: RouteAreasQuery) => {
             state.asked.push(query);
             return options.routeAreas!(query);
+          },
+        }
+      : {}),
+    ...(options.approaches
+      ? {
+          getApproaches: async (query: ApproachesQuery) => {
+            state.askedApproaches.push(query);
+            return options.approaches!(query);
           },
         }
       : {}),
@@ -382,6 +422,60 @@ describe('a route from where the player is', () => {
   });
 });
 
+describe('an exit by a typed command', () => {
+  const typed = (to: string | null, extra: Partial<TypedLink> = {}): TypedLink => ({
+    id: 'typed-1',
+    from: 'a2',
+    command: 'enter tempest',
+    to,
+    state: to === null ? 'unknown-target' : 'confirmed',
+    confidence: 0.9,
+    offPage: true,
+    traversals: 5,
+    ...extra,
+  });
+  /** the world of the other tests, with a typed exit from a2 (z stands alone: no compass exit and no area link reach it) */
+  const withTyped = (link: TypedLink): Record<string, LoadedArea> => {
+    const areas = world();
+    areas.a.map.typedLinks = [link];
+    return areas;
+  };
+
+  it('carries the player over it into an area that no compass exit reaches, and the step sends the typed words (MAPID-13)', async () => {
+    const s = setup({ apiOptions: { areas: withTyped(typed('z1')) } });
+    s.destination.set(goal(['z1']));
+    const state = await settle(s);
+    expect(state.phase).toBe('route');
+    if (state.phase !== 'route') return;
+    expect(state.route.rooms).toEqual(['a1', 'a2', 'z1']);
+    expect(state.route.steps.map((st) => st.command)).toEqual(['e', 'enter tempest']);
+    expect(state.route.steps[1]).toMatchObject({ dir: null, shortcut: null });
+    expect(state.route.areaIds).toEqual(['a', 'z']);
+  });
+
+  it('does not use one whose target is unknown or in conflict (MAPID-06), and names nothing to allow', async () => {
+    for (const link of [typed(null), typed('z1', { state: 'conflict' })]) {
+      const s = setup({ apiOptions: { areas: withTyped(link) } });
+      s.destination.set(goal(['z1']));
+      expect(await settle(s)).toMatchObject({ phase: 'no-route', blockedBy: null, nothingHelps: true });
+    }
+  });
+
+  it('reaches the first room of an avoided maze by it, but not a room deeper in (E16: the avoid rule still judges the way)', async () => {
+    const first = setup({ apiOptions: { areas: withTyped(typed('m1')) } });
+    first.destination.set(goal(['m1']));
+    expect((await settle(first)).phase).toBe('route');
+
+    const deeper = setup({ apiOptions: { areas: withTyped(typed('m1')) } });
+    deeper.destination.set(goal(['m2']));
+    expect(await settle(deeper)).toMatchObject({ phase: 'no-route', blockedBy: 'mazes' });
+
+    deeper.settings.set({ avoidMazes: false });
+    const allowed = await settle(deeper);
+    expect(allowed.phase === 'route' && allowed.route.rooms).toEqual(['a1', 'a2', 'm1', 'm2']);
+  });
+});
+
 describe('when there is no position or no way', () => {
   it.each([
     ['no position yet', null, 'no-position'],
@@ -423,7 +517,12 @@ describe('when there is no position or no way', () => {
     water.settings.set({ avoidWater: true });
     water.destination.set(goal(['d2']));
     // d1 swims, d2 is the goal: the way through d1 is blocked by water
-    expect(await settle(water)).toMatchObject({ phase: 'no-route', blockedBy: 'water' });
+    expect(await settle(water)).toMatchObject({
+      phase: 'no-route',
+      blockedBy: 'water',
+      blockedByMany: [],
+      nothingHelps: false,
+    });
 
     const maze = setup();
     maze.destination.set(goal(['m2'])); // mazes are avoided by default; the goal is inside, the way crosses m1
@@ -475,7 +574,67 @@ describe('when there is no position or no way', () => {
   it('says no route and no option when lifting every option on still gives none', async () => {
     const s = setup();
     s.destination.set(goal(['z1']));
-    expect(await settle(s)).toMatchObject({ phase: 'no-route', blockedBy: null });
+    expect(await settle(s)).toMatchObject({
+      phase: 'no-route',
+      blockedBy: null,
+      blockedByMany: [],
+      nothingHelps: true,
+    });
+  });
+
+  it('names two options that together block the only way, and not the ones the way does not need', async () => {
+    const s = setup({ apiOptions: { areas: twoBarriers() } });
+    s.settings.set({ avoidWater: true, avoidOceans: true });
+    s.destination.set(goal(['d3']));
+    // d1 swims and d2 is the ocean: lifting either alone leaves the other in the way; mazes and locked doors are on but not needed
+    expect(await settle(s)).toMatchObject({
+      phase: 'no-route',
+      blockedBy: null,
+      blockedByMany: ['water', 'oceans'],
+      via: ['Area a', 'Area d'],
+      nothingHelps: false,
+    });
+  });
+
+  it('names the one option that is enough when the other barrier is not avoided', async () => {
+    const s = setup({ apiOptions: { areas: twoBarriers() } });
+    s.settings.set({ avoidWater: true });
+    s.destination.set(goal(['d3']));
+    expect(await settle(s)).toMatchObject({
+      phase: 'no-route',
+      blockedBy: 'water',
+      blockedByMany: [],
+      nothingHelps: false,
+    });
+  });
+
+  it('says no option helps when two are on and the way stays shut with both lifted', async () => {
+    const s = setup();
+    s.settings.set({ avoidWater: true, avoidOceans: true });
+    s.destination.set(goal(['z1']));
+    expect(await settle(s)).toMatchObject({
+      phase: 'no-route',
+      blockedBy: null,
+      blockedByMany: [],
+      nothingHelps: true,
+      via: [],
+    });
+  });
+
+  it('says no option helps, without trying a combination, when one option or none is on', async () => {
+    const one = setup();
+    one.settings.set({ avoidMazes: false }); // locked doors are still avoided: the one option on
+    one.destination.set(goal(['z1']));
+    expect(await settle(one)).toMatchObject({ phase: 'no-route', blockedBy: null, blockedByMany: [], nothingHelps: true });
+    const searchesWithOne = one.searches;
+
+    const none = setup();
+    none.settings.set({ avoidMazes: false, allowLocked: true });
+    none.destination.set(goal(['z1']));
+    expect(await settle(none)).toMatchObject({ phase: 'no-route', blockedBy: null, blockedByMany: [], nothingHelps: true });
+    // the search, then one lift per option on: no option on means no second search
+    expect(none.searches).toBe(1);
+    expect(searchesWithOne).toBe(2);
   });
 
   it('counts what the search skipped, so the panel can say why', async () => {
@@ -870,13 +1029,34 @@ describe('when the site names the areas of a route', () => {
   it('names no option when none would, including one the site cannot answer for', async () => {
     const s = setup({ apiOptions: { routeAreas: (query) => (query.kinds.length === 0 ? HTTP_404 : noWay) } });
     s.destination.set(goal(['c1']));
-    expect(await settle(s)).toMatchObject({ phase: 'no-route', blockedBy: null });
-    // as set, then with mazes lifted, then with locked doors allowed
+    expect(await settle(s)).toMatchObject({ phase: 'no-route', blockedBy: null, blockedByMany: [], nothingHelps: true });
+    // as set, then with mazes lifted, then with locked doors allowed, then with both lifted (the two options on)
     expect(s.api.state.asked.map((q) => [q.kinds.length, q.locked])).toEqual([
       [1, false],
       [0, false],
       [1, true],
+      [0, true],
     ]);
+  });
+
+  it('names two options that only together open a way, asking the site and loading no area', async () => {
+    const s = setup({
+      apiOptions: {
+        areas: twoBarriers(),
+        routeAreas: (query) => (query.sectors.length === 0 ? through(['a', 'd']) : noWay),
+      },
+    });
+    s.settings.set({ avoidWater: true, avoidOceans: true });
+    s.destination.set(goal(['d3']));
+    expect(await settle(s)).toMatchObject({
+      phase: 'no-route',
+      blockedBy: null,
+      blockedByMany: ['water', 'oceans'],
+      via: ['Area a', 'Area d'],
+      nothingHelps: false,
+    });
+    expect(s.api.state.getArea).toEqual([]);
+    expect(s.searches).toBe(0);
   });
 
   it('asks for a destination of very many rooms as its area, or as its first rooms when it has none', async () => {
@@ -1042,5 +1222,137 @@ describe('shortcuts the character has used', () => {
     s.destination.set(goal(['c1']));
     expect(steps(await settle(s))).toEqual(['e', 'e', 'e', 'e']);
     expect(s.options[0]).toHaveProperty('shortcuts');
+  });
+});
+
+describe('areas a way exists from, when the options leave none', () => {
+  const row = (areaId: string, hops = 1) => ({ areaId, name: `Area ${areaId}`, continentName: 'Mainland', hops, startSector: 'ocean' });
+  const found = (rows: ReturnType<typeof row>[], total = rows.length): ApiResult<Approaches> => ({
+    ok: true,
+    value: { approaches: rows, total },
+  });
+  const noWay: ApiResult<RouteAreas> = { ok: true, value: { found: false, areas: [] } };
+
+  it('lists them after a search that found no way, asking for the destination area with the options in force', async () => {
+    const s = setup({ apiOptions: { approaches: () => found([row('b'), row('c', 2)]) } });
+    s.settings.set({ avoidWater: true });
+    s.destination.set(goal(['d2'])); // d1 swims: water alone blocks the way
+    const state = await settle(s);
+    expect(state).toMatchObject({ phase: 'no-route', blockedBy: 'water', moreApproaches: 0 });
+    expect(state.phase === 'no-route' && state.approaches.map((a) => a.areaId)).toEqual(['b', 'c']);
+    const [asked] = s.api.state.askedApproaches;
+    expect(s.api.state.askedApproaches).toHaveLength(1);
+    expect(asked).toMatchObject({ toArea: 'd', locked: false });
+    expect(asked.sectors).toEqual(s.options[0]?.avoidSectors);
+    expect(asked.kinds).toEqual(['maze']);
+    expect(asked.sectors.length).toBeGreaterThan(0);
+  });
+
+  it('drops the area the player stands in, and counts what the site left out', async () => {
+    const s = setup({ apiOptions: { approaches: () => found([row('a'), row('b'), row('c', 2)], 9) } });
+    s.destination.set(goal(['z1']));
+    const state = await settle(s);
+    expect(state.phase === 'no-route' && state.approaches.map((a) => a.areaId)).toEqual(['b', 'c']);
+    // 9 qualify and 3 came back: 6 are not shown (the area the player stands in is not one of them to show, nor counted as hidden)
+    expect(state.phase === 'no-route' && state.moreApproaches).toBe(6);
+  });
+
+  it('lists them after the site said there is no way, and still loads no area', async () => {
+    const s = setup({ apiOptions: { routeAreas: () => noWay, approaches: () => found([row('b')]) } });
+    s.destination.set(goal(['z1']));
+    const state = await settle(s);
+    expect(state.phase === 'no-route' && state.approaches.map((a) => a.areaId)).toEqual(['b']);
+    expect(s.api.state.getArea).toEqual([]);
+    expect(s.api.state.askedApproaches).toHaveLength(1);
+  });
+
+  it('is a suggestion only: no route, no steps and no search of its own come from it', async () => {
+    const withList = setup({ apiOptions: { approaches: () => found([row('b')]) } });
+    withList.destination.set(goal(['z1']));
+    const state = await settle(withList);
+    const without = setup();
+    without.destination.set(goal(['z1']));
+    await settle(without);
+    expect(state).not.toHaveProperty('route');
+    expect(withList.searches).toBe(without.searches);
+    expect(withList.options).toEqual(without.options);
+  });
+
+  it.each([
+    ['a site without it', HTTP_404],
+    ['an answer it cannot read', { ok: false, error: { kind: 'invalid' } } as ApiResult<never>],
+    ['no connection', { ok: false, error: { kind: 'offline' } } as ApiResult<never>],
+  ])('shows no list and no error for %s, and the rest of the answer is the same', async (_, answer) => {
+    const s = setup({ apiOptions: { approaches: () => answer } });
+    s.settings.set({ avoidWater: true });
+    s.destination.set(goal(['d2']));
+    expect(await settle(s)).toMatchObject({
+      phase: 'no-route',
+      blockedBy: 'water',
+      approaches: [],
+      moreApproaches: 0,
+    });
+  });
+
+  it('shows no list when the api has no such question', async () => {
+    const s = setup();
+    s.destination.set(goal(['z1']));
+    expect(await settle(s)).toMatchObject({ phase: 'no-route', approaches: [], moreApproaches: 0 });
+  });
+
+  it('asks for the area the player chose, and for the one area the rooms are in, and for none when they are in several', async () => {
+    const chosen = setup({ apiOptions: { approaches: () => found([]) } });
+    chosen.destination.set(goal(['z1'], { areaId: 'z', source: 'area' }));
+    await settle(chosen);
+    expect(chosen.api.state.askedApproaches.map((q) => q.toArea)).toEqual(['z']);
+
+    const rooms = setup({ apiOptions: { approaches: () => found([]) } });
+    rooms.destination.set(goal(['z1']));
+    await settle(rooms);
+    expect(rooms.api.state.askedApproaches.map((q) => q.toArea)).toEqual(['z']);
+
+    // z1 is cut off and m2 lies in a maze: two areas, so there is no one area to ask about
+    const several = setup({ apiOptions: { approaches: () => found([row('b')]) } });
+    several.destination.set(goal(['z1', 'm2']));
+    expect(await settle(several)).toMatchObject({ phase: 'no-route', approaches: [], moreApproaches: 0 });
+    expect(several.api.state.askedApproaches).toEqual([]);
+  });
+
+  it('carries what the site has seen of gates for the destination area and for each area listed, and nothing for the rest', async () => {
+    const s = setup({ apiOptions: { gateRules: true, approaches: () => found([row('b'), row('c')]) } });
+    s.settings.set({ avoidWater: true });
+    s.destination.set(goal(['d2']));
+    const state = await settle(s);
+    expect(state.phase === 'no-route' && state.gateRules).toEqual({
+      d: { attempts: 1, successes: 1, castSectors: { forest: 1 } },
+      b: { attempts: 5, successes: 4, castSectors: { ocean: 4 } },
+    });
+  });
+
+  it('carries no gate sightings when the site holds none, or when it cannot tell the areas', async () => {
+    const none = setup({ apiOptions: { approaches: () => found([row('b')]) } });
+    none.destination.set(goal(['z1']));
+    expect(await settle(none)).toMatchObject({ phase: 'no-route', gateRules: {} });
+
+    const noFacts = setup({ apiOptions: { noFacts: true, approaches: () => found([row('b')]) } });
+    noFacts.destination.set(goal(['z1']));
+    expect(await settle(noFacts)).toMatchObject({ phase: 'no-route', gateRules: {} });
+  });
+
+  it('does not list a stale answer when a newer search has replaced it', async () => {
+    const hold = gate();
+    const s = setup({
+      apiOptions: {
+        approaches: async () => {
+          await hold.promise;
+          return found([row('b')]);
+        },
+      },
+    });
+    s.destination.set(goal(['z1']));
+    await Promise.resolve();
+    s.destination.set(goal(['c1']));
+    hold.open();
+    expect((await settle(s)).phase).toBe('route');
   });
 });

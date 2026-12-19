@@ -11,6 +11,7 @@ type SenderClass = 'job' | 'automatic' | 'own-command' | 'reaction';
 
 const CLASSES: Record<string, SenderClass[]> = {
   'auto-group': ['reaction'],
+  'auto-rescue': ['reaction'],
   brew: ['own-command'],
   'crafting-helper': ['job'],
   disarm: ['reaction'],

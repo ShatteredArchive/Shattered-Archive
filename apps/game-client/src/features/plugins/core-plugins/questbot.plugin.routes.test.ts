@@ -2,6 +2,7 @@
 // them, and a damaged stored value falls back to the defaults instead of stopping the bot.
 import type { PluginRuntimeApi } from '@shatteredarchive/types-client';
 import { persistPluginConfigPatch } from '../pluginConfigPersist';
+import { questMasterPath, setQuestMasterPathProvider } from '../../questMasterPath';
 import { MAX_COMMAND_LENGTH } from '../routeOverrides';
 import { createQuestBotPlugin } from './questbot.plugin';
 
@@ -45,7 +46,10 @@ beforeEach(() => {
   jest.useFakeTimers();
   (persistPluginConfigPatch as jest.Mock).mockClear();
 });
-afterEach(() => jest.useRealTimers());
+afterEach(() => {
+  jest.useRealTimers();
+  setQuestMasterPathProvider(null);
+});
 
 describe('an edited route replaces the default in the walks', () => {
   it('walks the edited recall-to-quest-master route, and the default one when nothing is edited', () => {
@@ -227,5 +231,46 @@ describe('the Routes field of the config', () => {
     expect(field.groups.slice(0, 5).map((g) => g.id)).toEqual(['wargar', 'thaxanos', 'shadow', 'darkonin', 'verm']);
     expect(field.routes.find((r) => r.id === 'shadow:quest_master')?.default).toContain('open south');
     expect(plugin.configSchema!.defaults).toMatchObject({ routeOverrides: '{}' });
+  });
+});
+
+describe('the quest master path the route guide reads', () => {
+  it('is not shared before the plugin has seen an event, and is after the first one', () => {
+    const { line } = setup();
+    expect(questMasterPath()).toBeNull();
+    line('The wind blows.');
+    expect(questMasterPath()).not.toBeNull();
+  });
+
+  it.each(['wargar', 'thaxanos', 'shadow', 'darkonin', 'verm'])(
+    'gives the %s home a path of moves only, so every home can be followed over the map',
+    (home) => {
+      const { line } = setup({ homeLocation: home });
+      line('The wind blows.');
+      const path = questMasterPath();
+      expect(path).not.toBeNull();
+      expect(path!.directions.length).toBeGreaterThan(0);
+      expect(path!.directions.every((d) => /^(n|s|e|w|u|d|ne|nw|se|sw)$/.test(d))).toBe(true);
+    },
+  );
+
+  it('names the home and follows a later change of home, as the plugin walks', () => {
+    const { line, cfg } = setup({ homeLocation: 'thaxanos' });
+    line('The wind blows.');
+    expect(questMasterPath()).toEqual({ home: 'Thaxanos', directions: ['n', 'n', 'n', 'n', 'e', 's'] });
+    cfg.homeLocation = 'darkonin';
+    expect(questMasterPath()).toEqual({ home: 'Darkonin', directions: ['e', 'e'] });
+  });
+
+  it('is the edited route when the player edited it, with the door to open left out', () => {
+    const { line } = setup({ routeOverrides: JSON.stringify({ 'shadow:quest_master': ['n', 'open east', 'e'] }) });
+    line('The wind blows.');
+    expect(questMasterPath()).toEqual({ home: 'Shadow (New Thalos)', directions: ['n', 'e'] });
+  });
+
+  it('is not a path at all when the edited route holds something that is not a move', () => {
+    const { line } = setup({ routeOverrides: JSON.stringify({ 'shadow:quest_master': ['n', 'c fly', 'e'] }) });
+    line('The wind blows.');
+    expect(questMasterPath()).toBeNull();
   });
 });

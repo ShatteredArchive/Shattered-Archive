@@ -13,7 +13,19 @@
  */
 
 import { layoutUnplaced } from '../layout.js';
-import { cloneJson, DIRECTIONS, type Area, type Continent, type Direction, type Link, type MapFile, type Room } from '../schema.js';
+import {
+  cloneJson,
+  DIRECTIONS,
+  SUBZONE_KINDS,
+  type Area,
+  type Continent,
+  type Direction,
+  type Link,
+  type MapFile,
+  type Room,
+  type Subzone,
+  type SubzoneKind,
+} from '../schema.js';
 
 export interface AddAreaOptions {
   /** The title of a room of the area: the walk starts at every walked record of it. */
@@ -22,6 +34,35 @@ export interface AddAreaOptions {
   areaName: string;
   /** Walked title -> published room id, for a room that was renamed too much to be matched by its text. */
   same?: Readonly<Record<string, string>>;
+  /**
+   * Walked titles that are never added and never crossed: places the map also lacks that belong to another area. The flood stops at them;
+   * an exit that leads into one is kept as an exit with no known target. The report lists what was skipped (MAPID-14).
+   */
+  stopAt?: readonly string[];
+  /** Rooms of a sector that go to a subzone of their own (the first rule that names the sector wins); the rest stay in "Main". */
+  sectorSubzones?: readonly SectorSubzone[];
+}
+
+export interface SectorSubzone {
+  sector: string;
+  name: string;
+  kind: SubzoneKind;
+}
+
+/**
+ * Reads "<sector>=<name>=<kind>" (the command-line form of a sector rule): the sector is before the first "=", the kind after the last one,
+ * the name is what lies between. Says what is wrong in one sentence.
+ */
+export function parseSectorSubzone(text: string): SectorSubzone | { error: string } {
+  const first = text.indexOf('=');
+  const last = text.lastIndexOf('=');
+  if (first < 1 || last <= first) return { error: `--sector-subzone needs "<sector>=<name>=<kind>", not "${text}"` };
+  const sector = text.slice(0, first).trim();
+  const name = text.slice(first + 1, last).trim();
+  const kind = text.slice(last + 1).trim();
+  if (sector === '' || name === '') return { error: `--sector-subzone needs a sector and a name in "${text}"` };
+  if (!(SUBZONE_KINDS as readonly string[]).includes(kind)) return { error: `"${kind}" is not a subzone kind (${SUBZONE_KINDS.join(', ')})` };
+  return { sector, name, kind: kind as SubzoneKind };
 }
 
 export interface AddedRoom {
@@ -42,6 +83,10 @@ export interface AddAreaReport {
   blocked: { from: string; dir: Direction; to: string }[];
   /** Directions of a new room that walks saw lead to more than one place: the most walked one was kept. */
   conflicts: { roomId: string; dir: Direction; targets: string[] }[];
+  /** Stop titles the flood met: how many walked records of each it did not add. Empty with no stop list. */
+  skipped: { title: string; records: number }[];
+  /** The subzones of the new area and how many rooms each holds. */
+  subzones: { id: string; name: string; kind: SubzoneKind; rooms: number }[];
 }
 
 export type AddAreaResult = { ok: true; map: MapFile; report: AddAreaReport } | { ok: false; reason: string };
@@ -104,13 +149,22 @@ export function addAreaFromWalk(published: MapFile, walked: MapFile, options: Ad
     around.set(link.from, [...(around.get(link.from) ?? []), link.to]);
     around.set(link.to, [...(around.get(link.to) ?? []), link.from]);
   }
+  const stopTitles = new Map((options.stopAt ?? []).map((title) => [flat(title), title.trim()] as const));
+  const stopped = new Set(stopTitles.keys());
+  if (stopped.has(flat(options.startTitle))) return { ok: false, reason: `"${options.startTitle}" is both the start and a stop title` };
   const starts = [...records.values()].filter((r) => flat(r.title) === flat(options.startTitle) && matches(r).length === 0);
   if (starts.length === 0) return { ok: false, reason: `the walked layer has no room "${options.startTitle}" that the map lacks` };
   const lacking = new Set(starts.map((r) => r.id));
   const queue = [...lacking];
+  const skippedRecords = new Map<string, Set<string>>();
   for (let i = 0; i < queue.length; i += 1) {
     for (const next of around.get(queue[i]) ?? []) {
       if (lacking.has(next) || matches(records.get(next) as Room).length > 0) continue;
+      const title = flat((records.get(next) as Room).title);
+      if (stopped.has(title)) {
+        skippedRecords.set(title, (skippedRecords.get(title) ?? new Set<string>()).add(next));
+        continue;
+      }
       lacking.add(next);
       queue.push(next);
     }
@@ -292,7 +346,7 @@ export function addAreaFromWalk(published: MapFile, walked: MapFile, options: Ad
     id: options.areaId,
     name: options.areaName,
     placement: null,
-    subzones: [{ id: `${options.areaId}-main`, name: 'Main', kind: 'consistent', rooms }],
+    subzones: subzonesOf(options, rooms),
   };
   const alone: MapFile = {
     version: 1,
@@ -316,8 +370,26 @@ export function addAreaFromWalk(published: MapFile, walked: MapFile, options: Ad
       entries,
       blocked,
       conflicts,
+      skipped: [...skippedRecords].map(([title, ids]) => ({ title: (stopTitles.get(title) as string), records: ids.size })).sort((a, b) => a.title.localeCompare(b.title)),
+      subzones: laid.subzones.map((s) => ({ id: s.id, name: s.name, kind: s.kind, rooms: s.rooms.length })),
     },
   };
+}
+
+const slug = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'part';
+
+/** One subzone per sector rule that has rooms, then "Main" for the rest (left out when empty). */
+function subzonesOf(options: AddAreaOptions, rooms: Room[]): Subzone[] {
+  const rules = options.sectorSubzones ?? [];
+  const taken = new Map<SectorSubzone, Room[]>();
+  const rest: Room[] = [];
+  for (const room of rooms) {
+    const rule = rules.find((r) => flat(r.sector) === flat(room.sector));
+    if (rule === undefined) rest.push(room);
+    else taken.set(rule, [...(taken.get(rule) ?? []), room]);
+  }
+  const named = [...taken].map(([rule, members]): Subzone => ({ id: `${options.areaId}-${slug(rule.name)}`, name: rule.name, kind: rule.kind, rooms: members }));
+  return rest.length > 0 ? [{ id: `${options.areaId}-main`, name: 'Main', kind: 'consistent', rooms: rest }, ...named] : named;
 }
 
 type Box = NonNullable<Area['placement']>;

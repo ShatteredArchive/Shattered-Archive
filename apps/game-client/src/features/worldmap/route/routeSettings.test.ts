@@ -1,6 +1,7 @@
 // The route options: defaults, field-by-field validation, only differences written, keys of a later build kept.
 import {
   __resetSharedRouteSettingsForTests,
+  allowPatch,
   avoidedSectors,
   avoidedSubzoneKinds,
   createRouteSettingsStore,
@@ -191,6 +192,35 @@ describe('what the options stand for', () => {
     expect(avoidedSectors({ ...DEFAULT_ROUTE_SETTINGS, avoidOceans: true, avoidAir: true })).toEqual(['ocean', 'air']);
     expect(avoidedSubzoneKinds(DEFAULT_ROUTE_SETTINGS)).toEqual(['maze']);
     expect(avoidedSubzoneKinds({ ...DEFAULT_ROUTE_SETTINGS, avoidMazes: false })).toEqual([]);
+  });
+
+  it('turns the options a no-route answer names into the settings that lift them, and nothing else (SETTINGS-04)', () => {
+    expect(allowPatch([])).toEqual({});
+    expect(allowPatch(['water'])).toEqual({ avoidWater: false });
+    expect(allowPatch(['dangerous', 'kingdoms', 'water', 'oceans', 'air', 'mazes', 'locked'])).toEqual({
+      avoidDangerous: false,
+      avoidKingdoms: [],
+      avoidWater: false,
+      avoidOceans: false,
+      avoidAir: false,
+      avoidMazes: false,
+      allowLocked: true,
+    });
+  });
+
+  it('writes an allowed option as a difference and leaves the others as the player set them', () => {
+    const storage = memory();
+    const store = createRouteSettingsStore('dsl', storage);
+    store.set({ avoidWater: true, avoidOceans: true, avoidKingdoms: ['kingdom-a'], shortcuts: false });
+    store.set(allowPatch(['oceans', 'kingdoms']));
+    expect(store.get()).toMatchObject({
+      avoidWater: true,
+      avoidOceans: false,
+      avoidKingdoms: [],
+      shortcuts: false,
+      avoidMazes: true,
+    });
+    expect(JSON.parse(storage.data.get(KEY) ?? '{}')).toEqual({ avoidWater: true, shortcuts: false });
   });
 
   it('compares the lists in order when it decides what differs', () => {

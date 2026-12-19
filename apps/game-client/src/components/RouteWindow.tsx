@@ -28,6 +28,7 @@ import { useActiveMapWorld, type MapWorld } from '../features/worldmap/world';
 import { sharedCandidate, useCandidate, type CandidateStore } from '../features/worldmap/route/candidate';
 import { sharedRouteWindow, useRouteWindowOpen, type RouteWindowStore } from '../features/worldmap/route/routeWindow';
 import type { RouteWalker } from '../features/worldmap/route/routeWalker';
+import { allowPatch } from '../features/worldmap/route/routeSettings';
 import route from '../styles/MapRoutePanel.module.scss';
 import styles from '../styles/RouteWindow.module.scss';
 import MapRoutePanel from './MapRoutePanel';
@@ -201,6 +202,7 @@ const OpenRouteWindow: React.FC<RouteWindowProps & { world: MapWorld }> = ({
             settings={guide.settings}
             visible={visible}
             tale={{ state: tale, next: taleGuide.next, stop: taleGuide.stop }}
+            onAllow={(lifted) => guide.setSettings(allowPatch(lifted))}
           />
         )}
       </div>

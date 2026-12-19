@@ -150,17 +150,154 @@ describe('MapRoutePanel: what the route says', () => {
     expect(headline()).toBe('You are probably at the destination.');
   });
 
-  it('names the option that blocks the way, and says so plainly when none does', () => {
-    const { rerender } = show({ phase: 'no-route', destination, blockedBy: 'water', skips: NO_SKIPS, ignored: [] });
-    expect(headline()).toBe('No way was found while avoiding water. Allow it in the route options to get one.');
+  const noRoute = (over: Partial<Extract<RouteState, { phase: 'no-route' }>> = {}): RouteState => ({
+    phase: 'no-route',
+    destination,
+    blockedBy: null,
+    blockedByMany: [],
+    nothingHelps: true,
+    via: [],
+    approaches: [],
+    moreApproaches: 0,
+    gateRules: {},
+    skips: NO_SKIPS,
+    ignored: [],
+    ...over,
+  });
+
+  it('names the option that blocks the way and the areas the way would use once it is allowed', () => {
+    const { rerender } = show(noRoute({ blockedBy: 'water', nothingHelps: false, via: ['Old Town', 'Dark Wood'] }));
+    expect(headline()).toBe('No way was found while avoiding water. Allowing it gives a way through Old Town › Dark Wood.');
     rerender(
       <MapRoutePanel
-        state={{ phase: 'no-route', destination, blockedBy: null, skips: NO_SKIPS, ignored: [] }}
+        state={noRoute({ blockedBy: 'oceans', nothingHelps: false, via: ['A', 'B', 'C', 'D', 'E', 'F'] })}
         settings={settings()}
         visible={null}
       />,
     );
+    expect(headline()).toBe(
+      'No way was found while avoiding oceans. Allowing it gives a way through A › B › C › D and 2 more.',
+    );
+    rerender(
+      <MapRoutePanel state={noRoute({ blockedBy: 'air', nothingHelps: false })} settings={settings()} visible={null} />,
+    );
+    expect(headline()).toBe('No way was found while avoiding air. Allowing it gives a way.');
+  });
+
+  it('names several options that only together open a way (MAPID-10)', () => {
+    const { rerender } = show(
+      noRoute({ blockedByMany: ['water', 'oceans'], nothingHelps: false, via: ['Old Town', 'Dark Wood'] }),
+    );
+    expect(headline()).toBe(
+      'No way was found while avoiding water and oceans together. Allowing them together gives a way through Old Town › Dark Wood.',
+    );
+    rerender(
+      <MapRoutePanel
+        state={noRoute({ blockedByMany: ['water', 'oceans', 'air'], nothingHelps: false })}
+        settings={settings()}
+        visible={null}
+      />,
+    );
+    expect(headline()).toBe(
+      'No way was found while avoiding water, oceans and air together. Allowing them together gives a way.',
+    );
+  });
+
+  it('says no option you have on would open a way, and says only that no way was found when none is on', () => {
+    const { rerender } = show(noRoute());
+    expect(headline()).toBe(
+      'No way was found on the map from here, and none of the route options you have on would open one.',
+    );
+    // mazes are avoided by default: with every option off there is nothing to blame
+    rerender(
+      <MapRoutePanel state={noRoute()} settings={settings({ avoidMazes: false })} visible={null} />,
+    );
     expect(headline()).toBe('No way was found on the map from here.');
+  });
+
+  it('lists the areas a way exists from as a suggestion, nearest first, and says when some are not shown', () => {
+    const approaches = [
+      { areaId: 'p', name: 'Old Port', continentName: 'Oceans', hops: 1, startSector: 'ocean' },
+      { areaId: 'q', name: 'Far Cove', continentName: null, hops: 2, startSector: null },
+    ];
+    const { rerender } = show(noRoute({ approaches, moreApproaches: 3 }));
+    expect(screen.getByTestId('route-approaches-intro').textContent).toBe(
+      'With the options you have on, a way does exist from these areas near the destination. This is a suggestion, not a route:',
+    );
+    const items = within(screen.getByRole('list', { name: 'Areas a way exists from' })).getAllByRole('listitem');
+    expect(items.map((li) => li.textContent)).toEqual([
+      'Old Port (Oceans), 1 zone away, starting in ocean',
+      'Far Cove, 2 zones away',
+    ]);
+    expect(screen.getByTestId('route-approaches-more').textContent).toBe('3 more not shown.');
+
+    rerender(<MapRoutePanel state={noRoute({ approaches })} settings={settings()} visible={null} />);
+    expect(screen.queryByTestId('route-approaches-more')).toBeNull();
+  });
+
+  it('says what gates were seen for the destination area and for a listed area, hedged, and says nothing when no cast worked', () => {
+    const approaches = [
+      { areaId: 'p', name: 'Old Port', continentName: 'Oceans', hops: 1, startSector: 'ocean' },
+      { areaId: 'q', name: 'Far Cove', continentName: null, hops: 2, startSector: null },
+    ];
+    const gateRules = {
+      d: { attempts: 1, successes: 1, castSectors: { forest: 1 } },
+      p: { attempts: 5, successes: 4, castSectors: { ocean: 4 } },
+      q: { attempts: 2, successes: 0, castSectors: {} },
+    };
+    const { rerender } = show(noRoute({ approaches, gateRules }));
+    expect(screen.getByTestId('route-gate-hint').textContent).toBe(
+      "Seen in the destination's area: a gate has worked here once, cast from a forest room. Not a promise, a gate can still fail.",
+    );
+    const items = within(screen.getByRole('list', { name: 'Areas a way exists from' })).getAllByRole('listitem');
+    expect(items.map((li) => li.textContent)).toEqual([
+      'Old Port (Oceans), 1 zone away, starting in ocean; a gate works here from the ocean (4 of 5 casts worked)',
+      'Far Cove, 2 zones away',
+    ]);
+
+    rerender(<MapRoutePanel state={noRoute({ approaches, gateRules: { q: gateRules.q } })} settings={settings()} visible={null} />);
+    expect(screen.queryByTestId('route-gate-hint')).toBeNull();
+    rerender(<MapRoutePanel state={{ phase: 'searching', destination }} settings={settings()} visible={null} />);
+    expect(screen.queryByTestId('route-gate-hint')).toBeNull();
+  });
+
+  it('draws no list when there are no areas to suggest, and none outside a no-route answer', () => {
+    const { rerender } = show(noRoute());
+    expect(screen.queryByTestId('route-approaches')).toBeNull();
+    expect(screen.queryByTestId('route-approaches-intro')).toBeNull();
+    rerender(<MapRoutePanel state={{ phase: 'searching', destination }} settings={settings()} visible={null} />);
+    expect(screen.queryByTestId('route-approaches')).toBeNull();
+  });
+
+  it('draws Allow only when an option is named and the window can act on it, and passes exactly those options', () => {
+    const onAllow = jest.fn();
+    const { rerender } = render(
+      <MapRoutePanel state={noRoute({ blockedBy: 'water', nothingHelps: false })} settings={settings()} visible={null} onAllow={onAllow} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Allow water' }));
+    expect(onAllow).toHaveBeenLastCalledWith(['water']);
+
+    rerender(
+      <MapRoutePanel
+        state={noRoute({ blockedByMany: ['water', 'oceans'], nothingHelps: false })}
+        settings={settings()}
+        visible={null}
+        onAllow={onAllow}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Allow water and oceans' }));
+    expect(onAllow).toHaveBeenLastCalledWith(['water', 'oceans']);
+    expect(onAllow).toHaveBeenCalledTimes(2);
+
+    // nothing named, a route, or a window with no way to act: no button
+    rerender(<MapRoutePanel state={noRoute()} settings={settings()} visible={null} onAllow={onAllow} />);
+    expect(screen.queryByTestId('route-allow')).toBeNull();
+    rerender(
+      <MapRoutePanel state={{ phase: 'route', destination, route: summary(), at: 0, ignored: [] }} settings={settings()} visible={null} onAllow={onAllow} />,
+    );
+    expect(screen.queryByTestId('route-allow')).toBeNull();
+    rerender(<MapRoutePanel state={noRoute({ blockedBy: 'water', nothingHelps: false })} settings={settings()} visible={null} />);
+    expect(screen.queryByTestId('route-allow')).toBeNull();
   });
 
   it('says the search was too large, and that the map could not be read', () => {

@@ -17,6 +17,9 @@
  * maze does not turn into long lines across other rooms. Rooms of a maze, loop or teleport subzone (`room.kind`) and rooms with such an exit are drawn as
  * coloured octagons (the game has eight compass directions, so a room is an octagon, never a hexagon) (`data-kind`: maze amber, loop blue, teleport smaller and purple, tangled purple); the root element counts the stubs in `data-tangles`.
  *
+ * Marks: the root lists the marks the picture holds in `data-marks` (the ids of `MARK_IDS` in marks.ts, empty for none), so a legend can show a key only
+ * while its mark is on the picture. A message picture ("Nothing mapped here yet") has none. Add a mark: give it an id there and add it where it is drawn.
+ *
  * Terrain: a tile is filled by its room's sector (`TERRAIN` in terrain.ts), carries `data-sector`, and the root lists the terrains on the drawn floor in
  * `data-sectors` (palette order) so a page can write a key. A room with no or an unknown sector keeps the plain fill.
  */
@@ -25,6 +28,7 @@ import type { Coords, Direction, Link } from './schema.js';
 import type { MapSlice, SliceRoom } from './hierarchy.js';
 import { canonicalSector, TERRAIN, terrainFill } from './terrainPalette.js';
 import { isMaybeRoom, MAYBE_NOTE, MAYBE_STRIPE, maybePattern, maybePatternId } from './maybe.js';
+import { formatMarks, type MarkId } from './marks.js';
 
 export interface RenderView {
   /** Always 'grid': a room is an octagon (the game has eight compass directions, N NE E SE S SW W NW, plus up and down). The hexagon layout was removed on 2026-11-14. */
@@ -475,6 +479,7 @@ function continentSvg(slice: MapSlice, view: RenderView): string {
   const ink = dark ? ` fill="${dark.label}"` : ''; // the light picture keeps the default black
   // the lines go first, so a box covers any end of a line that runs under it
   const boxes: string[] = areaConnectors(slice, rects, dark ? dark.candidate : AREA_LINK_COLOR);
+  const marks = formatMarks(new Set<MarkId>(boxes.length > 0 ? ['arealink'] : []));
   let maxX = 0;
   let maxY = 0;
   for (const { area } of placed) {
@@ -514,7 +519,7 @@ function continentSvg(slice: MapSlice, view: RenderView): string {
   const width = Math.max(420, maxX + PAD);
   const height = Math.max(120, maxY + PAD + (note ? 24 : 0));
   const title = escapeXml(slice.title);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" width="${n(width)}" height="${n(height)}" role="img" aria-label="${title}" data-layout="${escapeXml(view.layout)}" data-level="continent"><title>${title}</title>${boxes.join('')}${note}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" width="${n(width)}" height="${n(height)}" role="img" aria-label="${title}" data-layout="${escapeXml(view.layout)}" data-level="continent" data-marks="${marks}"><title>${title}</title>${boxes.join('')}${note}</svg>`;
 }
 
 export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }): string {
@@ -645,17 +650,22 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
   const tiles: string[] = [];
   const texts: string[] = [];
   const sectorsSeen = new Set<string>();
+  const marksSeen = new Set<MarkId>(); // the marks drawn on this floor, written to the root as data-marks
   let maybeSeen = false;
   const pointsOf = new Map<string, string>(); // each drawn tile's outline, for the ring a trace puts on the room an exit lands in
   const doors: string[] = []; // drawn last, over the names, so a door is never hidden
   const locked: string[] = []; // after the unlocked ones: where an exit and its way back differ, the lock is what shows
   const door = (link: Link, x: number, y: number): void => {
-    if (link.door !== undefined) (link.door === 'locked' ? locked : doors).push(doorGlyph(x, y, link.door));
+    if (link.door === undefined) return;
+    marksSeen.add(link.door === 'locked' ? 'locked' : 'door');
+    (link.door === 'locked' ? locked : doors).push(doorGlyph(x, y, link.door));
   };
   const mark =(link: Link, x: number, y: number): void => {
     const state = escapeXml(link.state);
     const base = `data-link="${escapeXml(link.id)}" data-state="${state}"`;
     const stroke = link.state === 'conflict' ? palette.conflict : link.state === 'confirmed' ? palette.confirmed : palette.candidate;
+    // the legend row of a line is named by the same state that picks its stroke
+    const lineMark: MarkId = link.state === 'conflict' ? 'conflict' : link.state === 'confirmed' ? 'walked' : 'candidate';
     const dash =
       link.state === 'candidate'
         ? ' stroke-dasharray="5 3"'
@@ -668,12 +678,14 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
       // both ends are on the drawn floor here: the source by the caller's check, the target by `target` above
       const verdict: JoinVerdict = classifyLink(link.dir, coordsOf.get(link.from) as Coords, coordsOf.get(link.to as string) as Coords, occupied);
       if (verdict === 'clean') {
+        marksSeen.add(lineMark);
         lines.push(
           `<line ${base} x1="${n(x)}" y1="${n(y)}" x2="${n(target.x)}" y2="${n(target.y)}" stroke="${stroke}" stroke-width="${link.state === 'conflict' ? 2 : 1.5}"${dash}/>`,
         );
         door(link, (x + target.x) / 2, (y + target.y) / 2);
         // A one-way join (nothing leads back) gets an arrowhead at the room it reaches, drawn above the tiles so it shows at their edge.
         if (!joined.has(`${link.to}>${link.from}`)) {
+          marksSeen.add('oneway');
           const dx = target.x - x;
           const dy = target.y - y;
           const len = Math.max(1, Math.hypot(dx, dy));
@@ -691,6 +703,7 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
       // Not a clean join: no long line across other rooms. A small chip sits on the edge of this room, on the side the exit points (round for a twist, square
       // for a teleport). Hover names the target room, a click jumps to it, and selecting this room draws where each of its exits ends up (`view.trace`).
       tangles += 1;
+      marksSeen.add(verdict === 'teleport' ? 'teleport' : 'twist');
       tangledRooms.add(link.from);
       const v = DIR_VEC[link.dir];
       const toTitle = escapeXml(titleOf.get(link.to as string) as string);
@@ -706,6 +719,7 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
     const glyph = link.to === null ? '?' : link.offPage ? '→' : '';
     if (glyph === '') {
       // an exit to a room on another floor (not up or down): a short dashed stub out of the tile
+      marksSeen.add(lineMark);
       lines.push(
         `<line ${base} x1="${n(x + v.ux * size)}" y1="${n(y + v.uy * size)}" x2="${n(x + v.ux * (size + 14))}" y2="${n(y + v.uy * (size + 14))}" stroke="${stroke}" stroke-width="1.5" stroke-dasharray="3 3"/>`,
       );
@@ -713,6 +727,7 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
     }
     // An exit nobody has followed (?) and an exit that leaves the area (→) are chips on the edge of the tile, on the side the exit points, the same size as
     // a tangle's badge so the two never overlap. The arrow names the room it reaches, so a viewer can go there.
+    marksSeen.add(glyph === '→' ? 'offpage' : 'gap');
     const away = link.to !== null && link.offPage ? ` data-offpage-to="${escapeXml(link.to)}"` : '';
     const meaning = away ? 'This exit leads into another area. Click to go there.' : 'This exit goes somewhere nobody has followed yet.';
     const cx = x + v.ux * (size + 3);
@@ -741,6 +756,7 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
     // a room visited without certainty is drawn fainter, the less sure the fainter
     const faint = sureness !== undefined && sureness < 1 ? Math.round((0.3 + 0.7 * Math.max(0, sureness)) * 100) / 100 : null;
     const points = octagon(p.x, p.y, special ? size * special.scale : size);
+    if (special) marksSeen.add('maze');
     const maybe = isMaybeRoom(room);
     if (maybe) maybeSeen = true;
     const focus = slice.level === 'room' && room.id === slice.id;
@@ -756,6 +772,7 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
     for (const d of ['U', 'D'] as const) {
       const stair = slice.links.find((l) => l.from === room.id && l.dir === d);
       if (stair === undefined) continue;
+      marksSeen.add('stairs');
       const up = d === 'U';
       const cx = p.x + (up ? -8 : 8);
       const triangle = up
@@ -781,6 +798,7 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
       if (exits.some((l) => l.to !== null && l.offPage)) pills.push('OUT');
       if (exits.length === 1) pills.push('END');
       if ((arrivals.get(room.id) ?? []).some((from) => !exits.some((e) => e.to === from))) pills.push('1-WAY');
+      if (pills.length > 0) marksSeen.add('pill');
       const widths = pills.map((pill) => 6.2 * pill.length + 8);
       let px = p.x - (widths.reduce((s, w) => s + w, 0) + (pills.length - 1) * 2) / 2;
       const top = nameLines.length > 0 ? p.y + size + 13 + nameDrop + (nameLines.length - 1) * 12 + 6 : p.y + size + 6 + nameDrop;
@@ -911,6 +929,7 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
       }
     }
     const where = room.continentName === undefined ? room.areaName : `${room.areaName}, ${room.continentName}`;
+    marksSeen.add('beyond');
     beyondLayer.push(
       `<g data-beyond="${escapeXml(room.id)}" data-offpage-to="${escapeXml(room.id)}" opacity="0.75">${parts.join('')}<title>${escapeXml(room.title)} (${escapeXml(where)}). Click to go there.</title></g>`,
     );
@@ -955,5 +974,5 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
   const ghostAttr = ghostsSkipped ? ' data-ghosts="skipped"' : ghostCount > 0 ? ` data-ghosts="${ghostCount}"` : '';
   const sectorsAttr = sectorsSeen.size > 0 ? ` data-sectors="${TERRAIN.filter((t) => sectorsSeen.has(t.sector)).map((t) => t.sector).join(',')}"` : '';
   const title = escapeXml(slice.title);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" width="${n(width)}" height="${n(height)}" role="img" aria-label="${title}" data-layout="${escapeXml(view.layout)}" data-level="${escapeXml(slice.level)}" data-floor="${n(z)}"${view.trace !== undefined ? ` data-trace="${escapeXml(view.trace)}"` : ''}${boundsAttr}${ghostAttr}${tangles > 0 ? ` data-tangles="${tangles}"` : ''}${sectorsAttr}><title>${title}</title>${maybeSeen ? maybePattern(palette.tile) : ''}${ghostLayers.join('')}${beyondLayer.length > 0 ? `<g data-layer="beyond">${beyondLayer.join('')}</g>` : ''}<g data-layer="links">${lines.join('')}</g><g data-layer="tiles">${tiles.join('')}</g>${traceLayer.length > 0 ? `<g data-layer="trace">${traceLayer.join('')}</g>` : ''}<g data-layer="labels">${texts.join('')}${doors.join('')}${locked.join('')}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" width="${n(width)}" height="${n(height)}" role="img" aria-label="${title}" data-layout="${escapeXml(view.layout)}" data-level="${escapeXml(slice.level)}" data-floor="${n(z)}"${view.trace !== undefined ? ` data-trace="${escapeXml(view.trace)}"` : ''}${boundsAttr}${ghostAttr}${tangles > 0 ? ` data-tangles="${tangles}"` : ''}${sectorsAttr} data-marks="${formatMarks(marksSeen)}"><title>${title}</title>${maybeSeen ? maybePattern(palette.tile) : ''}${ghostLayers.join('')}${beyondLayer.length > 0 ? `<g data-layer="beyond">${beyondLayer.join('')}</g>` : ''}<g data-layer="links">${lines.join('')}</g><g data-layer="tiles">${tiles.join('')}</g>${traceLayer.length > 0 ? `<g data-layer="trace">${traceLayer.join('')}</g>` : ''}<g data-layer="labels">${texts.join('')}${doors.join('')}${locked.join('')}</g></svg>`;
 }

@@ -1,6 +1,6 @@
 /**
  * A found path as steps a client can show or send: the direction, the word the game takes for it, whether a door is on the way, whether the
- * step changes floor, and the shortcut when the step is one. Pure.
+ * step changes floor, and the shortcut when the step is one. A typed exit has no direction and sends its own command. Pure.
  */
 
 import type { Direction, Door } from '../schema.js';
@@ -23,9 +23,9 @@ export const DIRECTION_COMMANDS: Readonly<Record<Direction, string>> = {
 export interface RouteStep {
   from: string;
   to: string;
-  /** `null` for a shortcut. */
+  /** `null` for a shortcut and for a typed exit. */
   dir: Direction | null;
-  /** The line to send: a direction word, or the shortcut's own command. */
+  /** The line to send: a direction word, the shortcut's own command, or the typed exit's command. */
   command: string;
   /** A door on this exit: open it first (a `locked` one only appears when the route was allowed to cross it). */
   door: Door | null;
@@ -41,7 +41,7 @@ export function routeSteps(path: RoutePath): RouteStep[] {
       from,
       to,
       dir,
-      command: edge.shortcut ? edge.shortcut.command : dir === null ? '' : DIRECTION_COMMANDS[dir],
+      command: edge.shortcut ? edge.shortcut.command : (edge.command ?? (dir === null ? '' : DIRECTION_COMMANDS[dir])),
       door: edge.door ?? null,
       floorChange: dir === 'U' ? 'up' : dir === 'D' ? 'down' : null,
       shortcut: edge.shortcut ?? null,

@@ -66,3 +66,38 @@ applies-when: "world map, room identity, room graph, fixtures, transient content
 - Required behaviour: the extra work has hard caps on steps, candidates and time; it runs only when the quick answer is not sure; the quick answer is published first and a refinement replaces it; work over budget is abandoned and the quick answer stands; nothing in the quick path allocates per room of the area.
 - Verify: a burst test of many arrivals in a look-alike area against a time budget, a test that the caps are reached and the quick answer still stands, and a test that a sure arrival runs none of the extra work.
 - Origin: 2026-12-05_goal-route-navigation-on-the-map
+
+### MAPID-10 A "what blocked it" diagnosis lifts one cause at a time and goes silent when two together block
+- Applies when: a failed route search is explained by running it again with a cause removed (an avoid option, a locked-door rule, a sector).
+- Edge case: two options together block the only way and neither alone opens it, so every single lift fails and the player is told "no way was found" with no cause; or the first option that helps is named although a second is also needed.
+- Required behaviour: when no single lift opens a way, the combination is tried and the smallest set that does is named; when lifting every option still leaves no way, the answer says that no option helps, never a silent null.
+- Verify: a test with two options each necessary (both named), one with a single sufficient option (only that one named), and one with every option lifted and still no way (the "no option helps" answer).
+- Origin: 2026-12-17_router-explains-blocked-routes-and-neighbouring-zone-gates
+
+### MAPID-11 A game rule learned from logs is served or worded as fact
+- Applies when: a rule built from the owner's logs (where a gate may be cast from, what cannot be gated to) is shipped to a client and used to suggest or forbid something.
+- Edge case: the game owner changes the rule, or the logs held only one sighting, and the client states "you cannot" or "start from X" as certain; a client built before a field existed reads its absence as "no".
+- Required behaviour: every rule carries how many sightings confirmed it and the month last seen; thin evidence is worded as "has worked", never as "cannot"; a missing rule or field means unknown and makes no claim.
+- Verify: tests with one sighting (hedged wording), many sightings (plain wording), and a missing field (no claim, route unchanged).
+- Origin: 2026-12-17_router-explains-blocked-routes-and-neighbouring-zone-gates
+
+### MAPID-12 The first room placed after an action is taken as the room the action led to
+- Applies when: the client waits for "the next arrival" after a command (recall, a gate, a portal, a bind) to learn where it led.
+- Edge case: the game sends the current room again after almost any command, and a command still queued ahead can place its own room first; the repeat or the early arrival is taken as the destination, so the player's starting room is learned as where recall leads.
+- Required behaviour: remember the room the player stood in when the command was sent; a placement in that room does not end the wait; only a placement in another room that the locator is sure of counts, and the wait still ends with its time window.
+- Verify: a test that sends the command, places the same room, and checks nothing is learned and the wait goes on; then places a different sure room and checks it is learned; and one that lets the window pass.
+- Origin: 2026-12-17_quest-tool-new-quest-types-and-difficulties-with-the-router
+
+### MAPID-13 An exit taken by a typed command is dropped by a stage that only knows compass directions
+- Applies when: a place is entered by `enter <thing>`, `climb`, a portal word or any other non-compass command, and a log, importer, schema, publisher or route search sits between the game and the route.
+- Edge case: a stage has no slot for the exit, so the rooms behind it become an island or the link is silently lost (the Azah import counts and discards exits of type 10; the log replay's `commandDirection` never records `enter portal` as a link).
+- Required behaviour: every stage between the log and the route says what it does with a typed exit (carry, count or refuse), and the published map never hides a place that only a typed command reaches.
+- Verify: a test that follows one `enter` command from a sample log to a route step and asserts the step sends that command.
+- Origin: 2026-12-18_map-and-router-for-the-tempest-moonshard-region
+
+### MAPID-14 An area added by flooding from one start room swallows its neighbours
+- Applies when: rooms are added to a map by following every connected room the map lacks (`add-area`).
+- Edge case: neighbouring places the map also lacks (a quest room, a clan area, another region) come along, and the list the owner reads is hundreds of rooms with the real area buried in it.
+- Required behaviour: a stop list bounds the flood, and the report says how many rooms it skipped and which titles stopped it; the room count is printed for the owner to compare with what they expect before anything is published.
+- Verify: a test whose second unmapped cluster hangs off the start area and is excluded by the stop list, asserting the cluster's rooms are absent and listed as skipped.
+- Origin: 2026-12-18_map-and-router-for-the-tempest-moonshard-region

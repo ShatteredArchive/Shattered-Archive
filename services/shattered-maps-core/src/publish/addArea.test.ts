@@ -2,7 +2,8 @@
 import { validateMapFile } from '../validate.js';
 import type { Direction, Link, MapFile, Room } from '../schema.js';
 import { area, link, room, subzone } from '../testing/fixtures.js';
-import { addAreaFromWalk, type AddAreaOptions } from './addArea.js';
+import { addAreaFromWalk, parseSectorSubzone, type AddAreaOptions } from './addArea.js';
+import { applyKinds } from '../kinds.js';
 import { applyDoors, doorsOfExits } from './applyDoors.js';
 
 const LONG = (what: string): string => `${what} `.repeat(30).trim();
@@ -255,6 +256,155 @@ describe('addAreaFromWalk', () => {
     expect(reason(towerWalk(), { startTitle: 'Nowhere' })).toContain('no room "Nowhere"');
     expect(reason(towerWalk(), { same: { x: 'missing' } })).toContain('which the map does not have');
     expect(reason(walkedMap([seen('g', 'Tower Gate', [])], []))).toContain('no walk connects');
+  });
+});
+
+/** The tower with a barracks hanging off its gate, and an armoury behind the barracks: two places the map lacks that are not the tower. */
+function towerWithBarracks(): MapFile {
+  const links = [
+    way('h1', 'U', 'g1'),
+    way('g1', 'D', 'h1'),
+    way('g1', 'N', 'c1'),
+    way('c1', 'S', 'g1'),
+    way('g1', 'E', 'b1'),
+    way('b1', 'W', 'g1'),
+    way('b1', 'N', 'b2'),
+    way('b2', 'S', 'b1'),
+  ];
+  return walkedMap(
+    [
+      seen('h1', 'Renamed Hall', links, [], { description: LONG('A hall of old stone.') }),
+      seen('g1', 'Tower Gate', links, [], { description: 'A black gate.', sector: 'inside' }),
+      seen('c1', 'Court', links, [], { description: 'A court.', sector: 'inside' }),
+      seen('b1', 'Barracks', links, [], { description: 'Bunks.', sector: 'inside' }),
+      seen('b2', 'Armoury', links, [], { description: 'Racks.', sector: 'inside' }),
+    ],
+    links,
+  );
+}
+
+const titlesOf = (map: MapFile): string[] => roomsIn(map).map((r) => r.title).sort();
+
+describe('addAreaFromWalk: a stop list bounds the flood (MAPID-14)', () => {
+  it('takes in every connected place the map lacks when there is no stop list', () => {
+    const { map, report } = build(towerWithBarracks());
+    expect(titlesOf(map)).toEqual(['Armoury', 'Barracks', 'Court', 'Tower Gate']);
+    expect(report.skipped).toEqual([]);
+  });
+
+  it('neither adds nor crosses a stop title, keeps the exit toward it as an unknown target and reports what it skipped', () => {
+    const { map, report } = build(towerWithBarracks(), { stopAt: ['  barracks '] });
+    expect(titlesOf(map)).toEqual(['Court', 'Tower Gate']); // the armoury lies only behind the barracks, so it is not met either
+    expect(report.skipped).toEqual([{ title: 'barracks', records: 1 }]);
+    const gate = roomsIn(map).find((r) => r.title === 'Tower Gate')!;
+    expect(map.links.find((l) => l.id === gate.exits.E)).toMatchObject({ to: null, state: 'unknown-target', confidence: 0 });
+    expect(validateMapFile(map)).toMatchObject({ ok: true });
+  });
+
+  it('refuses a start title that is also a stop title', () => {
+    const result = addAreaFromWalk(published(), towerWithBarracks(), { ...OPTIONS, stopAt: ['tower gate'] });
+    expect(result).toEqual({ ok: false, reason: '"Tower Gate" is both the start and a stop title' });
+  });
+});
+
+describe('addAreaFromWalk: sector subzones', () => {
+  /** A gate and court (inside) and, north of the court, an air maze: two look-alike rooms (one has an extra exit) that lead to different places, then two more. */
+  function stormWalk(): MapFile {
+    const links = [
+      way('h1', 'U', 'g1'),
+      way('g1', 'D', 'h1'),
+      way('g1', 'N', 'c1'),
+      way('c1', 'S', 'g1'),
+      way('c1', 'N', 'a1'),
+      way('c1', 'NE', 'a2'),
+      way('a1', 'N', 'e1'),
+      way('a2', 'N', 'e2'),
+    ];
+    const air = (id: string, title: string, declared: Direction[] = ['S']) => seen(id, title, links, declared, { description: 'Swirling wind.', sector: 'air' });
+    return walkedMap(
+      [
+        seen('h1', 'Renamed Hall', links, [], { description: LONG('A hall of old stone.') }),
+        seen('g1', 'Tower Gate', links, [], { description: 'A black gate.', sector: 'inside' }),
+        seen('c1', 'Court', links, [], { description: 'A court.', sector: 'inside' }),
+        air('a1', 'In the Storm'),
+        air('a2', 'In the Storm', ['S', 'W']),
+        air('e1', 'Near the Eye'),
+        air('e2', 'The Eye'),
+      ],
+      links,
+    );
+  }
+  const MAZE = { sector: 'air', name: 'The Tempest', kind: 'maze' } as const;
+
+  it('puts the rooms of the sector in a subzone of their own and keeps the rest in Main, with the report saying so', () => {
+    const { map, report } = build(stormWalk(), { sectorSubzones: [MAZE] });
+    const zones = newArea(map).subzones;
+    expect(zones.map((z) => [z.id, z.name, z.kind, z.rooms.map((r) => r.title).sort()])).toEqual([
+      ['tower-main', 'Main', 'consistent', ['Court', 'Tower Gate']],
+      ['tower-the-tempest', 'The Tempest', 'maze', ['In the Storm', 'In the Storm', 'Near the Eye', 'The Eye']],
+    ]);
+    expect(report.subzones).toEqual([
+      { id: 'tower-main', name: 'Main', kind: 'consistent', rooms: 2 },
+      { id: 'tower-the-tempest', name: 'The Tempest', kind: 'maze', rooms: 4 },
+    ]);
+    // look-alike rooms that lead to different places stay two rooms, each from one record (MAPID-01)
+    expect(report.rooms.filter((r) => r.title === 'In the Storm').map((r) => r.records)).toEqual([1, 1]);
+    expect(validateMapFile(map)).toMatchObject({ ok: true });
+  });
+
+  it('leaves out Main when every room is in a rule, and the first rule that names a sector wins', () => {
+    const { map } = build(stormWalk(), {
+      sectorSubzones: [{ sector: 'inside', name: 'Keep', kind: 'consistent' }, MAZE, { sector: 'air', name: 'Later', kind: 'loop' }],
+    });
+    expect(newArea(map).subzones.map((z) => z.id)).toEqual(['tower-keep', 'tower-the-tempest']);
+  });
+
+  it('is the same result as before when no rule is given', () => {
+    const plain = build(stormWalk());
+    const empty = build(stormWalk(), { stopAt: [], sectorSubzones: [] });
+    expect(JSON.stringify(empty.map)).toBe(JSON.stringify(plain.map));
+    expect(plain.report.subzones).toEqual([{ id: 'tower-main', name: 'Main', kind: 'consistent', rooms: 6 }]);
+  });
+
+  it('names a subzone whose name has no letters or digits in a way that still validates', () => {
+    const { map } = build(stormWalk(), { sectorSubzones: [{ sector: 'air', name: '***', kind: 'maze' }] });
+    expect(newArea(map).subzones.map((z) => z.id)).toEqual(['tower-main', 'tower-part']);
+    expect(validateMapFile(map)).toMatchObject({ ok: true });
+  });
+});
+
+describe('typed links survive every step that rebuilds the map before it is published (MAPID-13)', () => {
+  const withTyped = (): MapFile => ({
+    ...published(),
+    typedLinks: [{ id: 'pt1', from: 'hall', command: 'enter yard', to: 'yard', state: 'confirmed', confidence: 0.9, offPage: false, traversals: 5 }],
+  });
+
+  it('adding an area keeps them, and an exit toward the new area does not touch them', () => {
+    const { map } = build(towerWalk(), {}, withTyped());
+    expect(map.typedLinks).toEqual(withTyped().typedLinks);
+    expect(validateMapFile(map)).toMatchObject({ ok: true });
+  });
+
+  it('marking doors and setting subzone kinds keep them', () => {
+    expect(applyDoors(withTyped(), new Map()).map.typedLinks).toEqual(withTyped().typedLinks);
+    const kinds = applyKinds(withTyped(), { ks: 'maze' });
+    expect(kinds.map.typedLinks).toEqual(withTyped().typedLinks);
+    expect(kinds.changed).toEqual(['ks']);
+  });
+});
+
+describe('parseSectorSubzone', () => {
+  it('reads sector, name and kind, taking the name from between the first and the last equals sign', () => {
+    expect(parseSectorSubzone('air=The Tempest=maze')).toEqual({ sector: 'air', name: 'The Tempest', kind: 'maze' });
+    expect(parseSectorSubzone(' air = A=B = loop ')).toEqual({ sector: 'air', name: 'A=B', kind: 'loop' });
+  });
+
+  it('says what is wrong in one sentence', () => {
+    expect(parseSectorSubzone('air')).toEqual({ error: '--sector-subzone needs "<sector>=<name>=<kind>", not "air"' });
+    expect(parseSectorSubzone('air=maze')).toEqual({ error: '--sector-subzone needs "<sector>=<name>=<kind>", not "air=maze"' });
+    expect(parseSectorSubzone('=x=maze')).toEqual({ error: '--sector-subzone needs "<sector>=<name>=<kind>", not "=x=maze"' });
+    expect(parseSectorSubzone('air= =maze')).toEqual({ error: '--sector-subzone needs a sector and a name in "air= =maze"' });
+    expect(parseSectorSubzone('air=The Tempest=swamp')).toEqual({ error: '"swamp" is not a subzone kind (consistent, maze, teleport, loop)' });
   });
 });
 

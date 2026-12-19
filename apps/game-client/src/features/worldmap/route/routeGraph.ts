@@ -16,6 +16,7 @@ import {
   type RouteExpansion,
   type RouteGraph,
   type RouteNode,
+  type TypedLink,
 } from '@shatteredarchive/shattered-maps-core';
 import type { ApiError, LoadedArea, WorldMapApi, WorldMapIndex } from '../api';
 
@@ -53,6 +54,8 @@ export interface ClientRouteGraph extends RouteGraph {
 interface Loaded {
   area: LoadedArea;
   index: MapIndex;
+  /** The exits by a typed command ("enter tempest"), by the room they start in; empty for an area that has none. */
+  typedFrom: Map<string, TypedLink[]>;
 }
 
 function addTo(map: Map<string, string[]>, key: string, value: string): void {
@@ -147,7 +150,13 @@ export function createRouteGraph(options: RouteGraphOptions): ClientRouteGraph {
         areasLoaded -= 1;
         return 'error';
       }
-      const loaded: Loaded = { area: result.value, index: buildIndex(result.value.map) };
+      const typedFrom = new Map<string, TypedLink[]>();
+      for (const t of result.value.map.typedLinks ?? []) {
+        const list = typedFrom.get(t.from);
+        if (list) list.push(t);
+        else typedFrom.set(t.from, [t]);
+      }
+      const loaded: Loaded = { area: result.value, index: buildIndex(result.value.map), typedFrom };
       remember(loaded);
       return loaded;
     })();
@@ -185,6 +194,11 @@ export function createRouteGraph(options: RouteGraphOptions): ClientRouteGraph {
         state: link.state,
         ...(link.door ? { door: link.door } : {}),
       });
+    }
+    // a typed exit is an edge of its own room that sends its command; one the map does not know the target of cannot be walked
+    for (const typed of loaded.typedFrom.get(roomId) ?? []) {
+      if (typed.to === null) continue;
+      edges.push({ to: typed.to, dir: null, kind: 'typed', command: typed.command, state: typed.state });
     }
     const z = at.room.coords?.z;
     const node: RouteNode = {

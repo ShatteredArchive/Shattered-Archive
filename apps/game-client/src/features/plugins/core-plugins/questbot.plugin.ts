@@ -29,6 +29,19 @@ import {
   resetStats,
 } from './questbot-stats-idb';
 import { mayStartAutomation } from '../../emergencyStop/emergencyStop';
+import { directionsOf, setQuestMasterPathProvider } from '../../questMasterPath';
+import { questWalk, type QuestWalk } from '../../questWalk';
+import {
+  createColourLines,
+  isQuestCleared,
+  isQuestItemPickup,
+  isQuestStep,
+  parseQuestHint,
+  parseQuestKind,
+  parseStolenItem,
+  parseUncovered,
+  type QuestKind,
+} from '../../worldmap/route/questLine';
 import { automationHoldLabels, hasAutomationHolds, whenAutomationClear } from '../../automationWait/automationWait';
 import { persistPluginConfigPatch } from '../pluginConfigPersist';
 import { applyAreaOverrides, applyHallOverrides, buildRouteCatalog } from './questbot-routes';
@@ -43,6 +56,11 @@ import {
 } from '../routeOverrides';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
+
+/** The last word of a name: the keyword `get all.<keyword>` takes. */
+function lastWord(name: string): string {
+  return name.slice(name.lastIndexOf(' ') + 1);
+}
 
 function stripAnsi(s: string): string {
   if (!s || !s.includes('\x1b')) return s;
@@ -1098,7 +1116,12 @@ const ROUTE_CATALOG = buildRouteCatalog(
 
 // ── State ─────────────────────────────────────────────────────────────────────
 
-type BotState = 'idle' | 'buffing' | 'requesting' | 'capturing' | 'navigating' | 'combing' | 'turning-in';
+type BotState = 'idle' | 'buffing' | 'requesting' | 'capturing' | 'navigating' | 'combing' | 'turning-in' | 'elite';
+
+/** After arriving at an Elite step's room: how long to wait for the hint (the bot looks once to have the game print it again) before trying another room of the step. */
+const HINT_WAIT_MS = 6_000;
+/** After sending a step's command, or uncovering the item: how long to wait for the game to go on before stopping. The command is never sent again. */
+const STEP_WAIT_MS = 20_000;
 
 // ── Plugin factory ─────────────────────────────────────────────────────────────
 
@@ -1128,6 +1151,19 @@ export function createQuestBotPlugin(): IPluginModule {
   let combStepsRemaining: string[] = [];
   let currentSession: SessionRecord | null = null;
   let questStartTime = 0;
+  // Elite Find quests: each step's room is walked through the route (the guide sets the destination), and the yellow hint's command is sent at the spot.
+  let questKind: QuestKind | null = null;
+  const eliteLines = createColourLines();
+  let eliteStep: string | null = null;
+  let eliteSent = false;
+  let eliteLastHint: string | null = null;
+  let eliteWalked = false;
+  let eliteStarted = false;
+  /** The item is picked up and the bot is walking to the task master through the route (the old recall and fixed path is the way back when that fails). */
+  let eliteBack = false;
+  const eliteVisited = new Set<string>();
+  let eliteTimer: ReturnType<typeof setTimeout> | null = null;
+  let eliteUnwatch: (() => void) | null = null;
 
   function walk(api: PluginRuntimeApi, cmds: string[]): void {
     for (const cmd of cmds) api.sendCommand(cmd);
@@ -1283,6 +1319,23 @@ export function createQuestBotPlugin(): IPluginModule {
     say('pq route list [filter] | show <id> | set <id> <cmd; cmd; …|none> | reset <id|all>');
   }
 
+  /**
+   * Lets the route feature read the walk from the recall room to the task master (home and route edits applied) without owning the bot's data.
+   * Registered on the first event, once: the provider reads the config each time it is asked.
+   */
+  let questMasterPathShared = false;
+  function shareQuestMasterPath(api: PluginRuntimeApi): void {
+    if (questMasterPathShared) return;
+    questMasterPathShared = true;
+    setQuestMasterPathProvider(() => {
+      const paths = getPaths(api);
+      const directions = paths ? directionsOf(paths.quest_master) : null;
+      if (directions === null) return null;
+      const home = ((api.getConfig().homeLocation as HomeKey) || 'wargar') as HomeKey;
+      return { home: HOME_LABELS[home] ?? home, directions };
+    });
+  }
+
   function getPaths(api: PluginRuntimeApi): CharacterPaths | null {
     const loc = (api.getConfig().homeLocation as HomeKey) || 'wargar';
     const defaults = HOME_PATHS[loc];
@@ -1305,6 +1358,8 @@ export function createQuestBotPlugin(): IPluginModule {
   }
 
   function resetQuest(): void {
+    questKind = null;
+    endElite();
     item = null;
     itemKeyword = null;
     questArea = null;
@@ -1321,6 +1376,255 @@ export function createQuestBotPlugin(): IPluginModule {
     walk(api, paths.to_resting_room);
     walk(api, paths.rest_command);
     state = 'idle';
+  }
+
+  function eliteChosen(api: PluginRuntimeApi): boolean {
+    return api.getConfig().questDifficulty === 'elite';
+  }
+
+  function requestCommand(api: PluginRuntimeApi): string {
+    return eliteChosen(api) ? 'pq request find elite' : 'pq request find';
+  }
+
+  function clearEliteTimer(): void {
+    if (eliteTimer !== null) clearTimeout(eliteTimer);
+    eliteTimer = null;
+  }
+
+  /** Lets go of the walk the bot started for the step, and of its listener. */
+  function dropStepWalk(): void {
+    eliteUnwatch?.();
+    eliteUnwatch = null;
+    if (eliteStarted) questWalk()?.stop();
+    eliteStarted = false;
+  }
+
+  /** The steps are over, or the bot stopped: no timer, listener or walk of the Elite run is left. The quest kind is kept (a fight can interrupt the run). */
+  function endElite(): void {
+    clearEliteTimer();
+    dropStepWalk();
+    eliteStep = null;
+    eliteBack = false;
+    eliteSent = false;
+    eliteLastHint = null;
+    eliteWalked = false;
+    eliteVisited.clear();
+    eliteLines.clear();
+  }
+
+  function stopElite(api: PluginRuntimeApi, why: string): void {
+    stopBot(api);
+    api.writeTerminal?.(`{Y[QuestBot] ${why}{x\n`);
+  }
+
+  /** A step line: the guide has set (or is setting) the destination for it; walk there once it has. A step printed again (pq info) is the same step. */
+  function onEliteStep(api: PluginRuntimeApi, key: string): void {
+    if (key === eliteStep) return;
+    clearEliteTimer();
+    dropStepWalk();
+    eliteStep = key;
+    eliteSent = false;
+    eliteWalked = false;
+    eliteVisited.clear();
+    state = 'elite';
+    afterGuide(
+      () => running && state === 'elite' && eliteStep === key,
+      (route) => beginStepWalk(api, route),
+      (why) => stopElite(api, `${why}, so the Elite quest was not walked.`),
+    );
+  }
+
+  /** The guide reads the same line the bot does, and reads the map before it sets the destination: once it is done, `then` runs with the route (as long as `still` holds). */
+  function afterGuide(still: () => boolean, then: (route: QuestWalk) => void, failed: (why: string) => void): void {
+    clearEliteTimer();
+    eliteTimer = setTimeout(() => {
+      eliteTimer = null;
+      const route = questWalk();
+      if (route === null) return failed('The route is not available');
+      route.settled().then(
+        () => {
+          if (still()) then(route);
+        },
+        () => {
+          if (still()) failed('The quest guide could not read the line');
+        },
+      );
+    }, 0);
+  }
+
+  /** The way back failed: the old way (recall, the home's path to the quest master, pq complete) is the fallback, so the quest is still handed in. */
+  function fallBack(api: PluginRuntimeApi, why: string): void {
+    endElite();
+    api.writeTerminal?.(
+      `{Y[QuestBot] The route cannot take the bot to the task master (${why}): using the home path.{x\n`,
+    );
+    turnIn(api);
+  }
+
+  /** The item is in hand: walk to the task master the route shows (the room the game named, else the nearest known one). */
+  function returnToMaster(api: PluginRuntimeApi): void {
+    eliteBack = true;
+    state = 'elite';
+    afterGuide(
+      () => running && eliteBack,
+      (route) => {
+        const goal = route.destination();
+        if (goal === null || goal.source !== 'quest-master') return fallBack(api, 'no task master is known');
+        const here = route.here();
+        if (here !== null && goal.roomIds.includes(here)) return handIn(api);
+        if (!route.start()) return fallBack(api, route.state().blocked ?? 'there is no route from here');
+        eliteStarted = true;
+        eliteUnwatch = route.subscribe(() => onBackChange(api, route));
+        onBackChange(api, route); // a walk that ended while it started
+      },
+      (why) => fallBack(api, why),
+    );
+  }
+
+  function onBackChange(api: PluginRuntimeApi, route: QuestWalk): void {
+    const walkState = route.state();
+    if (walkState.walking || !running || !eliteBack) return;
+    eliteUnwatch?.();
+    eliteUnwatch = null;
+    eliteStarted = false;
+    if (walkState.arrived) return handIn(api);
+    fallBack(api, `the walk ended: ${walkState.notice ?? 'it did not arrive'}`);
+  }
+
+  /** At the task master: hand the quest in. When nobody takes it, the old way is tried once. */
+  function handIn(api: PluginRuntimeApi): void {
+    eliteBack = false;
+    state = 'turning-in';
+    api.sendCommand('pq complete');
+    api.sendCommand('worth');
+    clearEliteTimer();
+    eliteTimer = setTimeout(() => {
+      eliteTimer = null;
+      fallBack(api, 'nobody took the quest');
+    }, STEP_WAIT_MS);
+  }
+
+  function beginStepWalk(api: PluginRuntimeApi, route: QuestWalk): void {
+    const goal = route.destination();
+    if (goal === null || goal.source !== 'quest') {
+      return stopElite(api, 'The route has no room for this step (is Guide me for quests on?), so the bot stopped.');
+    }
+    const here = route.here();
+    if (here !== null && goal.roomIds.includes(here)) return arrivedAtStep(api, route);
+    startStepWalk(api, route);
+  }
+
+  function startStepWalk(api: PluginRuntimeApi, route: QuestWalk): void {
+    if (!route.start()) {
+      return stopElite(api, `The route could not start: ${route.state().blocked ?? 'there is no route from here'}.`);
+    }
+    eliteStarted = true;
+    eliteWalked = true;
+    eliteUnwatch?.();
+    eliteUnwatch = route.subscribe(() => onWalkChange(api, route));
+    onWalkChange(api, route); // a walk that ended while it started
+  }
+
+  function onWalkChange(api: PluginRuntimeApi, route: QuestWalk): void {
+    const walkState = route.state();
+    if (walkState.walking || eliteSent || !running || state !== 'elite') return;
+    eliteUnwatch?.();
+    eliteUnwatch = null;
+    eliteStarted = false;
+    if (walkState.arrived) return arrivedAtStep(api, route);
+    stopElite(api, `The walk to the quest step ended: ${walkState.notice ?? 'it did not arrive'}.`);
+  }
+
+  /** At a room of the step: the hint is printed at every look, so one look makes it show again if it came before the walk was done. */
+  function arrivedAtStep(api: PluginRuntimeApi, route: QuestWalk): void {
+    const here = route.here();
+    if (here !== null) eliteVisited.add(here);
+    api.sendCommand('look');
+    clearEliteTimer();
+    eliteTimer = setTimeout(() => {
+      eliteTimer = null; // a hint, a stop or a fight clears this timer, so the run is still waiting for the hint here
+      const goal = route.destination();
+      const remaining = goal === null ? [] : goal.roomIds.filter((id) => !eliteVisited.has(id));
+      if (eliteVisited.size === 0 || remaining.length === 0 || !route.narrow(remaining)) {
+        return stopElite(api, 'No hint showed in the rooms of this step, so the bot stopped.');
+      }
+      startStepWalk(api, route);
+    }, HINT_WAIT_MS);
+  }
+
+  /** The yellow hint: its command is sent once per step (it is printed again at every look). */
+  function onEliteHint(api: PluginRuntimeApi, command: string): void {
+    if (!running || state !== 'elite' || eliteStep === null || eliteSent) return;
+    if (command === eliteLastHint && !eliteWalked) return; // the last step's hint, printed again before the new step's walk
+    eliteSent = true;
+    eliteLastHint = command;
+    clearEliteTimer();
+    dropStepWalk();
+    api.sendCommand(command);
+    eliteTimer = setTimeout(() => {
+      eliteTimer = null;
+      stopElite(api, `The quest did not go on after "${command}", so the bot stopped.`);
+    }, STEP_WAIT_MS);
+  }
+
+  /** What the Elite run reads in the game's text, line by line with the colour kept. Only a running bot reads it. */
+  function handleQuestLines(api: PluginRuntimeApi, chunk: string): void {
+    if (!running) return eliteLines.clear();
+    for (const raw of eliteLines.push(chunk)) {
+      const plain = stripAnsi(raw).trim();
+      const open = state === 'requesting' || state === 'capturing';
+      if (open) {
+        const stolen = parseStolenItem(plain);
+        if (stolen !== null) {
+          item = stolen;
+          itemKeyword = ITEM_KEYWORDS[stolen] ?? lastWord(stolen);
+        }
+        const kind = parseQuestKind(plain);
+        if (kind !== null) {
+          questKind = kind;
+          const played = kind.type === 'find' && (kind.difficulty === 'normal' || kind.difficulty === 'elite');
+          if (!played) {
+            return stopElite(
+              api,
+              `The bot plays Normal and Elite Find quests only; this one is ${kind.difficulty} ${kind.type}. Clear it or play it yourself.`,
+            );
+          }
+        }
+      }
+      const eliteFind = questKind?.type === 'find' && questKind.difficulty === 'elite';
+      if (!eliteFind) continue;
+      if ((open || state === 'elite') && isQuestStep(plain)) {
+        if (open) questStartTime = Date.now();
+        onEliteStep(api, plain);
+        continue;
+      }
+      if (state !== 'elite') continue;
+      if (isQuestCleared(plain)) return stopElite(api, 'The quest was cleared during its steps, so the bot stopped.');
+      const hint = parseQuestHint(raw);
+      if (hint !== null) {
+        onEliteHint(api, hint);
+        continue;
+      }
+      const uncovered = parseUncovered(plain);
+      if (uncovered !== null) {
+        clearEliteTimer();
+        dropStepWalk();
+        item ??= uncovered;
+        const keyword = itemKeyword ?? lastWord(uncovered);
+        api.sendCommand(`get all.${keyword}`);
+        eliteTimer = setTimeout(() => {
+          eliteTimer = null;
+          stopElite(api, 'The item was not picked up, so the bot stopped.');
+        }, STEP_WAIT_MS);
+        continue;
+      }
+      if (isQuestItemPickup(plain, item)) {
+        debug(api, `Picked up: ${item}`);
+        endElite();
+        returnToMaster(api);
+        return;
+      }
+    }
   }
 
   function requestQuest(api: PluginRuntimeApi, fromRecall = false): void {
@@ -1356,13 +1660,17 @@ export function createQuestBotPlugin(): IPluginModule {
     // A start alias that casts over time (the buff script) holds the automation for as long as it works; the walk starts when it is done.
     if (hasAutomationHolds()) {
       state = 'buffing';
-      api.writeTerminal?.(`{C[QuestBot] Waiting for ${automationHoldLabels().join(', ')} to finish before the quest...{x\n`);
+      api.writeTerminal?.(
+        `{C[QuestBot] Waiting for ${automationHoldLabels().join(', ')} to finish before the quest...{x\n`,
+      );
       buffWaitDrop = whenAutomationClear((outcome) => {
         buffWaitDrop = null;
         if (!running) return;
         if (outcome.cancelled) {
           stopBot(api);
-          api.writeTerminal?.(`{Y[QuestBot] The buffs were cancelled, so the quest was not started. Type pq start to go again.{x\n`);
+          api.writeTerminal?.(
+            `{Y[QuestBot] The buffs were cancelled, so the quest was not started. Type pq start to go again.{x\n`,
+          );
           return;
         }
         if (outcome.timedOut) {
@@ -1416,7 +1724,7 @@ export function createQuestBotPlugin(): IPluginModule {
       pendingEggBuy = false;
     }
 
-    api.sendCommand('pq request find');
+    api.sendCommand(requestCommand(api));
     state = 'capturing';
   }
 
@@ -1466,7 +1774,7 @@ export function createQuestBotPlugin(): IPluginModule {
         pendingEggBuy = false;
       }
 
-      api.sendCommand('pq request find');
+      api.sendCommand(requestCommand(api));
       state = 'capturing';
     }, 45_000);
   }
@@ -1573,7 +1881,9 @@ export function createQuestBotPlugin(): IPluginModule {
 
   /** Running, or waiting to carry on by itself after a fight or a failed request. */
   function isActive(): boolean {
-    return running || combatBreakPending || navRetryTimerId !== null || combatResumeTimerId !== null || buffWaitDrop !== null;
+    return (
+      running || combatBreakPending || navRetryTimerId !== null || combatResumeTimerId !== null || buffWaitDrop !== null
+    );
   }
 
   function onEmergencyStop(api: PluginRuntimeApi): boolean {
@@ -1637,7 +1947,8 @@ export function createQuestBotPlugin(): IPluginModule {
     // Quest request confirmed
     if (/You ask .+ for a quest\./.test(line)) {
       debug(api, 'Request acknowledged');
-      state = 'capturing';
+      // the whole answer can arrive in one piece, and its Elite step has already been read
+      if (state !== 'elite') state = 'capturing';
       return;
     }
 
@@ -1661,6 +1972,8 @@ export function createQuestBotPlugin(): IPluginModule {
       }
 
       if (line.includes('May the gods go with you!')) {
+        // an Elite quest is walked by its steps, and a type or difficulty the bot does not play has already stopped it
+        if (questKind !== null && !(questKind.type === 'find' && questKind.difficulty === 'normal')) return;
         debug(api, 'Quest accepted → navigating');
         questStartTime = Date.now();
         navigateToArea(api);
@@ -1669,8 +1982,9 @@ export function createQuestBotPlugin(): IPluginModule {
     }
 
     // Quest item handed to taskmaster (deafness-safe) → gem merchant + rest
-    if (state === 'turning-in' && /^You hand .+ to .+\.$/.test(line)) {
+    if (state === 'turning-in' && /^You hand .+ to .+\.\s*$/m.test(line)) {
       debug(api, 'Quest item handed to taskmaster — heading home');
+      clearEliteTimer();
       state = 'idle';
       completeQuestAndRest(api);
       return;
@@ -1679,6 +1993,7 @@ export function createQuestBotPlugin(): IPluginModule {
     // Fallback: taskmaster speech line (filtered when deafened)
     if (state === 'turning-in' && line.includes('Congratulations on completing the quest!')) {
       debug(api, 'Quest complete (speech) — heading home');
+      clearEliteTimer();
       state = 'idle';
       completeQuestAndRest(api);
       return;
@@ -1739,6 +2054,7 @@ export function createQuestBotPlugin(): IPluginModule {
     configSchema: {
       defaults: {
         homeLocation: 'wargar',
+        questDifficulty: 'normal',
         startAlias: '',
         beeContainer: '',
         gemPouch: 'gem pouch',
@@ -1758,6 +2074,17 @@ export function createQuestBotPlugin(): IPluginModule {
           label: 'Home location',
           description: 'Your clan hall. Determines which navigation paths are used to reach the quest master.',
           options: Object.entries(HOME_LABELS).map(([value, label]) => ({ value, label })),
+        },
+        {
+          key: 'questDifficulty',
+          type: 'select',
+          label: 'Quest difficulty',
+          description:
+            'Normal asks for a Normal Find quest and walks the area paths. Elite asks for an Elite Find quest and walks its steps through the route (needs "Guide me for quests" on in the route window): at each step the bot sends the yellow hint command. Other quest types are not played.',
+          options: [
+            { value: 'normal', label: 'Normal' },
+            { value: 'elite', label: 'Elite (walks the steps through the route)' },
+          ],
         },
         {
           key: 'beeContainer',
@@ -1866,6 +2193,7 @@ export function createQuestBotPlugin(): IPluginModule {
     onEmergencyStop,
 
     onEvent: (api: PluginRuntimeApi, evt) => {
+      shareQuestMasterPath(api);
       if (evt?.name === 'game:char-data') {
         const p = evt.payload as any;
         if (typeof p?.gold === 'number') latestGold = p.gold;
@@ -1876,8 +2204,9 @@ export function createQuestBotPlugin(): IPluginModule {
 
         if (isFighting && !lastIsFighting && running) {
           running = false;
-          preCombatState = state;
+          preCombatState = eliteBack ? 'turning-in' : state; // on the way back, the old way finishes the hand-in
           state = 'idle';
+          endElite();
           dropBuffWait(); // the cycle restarts (and runs the start alias again) when the fight is over
           combatBreakPending = true;
           fleedDuringCombat = false;
@@ -1912,6 +2241,10 @@ export function createQuestBotPlugin(): IPluginModule {
               debug(api, `Resuming comb in ${questArea ?? '?'} (${combStepsRemaining.length} step(s) left)`);
               state = 'combing';
               sendAllCombSteps(api);
+            } else if (preCombatState === 'elite') {
+              debug(api, 'Resuming the Elite quest: asking for its step');
+              state = 'elite';
+              api.sendCommand('pq info');
             } else if (preCombatState === 'navigating') {
               debug(api, `Re-navigating to ${questArea ?? '?'}`);
               api.sendCommand('recall');
@@ -1930,7 +2263,10 @@ export function createQuestBotPlugin(): IPluginModule {
       if (evt?.name !== 'shatteredarchive:raw-data') return;
       const p = evt.payload as any;
       const raw = typeof p === 'string' ? p : String(p?.rawText ?? p?.text ?? '');
-      if (raw) handleLine(api, raw);
+      if (raw) {
+        handleQuestLines(api, raw);
+        handleLine(api, raw);
+      }
     },
 
     onAlias: (api: PluginRuntimeApi, input: string) => {
@@ -1944,6 +2280,12 @@ export function createQuestBotPlugin(): IPluginModule {
         if (!mayStartAutomation()) {
           api.writeTerminal?.(
             `{Y[QuestBot] Not started: automation is stopped. Type pq start yourself, or resume.{x\n`,
+          );
+          return true;
+        }
+        if (eliteChosen(api) && !questWalk()?.guideOn()) {
+          api.writeTerminal?.(
+            `{Y[QuestBot] Not started: Elite quests need "Guide me for quests" on in the route window.{x\n`,
           );
           return true;
         }

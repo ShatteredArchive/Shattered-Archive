@@ -20,6 +20,7 @@ their slices). No client renders the map yet (Phases 27 to 29).
 | `GET /api/world-map/area-links` | `{ versionId, links: [{ areaId, continent, continentValue, mapAreaId, mapContinentId, mapAreaName }] }`: which Directions page area is which map area, by name; only a name that points at exactly one map area is listed, and a secret area never is. A Directions `areaId` is unique only with its `continent` | the DSL's map only | `public, max-age=300` + `ETag` |
 | `GET /api/world-map/search?q=&limit=&offset=` | `{ versionId, q, offset, shown, total, nextOffset, results: [{ roomId, title, areaId, areaName, subzoneId }] }`: titles containing q (2 to 100 characters, any case), by title then id; limit 1 to 100 (default 25) | both shapes | same, `VaryByQuery` |
 | `GET /api/world-map/route-areas?from=&to=\|toArea=&sectors=&kinds=&avoid=&locked=&via=` | `{ versionId, found, cost, areas }`: the areas the cheapest route from room `from` to any of the `to` rooms (comma separated, at most 200) or to area `toArea` passes through, in order. `sectors`, `kinds` and `avoid` (area ids) are what to go round, `locked=true` goes through locked doors. `via` (comma separated, at most 50) are rooms the player's own gates land in: each counts as reachable from `from` for the price of 8 moves. `found: false` when the published map has no such way; 404 a room or destination it does not have; 400 a bad question | both shapes | `public, max-age=300` + `ETag`, `VaryByQuery` |
+| `GET /api/world-map/approaches?toArea=&sectors=&kinds=&avoid=&locked=` (also `GET /api/world-route/{world}/approaches`) | `{ versionId, areaId, total, approaches: [{ areaId, name, continentId, continentName, hops, cost, startRoomId, startSector }] }` (`total` = how many areas qualify before the cap of 5): when the options leave no way into area `toArea`, the nearest areas (at most 5; up to 2 area hops over the off-page links; then cheapest) from which a way DOES exist under the same options. A start inside an avoided sector or kind counts (the router exempts the start's own sector, so "start from the ocean near it" works); the destination is never listed. 400 for a bad id or list, 404 for an unknown area. Its rules are those of `route-areas` | both shapes | `public, max-age=300` + `ETag`, `VaryByQuery` |
 | `GET /api/world-map/candidates/index` | the candidate layer's `manifest.json` (credit, counts, continents) | local shape only | `no-cache` + `ETag` |
 | `GET /api/world-map/candidates/area/{id}` | one area file, gzip as stored (`Content-Encoding: gzip`) | local shape only | `no-cache` + `ETag` |
 
@@ -51,6 +52,7 @@ their slices). No client renders the map yet (Phases 27 to 29).
   rules (unsure links and locked doors unused, a door costs 3 more, avoided rooms not crossed, the start's own area, sector and kind and the
   destination's areas exempt, a room a shortcut lands in not judged by the avoid rules, a shortcut priced at 8) must stay those of `services/shattered-maps-core/src/route/findRoute.ts`, and change together with it. A client facing a
   site without the route, or holding rooms of the player's own when the answer is `found: false`, searches by itself within its own limits.
+- **`approaches` is a suggestion, and only for the options in force.** The client (`api.getApproaches`, asked for the destination's area when a search found no way) sends the same `sectors`, `kinds`, `avoid` and `locked` as the route question and lists what comes back nearest first, minus the player's own area. A site without it (404), an unreadable answer or an abort means no list and no error line. `total` says how many areas qualify, so the panel can say how many are not shown. Nothing about it enters a route. The same goes for `gateRules` on `GET /api/agent/areas` rows (`{ attempts, successes, castSectors, lastSeenMonth? }`, only for areas the owner's log job counted): the client keeps a row only when the counts are whole numbers with `0 <= successes <= attempts`, `attempts >= 1`, so a damaged row means "no claim", and it words them as sightings (`route/gateHints.ts`), never as a rule.
 - A missing layer is an empty index, not an error. A **damaged** slice or manifest is `500 { "error" }`, never a partial map; a folder whose
   manifest does not say `"status": "audited"` is refused, so the candidate layer cannot be served through the public routes by pointing
   `WORLD_MAP_DIR` at it. An area missing from the manifest is 404 even if a file of that name exists.
@@ -129,6 +131,14 @@ Keep a copy of the folder first; switching back is copying it over. `add-area` p
 from: read that list before publishing. It merges records that nothing can tell apart (`src/publish/addArea.ts` has the rule), so two truly
 identical rooms show as one. It adds an exit on a published room only where a walk went **in** through it.
 
+Three more arguments bound and shape what it adds:
+
+- `--published <audited folder>` instead of `--in`: reads the folder's manifest and slices as the whole map (the same reader `apply-doors.mjs` uses), so no whole-map file is needed. Give exactly one of `--in` and `--published`.
+- `--stop-at "<walked title>"` (repeatable): a title the search never adds and never crosses. A walked layer links an area back to every neighbour it was walked from, so a start title floods through all connected rooms the map lacks; a stop title keeps another unmapped place out. An exit toward it stays an exit with no known target. The output prints each stop title and how many walked records were not added.
+- `--sector-subzone "<sector>=<name>=<kind>"` (repeatable): the added rooms of that sector go to a subzone of their own (id `<area-id>-<name as a slug>`) of kind `maze`, `teleport`, `loop` or `consistent`; the rest stay in `Main`. This is how a maze such as an air volume is marked in the same run (`mark-kinds.mjs` only sets kinds on subzones that already exist). The first rule that names a sector wins, and the output prints each subzone with its room count.
+
+Records with the same title, exits and text are one room before any other merging, so look-alike records that lead to different places print as a `walks disagree` line (the most walked way was kept) rather than as two rooms.
+
 ## The publisher: audited file to slices
 
 The Mapper downloads one audited map file. `services/shattered-maps-core/scripts/publish-audited.mjs` (`pnpm --filter @shatteredarchive/shattered-maps-core publish:audited -- --in <file> [--out <folder>] [--date YYYY-MM-DD] [--dry-run]`) turns it into what the site serves, using
@@ -157,6 +167,10 @@ sequenceDiagram
 - **One file per area, valid on its own**: each slice holds its continent, its area, its subzones and rooms, and the links that start in them. A
   link whose target is in another area (or in none) is marked `offPage`; the strict reader checks every slice before anything is written, so a bad
   one stops the publish and nothing reaches the site (for example a merged room whose surviving room is in another area).
+- **Typed links in a slice.** A slice carries `typedLinks` (see [the schema](schema.md)) for the typed links that start in its area, with `offPage`
+  recomputed the same way; the field is left out when the area has none. They are not in the manifest's `areaLinks`, which is made of compass links
+  only. The site's area answer (`WorldMapApi.cs`) builds its reply from named keys and does not yet forward `typedLinks`, so a published slice with them
+  is invisible to clients until that change is deployed (publish order: the site first, then the slices).
 - **Left out on purpose**: room history (the merge before-images) and every `player` record in a room's baseline and `was` list. The report says how many.
 - **File names are slugs.** An area id with a dot, colon or underscore is valid in the map but cannot be a file name, so the publish refuses it and
   names the area.
@@ -272,7 +286,7 @@ Simulacrum room. Details: [worlds.md](worlds.md).
 `GET /api/world-route/{world}/route-areas` (`WorldRouteController`, not under `Controllers/Copilot`, so **a production build has it**) takes the same query as
 `/api/world-map/route-areas` (`from`, `to` or `toArea`, `sectors`, `kinds`, `avoid`, `locked`, `via`) and answers for the world in the path: `dsl` or
 `sandbox` (the Simulacrum). The rules are `WorldMapApi.RouteAreas`, one code path; `WorldRouteService` only picks which map it reads from a table of
-worlds, so no branch in the route logic names a world. The header `X-Map-World` repeats the world.
+worlds, so no branch in the route logic names a world. The header `X-Map-World` repeats the world. `GET /api/world-route/{world}/approaches` (`toArea`, `sectors`, `kinds`, `avoid`, `locked`) is the same shape for the approaches answer; an unavailable map answers `available: false` with an empty list.
 
 | Request | Answer |
 |---------|--------|

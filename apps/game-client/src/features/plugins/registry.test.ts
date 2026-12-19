@@ -17,6 +17,17 @@ describe('core plugin registry', () => {
     expect(Object.keys(mod.configSchema!.defaults!).sort()).toEqual(mod.configSchema!.fields.map((f) => f.key).sort());
   });
 
+  it('registers Auto Rescue, finds it by its id, and builds a module whose manifest and schema match', () => {
+    const def = findCorePlugin('auto-rescue');
+    expect(def).toBeDefined();
+    expect(def?.manifest.name).toBe('Auto Rescue');
+
+    const mod = def!.create();
+    expect(mod.manifest).toEqual(def!.manifest);
+    expect(typeof mod.onEnable).toBe('function');
+    expect(Object.keys(mod.configSchema!.defaults!).sort()).toEqual(mod.configSchema!.fields.map((f) => f.key).sort());
+  });
+
   it('keeps every registered id unique and equal to its own manifest id', () => {
     const ids = CORE_PLUGINS.map((p) => p.id);
     expect(new Set(ids).size).toBe(ids.length);

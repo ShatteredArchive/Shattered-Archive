@@ -320,6 +320,22 @@ describe('withLayer', () => {
     expect(plain.api.getAreaMeta).toBeUndefined();
   });
 
+  it('hands the approaches question to the published client as it is, and has none when it has none', async () => {
+    const asked = { toArea: 'a1', sectors: [], kinds: [], avoidAreas: [], locked: false };
+    const answer = { ok: true as const, value: { total: 1, approaches: [] } };
+    const getApproaches = jest.fn(async () => answer);
+    const { api, store } = await setup({ getApproaches } as Partial<WorldMapApi>);
+    expect(await api.getApproaches!(asked, signal)).toBe(answer);
+    expect(getApproaches).toHaveBeenCalledWith(asked, signal);
+
+    // a room the player added does not change a suggestion
+    const added = await store.add('dsl', spec('Armoury'));
+    if (!added.ok) throw new Error('setup');
+    expect(await api.getApproaches!(asked, signal)).toBe(answer);
+
+    expect((await setup()).api.getApproaches).toBeUndefined();
+  });
+
   it('hands the route question on, and does not pass on "no way" when the player has rooms of their own', async () => {
     const query = { from: 'r1', to: { rooms: ['r2'] }, sectors: [], kinds: [], avoidAreas: [], locked: false };
     const answers: unknown[] = [];

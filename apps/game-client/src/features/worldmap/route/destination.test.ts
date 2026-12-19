@@ -96,3 +96,13 @@ describe('sharedDestination', () => {
     expect(sharedDestination('sandbox').get()).toBeNull();
   });
 });
+
+describe('the quest master source', () => {
+  it('is accepted for the way back to a task master, and kept apart from the way to the quest', () => {
+    const store = createDestinationStore();
+    expect(store.set(dest({ label: 'Quest master', roomIds: ['m1', 'm2'], source: 'quest-master' }))).toBe(true);
+    expect(store.get()?.source).toBe('quest-master');
+    expect(store.set(dest({ source: 'quest' }))).toBe(true);
+    expect(store.get()?.source).toBe('quest');
+  });
+});

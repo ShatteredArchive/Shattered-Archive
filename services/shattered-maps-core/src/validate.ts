@@ -9,6 +9,7 @@
  */
 
 import {
+  COMMAND_PATTERN,
   CONTENT_KINDS,
   DATE_PATTERN,
   DIRECTIONS,
@@ -163,6 +164,27 @@ function link(c: Check, value: unknown, path: string): Obj | null {
   return o;
 }
 
+function typedLink(c: Check, value: unknown, path: string): Obj | null {
+  const o = c.obj(value, path, ['id', 'from', 'command', 'to', 'state', 'confidence', 'offPage', 'traversals', 'lastWalked', 'sources']);
+  if (!o) return null;
+  c.id(o.id, `${path}.id`);
+  c.id(o.from, `${path}.from`);
+  const command = c.str(o.command, `${path}.command`, LIMITS.command, 1);
+  if (command !== null && !COMMAND_PATTERN.test(command))
+    c.fail(`${path}.command`, 'must be lower-case words separated by single spaces (letters, digits, apostrophe, hyphen)');
+  if (o.to !== null) c.id(o.to, `${path}.to`);
+  const state = c.oneOf(o.state, `${path}.state`, LINK_STATES);
+  if (state !== null && (state === 'unknown-target') !== (o.to === null))
+    c.fail(`${path}.to`, 'must be null exactly when the state is unknown-target');
+  if (typeof o.confidence !== 'number' || !(o.confidence >= 0 && o.confidence <= 1))
+    c.fail(`${path}.confidence`, 'must be a number from 0 to 1');
+  c.bool(o.offPage, `${path}.offPage`);
+  c.int(o.traversals, `${path}.traversals`, 0, LIMITS.maxTraversals);
+  if (o.lastWalked !== undefined) c.date(o.lastWalked, `${path}.lastWalked`);
+  if (o.sources !== undefined) sources(c, o.sources, `${path}.sources`);
+  return o;
+}
+
 function baseline(c: Check, value: unknown, path: string): void {
   const o = c.obj(value, path, ['visits', 'days', 'contents', 'was']);
   if (!o) return;
@@ -262,7 +284,7 @@ function history(c: Check, value: unknown, path: string): void {
 /** The strict check of an already parsed value. The same object comes back as the typed map when it is valid. */
 export function validateMapFile(input: unknown): ValidationResult {
   const c = new Check();
-  const root = c.obj(input, 'map', ['version', 'generatedAt', 'continents', 'links']);
+  const root = c.obj(input, 'map', ['version', 'generatedAt', 'continents', 'links', 'typedLinks']);
   if (!root) return { ok: false, errors: c.errors };
   if (root.version !== MAP_SCHEMA_VERSION) {
     c.fail('map.version', `unsupported version (this reader understands ${MAP_SCHEMA_VERSION})`);
@@ -404,6 +426,19 @@ export function validateMapFile(input: unknown): ValidationResult {
     if (typeof o.to === 'string' && !live.has(o.to) && o.offPage !== true)
       c.fail(`${p}.to`, 'must be a live room in the file (or the link marked off-page)');
   });
+  if (root.typedLinks !== undefined)
+    c.arr(root.typedLinks, 'map.typedLinks', LIMITS.maxTypedLinks)?.forEach((entry, i) => {
+      const p = `map.typedLinks[${i}]`;
+      const o = typedLink(c, entry, p);
+      if (!o) return;
+      if (typeof o.id === 'string') {
+        if (linkIds.has(o.id)) c.fail(`${p}.id`, 'duplicate link id (typed links share the ids of links)');
+        linkIds.add(o.id);
+      }
+      if (typeof o.from === 'string' && !live.has(o.from)) c.fail(`${p}.from`, 'must be a live room in the file');
+      if (typeof o.to === 'string' && !live.has(o.to) && o.offPage !== true)
+        c.fail(`${p}.to`, 'must be a live room in the file (or the link marked off-page)');
+    });
   for (const { id, exits } of roomExits) {
     for (const dir of DIRECTIONS) {
       const slot = exits[dir];

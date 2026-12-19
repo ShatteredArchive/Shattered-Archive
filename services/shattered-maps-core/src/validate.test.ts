@@ -1,4 +1,4 @@
-import { cloneJson, LIMITS, type Area, type MapFile, type Room } from './schema.js';
+import { cloneJson, LIMITS, type Area, type MapFile, type Room, type TypedLink } from './schema.js';
 import { area, link, room, sampleMap, subzone } from './testing/fixtures.js';
 import { MAX_ERRORS, parseMapFile, validateMapFile } from './validate.js';
 
@@ -517,6 +517,61 @@ describe('validateMapFile — rejects', () => {
     const snapshot = cloneJson(map);
     validateMapFile(map);
     expect(map).toEqual(snapshot);
+  });
+});
+
+describe('validateMapFile — typed links (exits by a typed command)', () => {
+  const typed = (extra: Partial<TypedLink> = {}): TypedLink => ({
+    id: 't1',
+    from: 'r1',
+    command: 'enter tempest',
+    to: 'r2',
+    state: 'confirmed',
+    confidence: 0.9,
+    offPage: false,
+    traversals: 12,
+    ...extra,
+  });
+  const withTyped = (...links: unknown[]) => errorsOf((m) => ((m as unknown as { typedLinks: unknown[] }).typedLinks = links));
+
+  it('accepts a typed link beside the links, a map without any, and one that leaves the page marked off-page', () => {
+    expect(withTyped(typed())).toBe('');
+    expect(withTyped(typed({ to: 'ghost', offPage: true, lastWalked: '2026-12-01', sources: [{ kind: 'walked', date: '2026-12-01' }] }))).toBe('');
+    expect(withTyped(typed({ state: 'unknown-target', to: null, confidence: 0 }))).toBe('');
+    expect(withTyped()).toBe(''); // an empty list
+    expect(validateMapFile(mini())).toMatchObject({ ok: true });
+  });
+
+  it('accepts the words a player types, and refuses anything else as a command', () => {
+    for (const command of ['enter tempest', "enter dragon's gate", 'climb up', 'enter gate-3', 'open']) expect(withTyped(typed({ command }))).toBe('');
+    for (const command of ['Enter tempest', 'enter  tempest', ' enter tempest', 'enter tempest ', '3 enter', 'enter;tempest', 'enter\ntempest', 'enter ?'])
+      expect(withTyped(typed({ command }))).toMatch(/typedLinks\[0\]\.command: must be lower-case words/);
+    expect(withTyped(typed({ command: '' }))).toMatch(/command: must be 1 to 80 characters/);
+    expect(withTyped(typed({ command: 'enter ' + 'a'.repeat(80) }))).toMatch(/command: must be 1 to 80 characters/);
+    expect(withTyped(typed({ command: 7 as unknown as string }))).toMatch(/command: must be a string/);
+  });
+
+  it('refuses a field it does not know, a start or target that is not a live room, and a target that disagrees with the state', () => {
+    expect(withTyped({ ...typed(), dir: 'N' })).toMatch(/typedLinks\[0\]\.dir: unknown field/);
+    expect(withTyped(typed({ from: 'ghost' }))).toMatch(/typedLinks\[0\]\.from: must be a live room/);
+    expect(withTyped(typed({ to: 'ghost' }))).toMatch(/typedLinks\[0\]\.to: must be a live room in the file \(or the link marked off-page\)/);
+    expect(withTyped(typed({ state: 'unknown-target' }))).toMatch(/typedLinks\[0\]\.to: must be null exactly when the state is unknown-target/);
+    expect(withTyped(typed({ to: null }))).toMatch(/typedLinks\[0\]\.to: must be null exactly when the state is unknown-target/);
+    expect(withTyped(typed({ confidence: 2 }))).toMatch(/confidence: must be a number from 0 to 1/);
+    expect(withTyped(typed({ traversals: -1 }))).toMatch(/traversals: must be a whole number/);
+    expect(withTyped(typed({ offPage: 'no' as unknown as boolean }))).toMatch(/offPage: must be true or false/);
+    expect(withTyped(typed({ lastWalked: 'yesterday' }))).toMatch(/lastWalked: must be a date/);
+    expect(withTyped('enter tempest')).toMatch(/typedLinks\[0\]: must be an object/);
+  });
+
+  it('shares its ids with the links, and is capped', () => {
+    expect(withTyped(typed({ id: 'l1' }))).toMatch(/typedLinks\[0\]\.id: duplicate link id/);
+    expect(withTyped(typed(), typed())).toMatch(/typedLinks\[1\]\.id: duplicate link id/);
+    expect(withTyped(typed({ id: 7 as unknown as string }))).toMatch(/typedLinks\[0\]\.id: must be/); // a non-text id adds no id to the shared set
+    expect(errorsOf((m) => ((m as unknown as { typedLinks: unknown }).typedLinks = 'x'))).toMatch(/map\.typedLinks: must be a list/);
+    expect(errorsOf((m) => ((m as unknown as { typedLinks: unknown[] }).typedLinks = new Array(LIMITS.maxTypedLinks + 1).fill(typed())))).toMatch(
+      /map\.typedLinks: has 2001 entries, the most allowed is 2000/,
+    );
   });
 });
 

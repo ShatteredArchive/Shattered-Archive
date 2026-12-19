@@ -2,7 +2,7 @@
 // (a selected room is only offered to the route window; Go on a search match or an area row sets the destination at once).
 import '@testing-library/jest-dom';
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { RouteStep } from '@shatteredarchive/shattered-maps-core';
 import type { LoadedArea, SearchHit, WorldMapApi } from '../features/worldmap/api';
 import type { Location, WorldMapSession } from '../features/worldmap/session';
@@ -382,6 +382,42 @@ describe('the map window: the route stands out', () => {
     await open(fakeRoute(outEast(['e1', 'e2', 'p1', 'p2'], { p1: 'Gate Road', p2: 'Mill Lane' })), atEdge);
     expect(picture().textContent).not.toContain('Mill Lane');
     expect(picture().textContent).not.toContain('Gate Road');
+  });
+});
+
+describe('the map window: the legend follows the route', () => {
+  const routeKeys = () =>
+    within(screen.getByRole('group', { name: 'Map legend' }))
+      .queryAllByRole('definition')
+      .map((el) => el.textContent)
+      .filter((text) => ['The way to your destination', 'Your destination, ringed', 'A room off the route is dimmed while a route is shown'].includes(text ?? ''));
+
+  it('lists the route’s keys only while a route is on the picture, and takes them away with it (E11)', async () => {
+    const { show } = await open();
+    await click('Legend');
+    expect(routeKeys()).toEqual([]);
+    show(fakeRoute(onRoute(['r1', 'r2', 'r3'])));
+    expect(routeKeys()).toEqual([
+      'The way to your destination',
+      'Your destination, ringed',
+      'A room off the route is dimmed while a route is shown',
+    ]);
+    show(fakeRoute({ phase: 'idle' }));
+    expect(routeKeys()).toEqual([]);
+    expect(screen.getByRole('group', { name: 'Map legend' })).toBeInTheDocument();
+  });
+
+  it('lists no line key when the route has no line left to draw, only the ring and the dimming (E11)', async () => {
+    await open(fakeRoute(onRoute(['r1', 'r2', 'r3'], 2)));
+    await click('Legend');
+    expect(routeKeys()).toEqual(['Your destination, ringed', 'A room off the route is dimmed while a route is shown']);
+  });
+
+  it('lists no route key for a route on another floor (E11)', async () => {
+    await open(fakeRoute(onRoute(['r4', 'r5'])));
+    await click('Legend');
+    expect(routeKeys()).not.toContain('The way to your destination');
+    expect(routeKeys()).not.toContain('A room off the route is dimmed while a route is shown');
   });
 });
 

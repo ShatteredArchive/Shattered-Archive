@@ -32,6 +32,7 @@ import {
   readRules,
   type Decision,
 } from './auto-group-logic';
+import { clearRoster, createGroupReader } from './groupRoster';
 import { parseWhoLine, whoLineMentionsName, type WhoLine } from './who-line';
 
 const RAW_DATA = 'shatteredarchive:raw-data';
@@ -82,6 +83,8 @@ export function createAutoGroupPlugin(): IPluginModule {
     const pendingChecks: PendingGroupCheck[] = [];
     /** Names read so far from the `gr` reply being received, or null when none is open. */
     let grMembers: Set<string> | null = null;
+    /** Publishes the group list and joins it reads to the roster Auto Rescue (and any other plugin) asks. */
+    const roster = createGroupReader();
 
     const announce = (text: string) => {
       if (api.getConfig().announce !== false) api.writeTerminal(`{D[auto-group]{x ${text}\n`);
@@ -198,6 +201,8 @@ export function createAutoGroupPlugin(): IPluginModule {
       if (!chunk) return;
 
       for (const line of cleanLines(chunk)) {
+        roster.feed(line);
+
         // Inside a `gr` reply: collect rows until the first line that is not one.
         if (grMembers) {
           const member = parseGroupRow(line);
@@ -264,6 +269,7 @@ export function createAutoGroupPlugin(): IPluginModule {
       grMembers = null;
       groupSentAt.clear();
       lastWhois.clear();
+      clearRoster();
     };
 
     // No reply to a command of the dropped session will come, and its timeout must not group anyone after a reconnect.

@@ -137,6 +137,35 @@ describe('auto-group plugin', () => {
     });
   });
 
+  describe('sharing the group list with other plugins (groupRoster)', () => {
+    it('publishes the list it reads for its own check, and the join it causes', () => {
+      const { emit } = setup({ allowedUsers: 'Ezrianne' }, false);
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const roster = require('./groupRoster') as typeof import('./groupRoster');
+      expect(roster.isGrouped('Tiberius', 60_000)).toBeUndefined();
+
+      emit(FOLLOW('Ezrianne'));
+      emit(GR(['Tiberius']));
+      expect(roster.isGrouped('Tiberius', 60_000)).toBe(true);
+      expect(roster.isGrouped('Ezrianne', 60_000)).toBe(false);
+
+      emit(JOINED('Ezrianne'));
+      expect(roster.isGrouped('Ezrianne', 60_000)).toBe(true);
+    });
+
+    it('also publishes a `gr` the player typed, which its own check ignores, and forgets the list when the connection drops', () => {
+      const { emit, drop, sent } = setup({}, false);
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const roster = require('./groupRoster') as typeof import('./groupRoster');
+      emit(GR(['Tiberius']));
+      expect(sent()).toEqual([]);
+      expect(roster.isGrouped('Tiberius', 60_000)).toBe(true);
+
+      drop();
+      expect(roster.isGrouped('Tiberius', 60_000)).toBeUndefined();
+    });
+  });
+
   describe('checking `gr` before grouping (the real group state decides)', () => {
     it('sends gr first and holds `group` until the reply is read', () => {
       const { emit, sent } = setup({ allowedUsers: 'Ezrianne' }, false);

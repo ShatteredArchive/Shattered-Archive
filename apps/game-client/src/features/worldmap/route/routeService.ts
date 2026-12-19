@@ -24,6 +24,8 @@ import {
   MAX_ROUTE_TARGETS,
   type ApiError,
   type ApiResult,
+  type AgentGateRules,
+  type Approach,
   type RouteAreas,
   type RouteAreasQuery,
   type WorldMapApi,
@@ -79,7 +81,20 @@ export type RouteState =
   | {
       phase: 'no-route';
       destination: Destination;
+      /** The one option that alone opens a way when lifted; null when none does. */
       blockedBy: AvoidOption | null;
+      /** When no single option does but two or more together would: the smallest such set, in `LIFT_ORDER` order. Empty otherwise. */
+      blockedByMany: AvoidOption[];
+      /** Every option on was tried, alone and together, and none opens a way (also true when no option is on). */
+      nothingHelps: boolean;
+      /** The names of the areas the way would cross with the named options lifted; empty when nothing helps. */
+      via: string[];
+      /** Areas near the destination a way exists from under the options in force, nearest first (a suggestion, never a route); empty when the site cannot say. */
+      approaches: Approach[];
+      /** How many more areas qualify than `approaches` lists. */
+      moreApproaches: number;
+      /** What was seen of gates to the gateposts of the destination's areas and of the approaches, by map area id; only the areas the site says something of. */
+      gateRules: Readonly<Record<string, AgentGateRules>>;
       skips: RouteSkips;
       ignored: IgnoredOption[];
     }
@@ -123,6 +138,57 @@ export const FACTS_MAX_AGE_MS = 5 * 60 * 1000;
 const MAX_GOAL_AREA_LOOKUPS = 8;
 const LIFT_ORDER: readonly AvoidOption[] = ['dangerous', 'kingdoms', 'water', 'oceans', 'air', 'mazes', 'locked'];
 const IDLE: RouteState = { phase: 'idle' };
+const NONE_LIFTED: ReadonlySet<AvoidOption> = new Set();
+const NO_APPROACHES = { approaches: [] as Approach[], moreApproaches: 0 };
+
+/** The gate sightings the site holds for these map areas (a hint, never a claim: an area it says nothing of is simply left out). */
+function gateRulesFor(meta: AreaMeta | null, areaIds: readonly string[]): Record<string, AgentGateRules> {
+  const found: Record<string, AgentGateRules> = {};
+  if (meta === null) return found;
+  for (const id of areaIds) {
+    const rules = meta.gateRulesOf(id);
+    if (rules !== undefined) found[id] = rules;
+  }
+  return found;
+}
+
+/** What lifting the options named found out about a failed search (MAPID-10). */
+interface Diagnosis {
+  blockedBy: AvoidOption | null;
+  blockedByMany: AvoidOption[];
+  nothingHelps: boolean;
+  /** The names of the areas the way crosses once the named options are lifted; empty when nothing helps. */
+  via: string[];
+}
+
+/**
+ * Why a search found no way: each option that is on is lifted alone, then, when none helps alone and two or more are on, all together; a
+ * set that opens a way is cut down by dropping every option the way does not need. `opens` runs one search with that set lifted and
+ * answers the names of the areas the way crosses, or null when there is none.
+ */
+async function diagnose(
+  on: readonly AvoidOption[],
+  opens: (lifted: ReadonlySet<AvoidOption>) => Promise<string[] | null>,
+): Promise<Diagnosis> {
+  for (const option of on) {
+    const via = await opens(new Set([option]));
+    if (via !== null) return { blockedBy: option, blockedByMany: [], nothingHelps: false, via };
+  }
+  const all = on.length < 2 ? null : await opens(new Set(on));
+  if (all === null) return { blockedBy: null, blockedByMany: [], nothingHelps: true, via: [] };
+  let keep = [...on];
+  let via = all;
+  for (const option of on) {
+    const without = keep.filter((o) => o !== option);
+    // at least two stay in `keep`: a single option was tried alone and did not open a way
+    const again = await opens(new Set(without));
+    if (again !== null) {
+      keep = without;
+      via = again;
+    }
+  }
+  return { blockedBy: null, blockedByMany: keep, nothingHelps: false, via };
+}
 
 const NOT_ON_THE_MAP = 'The destination is no longer on the map, so it was cleared.';
 /** A "no way" the site answered: nothing was searched here, so there is nothing to count. */
@@ -311,7 +377,7 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
           : [];
       const searchIn = (
         graph: ClientRouteGraph,
-        lift: AvoidOption | null,
+        lift: ReadonlySet<AvoidOption>,
         shortcuts: readonly Shortcut[],
       ): Promise<RouteResult> =>
         search(
@@ -326,8 +392,41 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
         if (location.sure) return publish({ phase: 'route', destination, route, at: 0, ignored });
         publish({ phase: 'tentative', destination, route, candidates: location.roomIds.length, ignored });
       };
+      // Where a way DOES exist from, near the destination, under the options in force: a suggestion only, so a site without it, an error or an
+      // abort leaves the list empty and changes nothing else. The player's own area is not one (a route from there is the one that failed).
+      const approachesOf = async (): Promise<{ approaches: Approach[]; moreApproaches: number }> => {
+        const toArea = destination.areaId ?? (goalAreas.length === 1 ? goalAreas[0] : undefined);
+        if (!api.getApproaches || toArea === undefined) return NO_APPROACHES;
+        const options = optionsFor(settings, meta, kingdoms, goalAreas, NONE_LIFTED);
+        const answer = await live(
+          api.getApproaches(
+            {
+              toArea,
+              sectors: options.avoidSectors,
+              kinds: options.avoidSubzoneKinds,
+              avoidAreas: options.avoidAreas,
+              locked: options.allowLocked,
+            },
+            signal,
+          ),
+        );
+        if (!answer.ok) return NO_APPROACHES;
+        const { approaches, total } = answer.value;
+        return {
+          approaches: approaches.filter((a) => a.areaId !== location.area.id),
+          moreApproaches: Math.max(0, total - approaches.length),
+        };
+      };
+      const suggest = async (): Promise<{
+        approaches: Approach[];
+        moreApproaches: number;
+        gateRules: Record<string, AgentGateRules>;
+      }> => {
+        const asked = await approachesOf();
+        return { ...asked, gateRules: gateRulesFor(meta, [...goalAreas, ...asked.approaches.map((a) => a.areaId)]) };
+      };
       // The site holds the whole map: it names the areas the way crosses, so a long way loads those and no others. Null when it cannot say.
-      const ask = async (lift: AvoidOption | null): Promise<RouteAreas | null> => {
+      const ask = async (lift: ReadonlySet<AvoidOption>): Promise<RouteAreas | null> => {
         if (!api.getRouteAreas) return null;
         const options = optionsFor(settings, meta, kingdoms, goalAreas, lift);
         const query = routeQuery(startRoom, destination, options);
@@ -336,7 +435,7 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
         return answer.ok ? answer.value : null;
       };
 
-      const named = await ask(null);
+      const named = await ask(NONE_LIFTED);
       if (named?.found) {
         const areas = new Set([...named.areas, location.area.id, ...goalAreas]);
         const narrow = createRouteGraph({ api, index, signal, corridor: areas, maxAreasLoaded: areas.size });
@@ -344,22 +443,22 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
         const result = await live(
           searchIn(
             narrow,
-            null,
+            NONE_LIFTED,
             gates.filter((gate) => areas.has(gate.areaId)),
           ),
         );
         if (result.ok) return await show(result, narrow);
         // what was loaded does not agree with the site (published again in between): search as if it had not said
       } else if (named !== null) {
-        // no way on the published map: name the option that would open one, asking the site only
-        let blockedBy: AvoidOption | null = null;
-        for (const option of LIFT_ORDER) {
-          if (isOn(option, settings, meta, kingdoms) && (await ask(option))?.found) {
-            blockedBy = option;
-            break;
-          }
-        }
-        return publish({ phase: 'no-route', destination, blockedBy, skips: NOTHING_SKIPPED, ignored });
+        // no way on the published map: name the option or options that would open one, asking the site only
+        const on = LIFT_ORDER.filter((option) => isOn(option, settings, meta, kingdoms));
+        const nameOf = (id: string): string[] => index.areas.filter((a) => a.id === id).map((a) => a.name);
+        const why = await diagnose(on, async (lifted) => {
+          const way = await ask(lifted);
+          return way?.found ? way.areas.flatMap(nameOf) : null;
+        });
+        const nearby = await suggest();
+        return publish({ phase: 'no-route', destination, ...why, ...nearby, skips: NOTHING_SKIPPED, ignored });
       }
 
       const graph = createRouteGraph({
@@ -368,9 +467,9 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
         signal,
         corridor: corridorFor(index, location.area.id, goalAreas, gates),
       });
-      const run = (lift: AvoidOption | null): Promise<RouteResult> => searchIn(graph, lift, gates);
+      const run = (lift: ReadonlySet<AvoidOption>): Promise<RouteResult> => searchIn(graph, lift, gates);
 
-      const result = await live(run(null));
+      const result = await live(run(NONE_LIFTED));
       if (result.ok) return await show(result, graph);
       if (result.reason === 'aborted') return;
       if (result.reason === 'limit') return publish({ phase: 'limit', destination, expanded: result.expanded });
@@ -384,17 +483,16 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
       }
       if (result.reason === 'error') return publish({ phase: 'error', destination, error: graph.lastError() });
 
-      // no route: lift each option that is on, in turn, and name the first that gives one
-      let blockedBy: AvoidOption | null = null;
-      for (const option of LIFT_ORDER) {
-        if (!isOn(option, settings, meta, kingdoms)) continue;
-        const again = await live(run(option));
-        if (again.ok) {
-          blockedBy = option;
-          break;
-        }
-      }
-      publish({ phase: 'no-route', destination, blockedBy, skips: result.skips, ignored });
+      // no route: lift each option that is on, in turn, then together, and name what gives one
+      const on = LIFT_ORDER.filter((option) => isOn(option, settings, meta, kingdoms));
+      const why = await diagnose(on, async (lifted) => {
+        const again = await live(run(lifted));
+        if (!again.ok) return null;
+        const way = await live(summarize(again, graph, index, api, signal));
+        return way.areaIds.filter((id) => id in way.areaNames).map((id) => way.areaNames[id]);
+      });
+      const nearby = await suggest();
+      publish({ phase: 'no-route', destination, ...why, ...nearby, skips: result.skips, ignored });
     } catch (error) {
       if (error !== STALE) throw error;
     }
@@ -558,23 +656,23 @@ function optionsFor(
   meta: AreaMeta | null,
   kingdoms: string[],
   goalAreas: string[],
-  lift: AvoidOption | null,
+  lift: ReadonlySet<AvoidOption>,
 ): SearchOptions {
   const sectors = avoidedSectors({
     ...settings,
-    avoidWater: settings.avoidWater && lift !== 'water',
-    avoidOceans: settings.avoidOceans && lift !== 'oceans',
-    avoidAir: settings.avoidAir && lift !== 'air',
+    avoidWater: settings.avoidWater && !lift.has('water'),
+    avoidOceans: settings.avoidOceans && !lift.has('oceans'),
+    avoidAir: settings.avoidAir && !lift.has('air'),
   });
   const avoidAreas = [
-    ...(settings.avoidDangerous && meta !== null && lift !== 'dangerous' ? [...meta.dangerous] : []),
-    ...(lift !== 'kingdoms' ? kingdoms : []),
+    ...(settings.avoidDangerous && meta !== null && !lift.has('dangerous') ? [...meta.dangerous] : []),
+    ...(!lift.has('kingdoms') ? kingdoms : []),
   ];
   return {
     avoidSectors: sectors,
     avoidAreas,
-    avoidSubzoneKinds: lift === 'mazes' ? [] : avoidedSubzoneKinds(settings),
-    allowLocked: settings.allowLocked || lift === 'locked',
+    avoidSubzoneKinds: lift.has('mazes') ? [] : avoidedSubzoneKinds(settings),
+    allowLocked: settings.allowLocked || lift.has('locked'),
     goalAreas,
   };
 }

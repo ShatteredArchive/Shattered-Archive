@@ -360,6 +360,34 @@ describe('doors and shortcuts', () => {
   });
 });
 
+describe('a typed exit', () => {
+  // a n b, then "enter tempest" (no compass direction), then s
+  const typedSteps = [step('a', 'b', 'n'), step('b', 'c', 'enter tempest', { dir: null }), step('c', 'd', 's')];
+
+  it('sends the typed command as the step, waits while the room is still the one it left, and walks on once another is placed (MAPID-12)', () => {
+    publish(onRoute(1, summary(typedSteps)));
+    walker.start();
+    expect(sent).toEqual(['enter tempest']);
+    // the game prints the room it stands in again before the arrival: the same room placed again does not end the wait
+    arriveAt(1);
+    jest.advanceTimersByTime(SETTLE_MS * 4);
+    expect(sent).toEqual(['enter tempest']);
+    expect(walker.get().walking).toBe(true);
+    arriveAt(2);
+    settle();
+    expect(sent).toEqual(['enter tempest', 's']);
+  });
+
+  it('does not answer a refusal of a typed command by opening it (only a compass exit has a door to open)', () => {
+    publish(onRoute(1, summary(typedSteps)));
+    walker.start();
+    DispatchEvent('shatteredarchive:movement-failed', { cmd: 'enter tempest', reasonLine: 'The gate is closed.' });
+    expect(sent).toEqual(['enter tempest']);
+    expect(walker.get().walking).toBe(false);
+    expect(walker.get().notice).toBe('Walk stopped: the move failed. The gate is closed.');
+  });
+});
+
 describe('when Walk may not start', () => {
   const refused = (why: string): void => {
     expect(walker.get().blocked).toBe(why);
@@ -565,7 +593,7 @@ describe('stopping', () => {
       'the map is not sure which room you are in.',
     ],
     [
-      { phase: 'no-route', destination: GOAL, blockedBy: null, skips: SKIPS, ignored: [] },
+      { phase: 'no-route', destination: GOAL, blockedBy: null, blockedByMany: [], nothingHelps: true, via: [], approaches: [], moreApproaches: 0, gateRules: {}, skips: SKIPS, ignored: [] },
       'there is no route from here.',
     ],
     [{ phase: 'limit', destination: GOAL, expanded: 9 }, 'the destination is too far to search.'],

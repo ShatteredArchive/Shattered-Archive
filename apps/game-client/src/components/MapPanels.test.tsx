@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom';
 import React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { MARK_IDS, type MarkId } from '@shatteredarchive/shattered-maps-core';
 import type { ApiResult, LoadedArea, WorldMapApi, WorldMapIndex } from '../features/worldmap/api';
 import { groupAreas } from '../features/worldmap/areaGroups';
 import MapAreaPicker from './MapAreaPicker';
@@ -118,10 +119,67 @@ describe('MapAreaPicker', () => {
 describe('MapLegend', () => {
   it('names the lines, the exit marks, the doors, the player’s marks and the terrains, and closes', () => {
     const onClose = jest.fn();
-    render(<MapLegend onClose={onClose} />);
+    const marks = new Set<MarkId>(MARK_IDS);
+    render(<MapLegend onClose={onClose} marks={marks} sectors={['forest']} overlays={['route', 'goal', 'dim', 'you', 'selected']} />);
     for (const text of ['Walked both ways', 'Door', 'Locked door', 'Stairs up and down', 'Where you are (smaller is surer)', 'Forest']) {
       expect(screen.getByText(text)).toBeInTheDocument();
     }
+    fireEvent.click(screen.getByRole('button', { name: 'Close the legend' }));
+    expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe('MapLegend: only what is on the screen', () => {
+  const rowTexts = (): string[] => screen.queryAllByRole('definition').map((el) => el.textContent ?? '');
+  const groupNames = (): string[] => screen.queryAllByRole('region').map((el) => el.getAttribute('aria-label') ?? '');
+
+  it('lists a row for each mark the picture has and no other (E1, E17)', () => {
+    render(<MapLegend onClose={jest.fn()} marks={new Set<MarkId>(['walked', 'door'])} sectors={[]} overlays={[]} />);
+    expect(rowTexts()).toEqual(['Walked both ways', 'Door']);
+    expect(groupNames()).toEqual(['Lines', 'Exits']);
+  });
+
+  it('has a key for ten of the renderer’s marks and none for the rest, whatever the picture has (E17)', () => {
+    // beyond, one-way, pill, maze and arealink are in MARK_IDS but this legend has never explained them
+    const all = new Set<MarkId>(MARK_IDS);
+    render(<MapLegend onClose={jest.fn()} marks={all} sectors={[]} overlays={[]} />);
+    expect(rowTexts()).toEqual([
+      'Walked both ways',
+      'On the map, not confirmed',
+      'Seen to lead two places',
+      'Does not lead straight on',
+      'Lands far away',
+      'Nobody has followed it',
+      'Leaves the area (the arrow points the way)',
+      'Stairs up and down',
+      'Door',
+      'Locked door',
+    ]);
+  });
+
+  it('lists the window’s own marks only while they are drawn, in their own groups (E11)', () => {
+    const view = render(<MapLegend onClose={jest.fn()} marks={new Set()} sectors={[]} overlays={['route', 'dim']} />);
+    expect(rowTexts()).toEqual(['The way to your destination', 'A room off the route is dimmed while a route is shown']);
+    expect(groupNames()).toEqual(['Route']);
+    view.rerender(<MapLegend onClose={jest.fn()} marks={new Set()} sectors={[]} overlays={['you', 'selected']} />);
+    expect(rowTexts()).toEqual(['Where you are (smaller is surer)', 'Your room, outlined']);
+    expect(groupNames()).toEqual(['You']);
+  });
+
+  it('lists only the terrains the picture uses (E1)', () => {
+    render(<MapLegend onClose={jest.fn()} marks={new Set()} sectors={['forest', 'unknown-word']} overlays={[]} />);
+    expect(rowTexts()).toEqual(['Forest']);
+    expect(groupNames()).toEqual(['Terrain']);
+  });
+
+  it('keeps its title and close button with nothing to explain, and follows a change (E2, E13)', () => {
+    const onClose = jest.fn();
+    const view = render(<MapLegend onClose={onClose} marks={new Set()} sectors={[]} overlays={[]} />);
+    expect(screen.getByText('Legend')).toBeInTheDocument();
+    expect(rowTexts()).toEqual([]);
+    expect(groupNames()).toEqual([]);
+    view.rerender(<MapLegend onClose={onClose} marks={new Set<MarkId>(['stairs'])} sectors={[]} overlays={[]} />);
+    expect(rowTexts()).toEqual(['Stairs up and down']);
     fireEvent.click(screen.getByRole('button', { name: 'Close the legend' }));
     expect(onClose).toHaveBeenCalled();
   });

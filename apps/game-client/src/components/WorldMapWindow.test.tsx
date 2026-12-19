@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ApiResult, LoadedArea, RoomArea, WorldMapApi } from '../features/worldmap/api';
 import type { Location, WorldMapSession } from '../features/worldmap/session';
 import { createSettingsStore, type SettingsStore } from '../features/worldmap/settings';
@@ -1780,6 +1780,53 @@ describe('WorldMapWindow: legend, areas, selection and the tip', () => {
     expect(picture().querySelector('[data-layer="trace"]')).not.toBeNull();
     clickRoom('m1');
     expect(picture().querySelector('[data-layer="trace"]')).toBeNull();
+  });
+
+  describe('the legend lists only what is on the screen', () => {
+    const legendRows = () => within(screen.getByRole('group', { name: 'Map legend' })).queryAllByRole('definition').map((el) => el.textContent);
+
+    it('follows the floor: the keys of the ground floor go when another floor is chosen, and the panel stays open (E1, E2, E12)', async () => {
+      await open();
+      click('Legend');
+      expect(legendRows()).toEqual(
+        // the fixture's north exit joins rooms four tiles apart, so the renderer marks it as landing far away, not as a walked line
+        ['Lands far away', 'Leaves the area (the arrow points the way)', 'Where you are (smaller is surer)', 'City'],
+      );
+      expect(legendRows()).not.toContain('Door');
+      expect(legendRows()).not.toContain('Stairs up and down');
+      fireEvent.click(screen.getByRole('button', { name: 'Up 1' }));
+      expect(screen.getByRole('group', { name: 'Map legend' })).toBeInTheDocument();
+      expect(legendRows()).toEqual(['City']); // the upper floor has no lines or exits, and the player is not on it
+      fireEvent.click(screen.getByRole('button', { name: 'Ground floor' }));
+      expect(legendRows()).toContain('Lands far away');
+    });
+
+    it('lists the player’s dot only while it is drawn (E11)', async () => {
+      await open();
+      click('Legend');
+      expect(legendRows()).toContain('Where you are (smaller is surer)');
+      fireEvent.click(screen.getByRole('button', { name: 'Show where I am' }));
+      expect(legendRows()).not.toContain('Where you are (smaller is surer)');
+    });
+
+    it('lists the selected room’s outline while a room is selected (E11)', async () => {
+      await open();
+      click('Legend');
+      expect(legendRows()).not.toContain('Your room, outlined');
+      clickRoom('r2');
+      expect(legendRows()).toContain('Your room, outlined');
+    });
+
+    it('lists no mark row for a floor with nothing drawn, and the panel keeps its title and close button (E13)', async () => {
+      await open(here(areaOf('flat', 'Flat Land', [{ id: 'f1', title: 'Only Room', x: 0, z: 0 }], []), ['f1']), {
+        api: makeApi(),
+      });
+      click('Legend');
+      expect(legendRows()).toEqual(['Where you are (smaller is surer)', 'City']);
+      click('Show where I am');
+      expect(legendRows()).toEqual(['City']);
+      expect(screen.getByRole('button', { name: 'Close the legend' })).toBeInTheDocument();
+    });
   });
 
   it('shows the tip on the first tangled map, and never again once a room is clicked', async () => {

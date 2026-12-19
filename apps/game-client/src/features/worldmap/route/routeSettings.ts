@@ -6,6 +6,7 @@
 // fields: an older tab must not strip them).
 
 import type { SubzoneKind } from '@shatteredarchive/shattered-maps-core';
+import type { AvoidOption } from './routeService';
 
 export interface RouteSettings {
   /** Do not cross swimming water, water that needs a boat or a flight, or underwater rooms. */
@@ -77,6 +78,37 @@ export function avoidedSectors(settings: RouteSettings): string[] {
     ...(settings.avoidOceans ? OCEAN_SECTORS : []),
     ...(settings.avoidAir ? AIR_SECTORS : []),
   ];
+}
+
+/** The settings that lift these avoid options, and no others (SETTINGS-04: a patch names only what it changes). */
+export function allowPatch(options: readonly AvoidOption[]): Partial<RouteSettings> {
+  const patch: Partial<RouteSettings> = {};
+  for (const option of options) {
+    switch (option) {
+      case 'dangerous':
+        patch.avoidDangerous = false;
+        break;
+      case 'kingdoms':
+        patch.avoidKingdoms = [];
+        break;
+      case 'water':
+        patch.avoidWater = false;
+        break;
+      case 'oceans':
+        patch.avoidOceans = false;
+        break;
+      case 'air':
+        patch.avoidAir = false;
+        break;
+      case 'mazes':
+        patch.avoidMazes = false;
+        break;
+      case 'locked':
+        patch.allowLocked = true;
+        break;
+    }
+  }
+  return patch;
 }
 
 export function avoidedSubzoneKinds(settings: RouteSettings): SubzoneKind[] {

@@ -14,7 +14,7 @@
  * published, because its slice would hold an alias that ends nowhere.
  */
 
-import { DATE_PATTERN, type Area, type Link, type MapFile, type MapSource, type Room } from '../schema.js';
+import { DATE_PATTERN, type Area, type Link, type MapFile, type MapSource, type Room, type TypedLink } from '../schema.js';
 import { validateMapFile } from '../validate.js';
 import { areaLinksOf, type AreaLink } from '../hierarchy.js';
 
@@ -134,6 +134,13 @@ export function publishAudited(map: MapFile, options: PublishOptions): PublishRe
         links.push({ ...link, offPage });
         creditsOf(link.sources, credits);
       }
+      // typed exits (`enter tempest`) travel in the slice of the area they start in, like links; none: the slice has no such field
+      const typedLinks: TypedLink[] = [];
+      for (const link of map.typedLinks ?? []) {
+        if (roomArea.get(link.from) !== area.id) continue;
+        typedLinks.push({ ...link, offPage: link.to !== null && roomArea.get(link.to) !== area.id });
+        creditsOf(link.sources, credits);
+      }
       creditsOf(area.sources, credits);
       let roomCount = 0;
       for (const sub of subzones) {
@@ -145,6 +152,7 @@ export function publishAudited(map: MapFile, options: PublishOptions): PublishRe
         ...(map.generatedAt !== undefined ? { generatedAt: map.generatedAt } : {}),
         continents: [{ id: continent.id, name: continent.name, areas: [{ ...area, subzones }] }],
         links,
+        ...(typedLinks.length > 0 ? { typedLinks } : {}),
       };
       const sliceCheck = validateMapFile(slice);
       if (!sliceCheck.ok) {

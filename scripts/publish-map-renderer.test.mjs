@@ -27,6 +27,7 @@ const fake = () => ({
     "import { DIRECTIONS } from './schema.js';\nexport function applyFog() { return DIRECTIONS[0]; }\n",
   'terrainPalette.js': "export const TERRAIN = [{ sector: 'city' }];\n",
   'maybe.js': "export function isMaybeRoom() { return false; }\n",
+  'marks.js': "export const MARK_IDS = ['walked'];\nexport function parseMarks() { return 3; }\n",
   'render.js':
     "export const MAX_RENDER_ROOMS = 5;\nexport function escapeXml(s) { return s; }\nexport function renderSvg() { return '<svg/>'; }\n",
 });
@@ -71,6 +72,7 @@ describe('bundle', () => {
     assert.ok(text.indexOf('// ---- schema.js') < text.indexOf('// ---- hierarchy.js'));
     assert.ok(text.indexOf('// ---- hierarchy.js') < text.indexOf('// ---- render.js'));
     assert.ok(text.indexOf('// ---- maybe.js') < text.indexOf('// ---- render.js'), 'render.js needs maybe.js first');
+    assert.ok(text.indexOf('// ---- marks.js') < text.indexOf('// ---- render.js'), 'render.js needs marks.js first');
     assert.ok(!/^\s*(import|export)\s/m.test(text));
     const sandbox = { globalThis: undefined };
     sandbox.globalThis = sandbox;
@@ -79,6 +81,8 @@ describe('bundle', () => {
     assert.equal(sandbox.ShatteredMapsCore.sliceMap(), 2);
     assert.equal(sandbox.ShatteredMapsCore.renderSvg(), '<svg/>');
     assert.equal(sandbox.ShatteredMapsCore.applyFog(), 'N');
+    assert.equal(sandbox.ShatteredMapsCore.parseMarks(), 3);
+    assert.equal(sandbox.ShatteredMapsCore.MARK_IDS, undefined, 'only the public names are exposed');
     assert.ok(text.includes(`ShatteredMapsCore = { ${PUBLIC_NAMES.join(', ')} }`), 'the header names what is exposed');
     assert.ok(Object.isFrozen(sandbox.ShatteredMapsCore));
   });
@@ -103,6 +107,12 @@ describe('bundle', () => {
     const gone = fake();
     gone['render.js'] = gone['render.js'].replace("export function renderSvg() { return '<svg/>'; }\n", '');
     assert.throws(() => bundle(gone), /does not declare renderSvg/);
+    const noMarks = fake();
+    noMarks['marks.js'] = noMarks['marks.js'].replace('export function parseMarks() { return 3; }\n', '');
+    assert.throws(() => bundle(noMarks), /does not declare parseMarks/);
+    const noMarksFile = fake();
+    delete noMarksFile['marks.js'];
+    assert.throws(() => bundle(noMarksFile), /marks.js is missing/);
   });
 });
 
@@ -157,6 +167,24 @@ describe(
       assert.match(svg, /^<svg/);
       assert.ok(!svg.includes('<script'));
       assert.ok(svg.includes('Hall &lt;&amp;&gt;'));
+    });
+    it('names the marks of a picture in data-marks and reads them back with the bundled parseMarks', () => {
+      const sandbox = {};
+      sandbox.globalThis = sandbox;
+      vm.runInNewContext(bundle(files), sandbox);
+      const core = sandbox.ShatteredMapsCore;
+      const rooms = [
+        { id: 'r1', title: 'Hall', exits: {}, sources: [], coords: { x: 0, y: 0, z: 0 } },
+        { id: 'r2', title: 'Yard', exits: {}, sources: [], coords: { x: 1, y: 0, z: 0 } },
+      ];
+      const area = { id: 'a', name: 'A', placement: null, subzones: [{ id: 's', name: 'S', kind: 'consistent', rooms }] };
+      const link = { id: 'l1', from: 'r1', dir: 'E', to: 'r2', state: 'confirmed', confidence: 1, offPage: false, traversals: 1, reverse: false, door: 'door' };
+      const map = { version: 1, links: [link], continents: [{ id: 'c', name: 'C', areas: [area] }] };
+      const svg = core.renderSvg(core.sliceMap(map, 'area', 'a'), { layout: 'grid' });
+      const attribute = /^<svg [^>]*\sdata-marks="([^"]*)"/.exec(svg)?.[1];
+      assert.equal(attribute, 'walked,door,oneway');
+      assert.deepEqual(Array.from(core.parseMarks(attribute)), ['walked', 'door', 'oneway']);
+      assert.deepEqual(Array.from(core.parseMarks(null)), []);
     });
     it('marks a room only Copilot has found as a maybe, and not one another source also names', () => {
       const sandbox = {};

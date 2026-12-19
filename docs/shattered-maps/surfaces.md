@@ -45,7 +45,8 @@ It is the one world map of the site: the beta grid (a 7 MB server-rendered view 
 | File | Role |
 |------|------|
 | `Server.Web.Public/Controllers/MapsController.cs` (actions `WorldMapV2`, and `WorldMap` which redirects) | the routes |
-| `Views/Maps/WorldMapV2.cshtml` | the markup: controls, area finder, help, status line, credit line, map card with the tip, room panel, legend |
+| `Views/Maps/WorldMapV2.cshtml` | the markup: controls, area finder, help, status line, credit line, map card with the tip, room panel, legend (each row names its marks in `data-mark`) |
+| `wwwroot/js/maps/worldmap2-legend.js` | shows or hides each legend row from the picture's `data-marks` (see [legend.md](legend.md)) |
 | `wwwroot/js/maps/worldmap2-page.js` | the page logic (hand-written): loading, paging, drawing, drag / wheel / key pan and zoom, the Up / Down floor buttons, the selected room (ringed, and its tangled exits traced), links in the picture (stairs, chips, exits that leave the area), room details, aborting |
 | `wwwroot/js/maps/worldmap2.js` (+ `.sha256`) | the generated renderer: never edit by hand |
 | `wwwroot/js/maps/worldmap2-picker.js`, `-search.js`, `-popup.js`, `-tutorial.js` | the area finder with its List / Map switch, the room search and "Back to start" ([finding-and-browsing.md](finding-and-browsing.md)), a room's description popup (AnsiUp from the CDN, as the Library's room page) and the first-time tip; tested by `Server/scripts/worldmap2-page-parts.test.mjs` (`node --test`) |

@@ -62,3 +62,32 @@ test('add-area writes the map with the new area and prints its rooms, taking ren
   await assert.rejects(addArea([...args.slice(0, -4), '--area-name', 'T', '--out', file('x.json'), '--area-id', 'keep']), /already has an area/);
   await assert.rejects(addArea(['--in']), /--in needs a value/);
 });
+
+test('add-area reads an audited folder directly, stops at a title and puts a sector in a maze subzone', { skip: !built }, async () => {
+  const sectored = { ...room('g', 'Tower Gate', { D: 'd', E: 'e' }), sector: 'air' };
+  const barracks = room('b', 'Barracks', { W: 'w' });
+  fs.writeFileSync(
+    file('walked-stop.json'),
+    JSON.stringify(
+      mapOf([areaOf('w2', [room('h', 'Hall', { N: 'x' }), sectored, barracks])], [link('u', 'h', 'U', 'g'), link('d', 'g', 'D', 'h'), link('e', 'g', 'E', 'b'), link('w', 'b', 'W', 'g')]),
+    ),
+  );
+  const args = ['--walked', file('walked-stop.json'), '--title', 'Tower Gate', '--area-id', 'tower', '--area-name', 'The Tower', '--out', file('out-stop.json')];
+  const lines = [];
+  await addArea(['--published', audited, ...args, '--stop-at', 'Barracks', '--sector-subzone', 'air=The Gale=maze'], (l) => lines.push(l));
+  assert.match(lines[0], /area tower on continent c: 1 rooms/);
+  assert.ok(lines.includes('  subzone tower-the-gale "The Gale" (maze): 1 rooms'));
+  assert.ok(lines.includes('  stopped at "Barracks": 1 walked record not added'));
+  assert.ok(lines.includes('entered from hall U -> tower-r1'));
+  const area = JSON.parse(fs.readFileSync(file('out-stop.json'), 'utf8')).continents[0].areas.at(-1);
+  assert.deepEqual(area.subzones.map((z) => [z.id, z.kind]), [['tower-the-gale', 'maze']]);
+
+  await assert.rejects(addArea(['--published', audited, '--in', file('doors.json'), ...args]), /give exactly one of --in and --published/);
+  await assert.rejects(addArea(args), /give exactly one of --in and --published/);
+  await assert.rejects(addArea(['--published', audited, ...args, '--sector-subzone', 'air=The Gale=swamp']), /"swamp" is not a subzone kind/);
+  const other = file('candidate-folder');
+  fs.mkdirSync(other);
+  fs.writeFileSync(path.join(other, 'manifest.json'), JSON.stringify({ status: 'candidate', areas: [] }));
+  await assert.rejects(addArea(['--published', other, ...args]), /not an audited layer/);
+  await assert.rejects(addArea(['--published', audited, ...args.slice(0, -2), '--out', 'C:/x/wwwroot/m.json']), /wwwroot/);
+});

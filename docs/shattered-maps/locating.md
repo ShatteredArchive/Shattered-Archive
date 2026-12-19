@@ -40,7 +40,7 @@ candidate), to the fog recorder (a visit when sure) and to the route service. "I
 | `apps/game-client/src/features/movement/movementTracker.ts` | `shatteredarchive:room-arrival {room, move, changed}` |
 | `apps/game-client/src/features/worldmap/position/` | the position service, the text buffer, the learned links (`learnedLinks.ts`) and the room variants (`roomVariants.ts`) |
 | `apps/game-client/src/features/worldmap/session.ts` | rooms of the arriving title, the locator, what is learned from a sure position, `forget()`, the area to show |
-| `scripts/check-locator-parity.mjs` | keeps the phone's generated copies of `fingerprint.ts`, `locator.ts`, `roomText.ts`, `trail.ts` and `cases.json` equal to the core's |
+| `scripts/check-locator-parity.mjs` | keeps the phone's generated copies equal to the core's: `locate/` (`fingerprint.ts`, `locator.ts`, `roomText.ts`, `trail.ts`, `cases.json`) and `route/` (`findRoute.ts`, `graph.ts`, `steps.ts`, `cases.json`, landing in the phone's `route/shared/`) |
 | `apps/game-client/src/features/worldmap/viewport.ts` (`polygonDot`) | the dot's size, opacity and place |
 
 ## The rules
@@ -120,6 +120,14 @@ picked.
 
 **I am here:** select a room, press the button. It is accepted when the room has the title of the room the player is in; the walk continues from it.
 
+## An arrival by a typed command
+
+`enter tempest` is not a compass move, so the movement tracker raises the arrival with no move (`move: null`, `changed: true`) and the locator matches the new room by its
+title, exits and text alone, in the area it asks the site for when the last area has no room of that title. The position service does not read typed links:
+a room of look-alikes (the same title and the same exit set) is never called sure on that match, so inside a maze the position stays a guess (the route
+shown from it is `tentative` and the walker ends with "the map is not sure which room you are in") until a walk or a text tells the rooms apart. Tests: `session.test.ts`
+("an arrival by a typed command into look-alike rooms"), `position/burst.test.ts` (the burst in a 350-room look-alike area).
+
 ## On the phone
 
 ```mermaid
@@ -134,7 +142,7 @@ flowchart TD
 
 The phone app places the player the same way (`shatteredarchive-mobile/dsl-client/features/world-map/position/`, ports of this client's `session.ts` and `positionService.ts`). Its
 `locate/` folder holds generated copies of the core locator: after changing `services/shattered-maps-core/src/locate/`, run `node scripts/check-locator-parity.mjs --write`. The
-shared `cases.json` is run by the core, the game client (dot sizes) and the phone. The phone has one world (the DSL's) and no hand-added rooms.
+shared `cases.json` is run by the core, the game client (dot sizes) and the phone. The route search is copied the same way (`route/` group of the same script, into `features/world-map/route/shared/`), with its own `route/cases.json` run by the core and the phone. The phone has one world (the DSL's) and no hand-added rooms.
 
 ## Gotchas
 

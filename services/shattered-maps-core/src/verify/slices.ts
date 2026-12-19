@@ -1,4 +1,4 @@
-import type { Area, Continent, Link, MapFile } from '../schema.js';
+import type { Area, Continent, Link, MapFile, TypedLink } from '../schema.js';
 
 /**
  * Joins per-area slices (the way the importer and the publisher write a layer: one valid map file per area) into one map file. A continent
@@ -9,6 +9,7 @@ export function mergeSlices(slices: readonly MapFile[], generatedAt?: string): M
   const continents = new Map<string, Continent>();
   const areaIds = new Set<string>();
   const links = new Map<string, Link>();
+  const typed = new Map<string, TypedLink>();
   for (const slice of slices) {
     for (const continent of slice.continents) {
       let into = continents.get(continent.id);
@@ -23,8 +24,10 @@ export function mergeSlices(slices: readonly MapFile[], generatedAt?: string): M
       }
     }
     for (const link of slice.links) if (!links.has(link.id)) links.set(link.id, link);
+    for (const link of slice.typedLinks ?? []) if (!typed.has(link.id)) typed.set(link.id, link);
   }
   const map: MapFile = { version: 1, continents: [...continents.values()], links: [...links.values()] };
+  if (typed.size > 0) map.typedLinks = [...typed.values()];
   if (generatedAt !== undefined) map.generatedAt = generatedAt;
   return map;
 }
