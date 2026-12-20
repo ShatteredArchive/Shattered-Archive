@@ -28,9 +28,23 @@ export interface WorldMapIndex {
   publishedAt?: string;
   credits: string[];
   continents: { id: string; name: string; areas: number; rooms: number }[];
-  areas: { id: string; name: string; continentId: string; rooms: number; placement?: Placement | null }[];
+  areas: {
+    id: string;
+    name: string;
+    continentId: string;
+    rooms: number;
+    placement?: Placement | null;
+    /** The named parts of the area a player can choose; absent when it has none, or the map was published before they were listed. */
+    subzones?: AreaSubzone[];
+  }[];
   /** The exits between areas, for the continent picture. */
   areaLinks?: AreaLink[];
+}
+
+export interface AreaSubzone {
+  id: string;
+  name: string;
+  rooms: number;
 }
 
 /** Where an area's box sits in its continent's picture, in cells. */
@@ -155,7 +169,7 @@ export const MAX_ROUTE_TARGETS = 200;
 /** What the site is asked about a route: where from, where to, and what it must go round. */
 export interface RouteAreasQuery {
   from: string;
-  to: { rooms: readonly string[] } | { area: string };
+  to: { rooms: readonly string[] } | { area: string } | { continent: string };
   sectors: readonly string[];
   kinds: readonly string[];
   avoidAreas: readonly string[];
@@ -248,6 +262,15 @@ function asAreaLinks(v: unknown): AreaLink[] {
   ) as AreaLink[];
 }
 
+/** The named parts that are whole; a damaged entry is left out, never the area. Undefined when none is left. */
+function asSubzones(v: unknown): AreaSubzone[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const parts = v.filter(
+    (s) => isObject(s) && isString(s.id) && s.id !== '' && isString(s.name) && s.name !== '' && typeof s.rooms === 'number' && s.rooms > 0,
+  ) as AreaSubzone[];
+  return parts.length > 0 ? parts : undefined;
+}
+
 function asIndex(v: unknown): WorldMapIndex | null {
   if (!isObject(v) || typeof v.available !== 'boolean' || !isString(v.versionId)) return null;
   const continents = Array.isArray(v.continents) ? v.continents : [];
@@ -266,7 +289,10 @@ function asIndex(v: unknown): WorldMapIndex | null {
     publishedAt: isString(v.publishedAt) ? v.publishedAt : undefined,
     credits: isStringArray(v.credits) ? v.credits : [],
     continents: continents as WorldMapIndex['continents'],
-    areas: (areas as WorldMapIndex['areas']).map((a) => ({ ...a, placement: asPlacement(a.placement) })),
+    areas: (areas as WorldMapIndex['areas']).map(({ subzones, ...a }) => {
+      const parts = asSubzones(subzones);
+      return { ...a, placement: asPlacement(a.placement), ...(parts ? { subzones: parts } : {}) };
+    }),
     areaLinks: asAreaLinks(v.areaLinks),
   };
 }
@@ -607,7 +633,13 @@ export function createWorldMapApi(options: WorldMapApiOptions): WorldMapApi {
     async getRouteAreas(query, signal) {
       const list = (name: string, values: readonly string[]): string =>
         values.length > 0 ? `&${name}=${values.map(encodeURIComponent).join(',')}` : '';
-      const to = 'area' in query.to ? `&toArea=${encodeURIComponent(query.to.area)}` : list('to', query.to.rooms);
+      if ('continent' in query.to && !ID.test(query.to.continent)) return { ok: false, error: { kind: 'invalid' } };
+      const to =
+        'continent' in query.to
+          ? `&toContinent=${query.to.continent}`
+          : 'area' in query.to
+            ? `&toArea=${encodeURIComponent(query.to.area)}`
+            : list('to', query.to.rooms);
       const avoid = list('sectors', query.sectors) + list('kinds', query.kinds) + list('avoid', query.avoidAreas);
       const via = list('via', query.via ?? []);
       const r = await get(

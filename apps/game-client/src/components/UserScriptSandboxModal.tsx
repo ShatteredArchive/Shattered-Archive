@@ -29,6 +29,13 @@ import {
 import { useUserVariables } from '../hooks/useUserVariables';
 import { ListenDomEvent } from '../features/event-emitter/event-dispatcher';
 import { buildTriggerTree, filterScriptsByTagQuery, TriggerTreeNode } from '../features/userScripts/scriptListSearch';
+import {
+  groupOverrideFor,
+  loadGroupOverrides,
+  setGroupOverride,
+  type GroupOverride,
+  type ScriptKind,
+} from '../features/userScripts/groupOverridesStore';
 
 interface UserScriptSandboxModalProps {
   isOpen: boolean;
@@ -642,6 +649,12 @@ export const UserScriptSandboxModal: React.FC<UserScriptSandboxModalProps> = ({ 
   // Cosmetic list search + trigger tree UI state (no submit, no behavior changes)
   const [scriptSearchQuery, setScriptSearchQuery] = useState<string>('');
   const [expandedTriggerGroups, setExpandedTriggerGroups] = useState<Record<string, boolean>>({});
+
+  // Group on/off overrides (stored apart from the scripts)
+  const [groupOverrides, setGroupOverrides] = useState(() => loadGroupOverrides(connectionId));
+  useEffect(() => {
+    setGroupOverrides(loadGroupOverrides(connectionId));
+  }, [connectionId, isOpen]);
 
   // Drag/drop state for trigger tree organization
   const [draggingScriptId, setDraggingScriptId] = useState<string | null>(null);
@@ -1542,7 +1555,46 @@ look`,
 
   const showScriptTabs = activeTab === 'triggers' || activeTab === 'aliases' || activeTab === 'timers';
 
+  // empty (own settings) -> checked (all on) -> hyphen (all off) -> empty
+  const renderGroupOverrideCheckbox = (kind: ScriptKind, path: string) => {
+    const own: GroupOverride | undefined = groupOverrides[kind]?.[path];
+    const parts = path.split('/');
+    const parentPath = parts
+      .slice(0, -1)
+      .map((_, i) => parts.slice(0, i + 1).join('/'))
+      .find((p) => groupOverrides[kind]?.[p]);
+
+    const next: GroupOverride | null = !own ? 'on' : own === 'on' ? 'off' : null;
+    const hint = parentPath
+      ? `Decided by the override on "${parentPath}"`
+      : own === 'on'
+        ? 'All on. Click to turn all off.'
+        : own === 'off'
+          ? "All off. Click to use each script's own setting."
+          : "Each script's own setting. Click to turn all on.";
+
+    return (
+      <input
+        type="checkbox"
+        className={styles.enabledCheckbox}
+        aria-label={`Override group ${path}`}
+        title={hint}
+        style={parentPath ? { opacity: 0.4 } : undefined}
+        checked={own === 'on'}
+        ref={(el) => {
+          if (el) el.indeterminate = own === 'off';
+        }}
+        onChange={() => {
+          setGroupOverride(connectionId, kind, path, next);
+          setGroupOverrides(loadGroupOverrides(connectionId));
+        }}
+      />
+    );
+  };
+
   const renderScriptListButton = (script: AnyUserScript, indentPx = 0) => {
+    const override = groupOverrideFor(script, groupOverrides);
+    const overridden = override !== null && (override === 'on') !== script.enabled;
     const dndKindForThisScript =
       script.kind === 'trigger' || script.kind === 'alias' || script.kind === 'timer' ? script.kind : null;
     const isDraggable = dndKindForThisScript !== null && activeDndKind === dndKindForThisScript;
@@ -1619,7 +1671,11 @@ look`,
         }}
       >
         <span className={styles.scriptName}>{script.name}</span>
-        {!script.enabled && <span className={styles.scriptDisabled}>· disabled</span>}
+        {overridden ? (
+          <span className={styles.scriptDisabled}>· {override} by group</span>
+        ) : (
+          !script.enabled && <span className={styles.scriptDisabled}>· disabled</span>
+        )}
         <input
           type="checkbox"
           className={styles.enabledCheckbox}
@@ -1652,64 +1708,66 @@ look`,
       const isDragOverGroup = dragOverGroupPath === node.path && !!draggingScriptId;
 
       out.push(
-        <button
-          key={`${kind}:group:${node.path}`}
-          type="button"
-          className={styles.scriptItem}
-          onClick={() => toggleTriggerGroup(node.path)}
-          style={{
-            paddingLeft: `${10 + depth * 14}px`,
-            fontWeight: 600,
-            opacity: 0.95,
-            ...(isDragOverGroup
-              ? {
-                  outline: '1px dashed rgb(var(--sa-ui-tint-rgb, 255 255 255) / 0.35)',
-                  outlineOffset: '-2px',
-                  background: 'rgb(var(--sa-ui-tint-rgb, 255 255 255) / 0.05)',
-                }
-              : {}),
-          }}
-          title={`${node.path} (drop ${expectedScriptKind} here to move group)`}
-          onDragOver={(e) => {
-            if (!draggingScriptId) return;
-            const dragged = scripts.find((s) => s.id === draggingScriptId);
-            if (!dragged || dragged.kind !== expectedScriptKind) return;
+        <div key={`${kind}:group:${node.path}`} className={styles.groupRow}>
+          <button
+            type="button"
+            className={styles.scriptItem}
+            onClick={() => toggleTriggerGroup(node.path)}
+            style={{
+              paddingLeft: `${10 + depth * 14}px`,
+              fontWeight: 600,
+              opacity: 0.95,
+              ...(isDragOverGroup
+                ? {
+                    outline: '1px dashed rgb(var(--sa-ui-tint-rgb, 255 255 255) / 0.35)',
+                    outlineOffset: '-2px',
+                    background: 'rgb(var(--sa-ui-tint-rgb, 255 255 255) / 0.05)',
+                  }
+                : {}),
+            }}
+            title={`${node.path} (drop ${expectedScriptKind} here to move group)`}
+            onDragOver={(e) => {
+              if (!draggingScriptId) return;
+              const dragged = scripts.find((s) => s.id === draggingScriptId);
+              if (!dragged || dragged.kind !== expectedScriptKind) return;
 
-            e.preventDefault();
-            e.dataTransfer.dropEffect = 'move';
-            setDragOverGroupPath(node.path);
-            setDragOverScriptId(null);
-          }}
-          onDragLeave={() => {
-            if (dragOverGroupPath === node.path) setDragOverGroupPath(null);
-          }}
-          onDrop={(e) => {
-            if (!draggingScriptId) return;
-            e.preventDefault();
-            e.stopPropagation();
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'move';
+              setDragOverGroupPath(node.path);
+              setDragOverScriptId(null);
+            }}
+            onDragLeave={() => {
+              if (dragOverGroupPath === node.path) setDragOverGroupPath(null);
+            }}
+            onDrop={(e) => {
+              if (!draggingScriptId) return;
+              e.preventDefault();
+              e.stopPropagation();
 
-            const dragged = scripts.find((s) => s.id === draggingScriptId);
-            if (!dragged || dragged.kind !== expectedScriptKind) {
+              const dragged = scripts.find((s) => s.id === draggingScriptId);
+              if (!dragged || dragged.kind !== expectedScriptKind) {
+                clearDragUi();
+                return;
+              }
+
+              if (expectedScriptKind === 'trigger') {
+                moveTriggerToGroup(draggingScriptId, node.path);
+              } else if (expectedScriptKind === 'alias') {
+                moveNonTriggerToGroup(draggingScriptId, 'alias', node.path);
+              } else if (expectedScriptKind === 'timer') {
+                moveNonTriggerToGroup(draggingScriptId, 'timer', node.path);
+              }
+
               clearDragUi();
-              return;
-            }
-
-            if (expectedScriptKind === 'trigger') {
-              moveTriggerToGroup(draggingScriptId, node.path);
-            } else if (expectedScriptKind === 'alias') {
-              moveNonTriggerToGroup(draggingScriptId, 'alias', node.path);
-            } else if (expectedScriptKind === 'timer') {
-              moveNonTriggerToGroup(draggingScriptId, 'timer', node.path);
-            }
-
-            clearDragUi();
-          }}
-        >
-          <span className={styles.scriptName}>
-            {isExpanded ? '▾' : '▸'} {node.label}
-          </span>
-          <span className={styles.scriptDisabled}>· {totalCount}</span>
-        </button>,
+            }}
+          >
+            <span className={styles.scriptName}>
+              {isExpanded ? '▾' : '▸'} {node.label}
+            </span>
+            <span className={styles.scriptDisabled}>· {totalCount}</span>
+          </button>
+          {renderGroupOverrideCheckbox(expectedScriptKind, node.path)}
+        </div>,
       );
 
       if (!isExpanded) continue;

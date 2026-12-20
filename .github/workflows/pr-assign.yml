@@ -1,0 +1,43 @@
+name: PR - Assign author and reviewers
+
+# pull_request_target runs the default branch's copy of this file with a write token, so it also works for pull requests
+# from forks. It is safe only while this workflow never checks out or runs anything from the pull request.
+# PUBLIC repositories block this event unless an Actions policy allows this file (Settings > Actions > Policies).
+on:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  assign:
+    name: Assign author and reviewers
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      NUMBER: ${{ github.event.pull_request.number }}
+
+    steps:
+      - name: Assign the author
+        if: github.event.pull_request.user.type != 'Bot'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        # GitHub ignores, without an error, a user it cannot assign, so the response has to be checked.
+        run: |
+          assigned=$(gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/assignees" -f "assignees[]=$AUTHOR" --jq '.assignees[].login')
+          grep -qxF "$AUTHOR" <<<"$assigned" || echo "::warning::GitHub did not let $AUTHOR be assigned"
+
+      - name: Request the code-reviewers team
+        # Runs even if assigning failed. Drafts are skipped until they are marked ready.
+        if: ${{ !cancelled() && github.repository_owner == 'ShatteredArchive' && !github.event.pull_request.draft }}
+        env:
+          # The built-in token has no organization permissions. PR_REVIEW_TOKEN, when set, is used instead: a token with
+          # "Pull requests: write" on this repository and "Members: read" on the organization.
+          GH_TOKEN: ${{ secrets.PR_REVIEW_TOKEN || github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/requested_reviewers" -f "team_reviewers[]=code-reviewers" --silent || {
+            echo "::error::Could not request the team. Check that code-reviewers has access to this repository and that PR_REVIEW_TOKEN is set."
+            exit 1
+          }

@@ -91,6 +91,25 @@ describe('getIndex', () => {
     expect(calls[0].init.cache).toBeUndefined();
   });
 
+  it('keeps the named parts of an area that are whole, and drops the rest', async () => {
+    const hill = { id: 'a1', name: 'Hill', continentId: 'c1', rooms: 3 };
+    const works = { id: 's1', name: 'The Works', rooms: 2 };
+    const damaged = [null, 's', { id: 's2', name: '', rooms: 1 }, { id: 3, name: 'x', rooms: 1 }, { id: '', name: 'x', rooms: 1 }, { id: 's4', name: 'Empty', rooms: 0 }];
+    const { api } = make([
+      {
+        body: {
+          available: true,
+          versionId: 'v1',
+          areas: [{ ...hill, subzones: [works, ...damaged] }, { ...hill, id: 'a2', subzones: 'no' }, { ...hill, id: 'a3' }, { ...hill, id: 'a4', subzones: [null] }],
+        },
+      },
+    ]);
+    const r = await api.getIndex(signal());
+    if (!r.ok) throw new Error('expected the index');
+    expect(r.value.areas[0].subzones).toEqual([works]);
+    for (const area of r.value.areas.slice(1)) expect(area).not.toHaveProperty('subzones');
+  });
+
   it('accepts an empty index (nothing published) without credits or lists', async () => {
     const { api } = make([{ body: { available: false, versionId: 'none' } }]);
     const r = await api.getIndex(signal());
@@ -1014,6 +1033,17 @@ describe('getRouteAreas', () => {
     });
     await api.getRouteAreas!({ ...base, to: { area: 'a1' } }, signal());
     expect(calls.map((c) => c.url)).toEqual(Array(2).fill(`${BASE}/api/world-map/route-areas?from=r1&toArea=a1`));
+  });
+
+  it('asks for a continent by id, and refuses one that is not an id without asking', async () => {
+    const { api, calls } = make([{ body: { found: true, areas: ['a-1'] } }]);
+    await api.getRouteAreas!({ ...base, to: { continent: 'az-c1' } }, signal());
+    expect(calls[0].url).toBe(`${BASE}/api/world-map/route-areas?from=r1&toContinent=az-c1`);
+    expect(await api.getRouteAreas!({ ...base, to: { continent: 'Not An Id' } }, signal())).toEqual({
+      ok: false,
+      error: { kind: 'invalid' },
+    });
+    expect(calls).toHaveLength(1);
   });
 
   it('names where the character’s gates land, when there are any', async () => {

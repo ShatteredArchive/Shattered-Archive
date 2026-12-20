@@ -23,4 +23,11 @@ mkcert `
   "shatteredarchive.dev" `
   "*.shatteredarchive.dev"
 
+# The log viewer's .com host (production sends HSTS with includeSubDomains for shatteredarchive.com, so a browser
+# refuses plain http for it and needs a certificate that names the host). Its own file: the .dev one is not changed.
+mkcert `
+  -cert-file (Join-Path $certDir "dsl-log-viewer.shatteredarchive.com.pem") `
+  -key-file  (Join-Path $certDir "dsl-log-viewer.shatteredarchive.com-key.pem") `
+  "dsl-log-viewer.shatteredarchive.com"
+
 Write-Host "Certificates generated successfully."

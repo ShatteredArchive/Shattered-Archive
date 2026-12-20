@@ -84,6 +84,11 @@ export interface RouteOptions {
   maxExpanded?: number;
   /** Areas of the goal rooms, which the avoid rule for areas does not apply to (the caller knows the destination's area). */
   goalAreas?: readonly string[];
+  /**
+   * Areas where every room is a goal, for a destination too big to list room by room (a continent). As with a listed goal, the room arrived in is
+   * judged by no avoid rule.
+   */
+  goalWithin?: readonly string[];
   /** Shortcuts that leave the start rooms; the search offers them from there and nowhere else. */
   shortcuts?: readonly RouteShortcutEdge[];
 }

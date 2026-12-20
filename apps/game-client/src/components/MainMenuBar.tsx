@@ -16,6 +16,8 @@ interface MainMenuBarProps {
   onOpenPlugins: () => void;
   onOpenLibrary: () => void;
   onOpenEquipment: () => void;
+  /** The player's own panels (given by the page; without it there is no menu item). */
+  onOpenPanels?: () => void;
   onOpenAutoLeveling: () => void;
   onOpenIdentifyObject: () => void;
   onOpenCreatureLore: () => void;
@@ -32,6 +34,8 @@ interface MainMenuBarProps {
   onOpenSimulacrumAdmin?: () => void;
 }
 
+const OPEN_MENU_Z = 9000;
+
 export const MainMenuBar: React.FC<MainMenuBarProps> = ({
   onOpenCustomStyles,
   onOpenScriptSandbox,
@@ -40,6 +44,7 @@ export const MainMenuBar: React.FC<MainMenuBarProps> = ({
   onOpenPlugins,
   onOpenLibrary,
   onOpenEquipment,
+  onOpenPanels,
   onOpenAutoLeveling,
   onOpenIdentifyObject,
   onOpenCreatureLore,
@@ -98,7 +103,8 @@ export const MainMenuBar: React.FC<MainMenuBarProps> = ({
 
   return (
     <>
-      <div ref={rootRef} className={styles.menuBar}>
+      {/* An open menu is drawn above floating windows and panels (which start at 5000), or they would cover its items. */}
+      <div ref={rootRef} className={styles.menuBar} style={openRootMenu ? { zIndex: OPEN_MENU_Z } : undefined}>
         {/* File */}
         <div className={`${styles.menuItem} ${styles.menuItemHasSubmenu}`} onClick={() => toggleRootMenu('File')}>
           File
@@ -198,6 +204,19 @@ export const MainMenuBar: React.FC<MainMenuBarProps> = ({
             >
               Equipment…
             </div>
+
+            {onOpenPanels && (
+              <div
+                className={styles.subMenuItem}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  closeAllMenus();
+                  onOpenPanels();
+                }}
+              >
+                Panels…
+              </div>
+            )}
 
             {onOpenMap && (
               <div

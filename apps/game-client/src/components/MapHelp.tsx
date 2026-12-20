@@ -53,11 +53,13 @@ const MapHelp: React.FC<MapHelpProps> = ({ onBack }) => (
       </li>
       <li>
         <strong>Browse areas</strong> (☰ at the top) has a <strong>List</strong> of every area by continent, with a box to find one by name, and a{' '}
-        <strong>Map</strong>: a continent&apos;s picture where you press a box to open that area. Looking somewhere else does not move you.
+        <strong>Map</strong>: a continent&apos;s picture where you press a box to open that area. Looking somewhere else does not move you. Some areas list
+        their parts under them, such as a factory inside a hill.
       </li>
       <li>
         <strong>Find a room</strong> (the magnifier) takes part of a room&apos;s name and lists the matches by continent and area. Choose an area to see
-        them all marked in blue, or one room to go to it. <kbd>Esc</kbd> clears the marks.
+        them all marked in blue, or one room to go to it. <kbd>Esc</kbd> clears the marks. Continents, areas and parts of areas with that in their name
+        are listed first, under <strong>Places</strong>.
       </li>
       <li>
         <strong>Reset view</strong> brings you back to your own room and floor, follows you again, and ends searching, browsing and peeking.
@@ -78,8 +80,9 @@ const MapHelp: React.FC<MapHelpProps> = ({ onBack }) => (
     <ul>
       <li>
         Choose a destination: select a room on the map, then press <strong>Route</strong> in the route window. Or press <strong>Go</strong> beside a match
-        in the room search (or beside an area, to go to the nearest of its matches), or beside an area in the area list. The map then draws the fastest way
-        it knows from where you are, in orange, and the destination is ringed in pink.
+        in the room search (or beside an area, to go to the nearest of its matches), beside a name under <strong>Places</strong>, or in the area list
+        beside a continent, an area or a part of one. A place takes you to the nearest of its rooms that your route options allow you to reach. The map
+        then draws the fastest way it knows from where you are, in orange, and the destination is ringed in pink.
       </li>
       <li>
         The <strong>route window</strong> is its own window, not part of the map: the <strong>route</strong> button on the map, or Game &gt; Route…, opens

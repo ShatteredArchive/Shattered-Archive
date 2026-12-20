@@ -147,6 +147,22 @@ export function filterScriptsByTagQuery<T extends AnyUserScript>(scripts: T[], q
   return scripts.filter((script) => terms.every((term) => matchesTaggedTerm(script, term)));
 }
 
+/** A group string as its path parts; no group is the "Ungrouped" node. */
+export function splitGroupPath(group?: string): string[] {
+  const cleaned = (group ?? '').trim();
+  if (!cleaned) return ['Ungrouped'];
+
+  const parts = cleaned
+    .replace(/::/g, '/')
+    .replace(/\\/g, '/')
+    .replace(/\s*>\s*/g, '/')
+    .split('/')
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  return parts.length ? parts : ['Ungrouped'];
+}
+
 /**
  * Groups triggers by explicit trigger.group path using delimiters:
  * "/", "\", ">", "::"
@@ -164,21 +180,6 @@ export function buildTriggerTree(triggers: TriggerScript[]): TriggerTreeNode[] {
   });
 
   const root = makeNode('__root__', '');
-
-  const splitGroupPath = (group?: string): string[] => {
-    const cleaned = (group ?? '').trim();
-    if (!cleaned) return ['Ungrouped'];
-
-    const parts = cleaned
-      .replace(/::/g, '/')
-      .replace(/\\/g, '/')
-      .replace(/\s*>\s*/g, '/')
-      .split('/')
-      .map((p) => p.trim())
-      .filter(Boolean);
-
-    return parts.length ? parts : ['Ungrouped'];
-  };
 
   const sorted = [...triggers].sort((a, b) => a.name.localeCompare(b.name));
 

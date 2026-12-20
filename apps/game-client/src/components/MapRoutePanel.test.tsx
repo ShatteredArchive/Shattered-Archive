@@ -94,6 +94,16 @@ describe('MapRoutePanel: what the route says', () => {
     expect(headline()).toBe('Next: Gate to the Inn (you have used this) · 1 step left');
   });
 
+  it('names a typed exit by the command to type, and says a candidate one has worked before but is not confirmed (E8)', () => {
+    const typed = (typedState: RouteStep['typedState']) =>
+      summary({ steps: [step('r0', 'r1', null, { command: 'enter tempest', typedState })] });
+    const { unmount } = show({ phase: 'route', destination, route: typed('candidate'), at: 0, ignored: [] });
+    expect(headline()).toBe('Next: enter tempest to Market Square (has worked before, not confirmed) · 1 step left');
+    unmount();
+    show({ phase: 'route', destination, route: typed('confirmed'), at: 0, ignored: [] });
+    expect(headline()).toBe('Next: enter tempest to Market Square · 1 step left');
+  });
+
   it('keeps a room fog hides to itself: its step says the direction only, and the rooms seen are still named', () => {
     show({ phase: 'route', destination, route: summary(), at: 0, ignored: [] }, { visible: new Set(['r1']) });
     unfold();

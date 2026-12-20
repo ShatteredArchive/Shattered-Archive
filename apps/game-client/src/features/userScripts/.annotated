@@ -38,3 +38,6 @@ Purpose: toPlainData, the filter every cross-language global result passes throu
 
 /userScriptRuntime.ts
 Purpose: scheduleDoAfter runs its callback inside runAsScript: an alias-type doAfter is the only way a script (or a trigger or timer) reaches a plugin's job start, which the emergency stop refuses while held. A doAfter the player typed is treated the same.
+
+/groupOverridesStore.ts
+Purpose: (constraint) a group path that no script uses any more keeps its override on purpose, so a transient empty script list (connection switch, import) cannot wipe the switches.

@@ -5,10 +5,10 @@
  *
  *   node services/shattered-maps-core/scripts/add-area.mjs (--in <map.json> | --published <audited folder>) --walked <walked layer>
  *     --title <a room title of the area> --area-id <slug> --area-name <name> --out <map.json>
- *     [--is "<walked title>=<published room id>"]... [--stop-at "<walked title>"]... [--sector-subzone "<sector>=<name>=<kind>"]...
+ *     [--beside <published room id>] [--exact] [--is "<walked title>=<published room id>"]... [--same-room "<walked room id>=<published room id>"]... [--renew <published room id>]... [--stop-at "<walked title>"]... [--sector-subzone "<sector>=<name>=<kind>"]...
  *
- * --stop-at: a title the flood never adds nor crosses (a neighbouring place the map also lacks). --sector-subzone: the rooms of a sector go to a
- * subzone of their own with that kind (maze, teleport, loop, consistent). --published reads an audited folder instead of a whole-map file.
+ * --same-room: one walked room (by its id in the layer) is a published one, where look-alike rooms share a title. --renew: that published room was rebuilt in the game and takes the walked title, description and sector. --stop-at: a title the flood never adds nor crosses (a neighbouring place the map also lacks). --sector-subzone: the rooms of a sector go to a
+ * subzone of their own with that kind (maze, teleport, loop, consistent). --exact: the walked rooms are already told apart (audit:region-trace): never merge two that differ. --beside: a published room the area sits beside, for an area no walk joins to the map. --published reads an audited folder instead of a whole-map file.
  */
 /* global console, process */
 import fs from 'node:fs';
@@ -18,16 +18,22 @@ import { readPublishedFolder } from './published-folder.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-function parseArgs(argv, flags) {
-  const args = { same: [], stopAt: [], sectorSubzones: [] };
+function parseArgs(argv, flags, switches = []) {
+  const args = { same: [], sameRoom: [], renew: [], stopAt: [], sectorSubzones: [] };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--') continue;
     const name = arg.replace(/^--/, '');
+    if (arg.startsWith('--') && switches.includes(name)) {
+      args[name] = true;
+      continue;
+    }
     if (!arg.startsWith('--') || !flags.includes(name)) throw new Error(`unknown argument: ${arg}`);
     const value = argv[(i += 1)];
     if (value === undefined) throw new Error(`${arg} needs a value`);
     if (name === 'is') args.same.push(value);
+    else if (name === 'same-room') args.sameRoom.push(value);
+    else if (name === 'renew') args.renew.push(value);
     else if (name === 'stop-at') args.stopAt.push(value);
     else if (name === 'sector-subzone') args.sectorSubzones.push(value);
     else args[name] = value;
@@ -47,7 +53,7 @@ async function loadCore() {
 }
 
 export async function run(argv, log = console.log) {
-  const args = parseArgs(argv, ['in', 'published', 'walked', 'title', 'area-id', 'area-name', 'out', 'is', 'stop-at', 'sector-subzone']);
+  const args = parseArgs(argv, ['in', 'published', 'walked', 'title', 'area-id', 'area-name', 'out', 'beside', 'is', 'same-room', 'renew', 'stop-at', 'sector-subzone'], ['exact']);
   for (const need of ['walked', 'title', 'area-id', 'area-name', 'out']) if (!args[need]) throw new Error(`--${need} is required`);
   if (Boolean(args.in) === Boolean(args.published)) throw new Error('give exactly one of --in and --published');
   refuseWebRoot(args.out);
@@ -55,6 +61,13 @@ export async function run(argv, log = console.log) {
     args.same.map((pair) => {
       const at = pair.lastIndexOf('=');
       if (at < 1) throw new Error(`--is needs "<walked title>=<room id>", not "${pair}"`);
+      return [pair.slice(0, at), pair.slice(at + 1)];
+    }),
+  );
+  const sameRoom = Object.fromEntries(
+    args.sameRoom.map((pair) => {
+      const at = pair.lastIndexOf('=');
+      if (at < 1) throw new Error(`--same-room needs "<walked room id>=<room id>", not "${pair}"`);
       return [pair.slice(0, at), pair.slice(at + 1)];
     }),
   );
@@ -70,7 +83,11 @@ export async function run(argv, log = console.log) {
     startTitle: args.title,
     areaId: args['area-id'],
     areaName: args['area-name'],
+    ...(args.beside ? { beside: args.beside } : {}),
+    ...(args.exact ? { exact: true } : {}),
     same,
+    sameRoom,
+    renew: args.renew,
     stopAt: args.stopAt,
     sectorSubzones,
   });
@@ -81,6 +98,7 @@ export async function run(argv, log = console.log) {
   for (const zone of r.subzones) log(`  subzone ${zone.id} "${zone.name}" (${zone.kind}): ${zone.rooms} rooms`);
   for (const stop of r.skipped) log(`  stopped at "${stop.title}": ${stop.records} walked record${stop.records === 1 ? '' : 's'} not added`);
   for (const room of r.rooms) log(`  ${room.id}  ${room.title}  (${room.records} record${room.records === 1 ? '' : 's'})`);
+  for (const room of r.renewed) log(`renewed ${room.id}: "${room.was}" is now "${room.now}"`);
   for (const way of r.entries) log(`entered from ${way.from} ${way.dir} -> ${way.to}`);
   for (const way of r.blocked) log(`left alone (leads elsewhere already): ${way.from} ${way.dir}, a walk went to ${way.to}`);
   for (const c of r.conflicts) log(`walks disagree: ${c.roomId} ${c.dir} -> ${c.targets.join(', ')} (the first was kept)`);

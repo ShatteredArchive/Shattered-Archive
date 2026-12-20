@@ -30,6 +30,11 @@ import AccountModal from '../components/AccountModal';
 import EquipmentModal from '../components/EquipmentModal';
 import { useEquipmentCapture } from '../hooks/useEquipmentCapture';
 import { useEquipmentDeltas } from '../hooks/useEquipmentDeltas';
+import { startAffectsStore } from '../features/affects/affectsStore';
+import { startInventoryCapture } from '../features/inventory/inventoryCapture';
+import { startAbilityCapture } from '../features/abilities/abilityCapture';
+import { adoptEquipmentRecord } from '../features/equipment/equipment-store';
+import { connectionOfCharacter, getCharacterState, subscribeCharacter } from '../features/character/characterStore';
 
 import AutoLevelingWizard from '../components/AutoLevelingWizard';
 import { useAutoLeveling } from '../hooks/useAutoLeveling';
@@ -58,6 +63,8 @@ import {
 import { connectionIdForHost } from '../features/connection/connectionId';
 import { LazyLoadBoundary } from '../components/LazyLoadBoundary';
 import { sharedRouteWindow, useRouteWindowOpen } from '../features/worldmap/route/routeWindow';
+import PanelHost from '../components/gamePanels/PanelHost';
+import PanelManager from '../components/gamePanels/PanelManager';
 
 // The world map window: a production feature, loaded only when it is first opened (it brings the map renderer with it).
 const WorldMapWindow = React.lazy(() => import('../components/WorldMapWindow'));
@@ -195,6 +202,10 @@ export const MainContainer: React.FC = () => {
   // App-lifetime singleton, independent of any one component's mount state (the compass
   // panel, autoleveling's own listeners, etc. all rely on this being bound regardless of
   // what else is currently mounted/unmounted).
+  // counts effects from the start, whether or not anything on screen shows them yet
+  React.useEffect(() => startAffectsStore(), []);
+  React.useEffect(() => startInventoryCapture(), []);
+  React.useEffect(() => startAbilityCapture(), []);
   React.useEffect(() => movementTracker.bind(), []);
   // the rooms this browser sees, kept for the map window's add-room flow (titles and exits only; nothing leaves the browser)
   React.useEffect(() => startTrailRecorder(), []);
@@ -274,6 +285,10 @@ export const MainContainer: React.FC = () => {
   const handleOpenIdentifyObject = () => setIsIdentifyModalOpen(true);
   const handleOpenCreatureLore = () => setIsLoreModalOpen(true);
 
+  // The panel manager; `focusId` is the panel whose Edit button opened it.
+  const [panelManager, setPanelManager] = React.useState<{ focusId?: string } | null>(null);
+  const handleEditPanel = React.useCallback((focusId: string) => setPanelManager({ focusId }), []);
+
   const [isScriptingHelpOpen, setIsScriptingHelpOpen] = React.useState(false);
   const handleOpenScriptingHelp = () => setIsScriptingHelpOpen(true);
 
@@ -297,8 +312,21 @@ export const MainContainer: React.FC = () => {
   }, [connectionId, gameConn.currentHost, gameConn.currentPort]);
 
   const plugins = usePlugins(connectionId);
-  useEquipmentCapture(connectionId);
-  useEquipmentDeltas(connectionId);
+
+  // Equipment is kept per character. Without login data (GMCP off, a custom server) it stays on the server's record; the
+  // modal keeps showing the last character of this server after they leave the game.
+  const character = React.useSyncExternalStore(subscribeCharacter, getCharacterState);
+  const currentKey = character.inGame ? character.key : null;
+  const equipmentKey = currentKey ?? connectionId;
+  const lastKeyHere = character.key?.startsWith(`${connectionId}::`) ? character.key : null;
+  const equipmentViewKey = currentKey ?? lastKeyHere ?? connectionId;
+
+  React.useEffect(() => {
+    if (currentKey) void adoptEquipmentRecord(connectionOfCharacter(currentKey), currentKey);
+  }, [currentKey]);
+
+  useEquipmentCapture(equipmentKey);
+  useEquipmentDeltas(equipmentKey);
 
   const auto = useAutoLeveling(connectionId, gameConn.isConnected);
 
@@ -369,6 +397,7 @@ export const MainContainer: React.FC = () => {
         onOpenPlugins={handleOpenPlugins}
         onOpenLibrary={handleOpenLibrary}
         onOpenEquipment={handleOpenEquipment}
+        onOpenPanels={() => setPanelManager({})}
         onOpenAutoLeveling={handleOpenAutoLeveling}
         onOpenIdentifyObject={handleOpenIdentifyObject}
         onOpenCreatureLore={handleOpenCreatureLore}
@@ -451,7 +480,7 @@ export const MainContainer: React.FC = () => {
       <EquipmentModal
         isOpen={main.isEquipmentModalOpen}
         onClose={main.closeEquipmentModal}
-        connectionId={connectionId}
+        connectionId={equipmentViewKey}
       />
 
       {(() => {
@@ -508,6 +537,10 @@ export const MainContainer: React.FC = () => {
           </React.Suspense>
         </LazyLoadBoundary>
       )}
+
+      {/* The player's panels and the window that manages them. */}
+      <PanelHost onEdit={handleEditPanel} />
+      {panelManager && <PanelManager focusId={panelManager.focusId} onClose={() => setPanelManager(null)} />}
 
       {/* Local-only Copilot: with the build flag false this branch and the lazy import are removed from the bundle. */}
       {__COPILOT_LOCAL__ && CopilotWindow && (

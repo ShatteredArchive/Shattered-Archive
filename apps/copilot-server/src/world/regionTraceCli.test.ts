@@ -93,6 +93,12 @@ describe('parseRegionTraceArgs', () => {
         '2026-12-10',
       ]),
     ).toEqual({ logs: 'l', out: 'o', titles: ['A Room', 'B Room'], from: '2026-12-01', to: '2026-12-10' });
+    expect(parseRegionTraceArgs(['--logs', 'l', '--out', 'o', '--title', 'A', '--method', 'views'])).toEqual({
+      logs: 'l',
+      out: 'o',
+      titles: ['A'],
+      method: 'views',
+    });
     expect(parseRegionTraceArgs(['--logs', 'l', '--out', 'o', '--title', 'A Room'])).toEqual({
       logs: 'l',
       out: 'o',
@@ -108,6 +114,9 @@ describe('parseRegionTraceArgs', () => {
     expect(parseRegionTraceArgs(['--logs', '--out'])).toEqual({ error: '--logs needs a value' });
     expect(parseRegionTraceArgs(['--logs', 'l', '--out', 'o', '--title', 'A', '--from', 'soon'])).toEqual({
       error: '--from must be a day like 2026-12-10',
+    });
+    expect(parseRegionTraceArgs(['--logs', 'l', '--out', 'o', '--title', 'A', '--method', 'sideways'])).toEqual({
+      error: '--method must be path or views',
     });
     expect(parseRegionTraceArgs(['--help'])).toEqual({ help: true });
   });
@@ -159,6 +168,23 @@ describe('traceFolder and the CLI: from the jsonl files to the layer, and from t
     const text = await readFile(reportPath(out), 'utf8');
     expect(text).not.toContain('Sand drifts here');
     expect(text).not.toContain('Quartz');
+  });
+
+  it('counts by the room data alone when asked, and says no more than titles and numbers in the report of the path method', async () => {
+    await day('2026-12-10', walkOf(T0));
+    const out = path.join(dir, 'views.json');
+    const views = await traceFolder({
+      logs: path.join(dir, 'logs'),
+      out,
+      titles: ['Dusty Hollow', 'Windy Ledge'],
+      method: 'views',
+    });
+    expect(views.trace.detail).toBeUndefined();
+    expect(JSON.parse(await readFile(reportPath(out), 'utf8'))).not.toHaveProperty('detail');
+    const path2 = path.join(dir, 'path.json');
+    await traceFolder({ logs: path.join(dir, 'logs'), out: path2, titles: ['Dusty Hollow', 'Windy Ledge'] });
+    const report = JSON.parse(await readFile(reportPath(path2), 'utf8')) as RegionTraceReport;
+    expect(report.detail).toMatchObject({ typed: 4, refused: 0, stretches: 1, pictures: 1 });
   });
 
   it('makes a layer add-area builds an area from, with the moves it counted', async () => {
@@ -234,9 +260,18 @@ describe('traceFolder and the CLI: from the jsonl files to the layer, and from t
     expect(
       await runRegionTraceCli(['--logs', path.join(dir, 'logs'), '--out', layer, '--title', 'Dusty Hollow'], io),
     ).toBe(0);
-    expect(out.at(-1)).toMatch(
+    expect(out.at(-1)).toContain('"typed":4');
+    expect(out.at(-2)).toMatch(
       /traced 4 move\(s\) between 3 room\(s\) \(1 of the region\) from 2 view\(s\) of the region in 1 day file\(s\)/,
     );
+    out.length = 0;
+    expect(
+      await runRegionTraceCli(
+        ['--logs', path.join(dir, 'logs'), '--out', layer, '--title', 'Dusty Hollow', '--method', 'views'],
+        io,
+      ),
+    ).toBe(0);
+    expect(out.some((l) => l.startsWith('counts:'))).toBe(false);
     out.length = 0;
     expect(await runRegionTraceCli(['--help'], io)).toBe(0);
     expect(out[0]).toContain('usage: audit:region-trace');

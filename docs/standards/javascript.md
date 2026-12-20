@@ -96,3 +96,10 @@ Decided 2026-11-20 for work item `2026-11-20_mobile-emulator-test-harness`. Appl
 Decided 2026-12-04 for work item `2026-12-04_four-new-themes-level-9-and-more` (owner's choice).
 - **Naming and layout:** `scripts/<name>.mjs` exporting its pure functions, with a command-line `main` that runs only when executed directly (the `check-locator-parity.mjs` shape). No formatter or linter is added.
 - **Testing:** a sibling `scripts/<name>.test.mjs` with `node:test` and `node:assert/strict`, registered in the `test:guards` script of the root `package.json`. File system access goes through a temp folder or an injected function; a test never reads another repository's real files.
+
+## Shattered-AI `tools/model-bench` (ES modules)
+Decided 2026-12-19 for work item `2026-12-19_leaner-archive-expert-answers` (owner's choices).
+- **Formatting and lint:** prettier, with double quotes, semicolons, trailing commas and width 200 (the existing style), applied whole in one formatting-only step.
+  `seed/`, `staged/` and `runs/` are not formatted. No linter.
+- **Naming and layout:** logic in `src/`, command lines in `scripts/`, tests in `test/`. Benchmark and comparison outputs go in the git-ignored `runs/`.
+- **Testing:** `node --test` through `pnpm test`; no real model in unit tests. In addition a live run against the local model, with the owner's go for GPU use.

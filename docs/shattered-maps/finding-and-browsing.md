@@ -10,6 +10,8 @@ How a player finds a room by name, browses areas as a list or a picture, and get
 - Matches are grouped by continent, then area, with a count per area; both are in alphabetical order. The continent comes from the index.
 - Choosing an area opens it with every matching room marked; choosing one room goes to it.
 - Only the newest search is shown: starting one aborts the one before.
+- Where a destination can be set (game client), continents, areas and named parts of areas whose name holds the text are listed above the rooms
+  (**Places**), at most 20 with a count of the rest. They come from the index alone, so fog does not hide them, and a part is always named with its area.
 - The browse panel has a two-way switch, **List** (continent headings and area names) and **Map** (a continent's picture, where a box opens its
   area). The choice is kept on the device and nothing is stored until the player presses a switch button.
 
@@ -29,7 +31,7 @@ flowchart TD
 | File (`apps/game-client/src/`) | Role |
 |---|---|
 | `features/worldmap/search.ts` | following the pages, the fog filter, grouping, which floor to open |
-| `components/MapRoomSearch.tsx` | the panel (the magnifier in the title bar) |
+| `components/MapRoomSearch.tsx` | the panel (the magnifier in the title bar), with **Places** above the room matches |
 | `components/WorldMapWindow.tsx` | opens the chosen area, rings the matches (`data-match`), the status line; a **Go** beside a match or an area sets the route destination from the matches the panel already holds (never a second request; see [route-guide.md](route-guide.md)) |
 
 - At most 500 matches are listed and at most 20 result pages (2,000 matches) are read. With fog on most matches may be hidden, so the pages are
@@ -58,7 +60,8 @@ stateDiagram-v2
   Peeking --> Following: Reset view
 ```
 
-- `components/MapAreaPicker.tsx` holds the List / Map switch; the choice is `settings.browse`, written only when the player sets it.
+- `components/MapAreaPicker.tsx` holds the List / Map switch; the choice is `settings.browse`, written only when the player sets it. The list shows
+  each area's named parts under it (the manifest's `subzones`) and offers **Go** on a continent heading, an area and a part.
 - `components/MapContinentView.tsx` draws the picture from the index alone (`features/worldmap/continent.ts`: placements and `areaLinks`); no
   area is loaded until a box is pressed. A drag pans and chooses nothing; the pointer is captured only once a press becomes a drag.
 - Under fog both views still name every area; the opened area is fogged.
@@ -78,6 +81,7 @@ Tests: `MapContinentView.test.tsx`, `WorldMapWindow.peek.test.tsx`. Browser chec
 | `components/world-map/WorldMapScreen.tsx` | the List / Map switch, the continent chips, Peek, Reset view |
 | `features/world-map/html.ts` | the match rings, peeked rooms, and keeping the view in place |
 
+- **Places** (continents, areas and the named parts of areas) come above the room matches, each with **Go**; the **List** has **Go** on every continent heading, area and part, and its box matches part names. Either sends the route there.
 - The same limits and fog rule as the game client. The panel takes the whole screen height, and Android's full-screen keyboard editor is turned off
   (`disableFullscreenUI`), or no match could be seen in landscape.
 - **Map** shows a continent's picture with a chip per continent; the choice is stored only when the switch is pressed, and the map tab then opens on

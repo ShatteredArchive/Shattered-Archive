@@ -95,6 +95,18 @@ export interface ApplyContext {
   session: string;
   /** The exit the character took to get here, when exactly one movement command led to this view. */
   arrivalDir?: Direction;
+  /**
+   * Every movement command typed since the previous room view, in order, with the text the game printed after it (cleaned). Present only when
+   * the commands since the previous view were all movements. A refused move prints a sentence with no exits line; a room whose room data is
+   * the same as the previous one's sends no room event of its own, so such rooms are only seen here. The last step is the one that brought
+   * the character to the view.
+   */
+  steps?: ViewStep[];
+}
+
+export interface ViewStep {
+  dir: Direction;
+  lines: string[];
 }
 
 export type ApplyResult =

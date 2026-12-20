@@ -70,3 +70,12 @@ of which screen the user is looking at."
 - "Stop on cleanup" therefore means: on disable, disconnect, character change or an explicit stop. Not on navigation.
 - Settings and data stores keep the load / get / save / subscribe shape (`features/autoleveling/autopilot-display-settings.ts`).
 - A test proves both halves: the run continues after the screen unmounts, and nothing fires after disable or disconnect.
+
+## Shattered-AI `qwen-cli`
+Decided 2026-12-19 for work item `2026-12-19_leaner-archive-expert-answers` (owner's choices).
+- **Formatting and lint:** prettier, with double quotes, semicolons, trailing commas and width 200 (the existing style). The project was formatted whole in one
+  formatting-only step, so later changes show real differences. `tsc` must pass. No linter.
+- **Naming and layout:** modules in `src/` with the test beside them. Benchmark and comparison outputs go in git-ignored folders (`tools/model-bench/runs/`
+  is the pattern), never in tracked ones.
+- **Testing:** `node:test` through `pnpm test`; every added branch asserts concrete behaviour with fakes for models and servers. In addition a live run against the
+  local model, with the owner's go for GPU use.

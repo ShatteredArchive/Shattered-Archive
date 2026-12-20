@@ -536,4 +536,18 @@ describe('findRoute', () => {
       expect(new Set(graph.calls).size).toBe(graph.calls.length);
     });
   });
+
+  describe('goal areas', () => {
+    const intoK: Record<string, Spec> = { a: { exits: { E: 'b' } }, b: { exits: { E: 'g' } }, g: { area: 'k', exits: { E: 'h' } }, h: { area: 'k' } };
+
+    it('reads the room it arrives in and nothing past it', async () => {
+      const graph = graphOf(intoK);
+      expect(await findRoute(graph, ['a'], [], { goalWithin: ['k'] })).toMatchObject({ ok: true, cost: 2, expanded: 3 });
+      expect(graph.calls).toEqual(['a', 'b', 'g']);
+    });
+
+    it('gives limit when the cap is reached before a room of the area can be read', async () => {
+      expect(await findRoute(graphOf(intoK), ['a'], [], { goalWithin: ['k'], maxExpanded: 2 })).toMatchObject({ ok: false, reason: 'limit' });
+    });
+  });
 });

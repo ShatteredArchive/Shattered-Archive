@@ -100,14 +100,36 @@ export function parseRoomView(
     unlisted: false,
   };
 
-  const lines = viewLines(events, roomAt);
-  const read = readRoomText(lines, room.room);
+  const read = readViewText(viewLines(events, roomAt), room.room, label);
   view.text = read.text;
-  if (read.exitsAt === undefined) return view;
   if (read.description !== undefined) view.description = read.description;
+  view.contents = read.contents;
+  view.unlisted = read.unlisted;
+  return view;
+}
+
+/** What the text of one view says, for a room whose title is known. */
+export interface ViewTextRead {
+  text: ViewText;
+  description?: string;
+  contents: VisitEntry[];
+  unlisted: boolean;
+}
+
+/**
+ * Reads the printed text of a room view (already cleaned by `roomViewLines`) against the room's title: whether it is a room text at all (a
+ * refused move prints a sentence with no exits line), its description, and what it lists after the exits line. Used for every view, and by the
+ * region tracer for the rooms passed through between two room events.
+ */
+export function readViewText(lines: readonly string[], title: string, label: Labeler = () => 'unknown'): ViewTextRead {
+  const result: ViewTextRead = { text: 'absent', contents: [], unlisted: false };
+  const read = readRoomText(lines, title);
+  result.text = read.text;
+  if (read.exitsAt === undefined) return result;
+  if (read.description !== undefined) result.description = read.description;
   for (const raw of lines.slice(read.exitsAt + 1)) {
     if (raw.trim() === '') {
-      if (raw.length >= 2) view.unlisted = true; // an indented line with nothing on it: an object the game does not name
+      if (raw.length >= 2) result.unlisted = true; // an indented line with nothing on it: an object the game does not name
       continue;
     }
     const placement: Placement = /^\s{2,}\S/.test(raw) ? 'object' : 'creature';
@@ -115,7 +137,7 @@ export function parseRoomView(
     if (text === '') continue;
     let kind = label(text, placement);
     if (kind === 'unknown' && placement === 'creature' && playerLike(raw, text)) kind = 'player';
-    view.contents.push({ label: text, kind });
+    result.contents.push({ label: text, kind });
   }
-  return view;
+  return result;
 }

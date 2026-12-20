@@ -11,3 +11,10 @@ Purpose: The chosen line width (full, 80, 120), persisted per browser, with a ch
 
 /terminalFont.ts
 Purpose: Font size and line height for the terminal, persisted per browser, with a change event. Set from Graphics > Rendering on Save; useTerminal builds xterm with them.
+
+
+/lineAssembler.ts
+Purpose: One instance per consumer: it holds that consumer's unfinished line. Stripping happens after joining because colour codes and bells are split across socket chunks.
+
+/blockReader.ts
+Purpose: the pager handling shared by the inventory and ability listings; a pager prompt shares its line with the next page. Tests: beside those two listings.

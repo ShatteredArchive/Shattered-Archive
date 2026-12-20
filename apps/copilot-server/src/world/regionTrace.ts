@@ -22,11 +22,11 @@ import type { ParsedRoomView } from './parseRoom.js';
 export const CONFLICT_MIN_COUNT = 2;
 export const CONFLICT_MIN_SHARE = 0.1;
 
-const flat = (text: string): string => text.toLowerCase().replace(/\s+/g, ' ').trim();
-const hash = (text: string): string => createHash('sha1').update(text).digest('hex').slice(0, 10);
+export const flat = (text: string): string => text.toLowerCase().replace(/\s+/g, ' ').trim();
+export const hash = (text: string): string => createHash('sha1').update(text).digest('hex').slice(0, 10);
 
 /** One place the logs show: a room title with its exits and description. Rooms that look the same are one node (that is all the logs can say). */
-interface Node {
+export interface Node {
   id: string;
   title: string;
   sector: string;
@@ -40,7 +40,7 @@ interface Node {
   lastDay: string;
 }
 
-interface Walk {
+export interface Walk {
   count: number;
   days: Set<string>;
 }
@@ -74,6 +74,8 @@ export interface RegionTrace {
   edges: TraceEdge[];
   /** Views read, and views that were of the region. */
   counters: { views: number; regionViews: number; steps: number };
+  /** More counts a tracer may add (the path tracer says how many moves were typed, refused, passed through). */
+  detail?: Record<string, number>;
 }
 
 /**
@@ -222,111 +224,121 @@ export class RegionTracer implements ViewSink {
       }
       edges.set(`${from}${key.slice(at)}`, merged);
     }
-    return this.assemble([...nodes.values()], edges);
+    return assembleTrace([...nodes.values()], edges, {
+      views: this.views,
+      regionViews: this.regionViews,
+      steps: this.steps,
+    });
   }
+}
 
-  private assemble(nodes: Node[], edges: Map<string, Map<string, Walk>>): RegionTrace {
-    nodes.sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
-    const ordered = (targets: Map<string, Walk>): [string, Walk][] =>
-      [...targets].sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]));
-    const reportEdges: TraceEdge[] = [];
-    const linkOf = (from: string, dir: Direction): string => `l${hash(`${from}|${dir}`)}`;
-    const links: Link[] = [];
-    const rooms: Room[] = nodes.map((node) => {
-      const slots = new Set<Direction>(node.exits);
-      for (const dir of DIRECTIONS) if (edges.has(`${node.id}|${dir}`)) slots.add(dir);
-      const exits: Partial<Record<Direction, string>> = {};
-      for (const dir of DIRECTIONS) {
-        if (!slots.has(dir)) continue;
-        const id = linkOf(node.id, dir);
-        exits[dir] = id;
-        const targets = edges.get(`${node.id}|${dir}`);
-        if (targets === undefined) {
-          links.push({
-            id,
-            from: node.id,
-            dir,
-            to: null,
-            state: 'unknown-target',
-            confidence: 0,
-            offPage: false,
-            traversals: 0,
-            reverse: false,
-          });
-          continue;
-        }
-        const list = ordered(targets);
-        const total = list.reduce((sum, [, walk]) => sum + walk.count, 0);
-        reportEdges.push({
-          from: node.id,
-          dir,
-          targets: list.map(([to, walk]) => ({ to, count: walk.count, days: walk.days.size })),
-        });
-        const [best, bestWalk] = list[0];
-        const rivals = list
-          .slice(1)
-          .filter(([, walk]) => walk.count >= CONFLICT_MIN_COUNT && walk.count / total >= CONFLICT_MIN_SHARE);
-        const back = edges.get(`${best}|${OPPOSITE[dir]}`)?.has(node.id) === true;
-        const link: Link = {
+export function assembleTrace(
+  nodes: Node[],
+  edges: Map<string, Map<string, Walk>>,
+  counters: RegionTrace['counters'],
+  detail?: Record<string, number>,
+): RegionTrace {
+  nodes.sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
+  const ordered = (targets: Map<string, Walk>): [string, Walk][] =>
+    [...targets].sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]));
+  const reportEdges: TraceEdge[] = [];
+  const linkOf = (from: string, dir: Direction): string => `l${hash(`${from}|${dir}`)}`;
+  const links: Link[] = [];
+  const rooms: Room[] = nodes.map((node) => {
+    const slots = new Set<Direction>(node.exits);
+    for (const dir of DIRECTIONS) if (edges.has(`${node.id}|${dir}`)) slots.add(dir);
+    const exits: Partial<Record<Direction, string>> = {};
+    for (const dir of DIRECTIONS) {
+      if (!slots.has(dir)) continue;
+      const id = linkOf(node.id, dir);
+      exits[dir] = id;
+      const targets = edges.get(`${node.id}|${dir}`);
+      if (targets === undefined) {
+        links.push({
           id,
           from: node.id,
           dir,
-          to: best,
-          state: rivals.length > 0 ? 'conflict' : back ? 'confirmed' : 'candidate',
-          confidence: rivals.length > 0 ? 0 : back ? CONFIRMED_CONFIDENCE : SINGLE_TRAVERSAL_CONFIDENCE,
+          to: null,
+          state: 'unknown-target',
+          confidence: 0,
           offPage: false,
-          traversals: bestWalk.count,
-          reverse: back,
-        };
-        if (rivals.length > 0) link.conflictTo = rivals.slice(0, LIMITS.maxConflictTargets).map(([to]) => to);
-        link.lastWalked = [...bestWalk.days].sort().at(-1) as string;
-        links.push(link);
+          traversals: 0,
+          reverse: false,
+        });
+        continue;
       }
-      const room: Room = {
-        id: node.id,
-        title: node.title,
-        sector: node.sector,
-        exits,
-        sources: [{ kind: 'walked', date: node.lastDay }],
-        history: [{ at: node.firstDay, op: 'create' }],
+      const list = ordered(targets);
+      const total = list.reduce((sum, [, walk]) => sum + walk.count, 0);
+      reportEdges.push({
+        from: node.id,
+        dir,
+        targets: list.map(([to, walk]) => ({ to, count: walk.count, days: walk.days.size })),
+      });
+      const [best, bestWalk] = list[0];
+      const rivals = list
+        .slice(1)
+        .filter(([, walk]) => walk.count >= CONFLICT_MIN_COUNT && walk.count / total >= CONFLICT_MIN_SHARE);
+      const back = edges.get(`${best}|${OPPOSITE[dir]}`)?.has(node.id) === true;
+      const link: Link = {
+        id,
+        from: node.id,
+        dir,
+        to: best,
+        state: rivals.length > 0 ? 'conflict' : back ? 'confirmed' : 'candidate',
+        confidence: rivals.length > 0 ? 0 : back ? CONFIRMED_CONFIDENCE : SINGLE_TRAVERSAL_CONFIDENCE,
+        offPage: false,
+        traversals: bestWalk.count,
+        reverse: back,
       };
-      if (node.description !== undefined) room.description = node.description;
-      return room;
-    });
-    const map: MapFile = {
-      version: MAP_SCHEMA_VERSION,
-      continents: [
-        {
-          id: 'walked',
-          name: 'Walked',
-          areas: [
-            {
-              id: 'walked',
-              name: 'Walked',
-              placement: null,
-              subzones: [{ id: 'walked-main', name: 'Walked', kind: 'consistent', rooms }],
-            },
-          ],
-        },
-      ],
-      links,
+      if (rivals.length > 0) link.conflictTo = rivals.slice(0, LIMITS.maxConflictTargets).map(([to]) => to);
+      link.lastWalked = [...bestWalk.days].sort().at(-1) as string;
+      links.push(link);
+    }
+    const room: Room = {
+      id: node.id,
+      title: node.title,
+      sector: node.sector,
+      exits,
+      sources: [{ kind: 'walked', date: node.lastDay }],
+      history: [{ at: node.firstDay, op: 'create' }],
     };
-    return {
-      map,
-      nodes: nodes.map((n) => ({
-        id: n.id,
-        title: n.title,
-        sector: n.sector,
-        exits: n.exits,
-        region: n.region,
-        hasDescription: n.description !== undefined,
-        views: n.views,
-        days: n.days.size,
-        firstDay: n.firstDay,
-        lastDay: n.lastDay,
-      })),
-      edges: reportEdges,
-      counters: { views: this.views, regionViews: this.regionViews, steps: this.steps },
-    };
-  }
+    if (node.description !== undefined) room.description = node.description;
+    return room;
+  });
+  const map: MapFile = {
+    version: MAP_SCHEMA_VERSION,
+    continents: [
+      {
+        id: 'walked',
+        name: 'Walked',
+        areas: [
+          {
+            id: 'walked',
+            name: 'Walked',
+            placement: null,
+            subzones: [{ id: 'walked-main', name: 'Walked', kind: 'consistent', rooms }],
+          },
+        ],
+      },
+    ],
+    links,
+  };
+  return {
+    map,
+    nodes: nodes.map((n) => ({
+      id: n.id,
+      title: n.title,
+      sector: n.sector,
+      exits: n.exits,
+      region: n.region,
+      hasDescription: n.description !== undefined,
+      views: n.views,
+      days: n.days.size,
+      firstDay: n.firstDay,
+      lastDay: n.lastDay,
+    })),
+    edges: reportEdges,
+    counters,
+    ...(detail === undefined ? {} : { detail }),
+  };
 }

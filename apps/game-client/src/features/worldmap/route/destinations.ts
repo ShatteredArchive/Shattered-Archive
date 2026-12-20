@@ -1,8 +1,8 @@
 // apps/game-client/src/features/worldmap/route/destinations.ts
 //
-// How each place in the window turns into a Destination: a clicked room, a search match (or every match of one area), a whole area. Pure, so the
-// window, the search and the area list build them the same way. A search destination is built from the matches the panel already holds, never
-// from a second request: the one match a player wants may sit on a page the panel has not shown (C3).
+// How each place in the window turns into a Destination: a clicked room, a search match (or every match of one area), a whole area, a named part of
+// one, a continent. Pure, so the window, the search and the area list build them the same way. A search destination is built from the matches
+// the panel already holds, never from a second request: the one match a player wants may sit on a page the panel has not shown (C3).
 
 import type { LoadedArea } from '../api';
 import type { MatchArea } from '../search';
@@ -32,6 +32,27 @@ export function areaDestination(area: LoadedArea): Destination | null {
       for (const subzone of part.subzones) for (const room of subzone.rooms) roomIds.push(room.id);
   if (roomIds.length === 0) return null;
   return { roomIds: roomIds.slice(0, MAX_DESTINATION_ROOMS), areaId: area.id, label: area.name, source: 'area' };
+}
+
+/** A named part of an area (a subzone): any of its rooms counts. Null when the area has no such part, or it has no room. */
+export function subzoneDestination(area: LoadedArea, subzoneId: string): Destination | null {
+  for (const continent of area.map.continents)
+    for (const part of continent.areas)
+      for (const subzone of part.subzones)
+        if (subzone.id === subzoneId && subzone.rooms.length > 0)
+          return {
+            roomIds: subzone.rooms.map((room) => room.id).slice(0, MAX_DESTINATION_ROOMS),
+            areaId: area.id,
+            // always with its area: a part is often named like the area beside it
+            label: `${subzone.name} (${area.name})`,
+            source: 'area',
+          };
+  return null;
+}
+
+/** A whole continent: the nearest room of it wins. */
+export function continentDestination(continent: { id: string; name: string }): Destination {
+  return { roomIds: [], continentId: continent.id, label: continent.name, source: 'area' };
 }
 
 export const sameName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();

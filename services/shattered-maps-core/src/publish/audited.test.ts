@@ -70,6 +70,29 @@ describe('publishAudited', () => {
     expect(m.areas[1].placement).toBeNull();
   });
 
+  it('names the parts of an area a reader can choose: every subzone with a name of its own that has a live room', () => {
+    const map = sampleMap();
+    const town = map.continents[0].areas[0];
+    const [main] = town.subzones;
+    main.name = 'Main';
+    map.continents[0].areas[1].subzones[0].name = 'Main';
+    const cellar = main.rooms.pop()!;
+    const merged = { ...findRoom(map, 'r2'), id: 'old', exits: {}, aliasOf: 'r2' };
+    delete merged.vnum;
+    town.subzones.push(
+      { id: 'town-vaults', name: 'The Vaults', kind: 'consistent', rooms: [cellar] },
+      { id: 'town-gone', name: 'Only Merged Rooms', kind: 'consistent', rooms: [merged] },
+    );
+    const result = publishAudited(map, { publishedAt: DAY });
+    expect(result.errors).toEqual([]);
+    const [published, forest] = result.manifest!.areas;
+    expect(published.subzones).toEqual([{ id: 'town-vaults', name: 'The Vaults', rooms: 1 }]);
+    expect(forest).not.toHaveProperty('subzones');
+    const plain = sampleMap();
+    plain.continents[0].areas[0].subzones[0].name = 'Main';
+    expect(publishAudited(plain, { publishedAt: DAY }).manifest!.areas[0]).not.toHaveProperty('subzones');
+  });
+
   it('lists the exits between areas in the manifest, so a continent can draw its lines without loading every area', () => {
     const m = publishAudited(sampleMap(), { publishedAt: DAY }).manifest!;
     expect(m.areaLinks.length).toBeGreaterThan(0);

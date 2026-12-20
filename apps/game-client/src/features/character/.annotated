@@ -1,0 +1,10 @@
+File Index
+
+/characterStore.ts
+Purpose: `key` stays after the session so views can show the last character; anything that RECORDS game data uses currentCharacterKey (null unless in the game), or one character's text lands in another's record. The quit line is the only sign of leaving: the socket stays open. Change together with features/charData/levelProgressStore.ts, which learns the character from the same two events.
+
+/characterRecords.ts
+Purpose: the per-character localStorage store the inventory and ability stores share; get() must stay the same object until a change (useSyncExternalStore).
+
+/listingCapture.ts
+Purpose: owns the listeners for one kind of listing (keys come from `name`); it starts characterStore first so a quit line takes effect before the listing reads on, and saves to the character the listing started under.

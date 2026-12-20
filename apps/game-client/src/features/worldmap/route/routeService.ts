@@ -204,6 +204,11 @@ function unavailableOf(location: Exclude<Location, { status: 'located' }> | null
   return { reason: 'ambiguous-area', message: 'Several areas have a room like this one. Say which room you are in.' };
 }
 
+/** Does standing in this room, of an area on this continent, count as arriving? A continent takes any room of it. */
+function isGoal(destination: Destination, roomId: string, continentId: string): boolean {
+  return destination.continentId === undefined ? destination.roomIds.includes(roomId) : continentId === destination.continentId;
+}
+
 /** Thrown inside a search that a newer one has replaced, so the rest of its work is skipped in one place. */
 const STALE = Symbol('stale');
 
@@ -261,13 +266,17 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
     return { ok: true, value: facts };
   }
 
-  /** The areas the destination lies in. Null when none of its rooms is on the map any more. */
+  /** The areas the destination lies in. Null when none of its rooms (or no area of its continent) is on the map any more. */
   async function goalAreasOf(
     api: WorldMapApi,
     destination: Destination,
     index: WorldMapIndex,
     signal: AbortSignal,
   ): Promise<string[] | null> {
+    if (destination.continentId !== undefined) {
+      const within = index.areas.filter((a) => a.continentId === destination.continentId).map((a) => a.id);
+      return within.length > 0 ? within : null;
+    }
     if (destination.areaId !== undefined)
       return index.areas.some((a) => a.id === destination.areaId) ? [destination.areaId] : null;
     const areas = new Set<string>();
@@ -328,8 +337,9 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
       return;
     }
     const startRoom = location.roomIds[0];
-    if (destination.roomIds.includes(startRoom) && location.sure) return arrive(destination, true);
-    if (location.roomIds.some((id) => destination.roomIds.includes(id))) return arrive(destination, false);
+    const here = location.area.continentId;
+    if (isGoal(destination, startRoom, here) && location.sure) return arrive(destination, true);
+    if (location.roomIds.some((id) => isGoal(destination, id, here))) return arrive(destination, false);
 
     const own = new AbortController();
     controller = own;
@@ -384,7 +394,12 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
           graph,
           [startRoom],
           destination.roomIds,
-          { ...optionsFor(settings, meta, kingdoms, goalAreas, lift), ...(shortcuts.length > 0 ? { shortcuts } : {}) },
+          {
+            ...optionsFor(settings, meta, kingdoms, goalAreas, lift),
+            // a continent lists no room: any room of its areas ends the search
+            ...(destination.continentId !== undefined ? { goalWithin: goalAreas } : {}),
+            ...(shortcuts.length > 0 ? { shortcuts } : {}),
+          },
           signal,
         );
       const show = async (result: Extract<RouteResult, { ok: true }>, graph: ClientRouteGraph): Promise<void> => {
@@ -423,7 +438,9 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
         gateRules: Record<string, AgentGateRules>;
       }> => {
         const asked = await approachesOf();
-        return { ...asked, gateRules: gateRulesFor(meta, [...goalAreas, ...asked.approaches.map((a) => a.areaId)]) };
+        // the sightings of a destination area help; those of every area of a continent would bury the answer
+        const goals = destination.continentId === undefined ? goalAreas : [];
+        return { ...asked, gateRules: gateRulesFor(meta, [...goals, ...asked.approaches.map((a) => a.areaId)]) };
       };
       // The site holds the whole map: it names the areas the way crosses, so a long way loads those and no others. Null when it cannot say.
       const ask = async (lift: ReadonlySet<AvoidOption>): Promise<RouteAreas | null> => {
@@ -513,7 +530,7 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
     // on the route: only the marker moves
     if (state.phase === 'route' && location.status === 'located' && location.sure) {
       const room = location.roomIds[0];
-      if (destination.roomIds.includes(room)) return arrive(destination, true);
+      if (isGoal(destination, room, location.area.continentId)) return arrive(destination, true);
       const at = state.route.rooms.indexOf(room);
       if (at >= 0) return publish({ ...state, at });
     }
@@ -564,6 +581,9 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
     bind() {
       bound += 1;
       if (bound === 1) {
+        // arrivals were not heard while nobody held the service (a quest walk ended, the window was closed): what was remembered
+        // is an old room, so the position service, which is always listening, says where the player is
+        lastLocation = null;
         release = attach();
         // a destination chosen before anything was listening still gets its route
         const destination = deps.destination.get();
@@ -577,6 +597,7 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
         if (bound === 0) {
           release?.();
           release = null;
+          lastLocation = null;
           controller?.abort();
           token += 1;
         }
@@ -634,15 +655,17 @@ function corridorFor(
   return new Set([...walked, ...(landed ?? [])]);
 }
 
-/** What the site is asked. A destination of more rooms than it takes is asked for as its whole area. */
+/** What the site is asked. A continent is named as itself; a destination of more rooms than the site takes is asked for as its whole area. */
 function routeQuery(from: string, destination: Destination, options: SearchOptions): RouteAreasQuery {
-  const { areaId, roomIds } = destination;
+  const { areaId, continentId, roomIds } = destination;
   return {
     from,
     to:
-      roomIds.length > MAX_ROUTE_TARGETS && areaId !== undefined
-        ? { area: areaId }
-        : { rooms: roomIds.slice(0, MAX_ROUTE_TARGETS) },
+      continentId !== undefined
+        ? { continent: continentId }
+        : roomIds.length > MAX_ROUTE_TARGETS && areaId !== undefined
+          ? { area: areaId }
+          : { rooms: roomIds.slice(0, MAX_ROUTE_TARGETS) },
     sectors: options.avoidSectors,
     kinds: options.avoidSubzoneKinds,
     avoidAreas: options.avoidAreas,

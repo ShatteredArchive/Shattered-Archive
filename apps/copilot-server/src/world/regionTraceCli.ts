@@ -4,13 +4,14 @@ import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { Replay, type ReplayCounters } from './replay.js';
 import { findLogFiles } from './replayCli.js';
+import { PathTracer } from './pathTrace.js';
 import { RegionTracer, type RegionTrace } from './regionTrace.js';
 
-const USAGE = `usage: audit:region-trace --logs <game-server log folder> --out <layer file> --title <room title> [--title <room title>]... [--from YYYY-MM-DD] [--to YYYY-MM-DD]
+const USAGE = `usage: audit:region-trace --logs <game-server log folder> --out <layer file> --title <room title> [--title <room title>]... [--method path|views] [--from YYYY-MM-DD] [--to YYYY-MM-DD]
 
 Counts the compass moves between the rooms of a region, from the game-server jsonl logs (OFFLINE: nothing connects to any game), and writes them as a walked
 layer (<layer file>, the shape \`replay:world\` writes, so \`add-area.mjs --walked\` reads it) plus a report beside it (<layer file>.report.json: titles and numbers
-only). A room is told apart by its title, exits and description, so look-alike rooms are one node and every move between nodes is counted. The rooms asked for
+only). With --method path (the default) a room is told apart by where it lies on the walked paths: the moves typed and the room texts printed after each (a corridor of look-alike rooms is as many rooms as moves, a refused move is not a move, a gate or portal breaks the walk), and walks are joined where at least two different rooms lie in the same places. With --method views a room is told apart by its title, exits and description only, so look-alike rooms are one node. The rooms asked for
 by --title and the rooms a move joins them to are kept; nothing else. Only connections to the DSL's own port are used. The layer holds room descriptions: keep it
 outside the repository.`;
 
@@ -22,6 +23,7 @@ export interface RegionTraceArgs {
   titles: string[];
   from?: string;
   to?: string;
+  method?: 'path' | 'views';
 }
 
 export function parseRegionTraceArgs(argv: readonly string[]): RegionTraceArgs | { error: string } | { help: true } {
@@ -30,7 +32,8 @@ export function parseRegionTraceArgs(argv: readonly string[]): RegionTraceArgs |
   const titles: string[] = [];
   for (let i = 0; i < argv.length; i += 2) {
     const flag = argv[i]!;
-    if (!['--logs', '--out', '--title', '--from', '--to'].includes(flag)) return { error: `unknown argument ${flag}` };
+    if (!['--logs', '--out', '--title', '--from', '--to', '--method'].includes(flag))
+      return { error: `unknown argument ${flag}` };
     const value = argv[i + 1];
     if (value === undefined || value.startsWith('--')) return { error: `${flag} needs a value` };
     if (flag === '--title') titles.push(value);
@@ -44,7 +47,11 @@ export function parseRegionTraceArgs(argv: readonly string[]): RegionTraceArgs |
     const day = values.get(flag);
     if (day !== undefined && !DAY.test(day)) return { error: `${flag} must be a day like 2026-12-10` };
   }
+  const method = values.get('--method');
+  if (method !== undefined && method !== 'path' && method !== 'views')
+    return { error: '--method must be path or views' };
   const args: RegionTraceArgs = { logs, out, titles };
+  if (method !== undefined) args.method = method;
   const from = values.get('--from');
   const to = values.get('--to');
   if (from !== undefined) args.from = from;
@@ -59,6 +66,8 @@ export interface RegionTraceReport {
   titles: string[];
   counters: ReplayCounters;
   trace: RegionTrace['counters'];
+  /** What the path tracer counted: moves typed, refused, rooms passed through, pictures joined. */
+  detail?: Record<string, number>;
   nodes: RegionTrace['nodes'];
   edges: {
     from: string;
@@ -88,7 +97,7 @@ export async function traceFolder(
   const files = (await findLogFiles(args.logs)).filter(
     (f) => (args.from === undefined || f.day >= args.from) && (args.to === undefined || f.day <= args.to),
   );
-  const tracer = new RegionTracer(args.titles);
+  const tracer = args.method === 'views' ? new RegionTracer(args.titles) : new PathTracer(args.titles);
   const replay = new Replay({ memory: tracer });
   for (const { file } of files) {
     const lines = createInterface({ input: createReadStream(file, { encoding: 'utf8' }), crlfDelay: Infinity });
@@ -104,6 +113,7 @@ export async function traceFolder(
     titles: args.titles,
     counters: replay.counters,
     trace: trace.counters,
+    ...(trace.detail === undefined ? {} : { detail: trace.detail }),
     nodes: trace.nodes,
     edges: trace.edges.map((e) => ({
       from: e.from,
@@ -139,6 +149,7 @@ export async function runRegionTraceCli(
     io.out(
       `traced ${summary.trace.counters.steps} move(s) between ${rooms} room(s) (${inside} of the region) from ${summary.trace.counters.regionViews} view(s) of the region in ${summary.days} day file(s) into ${args.out} and ${summary.reportFile}`,
     );
+    if (summary.trace.detail !== undefined) io.out(`counts: ${JSON.stringify(summary.trace.detail)}`);
     return 0;
   } catch (error) {
     io.err(`audit:region-trace failed: ${(error as Error).message}`);

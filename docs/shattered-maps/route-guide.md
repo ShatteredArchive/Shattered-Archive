@@ -33,7 +33,7 @@ The client reads three things the C# site already serves (no C# change was made)
 
 | Call | Used for |
 |---|---|
-| `GET /api/world-map/route-areas?from=&to=\|toArea=&sectors=&kinds=&avoid=&locked=&via=` | Which areas the route may cross, so the client loads those and not the world. Never cached (the question carries the position and the options). |
+| `GET /api/world-map/route-areas?from=&to=\|toArea=\|toContinent=&sectors=&kinds=&avoid=&locked=&via=` | Which areas the route may cross, so the client loads those and not the world. Never cached (the question carries the position and the options). |
 | `GET /api/world-map/area-links` | Joins the DSL's own area ids to map area ids. |
 | `GET /api/agent/areas` (paged, `limit` + `offset`) | Kingdom and danger flags, and the creatures a gate, portal or nexus can be cast at, and where the site holds them `gateRules` (what was seen of gates to the area: counts only). A site without it answers `unavailable`: routing still works and the screens that need the facts say so. |
 
@@ -41,10 +41,15 @@ The rooms themselves come from the area pages the map window already loads (`GET
 
 ## The search and its limits
 
+- The search takes its goal in two forms: a list of room ids, and `goalWithin`, area ids of which **any room** is a goal (for a destination too big to
+  list, such as a continent). It ends in whichever goal costs least to reach, so it never crosses a `goalWithin` area. The room arrived in is judged by no
+  avoid rule in either form; every room on the way is. A `goalWithin` room must be loaded before it is known to be a goal, so at the expansion cap the
+  answer is `limit` where a listed goal would still be found.
 - A **typed exit** (`typedLinks`, [schema](schema.md)) is an edge of kind `typed` that costs one step and is judged by the same avoid rules as an exit; its step
   sends the link's `command` (`enter tempest`) where an exit sends the direction word. A typed link whose state is `unknown-target` or `conflict` is never
   crossed and counts as an unreliable skip. A destination deeper in an avoided maze or air area is still blocked by the avoid rule (only the area
   rule is lifted for the destination's own areas), so the answer names the option to allow.
+  A step of a typed exit whose link is not yet confirmed (state `candidate`) carries `typedState` (`steps.ts`), and the route panel words it `enter tempest to <room> (has worked before, not confirmed)`; a confirmed one has no flag. Example over the Tempest region (the published map of 2026-12-18): from the Southern Foothills the Heart of the Shard is a way of 16 steps whose step 14 is `enter crack`; the Eye of the Storm is blocked by mazes with the default options (the answer names mazes and the areas the way crosses, and **Allow mazes** lifts it), and with mazes allowed it is 17 steps whose fourth is `enter tempest`. From inside the Tempest no way out is known (the maze has no walked exit), so the answer says nothing helps and lists nearby areas.
 
 - The route options: `avoidWater` (swim, noswim, underwater sectors), `avoidOceans`, `avoidAir`, `avoidDangerous`, `avoidMazes` (default on),
   `avoidKingdoms` (map area ids), `allowLocked` (plan through a locked door), `shortcuts` (default on), `guideQuests`, `guideTales`. The terrain words
@@ -57,8 +62,14 @@ The rooms themselves come from the area pages the map window already loads (`GET
 
 ## Destination sources
 
-A clicked room (Route in the route window), a room search match or every match of an area (Go on a row), a whole area from the list, a quest line, and
-a tale step. Setting a destination writes nothing to the visit store or its backup: a route may name rooms the player has not seen (MAPID-04).
+A destination is either a list of rooms or a **continent** (`continentId`, with an empty room list): a continent can hold more rooms than a destination
+may list, so it is a rule, "any room of this continent". `destinations.ts` builds every form; `continentDestination` and `subzoneDestination` (a named
+part of an area, labelled `<part> (<area>)`) are the two newest. For a continent the service passes its area ids to the search as `goalWithin`, asks the
+site with `toContinent`, counts arrival by the continent of the area the player stands in, and lists no gate sightings for its areas.
+The named parts come from the index (`areas[].subzones`, absent on an older publish).
+
+A clicked room (Route in the route window), a room search match or every match of an area (Go on a row), a continent, area or part of one (the area
+list, or **Places** in the search), a quest line, and a tale step. Setting a destination writes nothing to the visit store or its backup: a route may name rooms the player has not seen (MAPID-04).
 
 ## Walk
 
@@ -112,7 +123,7 @@ When no way is found, the panel may add what the site has *seen* of gates to the
 flowchart TD
   A["Player opens the map window"] --> B["Locator places the player"]
   B --> C["Picture shows a red dot"]
-  A --> D["Player picks a destination: selects a room and presses Route in the route window, presses Go on a search match or an area row, or a quest line or tale step sets it"]
+  A --> D["Player picks a destination: selects a room and presses Route in the route window, presses Go on a search match, a place or an area list row, or a quest line or tale step sets it"]
   D --> G["routeService reads the position, the route options and the destination"]
   G --> H["findRoute searches the loaded map with the avoid rules and any shortcut"]
   H --> I{"Route found?"}
@@ -124,6 +135,21 @@ flowchart TD
   M -->|"no"| G
   L --> N{"At the destination?"}
   N -->|"yes"| O["Arrived notice, destination cleared"]
+```
+
+### W1: choosing a place by name (web and phone)
+
+```mermaid
+flowchart TD
+  A["Player presses Go on a continent, area or part of an area, from the area list or the search"] --> B{"A continent?"}
+  B -->|"yes"| C["Destination: the continent id and no rooms"]
+  B -->|"no"| D["Destination: the rooms of the area or part"]
+  C --> E{"Player already there, by room, area or continent?"}
+  D --> E
+  E -->|"yes"| F["Arrived"]
+  E -->|"no"| G["Web asks route-areas, with toContinent for a continent. The phone works out the areas itself"]
+  G --> H["findRoute stops at the first listed room, or the first room of a goal area"]
+  H --> I["Route drawn and listed"]
 ```
 
 ### W2: walking a route
@@ -145,6 +171,18 @@ sequenceDiagram
   end
   P->>W: Stop, emergency stop or closing the route window
   W->>W: clear timers and listeners, send nothing
+```
+
+### A route crosses into a room by a typed command
+
+```mermaid
+flowchart TD
+  A["Destination room"] --> B["findRoute: exit edges, start-room shortcuts and typed edges (cost 1, they leave only their own room)"]
+  B --> C["routeSteps: a typed edge's step has no direction and carries its command (enter tempest) and typedState"]
+  C --> D["Route panel: the command, and has worked before, not confirmed while the link is a candidate"]
+  D --> E["routeWalker sends step.command (unchanged)"]
+  B --> M["Goal behind an avoided maze or air: only the area rule is lifted for the goal's own areas, so the answer names the option and offers Allow"]
+  B --> X["Typed link with unknown target or in conflict: never crossed, counted as an unreliable skip"]
 ```
 
 ### W3: quest and tale auto-enable
@@ -254,7 +292,7 @@ Work item `2026-12-17_mobile-goal-route-navigation-on-the-map`. The phone's worl
 
 - **What is shared**: the search itself. `findRoute.ts`, `graph.ts`, `steps.ts` and their cases (`services/shattered-maps-core/src/route/cases.json`, run by `cases.test.ts` here and `route-cases-test.ts` on the phone) are **generated copies**: `scripts/check-locator-parity.mjs` has two groups (`locate` and `route`), writes the phone's `features/world-map/route/shared/` and fails on any drift, and refuses an import it cannot resolve. Everything else (destination, graph reading, service, walker, panel) is a hand-written port: change a pair together.
 - **Two owner decisions** (2026-12-17): the walk continues in the background only with the app's *Stay connected in the background* on (it joins the run-hold registry), and `run-hold.ts` is what ends it otherwise; the walker is bound for the life of the app, so closing the map screen never stops a walk.
-- **Differences from the web**: the phone searches with the defaults only (mazes avoided, locked doors refused), reads the map through `fetchArea` and `fetchRoomArea` and works the area corridor out itself instead of calling `route-areas`, and its destination sources are a tapped room and an area (a search match is routed by opening it).
+- **Differences from the web**: the phone searches with the defaults only (mazes avoided, locked doors refused), reads the map through `fetchArea` and `fetchRoomArea` and works the area corridor out itself instead of calling `route-areas`, and its destination sources are a tapped room, an area, a named part of one and a continent (a search match is routed by opening it). A continent is searched with its areas as `goalWithin`; without `route-areas`, a way that crosses more areas than a search loads (60) answers that it is too long to search.
 - **Walk's guards** are the web's: a sure position, in the game, not fighting, automation not held; a shut door is opened once; every end writes one terminal line.
 
 ### When the options leave no way: what the window says and offers

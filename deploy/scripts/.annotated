@@ -25,7 +25,7 @@ Purpose: Removes ShatteredArchive entries from the system hosts file.
 Purpose: Removes ShatteredArchive entries from the system hosts file.
 
 /setup-certs.ps1
-Purpose: Generates the local dev TLS cert via mkcert into deploy/nginx/certs — apex + *.shatteredarchive.dev wildcard so every one-level subdomain is covered.
+Purpose: Generates the local dev TLS cert via mkcert into deploy/nginx/certs — apex + *.shatteredarchive.dev wildcard so every one-level subdomain is covered. Also issues a SEPARATE cert for dsl-log-viewer.shatteredarchive.com (the one .com host served locally; production's HSTS with includeSubDomains makes a browser refuse plain http for it, so the host needs a cert that names it). The .dev cert is deliberately not changed (compose: "DO NOT CHANGE CERTS").
 
 /setup-certs.sh
-Purpose: Bash twin of setup-certs.ps1 — same apex + wildcard cert into deploy/nginx/certs (the dir nginx mounts).
+Purpose: Bash twin of setup-certs.ps1 — same apex + wildcard cert, and the same separate dsl-log-viewer.shatteredarchive.com cert, into deploy/nginx/certs (the dir nginx mounts). Keep the two scripts in step.

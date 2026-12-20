@@ -69,7 +69,7 @@ import {
 import { sharedCandidate, type CandidateStore } from '../features/worldmap/route/candidate';
 import { withRouteBeyond } from '../features/worldmap/route/routeBeyond';
 import type { Destination } from '../features/worldmap/route/destination';
-import { areaDestination, roomDestination } from '../features/worldmap/route/destinations';
+import { areaDestination, continentDestination, roomDestination, subzoneDestination } from '../features/worldmap/route/destinations';
 import { sharedRouteWindow, useRouteWindowOpen, type RouteWindowStore } from '../features/worldmap/route/routeWindow';
 import { busiestMatch, marksNote, matchFloors } from '../features/worldmap/search';
 import { useActiveMapWorld, type MapWorld } from '../features/worldmap/world';
@@ -945,7 +945,7 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
           type="button"
           className={styles.iconButton}
           aria-label="Find a room"
-          title="Find a room by name"
+          title="Find a room, area or continent"
           aria-expanded={panelOpen === 'rooms'}
           onClick={() => setPanelOpen((open) => (open === 'rooms' ? null : 'rooms'))}
         >
@@ -1174,6 +1174,8 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
             onView={(browse) => store.set({ browse })}
             onClose={() => setPanelOpen(null)}
             onGo={(loaded) => goTo(areaDestination(loaded))}
+            onGoContinent={(continent) => goTo(continentDestination(continent))}
+            onGoSubArea={(loaded, subzoneId) => goTo(subzoneDestination(loaded, subzoneId))}
             onPick={(loaded) => {
               // looked at like an area reached through an exit: Reset view comes back to the player
               setPanelOpen(null);

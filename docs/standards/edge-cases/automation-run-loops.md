@@ -103,3 +103,10 @@ applies-when: "autopilot, auto-leveling engine, run loop, round loop, backstop t
 - Required behaviour: the setting or the line may set up guidance (a destination, a highlight); starting to send needs the player's own click or typed command, and goes through the job's start path that asks `mayStartAutomation()`.
 - Verify: a test that turns the setting on, feeds the trigger line, and asserts nothing was handed to the send event; a second test that the explicit start sends.
 - Origin: 2026-12-05_goal-route-navigation-on-the-map
+
+### RUNLOOP-15 A next destination set inside the arrival notice keeps a walk going that was started for one place
+- Applies when: something sets the next destination automatically when the current one is reached, and a walker or other sender follows the destination.
+- Edge case: the next destination is set while listeners are still being told of the arrival, so the walker sees a new route instead of "arrived" and either gives a wrong reason or walks on without a press.
+- Required behaviour: the next destination is set after every listener has seen the arrival, and no walk starts without the player's press.
+- Verify: a test with a walker walking to the first place: it ends with "Arrived", the second route is shown, and no further command is sent.
+- Origin: 2026-12-19_router-explore-the-unknown-modes

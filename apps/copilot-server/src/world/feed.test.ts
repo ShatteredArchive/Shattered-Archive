@@ -1,6 +1,7 @@
 import type { FeedEvent } from '@shatteredarchive/copilot-core';
 import { commandEvent, linesEvent, MemoryWorldIo, roomEvent, viewEvents } from '../testing/worldFixtures';
-import { createWorldFeed, playDay } from './feed';
+import { createWorldFeed, playDay, type ViewSink } from './feed';
+import type { ApplyContext } from './memory';
 import { WorldMemory } from './memory';
 import type { Labeler } from './parseRoom';
 
@@ -202,7 +203,7 @@ describe('createWorldFeed', () => {
 });
 
 describe('createWorldFeed: where the next views are from', () => {
-  it('tells the sink about each connection: the target of a connect, and a close with none, after the memory\'s session ended', async () => {
+  it("tells the sink about each connection: the target of a connect, and a close with none, after the memory's session ended", async () => {
     const { feed, memory } = await setup();
     const seen: unknown[] = [];
     const ended = jest.spyOn(memory, 'endSession');
@@ -223,5 +224,172 @@ describe('createWorldFeed: where the next views are from', () => {
       [{ state: 'connected' }, 3],
     ]);
     await feed.handle([{ type: 'session', at: T0, state: 'connected', target: 'x:1' }]); // a feed with no hook ignores the target
+  });
+});
+
+describe('createWorldFeed: the steps of a walk', () => {
+  function capture() {
+    const calls: { title: string; context: ApplyContext }[] = [];
+    const sink: ViewSink = {
+      apply: async (view, context) => void calls.push({ title: view.title, context }),
+      endSession: () => undefined,
+      noteRefused: () => undefined,
+    };
+    const feed = createWorldFeed({ memory: sink, character: () => 'Agate-F', label: () => 'unknown' });
+    return { calls, feed };
+  }
+  const text = (title: string): FeedEvent => linesEvent(0, title, '  A plain room.', '', ' [Exits: east west  ]', '');
+
+  it('gives every movement command since the last room view, each with the text printed after it', async () => {
+    const { calls, feed } = capture();
+    await feed.handle(hall(T0));
+    await feed.handle([
+      commandEvent(T0 + 1, 'e'),
+      linesEvent(T0 + 1, 'Hall', '  A plain room.', '', ' [Exits: north  ]', ''),
+      commandEvent(T0 + 2, 'n'),
+      linesEvent(T0 + 2, 'Alas, you cannot go that way.'),
+      commandEvent(T0 + 3, 'south'),
+      ...study(T0 + 4),
+    ]);
+    const steps = calls[1].context.steps;
+    expect(steps?.map((s) => s.dir)).toEqual(['E', 'N', 'S']);
+    expect(steps?.[0].lines).toContain('Hall');
+    expect(steps?.[1].lines).toEqual(['Alas, you cannot go that way.']);
+    expect(calls[1].context.arrivalDir).toBeUndefined();
+  });
+
+  it('gives no steps when a command that could move the character was typed between the views, or the last command was a recall', async () => {
+    const { calls, feed } = capture();
+    await feed.handle(hall(T0));
+    await feed.handle([commandEvent(T0 + 1, 'cast teleport'), commandEvent(T0 + 2, 'n'), ...study(T0 + 3)]);
+    await feed.handle([commandEvent(T0 + 4, 'n'), commandEvent(T0 + 5, 'recall'), ...hall(T0 + 6)]);
+    expect(calls[1].context.steps).toBeUndefined();
+    expect(calls[2].context.steps).toBeUndefined();
+  });
+
+  it("keeps looking commands out of a walk: they do not break it and what they print is no room's text", async () => {
+    const { calls, feed } = capture();
+    await feed.handle(hall(T0));
+    await feed.handle([
+      commandEvent(T0 + 1, 'scan'),
+      linesEvent(T0 + 1, 'You scan the area. Nothing is near.'),
+      commandEvent(T0 + 2, 'e'),
+      linesEvent(T0 + 2, 'Hall', '  A plain room.', '', ' [Exits: north  ]', ''),
+      commandEvent(T0 + 3, 'l'),
+      linesEvent(T0 + 3, 'Hall', '  A plain room.', '', ' [Exits: north  ]', ''),
+      commandEvent(T0 + 4, 'SAY hello'),
+      commandEvent(T0 + 5, 'n'),
+      ...study(T0 + 6),
+    ]);
+    const steps = calls[1].context.steps;
+    expect(steps?.map((s) => s.dir)).toEqual(['E', 'N']);
+    expect(steps?.[0].lines).toEqual(['Hall', '  A plain room.', '', ' [Exits: north  ]']);
+  });
+
+  const room = ['Hall', '  A plain room.', '', ' [Exits: north  ]', ''];
+
+  it("reads a followed move: the leader's own leaving line gives the exit, else the exit every player seen leaving took", async () => {
+    const { calls, feed } = capture();
+    await feed.handle(hall(T0));
+    await feed.handle([
+      linesEvent(
+        T0 + 1,
+        'Brenna floats north.',
+        'Aldric floats east.',
+        'You follow Aldric.',
+        ...room,
+        'Brenna floats in.',
+      ),
+      linesEvent(T0 + 2, '(Red Aura) Corwin floats north.', 'Brenna floats north.', 'You follow Aldric.'),
+      ...study(T0 + 3),
+    ]);
+    const steps = calls[1].context.steps;
+    expect(steps?.map((s) => s.dir)).toEqual(['E', 'N']);
+    expect(steps?.[0].lines).toEqual(['Hall', '  A plain room.', '', ' [Exits: north  ]']);
+    expect(calls[1].context.arrivalDir).toBeUndefined();
+  });
+
+  it('gives the exit as the arrival of a single followed move, for a leader seen by a title, an aura or no name at all', async () => {
+    const { calls, feed } = capture();
+    await feed.handle(hall(T0));
+    await feed.handle([
+      linesEvent(
+        T0 + 1,
+        '(Red Aura) Aldric Stormwind, the Warden of the Gate floats down.',
+        'You follow Aldric.',
+      ),
+      ...study(T0 + 2),
+    ]);
+    await feed.handle([linesEvent(T0 + 3, 'Someone floats west.', 'You follow someone.'), ...hall(T0 + 4)]);
+    expect(calls[1].context.arrivalDir).toBe('D');
+    expect(calls[2].context.arrivalDir).toBe('W');
+  });
+
+  it('does not know the exit of a followed move when no player was seen leaving, the players went different ways, or only a creature left', async () => {
+    const { calls, feed } = capture();
+    await feed.handle(hall(T0));
+    await feed.handle([linesEvent(T0 + 1, 'You follow Aldric.'), ...study(T0 + 2)]);
+    await feed.handle([
+      linesEvent(T0 + 3, 'Brenna floats north.', 'Corwin floats south.', 'You follow Aldric.'),
+      ...hall(T0 + 4),
+    ]);
+    await feed.handle([
+      linesEvent(T0 + 5, 'A torrential undine floats down.', 'You follow Aldric.'),
+      ...study(T0 + 6),
+    ]);
+    for (const call of calls.slice(1)) {
+      expect(call.context.steps).toBeUndefined();
+      expect(call.context.arrivalDir).toBeUndefined();
+    }
+  });
+
+  it('keeps a followed walk when the character only looked or cast a harmless spell between the moves, and drops it for a spell that could move them', async () => {
+    const { calls, feed } = capture();
+    await feed.handle(hall(T0));
+    await feed.handle([
+      commandEvent(T0 + 1, 'scan'),
+      linesEvent(
+        T0 + 1,
+        'You scan the area. Nothing is near.',
+        'Brenna floats north.',
+        'You follow Aldric.',
+        ...room,
+      ),
+      commandEvent(T0 + 2, 'c imp'),
+      linesEvent(T0 + 2, 'You feel better.', 'Brenna floats east.', 'You follow Aldric.', ...room),
+      commandEvent(T0 + 3, 'cast haste'),
+      ...study(T0 + 4),
+    ]);
+    await feed.handle([
+      linesEvent(T0 + 5, 'Brenna floats north.', 'You follow Aldric.'),
+      commandEvent(T0 + 6, "cast 'word of recall'"),
+      ...hall(T0 + 7),
+    ]);
+    const steps = calls[1].context.steps;
+    expect(steps?.map((s) => s.dir)).toEqual(['N', 'E']);
+    expect(steps?.[0].lines).toEqual(['Hall', '  A plain room.', '', ' [Exits: north  ]']);
+    expect(calls[2].context.steps).toBeUndefined();
+  });
+
+  it('keeps the room text of a followed move when the next output starts with the status line', async () => {
+    const { calls, feed } = capture();
+    const prompt = '<100/100hp 50/50m 80/80mv 1000tnl> [Hall] [N] [3:00pm]';
+    await feed.handle(hall(T0));
+    await feed.handle([
+      linesEvent(T0 + 1, prompt, '', 'Brenna floats east.', 'You follow Aldric.', ...room),
+      linesEvent(T0 + 2, prompt, '', 'Brenna floats north.', 'You follow Aldric.'),
+      ...study(T0 + 3),
+    ]);
+    const steps = calls[1].context.steps;
+    expect(steps?.map((s) => s.dir)).toEqual(['E', 'N']);
+    expect(steps?.[0].lines).toEqual(['Hall', '  A plain room.', '', ' [Exits: north  ]']);
+  });
+
+  it('keeps the latest steps only when a very long run of moves comes without a room view', async () => {
+    const { calls, feed } = capture();
+    const walk: FeedEvent[] = [];
+    for (let i = 0; i < 260; i += 1) walk.push(commandEvent(T0 + i, 'n'), text('Hall'));
+    await feed.handle([...walk.slice(0, -1), ...study(T0 + 300)]);
+    expect(calls[0].context.steps).toHaveLength(200);
   });
 });

@@ -30,6 +30,7 @@ const HANDLERS = [
   'onOpenPlugins',
   'onOpenLibrary',
   'onOpenEquipment',
+  'onOpenPanels',
   'onOpenAutoLeveling',
   'onOpenIdentifyObject',
   'onOpenCreatureLore',
@@ -71,6 +72,7 @@ describe('MainMenuBar — each item opens its window and closes the menu', () =>
     ['Game', 'Custom Styles…', 'onOpenCustomStyles'],
     ['Game', 'Library (Notes & Books)…', 'onOpenLibrary'],
     ['Game', 'Equipment…', 'onOpenEquipment'],
+    ['Game', 'Panels…', 'onOpenPanels'],
     ['Game', 'Autopilot…', 'onOpenAutoLeveling'],
     ['Plugins', 'Manage Plugins…', 'onOpenPlugins'],
     ['Contribute', 'Identify Object…', 'onOpenIdentifyObject'],
@@ -91,6 +93,20 @@ describe('MainMenuBar — each item opens its window and closes the menu', () =>
     }
     // the click does not bubble into the root toggle, which would flip the menu open again
     expect(isOpen(root)).toBe(false);
+  });
+});
+
+describe('MainMenuBar — stacking', () => {
+  it('raises the bar above floating windows only while a menu is open', () => {
+    renderBar();
+    const bar = screen.getByText('File').parentElement as HTMLElement;
+    expect(bar.style.zIndex).toBe('');
+
+    fireEvent.click(screen.getByText('File'));
+    expect(Number(bar.style.zIndex)).toBeGreaterThan(5000);
+
+    fireEvent.click(screen.getByText('File'));
+    expect(bar.style.zIndex).toBe('');
   });
 });
 

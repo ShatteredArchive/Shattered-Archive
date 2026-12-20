@@ -309,7 +309,7 @@ Sign-off
 
 State on exit: the whole chain understands typed links; no real data has one yet, so nothing a player sees changes.
 
-### [ ] Phase 4 — Evidence run on the owner's logs (needs the owner's go)
+### [x] Phase 4 — Evidence run on the owner's logs (needs the owner's go)
 Goal:        A walked layer of the DSL world and a counted list of typed exits exist in a private folder, and the owner has seen which connection targets were used.
 Depends on:  Phase 3 (for the typed-link file shape)
 Workflow:    W1
@@ -322,82 +322,85 @@ Work
 
 Sign-off
 - [x] 4.5 amended: see A5. `regionTrace.ts`, `regionTraceCli.ts`, `regionTraceMain.ts`, script `audit:region-trace`: counts the compass moves between the rooms of a region with a room identified by title, exits and description, and writes a walked layer plus a report. Tests `regionTrace.test.ts`, `regionTraceCli.test.ts` (20 cases, 100% coverage; the layer is validated and read by `addAreaFromWalk`); docs `docs/copilot/world-memory.md`, `src/world/.annotated`
-- [ ] 4.6 amended: see A5. ASK THE OWNER for the go (a second read of the game-log corpus). With the go: run `audit:region-trace` over the region's titles into the private folder; print the connections by target; record counts only
-- [ ] 4.S Exit gate verified and recorded in test-results.md (2026-12-18, first part; 4.5 verified, 4.6 deferred: waits on the owner's go): copilot-server build and tests · lint · coverage · doc-impact 0 unresolved · the layer and the count file are outside the repo (`git status`)
+- [x] 4.6 (go given 2026-12-18, run done) amended: see A5. ASK THE OWNER for the go (a second read of the game-log corpus). With the go: run `audit:region-trace` over the region's titles into the private folder; print the connections by target; record counts only
+- [x] 4.7 (A7) The path tracer: `src/world/pathTrace.ts` with `ApplyContext.steps` from `feed.ts`, `readViewText` in `parseRoom.ts`, `assembleTrace` shared with `regionTrace.ts`, `--method path|views` in the CLI; tests, docs and indexes (2026-12-18)
+- [x] 4.8 (A7, go given 2026-12-18, run done) Run `audit:region-trace --method path` over the region titles, The Wyrmgate of Secrets and the neighbour titles; record the counts (moves typed, refused, rooms passed through, pictures, places with two looks) in test-results.md
+- [x] 4.S Exit gate verified and recorded in test-results.md (2026-12-18): copilot-server build and tests · lint · coverage · doc-impact 0 unresolved · the layer and the count file are outside the repo (`git status`)
 
 State on exit: layer and counts exist locally; the map is unchanged.
 
-### [ ] Phase 5 — Build the two areas and the proposed 2D map (owner review gate)
+### [x] Phase 5 — Build the two areas and the proposed 2D map (owner review gate)
 Goal:        The two areas exist in a working map file, the owner has read every room, named the areas and confirmed the stop titles and typed links, and the real 2D map replaces the evidence sketch.
 Depends on:  Phase 4
 Workflow:    W1
 
 Work
-- [ ] 5.1 Dry run of `add-area.mjs --published <local audited folder> --title "Beneath the Tempest"` with `--stop-at` for the neighbours the report shows (starting list: The Black Moonspring, The Ebony Path, The Wyrmgate of Secrets, Sanctum of the Adherent, A Trail Near the Ocean) and `--stop-at "Inside the Tempest"` and `--stop-at "Nearing the Eye"` (the walked layer links the air rooms back to Beneath the Tempest, so without them the flood takes the Tempest into the approach area); read the printed room list
-- [ ] 5.2 The second run for Inside the Tempest: `--title "Inside the Tempest" --sector-subzone "air=The Tempest=maze"`; Beneath the Tempest is on the map after the first run, so the walks that leave the air rooms into it say where the area belongs (`addArea.ts` `leaving`); the layer has no link INTO the air rooms (the replay never records `enter`), which is why the entry is the typed link of 5.3 and not an exit slot
-- [ ] 5.3 `src/publish/addTypedLinks.ts` and `scripts/add-typed-links.mjs`: a reviewed file of typed links (from, command, to, count, last month) added to the working map; refuses a missing or ambiguous room (E22); links under the E8 threshold are refused. Tests: valid, refused room, ambiguous title, thin link
-- [ ] 5.4 `proposed-map.md` in the item folder: the 2D map redrawn from the real result (mermaid), the room list per area (titles, record counts, sector), the stop titles, the typed links with counts, and every room that the report merged or could not tell apart. No descriptions, no names
-- [ ] 5.5 OWNER REVIEW: area names and boundary, stop titles, whether the Moonshard interior joins, whether the Chamber of Repose link is added, and the Tempest rooms as the best the logs allow (D5). Answers are recorded as amendments
-- [ ] 5.6 Descriptions of the added rooms are scanned for player names and cleaned (E10); the scan reports 0
-- [ ] 5.7 Tests: `addTypedLinks.test.ts`, `add-typed-links.test.mjs`. Edge cases E1, E2, E8, E10, E17, E21, E22
-- [ ] 5.8 Docs and indexes: `docs/shattered-maps/world-map-api.md` (the typed-links step), `.ai-context` of `src/publish/` and `scripts/`
+- [x] 5.1 Dry run of `add-area.mjs --published <local audited folder> --title "Beneath the Tempest"` with `--stop-at` for the neighbours the report shows (starting list: The Black Moonspring, The Ebony Path, The Wyrmgate of Secrets, Sanctum of the Adherent, A Trail Near the Ocean) and `--stop-at "Inside the Tempest"` and `--stop-at "Nearing the Eye"` (the walked layer links the air rooms back to Beneath the Tempest, so without them the flood takes the Tempest into the approach area); read the printed room list (amended: see A6)
+- [x] 5.2 The second run for Inside the Tempest: `--title "Inside the Tempest" --sector-subzone "air=The Tempest=maze"`; Beneath the Tempest is on the map after the first run, so the walks that leave the air rooms into it say where the area belongs (`addArea.ts` `leaving`); the layer has no link INTO the air rooms (the replay never records `enter`), which is why the entry is the typed link of 5.3 and not an exit slot (amended: see A6)
+- [x] 5.3 `src/publish/addTypedLinks.ts` and `scripts/add-typed-links.mjs`: a reviewed file of typed links (from, command, to, count, last month) added to the working map; refuses a missing or ambiguous room (E22); links under the E8 threshold are refused. Tests: valid, refused room, ambiguous title, thin link
+- [x] 5.4 `proposed-map.md` in the item folder: the 2D map redrawn from the real result (mermaid), the room list per area (titles, record counts, sector), the stop titles, the typed links with counts, and every room that the report merged or could not tell apart. No descriptions, no names
+- [x] 5.5 (owner accepted the rebuilt map as built on 2026-12-19, after the A9/A10 rebuild) OWNER REVIEW: area names and boundary, stop titles, whether the Moonshard interior joins, whether the Chamber of Repose link is added, and the Tempest rooms as the best the logs allow (D5). Answers are recorded as amendments
+- [x] 5.6 Descriptions of the added rooms are scanned for player names and cleaned (E10); the scan reports 0
+- [x] 5.9 (A7, done 2026-12-18: 27 + 7 + 3 rooms, three typed links, working-9.json) Rebuild the areas from the path-trace layer (Wyrmgate of Secrets included, walked paths only), add the neighbours' links by matching the walked chain against the published look-alikes, redo the typed links and `proposed-map.md`; the owner reviews again (5.5)
+- [x] 5.7 Tests: `addTypedLinks.test.ts`, `add-typed-links.test.mjs`. Edge cases E1, E2, E8, E10, E17, E21, E22
+- [x] 5.8 Docs and indexes: `docs/shattered-maps/world-map-api.md` (the typed-links step), `.ai-context` of `src/publish/` and `scripts/`
 
 Sign-off
-- [ ] 5.S Exit gate verified and recorded in test-results.md (date): core build and tests · lint · guards · coverage · owner review recorded · doc-impact 0 unresolved
+- [x] 5.S Exit gate verified and recorded in test-results.md (2026-12-19): core build and tests · lint · guards · coverage · owner review recorded · doc-impact 0 unresolved
 
 State on exit: a working map file holds both areas and the typed links; nothing is published.
 
-### [ ] Phase 6 — Publish locally and check it through the API, the locator and the screen
+### [x] Phase 6 — Publish locally and check it through the API, the locator and the screen
 Goal:        The local site serves the region, a replay places the logged walks in it, and the owner can see it.
 Depends on:  Phase 5
 Workflow:    W1
 
 Work
-- [ ] 6.1 Copy the audited folder, run `mark-kinds.mjs --kinds` for the Tempest subzone (`maze`), then `publish-audited.mjs` into the LOCAL audited folder with the review date; a second run with the same input gives the same `versionId` (E19)
-- [ ] 6.2 API check: `GET /api/world-map/search?q=Beneath%20the%20Tempest` and `…Inside%20the%20Tempest` return rooms of the new areas; `GET /area/<id>` of the Tempest returns `typedLinks` with the command (E13); the index lists 394 areas (392 now plus two)
-- [ ] 6.3 Locator replay over the region's days (the owner's go): the share of the region's arrivals placed and the count of wrong "certain" calls beside general play (E4)
-- [ ] 6.4 UI check: Playwright shots of the map around the new areas (the maze octagons, the typed exit chip) `phase-06_region.png`, `phase-06_tempest.png`; look at them
-- [ ] 6.5 Names scan of the published slices and the changed docs: 0 files (E10)
-- [ ] 6.6 Tests: None - this phase runs and checks real data; the code it uses is covered in Phases 1, 2 and 5; the results are recorded
-- [ ] 6.7 Docs and indexes: `docs/shattered-maps/user-guide.md` ("Mazes and tangled exits": a typed exit is shown and what it means), `worlds.md` if it lists areas added from logs
+- [x] 6.1 Copy the audited folder, run `mark-kinds.mjs --kinds` for the Tempest subzone (`maze`), then `publish-audited.mjs` into the LOCAL audited folder with the review date; a second run with the same input gives the same `versionId` (E19) (done 2026-12-18: the maze kind was already set in the working map, so mark-kinds was not needed; two runs gave the same versionId 7fbdbfc9b5ad8ab8)
+- [x] 6.2 API check: `GET /api/world-map/search?q=Beneath%20the%20Tempest` and `…Inside%20the%20Tempest` return rooms of the new areas; `GET /area/<id>` of the Tempest returns `typedLinks` with the command (E13); the index lists 394 areas (392 now plus two) (done: the index lists 395 areas, three added not two, see test-results.md Phase 6)
+- [x] 6.3 Locator replay over the region's days (the owner's go): the share of the region's arrivals placed and the count of wrong "certain" calls beside general play (E4) (done 2026-12-18 on the owner's go: see test-results.md Phase 6 addendum)
+- [x] 6.4 UI check: Playwright shots of the map around the new areas (the maze octagons, the typed exit chip) `phase-06_region.png`, `phase-06_tempest.png`; look at them (shots taken and looked at: the maze octagons and the gaps show; the web page draws no chip for a typed exit, only the route window sends the command, so that is checked in Phase 7)
+- [x] 6.5 Names scan of the published slices and the changed docs: 0 files (E10)
+- [x] 6.6 Tests: None - this phase runs and checks real data; the code it uses is covered in Phases 1, 2 and 5; the results are recorded
+- [x] 6.7 Docs and indexes: `docs/shattered-maps/user-guide.md` ("Mazes and tangled exits": a typed exit is shown and what it means), `worlds.md` if it lists areas added from logs
 
 Sign-off
-- [ ] 6.S Exit gate verified and recorded in test-results.md (date): API calls recorded · screenshots looked at · locator figures · names scan 0 · doc-impact 0 unresolved
+- [x] 6.S Exit gate verified and recorded in test-results.md (date): API calls recorded · screenshots looked at · locator figures · names scan 0 · doc-impact 0 unresolved
 
 State on exit: the local site shows the region. Production still has the old map until the owner publishes: C# API change first, then the slices, then the deploy.
 
-### [ ] Phase 7 — The router in the game client over the new region
+### [x] Phase 7 — The router in the game client over the new region
 Goal:        The route window routes into, through and out of the region, and says why when it cannot.
 Depends on:  Phase 6
 Workflow:    W2
 
 Work
-- [ ] 7.1 Route checks against the real local slices (the client pointed at the local site): Southern Foothills to The Heart of the Shard; the foothills to a room inside the Tempest (the step list shows `enter tempest`); from inside the Tempest back to Southern Foothills; the Heart of the Shard from a start elsewhere on the continent
-- [ ] 7.2 Options: with Avoid mazes on (default) a route into the Tempest still arrives and the answer names the maze as what the way crosses; with Avoid air on the answer names air (E16); a thin typed link is worded "has worked" (E8)
-- [ ] 7.3 UI check: route window shots `phase-07_route-region.png`, `phase-07_route-tempest.png`, with the step list and the options visible
-- [ ] 7.4 Tests: `routeService.test.ts` over a fixture slice built from the real shape (invented titles and counts), `routeWindow.test.ts` wording. Edge cases E8, E16
-- [ ] 7.5 Docs and indexes: `docs/shattered-maps/route-guide.md` (the region in the examples, W2 After diagram), `user-guide.md` (routes into the Tempest)
+- [x] 7.1 Route checks against the real local slices (the client pointed at the local site): Southern Foothills to The Heart of the Shard; the foothills to a room inside the Tempest (the step list shows `enter tempest`); from inside the Tempest back to Southern Foothills; the Heart of the Shard from a start elsewhere on the continent
+- [x] 7.2 Options: with Avoid mazes on (default) a route into the Tempest still arrives and the answer names the maze as what the way crosses; with Avoid air on the answer names air (E16); a thin typed link is worded "has worked" (E8) (amended: see A11: with mazes avoided the way to a room behind the maze is blocked and the answer names mazes and offers Allow, as for any area; "still arrives" was the plan's wording before the router item's explained no-route answer)
+- [x] 7.3 UI check: route window shots `phase-07_route-region.png`, `phase-07_route-tempest.png`, with the step list and the options visible
+- [x] 7.4 Tests: `routeService.test.ts` over a fixture slice built from the real shape (invented titles and counts), `routeWindow.test.ts` wording. Edge cases E8, E16 (amended: see A11: a `typedState` step test in core, a panel wording test, a service test)
+- [x] 7.5 Docs and indexes: `docs/shattered-maps/route-guide.md` (the region in the examples, W2 After diagram), `user-guide.md` (routes into the Tempest)
 
 Sign-off
-- [ ] 7.S Exit gate verified and recorded in test-results.md (date): game-client full suite and typecheck and lint · coverage · screenshots looked at · doc-impact 0 unresolved
+- [x] 7.S Exit gate verified and recorded in test-results.md (date): game-client full suite and typecheck and lint · coverage · screenshots looked at · doc-impact 0 unresolved
 
 State on exit: routing works in the client against the local site.
 
-### [ ] Phase 8 — Final checks, documentation sweep, showcase
+### [x] Phase 8 — Final checks, documentation sweep, showcase
 Goal:        Every touched package is green with coverage, the documents match the code, and the final shots exist.
 Depends on:  Phases 1 to 7
 Workflow:    W1, W2
 
 Work
-- [ ] 8.1 Full suites with coverage of every changed file: core, copilot-server, game-client (background), C#; typecheck; lint; `pnpm test:guards`; `pnpm --filter game-client build`
-- [ ] 8.2 After diagrams of W1 and W2 copied into `docs/shattered-maps/world-map-api.md` and `route-guide.md`, corrected to what was built
-- [ ] 8.3 `node scripts/check-doc-impact.mjs <item folder>` resolved to 0; the end-user guide (`docs/shattered-maps/user-guide.md`) read against the screen
-- [ ] 8.4 Showcase shots `showcase_01_map-region.png`, `showcase_02_route-into-tempest.png` (`saveShowcase`, then copied); no `phase-*` in `showcase/`
-- [ ] 8.5 Owner steps listed in test-results.md: the C# API change published first, then the slices, then the deploy; the DSL repo's copy of the audited slices
-- [ ] 8.6 Final state block: commands, results, files changed
+- [x] 8.1 Full suites with coverage of every changed file: core, copilot-server, game-client (background), C#; typecheck; lint; `pnpm test:guards`; `pnpm --filter game-client build`
+- [x] 8.2 After diagrams of W1 and W2 copied into `docs/shattered-maps/world-map-api.md` and `route-guide.md`, corrected to what was built (the W1 After diagram is in world-map-api.md, the W2 one in route-guide.md, both corrected to what was built: see A11)
+- [x] 8.3 `node scripts/check-doc-impact.mjs <item folder>` resolved to 0; the end-user guide (`docs/shattered-maps/user-guide.md`) read against the screen
+- [x] 8.4 Showcase shots `showcase_01_map-region.png`, `showcase_02_route-into-tempest.png` (`saveShowcase`, then copied); no `phase-*` in `showcase/`
+- [x] 8.5 Owner steps listed in test-results.md: the C# API change published first, then the slices, then the deploy; the DSL repo's copy of the audited slices
+- [x] 8.6 Final state block: commands, results, files changed
 
 Sign-off
-- [ ] 8.S Exit gate verified and recorded in test-results.md (date)
+- [x] 8.S Exit gate verified and recorded in test-results.md (date)
 
 State on exit: ready for the owner's in-game confirmation and for `/pr-review`.
 
@@ -461,6 +464,43 @@ Finding: the layer holds the region's rooms but joined very few of their exits. 
 Decision (asked, the owner chose "Region tracer pass"): add a counter that identifies a room by title, exits and description (a region has few distinct rooms: 1 to 11 per title) and counts every compass move between them, writing a walked layer `add-area.mjs` reads unchanged. It is a `ViewSink` on the same `Replay` path (DSL port only), so it sees exactly the views the replay sees; moves are counted under the replay's rule (one movement command since the previous room, one session). New boxes 4.5 (built, tested) and 4.6 (its run: needs the owner's explicit go, it is another read of the game logs).
 Wider impact: Phase 5 builds from the tracer's layer, not from `dsl-walked.json`; `dsl-walked.json` stays as evidence (it also tells which published rooms the region touches). The 60,000-room cap of A4 does not apply to the tracer (it keeps only the region). Limits the tracer cannot lift: two different rooms that look the same are one node, and a move between look-alike rooms shows no new room, so the maze interior is the best the logs allow (D5), confirmed in Phase 9.
 
+### A6 — Phase 5: the areas come from the tracer's layer with two new options, and the typed links are added by id (2026-12-18, significant, within the approval of A5)
+Original: 5.1 and 5.2 flood the replay layer with `--stop-at` and `--sector-subzone` in two runs, and 5.3 adds typed links by title with an "ambiguous title" refusal.
+Finding: the tracer's layer holds only the region (31 rooms plus 7 neighbours), so no stop titles are needed, but two things it needs were missing from `add-area`: (1) look-alike rooms are distinct nodes in the layer, and the default merge of rooms nothing can tell apart collapsed them into self-loops; (2) the air rooms and the Moonshard interior have no compass link to a published room, so "no walk connects the area to a room of the map" refused them.
+Decision: `addAreaFromWalk` and `add-area.mjs` take `exact` (`--exact`: skip the merge-alike loop) and `beside` (`--beside <room id>`: the area sits beside a room of the map, naming continent and placement, and wins over a walk-derived home; an id not on the map is refused). Three runs, each on the last result: the approach (entered from published A Trail Near the Ocean), the interior beside Beneath the Tempest, the Moonshard interior beside Before the Moonshard. `addTypedLinks` takes rooms by id (a title is shared by look-alike rooms, so an ambiguous title cannot arise): the refusals are a room not on the map or merged away, a bad command, counts under the threshold, a bad day, the same room and command twice, and the limit.
+Wider impact: `add-area.mjs` has two more flags (documented in world-map-api.md); the typed-links list is written by a person from the counter's output, never by a script. Results: 27 rooms in three areas and three candidate typed links in a private working file (`working-5.json`), nothing published. Beneath the Tempest N and E stay unknown exits until the owner names the room among published look-alikes.
+
+### A7 — Phase 4/5: the area is larger than the view counts show, so the tracer counts rooms from moves typed and text printed (2026-12-18, significant, direction given by the owner at the 5.5 review)
+Original: A5's region tracer identifies a room by title, exits and description, so look-alike rooms are one node and a move between two of them is a self-loop.
+Finding (owner's review of proposed-map.md): "the areas are a little larger and you may be overly collapsing items". Work through the inputs against how many rooms were moved, the successful against the failed moves; title, description, exits and contents are all hints whether it is the same room; moving between rooms and seeing different creatures or contents is strongly indicative of a different room even when title, description and exits match. The Wyrmgate of Secrets is to be included. Walked paths are what is observed, not gates, portals or other shortcuts, unless the full path from that walking point is established (a gate or portal puts the player beside the path but many rooms closer). The links of Beneath the Tempest N and E to the published look-alikes are to be searched for by widening the trace (if not found, left for later). Sanctum of the Adherent stays out. `enter tempest` puts the player inside: a flier stays inside and can be thrown to random rooms, anyone else falls to the ground.
+Code finding: the feed collapses identical room data, so a run of look-alike rooms is ONE view with several movement commands (`feed.ts` kept only the single-command case). Each command's printed text is available, so every room passed through, and every refused move (a sentence with no exits line), can be counted.
+Decision: `ApplyContext.steps` (every movement command since the last view with its text, only when all commands were movements), `readViewText` shared with `parseRoomView`, and a new `PathTracer` (the default of `audit:region-trace`, `--method views` keeps the old one): a room per successful move, refused moves ignored, any other command breaks the walk, each unbroken stretch laid on a grid by its moves and stretches joined where at least two different looks lie in the same places (a lone look that is the only room of its look on both sides is enough), things in a room that share nothing with the things already at that place veto a join. Wider impact: `feed.ts` and `memory.ts` only add an optional field (the world memory ignores it); boxes 4.7 (built) and 4.8 (the run, needs the owner's go). The areas, typed links and proposed map built in Phase 5 from the earlier layer are superseded by 5.9. `enter tempest` goes to an interior room as a candidate; the flier and fall rules are written into the map's notes in 5.9 and confirmed in Phase 9. The neighbours' look-alike match is done in 5.9 against the local site's area files.
+
+Decision (owner, 2026-12-18, answered at the 5.5 re-review): Beneath the Tempest is the published room az11777 (Low Mountain Paths) rebuilt, so it is retitled and renewed, not added. Evidence: after the path trace its exits and neighbours match (N Southern Foothills, E Low Mountain Paths, SW A Wide Roadway, plus a new W), same sector, text 6% alike. New `add-area` options for it: `sameRoom` (a walked room by id is a published room), `renew` (a published room takes the walked title, text and sector) and `exact` now keeps every record a room of its own. Built: approach 27 rooms (starts at Skirting the Devastation, the dark room `darkness` is a stop title), interior 7 rooms, Moonshard 3 rooms, typed links crack both ways and `enter tempest` from az11777 to the most-seen interior room.
+
+### A8 — Phase 4/5: the path to the Storm Huntress, searched for in the logs (2026-12-18, minor, owner's instruction "the path to the Storm Huntress is in the logs, expand the search")
+Original: A7's layer showed Nearing the Eye (2 rooms) and The Eye of the Storm (1 room) joined to nothing by a walked move, so they were left out.
+Finding (read-only probes, counts and titles only, nothing private in this document): the arena fight in The Eye of the Storm was seen on three days (2026-07-31, 2026-08-01, 2026-08-02) with group commands typed, and the Huntress words were printed there thousands of times; the shackle and bracer words appear on the same days and later, mostly at another area's Chamber of Repose. The route is Beneath the Tempest, typed `enter`, Inside the Tempest, Nearing the Eye, The Eye of the Storm. Of 18 arrivals into Nearing the Eye or the Eye, 16 had no movement command typed (the character is carried or thrown, as the owner described); two arrivals followed typed moves out of Inside the Tempest (a batch of six compass moves typed at once, and a single move), with `scan` typed between them.
+Decision: `feed.ts` no longer treats looking commands (`look`, `scan`, `inventory`, `score`, `who`, `group` and the like, `LOOKING`) as a break in a walk, and text printed after one is not any room's text. Tests: `feed.test.ts` (steps survive looking commands and their output is left out; a cast between moves still gives no steps), `feed.ts` 100% covered, copilot-server 1318/1318. Re-run of the path tracer into `path-layer2.json`: the same 81 rooms and 337 links as before, so the two typed arrivals still join nothing: the batch of six moves prints its text after the last command (the 16% unreadable steps), so the rooms in between cannot be placed.
+Owner's answer on how to find the path: "I was following someone, not entering moves: the path will have to be matched against room names, descriptions, exits and educated guessing". A further read-only probe (room order before each arrival, titles and exit sets only) found 9 arrivals into the Eye rooms on 2026-07-31, 08-01 and 08-02. Every one follows: Beneath the Tempest, `enter`, an Inside the Tempest room with a west exit (the entry), one without a west exit, one with a west exit, Nearing the Eye (6 of 9 exactly; 3 have more rooms between). Typed moves confirm north then east for the first two steps (the layer already joins the room without a west exit east to the second room with one) and one batch `E NE NE NW N N` into Nearing the Eye; the rooms between are look-alikes. Educated guess recorded in proposed-map.md; it is not on the map yet.
+Wider impact: none outside `feed.ts` and its test; the map is unchanged by this amendment. What to do with the Eye rooms is an owner decision (asked at the 5.5 re-review).
+
+### A9 — Phase 4/5: the maze has fixed altars, and the way to the Storm Huntress is anchored on them (2026-12-18, minor, owner's direction "anchor on the altars, which are fixed places within the zone, and manually inspect the logs", plus "look at group tells")
+Original: A8 left the Eye rooms unlinked and guessed the chain from room looks.
+Finding (manual read of the three days that name the altars: 2026-08-01, 08-02, 11-03; titles, directions and counts only, no names recorded here). Inside the Tempest holds fixed altar rooms, each with an altar object in its room text: seasonal altars of Spring, Summer, Fall and Winter, and element altars (Air and Water seen). The player was following a group leader (65 followed moves on 08-01, 61 on 08-02, a different leader each day), so no moves were typed; the leader's direction is read from the lines other members print as they leave ("<member> floats <direction>") and, on 08-02, from the leader's own line. Repeated route, seen on 08-01 and three times on 08-02: Spring altar, north to Summer altar, two rooms east to Fall altar (a group tell on 08-02 says "two east to fall"), then northwest, up, southeast, northwest, up into Nearing the Eye, then northwest into The Eye of the Storm. A group tell on 08-01 from the Winter altar room says the Huntress is southeast (a scan reading) and the Winter altar room was entered by a move down; a group tell asks "do we know the path from winter to autumn" (unanswered in the logs read). The start of the walk from `enter` varies (fliers land in random rooms): the leader's moves to the Summer altar from the entry differ between runs.
+Decision: the altar rooms are the anchors of the interior area; Nearing the Eye is joined to the Fall altar room by the five moves above, and The Eye of the Storm to Nearing the Eye by northwest. Needs a follow reader (a followed move is "You follow <leader>." after the leader's leaving line) in the feed and tracer so the links come from the logs, not from this note.
+
+### A10 — Phase 4/5: followed moves are read, rooms with an altar are anchors, and the areas are rebuilt (2026-12-18, significant, owner's direction "teach the log reader about followed moves, as this is a very common use case; the experts should know about followed moves, and the map should be updated")
+Original: A9 found the path to the Storm Huntress by hand; the readers only counted moves typed.
+Built: (1) `feed.ts` reads a followed move: "You follow <leader>." is a step whose exit is the leader's own leaving line, else the one exit every player seen leaving took (creatures ignored; a portal or players going different ways leave the exit unknown and the walk ends); lines are matched on their plain text and a followed step ends at the next status line; harmless commands (`STILL`: looks, groups, a spell that names no gate or portal, `get`, `eat` and the like) no longer break a walk. (2) `pathTrace.ts`: a room with an altar in its contents has the altar in its look (`#altar-spring`), so walks through the same altar join. (3) The experts' room graph (`Shattered-AI/tools/archive-mcp/src/rooms/graph.mjs`, which feeds the `directions` expert) reads followed moves the same way, and its seed script passes the lines it needs; the seed (`data/room-graph.json`) was regenerated on the owner's go (see test-results.md); that is a pass over every log and waits for the owner's go. (4) The path tracer was re-run (`path-layer4.json`: 96 rooms, 884 moves) and the four areas rebuilt: approach 33 rooms (25 joined plus the 8 of the Wyrmgate fragment, which no walk joins to the rest), interior 21 (19 air rooms, Nearing the Eye, The Eye of the Storm, joined by the chain Summer altar east, east to the Fall altar, then northwest, up, southeast, northwest, up, northwest), Moonshard 3, three typed links.
+Decisions and deviations: the Wyrmgate fragment was flooded in with a temporary link that was removed from the map afterwards (`add-area` treats rooms whose description matches a map room as already present, so the fragment could not be added on its own); the first proposal joined it to the main walk through look-alike rooms, which the finer room count no longer does. Wider impact: `feed.ts` feeds the live world memory too, so a followed move now records a link with the exit read as above (tests: `feed.test.ts`); the directions expert's seed was regenerated to learn followed moves (owner's go, done). Phase 6 finding: the reviewed `enter tempest` link first targeted `tempest-interior-r1`, a room with no walked links to the altar chain, so the router found no way to the Eye; it now targets `tempest-interior-r8`, the observed landing room that is walk-connected to the Summer altar room (still a low-confidence candidate).
+
+### A11 — Phase 7: a typed step carries its evidence so the route window can word it (2026-12-19, minor)
+Original: 7.2 and E8 ask that a thin typed link is worded "has worked", not "is"; the route step had no field for the link's state, and 7.2 said a route into the Tempest "still arrives" with mazes avoided.
+Found: the router over the real local slices (the client's own api, route graph and route service, then the real route window) gives these answers. With the default options the Eye of the Storm is a no-route that names mazes, lists the areas the way crosses (Southlands, Inside the Tempest) and offers Allow mazes; allowing mazes gives 17 steps from the Southern Foothills whose fourth is `enter tempest`; the Heart of the Shard is 16 steps whose fourteenth is `enter crack`; from inside the Tempest no way out is known (a maze with no walked exit): the answer says nothing helps and lists nearby areas.
+Change: `RouteStep.typedState` (`services/shattered-maps-core/src/route/steps.ts`, set only for a typed edge that has a state); `MapRoutePanel.tsx` words a step whose typed link is not `confirmed` as "(has worked before, not confirmed)". Tests: `steps.test.ts`, `MapRoutePanel.test.tsx`, `routeService.test.ts`. Wider impact: none for compass or shortcut steps (the key is absent); the walker sends `command` as before.
+Decision on E16: the amended E16 already says the way is judged by the options and the answer names mazes; that is what is built. No owner decision needed.
+
 ## Progress log
 
 - 2026-12-18 — Plan written. Owner decisions D1 to D6 recorded. Scope correction recorded (the replay exists).
@@ -469,12 +509,21 @@ Wider impact: Phase 5 builds from the tracer's layer, not from `dsl-walked.json`
 - 2026-12-18 — Phase 2 done: typed links in the map format, the slice publisher, the slice merge and the route search (kind `typed`, one step, sends its command). Deviation: A2 (`findRoute.ts` unchanged, the goal-in-a-maze behaviour corrected in the plan, phone route copies regenerated). Core 953/953, guards 337/337, phone route suites 207/207.
 - 2026-12-18 — Phase 3 done: C# area answer forwards typedLinks and the route-areas search follows typed exits; the game client keeps them (api.ts), builds typed edges (routeGraph.ts) and the walker/position behaviour is proven for them. Deviation: A3 (route-areas search added, 3.6 not needed, phone checked read-only). C# 1825/1825, game client 6822/6822 (+1 test added after), local site redeployed.
 - 2026-12-18 — Phase 4 code done (4.1, 4.2, 4.4): `audit:typed-exits` counter, CLI and tests (copilot-server 1275/1275, new files 100% covered, lint and prettier clean). 4.3 (the log run) waits for the owner's go; no log has been read for this phase.
+- 2026-12-18 — Phase 6 done: the rebuilt region is published to the local audited folder (versionId 7fbdbfc9b5ad8ab8, 395 areas), API and route checks pass, the `enter tempest` link now targets the observed landing room (tempest-interior-r8), the locator replay ran on the owner's go (no wrong sure call in the region), names scan clean.
+- 2026-12-19 — Phase 7 done: the route over the real local slices (service and the real route window against the owner's stack) checked; typed steps carry their evidence (A11); screenshots phase-07_route-region, phase-07_route-eye-blocked, phase-07_route-tempest looked at; suites green.
+- 2026-12-19 — Phase 8 done: every touched package green with coverage of the changed files, documents and indexes resolved (doc-impact 0), After diagrams in the developer docs, showcase shots taken and looked at, owner steps listed. Open: the owner's second review of the rebuilt map (5.5, so Phase 5 stays unticked) and Phase 9.
+- 2026-12-19 — Owner review gate 5.5 answered: "Accept the map as built" (three areas, the renewed Beneath the Tempest, enter tempest as a low-confidence candidate, the Wyrmgate fragment and the Spring and Winter altar rooms left unjoined). Phase 5 closed. Phases 1 to 8 are ticked; Phase 9 (the owner's in-game confirmation) and the plan sign-off remain.
 
 ## Plan sign-off
 
 - [ ] Every phase above is ticked (work, sign-off and heading boxes)
-- [ ] `node scripts/check-doc-impact.mjs <item folder>` reports 0 unresolved
-- [ ] The After diagrams are in the developer doc(s) (docs/shattered-maps/world-map-api.md, route-guide.md) and match the built behaviour
+- [x] `node scripts/check-doc-impact.mjs <item folder>` reports 0 unresolved (2026-12-19)
+- [x] The After diagrams are in the developer doc(s) (docs/shattered-maps/world-map-api.md, route-guide.md) and match the built behaviour
 - [ ] Owner sign-off recorded: Signed off by the user on <yyyy-mm-dd>
 - 2026-12-18 — Phase 4 done: the owner's go was given for the two runs. `audit:typed-exits` (73 typed exits, 34 meet the threshold) and `replay:world` (60,000 rooms, capped on 2026-12-09, see A4) ran into a private folder outside the repo; only the DSL port was used. Region findings recorded in A4: the Moonshard crack link has evidence, the Tempest entry is thin (3 sightings on 3 days). Nothing deployed or published.
 - 2026-12-18 — Phase 5 started with a dry run of add-area on the replay layer: 11 rooms, the Moonshard side never reached (A5). The owner chose a region tracer: built and tested (copilot-server 84 suites, 1295/1295, new files 100% covered, lint and prettier clean). Phase 4 is reopened for 4.6, the tracer's run, which needs the owner's go; Phase 5 waits on it.
+- 2026-12-18 — Phase 4 done: the owner gave the go and the region tracer ran (exit 0): 677 moves between 38 rooms (31 of the region) from 1,007 region views, DSL port only, into the private folder outside the repo. Layer and report recorded in test-results.md. Next: Phase 5 from the tracer's layer.
+- 2026-12-18 — Phase 5 built except the owner review (5.5): three areas (21 + 3 + 3 rooms) and three typed links in a private working file, `addTypedLinks` and the script tested (core 991/991, script tests 57/57, new file 100% covered), docs and indexes updated, descriptions scanned (no player names), `proposed-map.md` written. Amendment A6. Phase 5 stays open on 5.5 and 5.S until the owner has reviewed.
+- 2026-12-18 — Owner review of Phase 5 (gate 5.5), answers recorded in A7: the areas are larger than the view counts show, include The Wyrmgate of Secrets (walked paths only), widen the trace to find the neighbours' links, Sanctum of the Adherent stays out, `enter tempest` puts the player inside (flying) or drops them to the ground. Path tracer built and tested (copilot-server 85 suites, 1317/1317); its run (4.8) waits for the owner's go. Phase 4 reopened, 5.9 added; the earlier three areas and `proposed-map.md` are superseded.
+- 2026-12-18 — Phase 4.8 done: the owner gave the go and the path tracer ran over all 442 day files (exit 0), DSL port only, into the private folder. Findings in test-results.md. Beneath the Tempest looks like the published Low Mountain Paths room az11777 retitled (same exits plus a west one, same neighbours, different text): an owner decision before the areas are rebuilt (5.9).
+- 2026-12-18 — Phase 5 rebuilt from the path layer (5.9): Beneath the Tempest renewed as az11777 (owner's answer), approach 27 rooms, interior 7, Moonshard 3, three typed links, descriptions scanned (no player names), `proposed-map.md` regenerated from the real result. Core 992+ tests and script tests green. Phase 5 stays open on 5.5 (the owner's second review) and 5.S.

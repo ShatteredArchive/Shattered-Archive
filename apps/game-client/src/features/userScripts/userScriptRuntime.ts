@@ -27,6 +27,12 @@ import {
 import { invokeGlobalById, invokeGlobalSync } from './globalRuntime';
 import { OmitRule, setOmitRules, shouldOmitLine } from './triggerOmitStore';
 import { safeTrim } from './safeTrim';
+import {
+  GROUP_OVERRIDES_UPDATED_EVENT,
+  GroupOverrides,
+  isScriptEnabled,
+  loadGroupOverrides,
+} from './groupOverridesStore';
 import { expandMatchTextWithGlobals } from './expand-global-vars';
 
 export const STORAGE_KEY_PREFIX_USERSCRIPTS = 'shatteredArchive.userScripts.';
@@ -351,6 +357,8 @@ export class UserScriptRuntime {
   private aliasTemplateCache: Map<string, { re: RegExp; vars: string[]; command?: string } | null> = new Map();
 
   private activeConnectionId: string = 'default';
+  // cached: read for every trigger on every received line
+  private groupOverrides: GroupOverrides = {};
   private timerNextFireAt: Map<string, number> = new Map();
   private timerIntervalById: Map<string, number> = new Map();
   private aliasFallback?: (input: string) => boolean;
@@ -403,6 +411,22 @@ export class UserScriptRuntime {
 
       this.rebuildOmitRules();
     });
+
+    ListenEvent<{ connectionId?: string }>(GROUP_OVERRIDES_UPDATED_EVENT, (payload) => {
+      if (safeConnectionId(payload?.connectionId) !== this.activeConnectionId) return;
+      this.reloadGroupOverrides();
+    });
+  }
+
+  /** Re-read the group overrides and apply them: an override can turn a listener on as well as off. */
+  public reloadGroupOverrides(): void {
+    this.groupOverrides = loadGroupOverrides(this.activeConnectionId);
+    this.rebuildTriggerListeners();
+  }
+
+  /** The script's own `enabled`, unless its group is switched on or off. */
+  private isEnabled(script: AnyUserScript): boolean {
+    return isScriptEnabled(script, this.groupOverrides);
   }
 
   public setActiveConnectionId(connectionId: string | null | undefined): void {
@@ -410,6 +434,7 @@ export class UserScriptRuntime {
     this.activeConnectionId = next;
 
     getGlobalVarsSnapshot(next);
+    this.groupOverrides = loadGroupOverrides(next);
     this.rebuildOmitRules();
   }
 
@@ -417,7 +442,7 @@ export class UserScriptRuntime {
     const rules: OmitRule[] = [];
 
     for (const s of this.scripts.values()) {
-      if (s.kind !== 'trigger' || !s.enabled) continue;
+      if (s.kind !== 'trigger' || !this.isEnabled(s)) continue;
 
       const trig = s as typeof s & TriggerLike;
       if (trig.omitFromOutput !== true) continue;
@@ -536,7 +561,7 @@ export class UserScriptRuntime {
 
     for (const script of this.scripts.values()) {
       if (script.kind !== 'trigger') continue;
-      if (!script.enabled) continue;
+      if (!this.isEnabled(script)) continue;
 
       const trig = script as typeof script & TriggerLike;
       const eventName = safeTrim(trig.eventName);
@@ -560,7 +585,7 @@ export class UserScriptRuntime {
         (payload) => {
           for (const s of scripts) {
             const current = this.scripts.get(s.id);
-            if (!current || current.kind !== 'trigger' || !current.enabled) continue;
+            if (!current || current.kind !== 'trigger' || !this.isEnabled(current)) continue;
 
             const curTrig = current as typeof current & TriggerLike;
             if (!this.triggerPassesMatch(curTrig, payload)) continue;
@@ -614,6 +639,7 @@ export class UserScriptRuntime {
     try {
       this.activeConnectionId = safeConnectionId(connectionId);
       getGlobalVarsSnapshot(this.activeConnectionId);
+      this.groupOverrides = loadGroupOverrides(this.activeConnectionId);
 
       const raw = window.localStorage.getItem(this.getStorageKey(connectionId));
       if (!raw) return [];
@@ -892,7 +918,7 @@ export class UserScriptRuntime {
       let matched = false;
 
       for (const script of this.scripts.values()) {
-        if (script.kind !== 'alias' || !script.enabled) continue;
+        if (script.kind !== 'alias' || !this.isEnabled(script)) continue;
 
         const aliasRaw = String(script.alias ?? '');
         const aliasTrim = aliasRaw.trim();
@@ -995,7 +1021,7 @@ export class UserScriptRuntime {
     const active = new Set<string>();
 
     for (const script of this.scripts.values()) {
-      if (script.kind !== 'timer' || !script.enabled) continue;
+      if (script.kind !== 'timer' || !this.isEnabled(script)) continue;
 
       const interval = Number(script.intervalMs ?? 0);
       if (!Number.isFinite(interval) || interval <= 0) continue;
@@ -1030,7 +1056,7 @@ export class UserScriptRuntime {
   /* ------------------------------- execution ------------------------------ */
 
   private executeScript(script: AnyUserScript, extraContext?: { event?: TriggerContextEvent }): void {
-    if (!script.enabled) return;
+    if (!this.isEnabled(script)) return;
 
     const payloadVars =
       extraContext?.event && typeof extraContext.event.payload === 'object'
@@ -1090,7 +1116,10 @@ export class UserScriptRuntime {
       },
     } satisfies ScriptSandboxApi);
 
-    void runUserScript(script, apiRef, this.activeConnectionId).catch((err) => {
+    // runUserScript refuses a script whose own flag is off, so one switched on by its group goes in as an enabled copy
+    const runnable = script.enabled ? script : { ...script, enabled: true };
+
+    void runUserScript(runnable, apiRef, this.activeConnectionId).catch((err) => {
       const message = err instanceof Error ? err.message : String(err ?? 'Unknown error');
       const stack = err instanceof Error && err.stack ? err.stack.toString() : undefined;
 

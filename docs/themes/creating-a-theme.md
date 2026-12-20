@@ -257,7 +257,8 @@ useEffect(() => {
 `features/room/roomDataStore.ts` is the original precedent this pattern comes
 from; `features/charData/charDataStore.ts`, `features/affects/affectsStore.ts`,
 and `features/combat/opponentStatusStore.ts` are three more, added
-specifically to make live switching not flash blank. If your theme's shell
+specifically to make live switching not flash blank. (`affectsStore` has since taken over the effect events too and is read
+with `useSyncExternalStore`, the sturdier form of the same idea.) If your theme's shell
 uses a hook that doesn't already do this and reads anything beyond static
 per-render props, either confirm someone else already seeds it (check for a
 `getX()`-style read in the hook's `useState` initializer) or add the cache

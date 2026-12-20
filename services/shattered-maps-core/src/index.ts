@@ -27,6 +27,8 @@ export * from './export/merc.js';
 export * from './publish/audited.js';
 export * from './publish/applyDoors.js';
 export * from './publish/addArea.js';
+export * from './publish/addTypedLinks.js';
+export * from './publish/splitSubzones.js';
 export * from './publish/readPublished.js';
 export * from './publish/applyAudit.js';
 export * from './verify/roomAudit.js';

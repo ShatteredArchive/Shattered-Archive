@@ -56,6 +56,7 @@ const rebuildTimersMock = jest.fn();
 const tickTimersMock = jest.fn();
 const setAfkModeMock = jest.fn();
 const getAllScriptsMock = jest.fn((): unknown[] => []);
+const reloadGroupOverridesMock = jest.fn();
 
 // the session gate is driven by hand here; its own rules are in sessionGate.test.ts
 let sessionState = 'down';
@@ -90,6 +91,7 @@ jest.mock('./userScriptRuntime', () => {
         tickTimers: tickTimersMock,
         setAfkMode: setAfkModeMock,
         getAllScripts: getAllScriptsMock,
+        reloadGroupOverrides: reloadGroupOverridesMock,
       };
     }),
   };
@@ -381,6 +383,28 @@ describe('RuntimeSingleton', () => {
     expect(keys).toContain('runtimeSingleton::window::accessibility-updated');
     expect(keys).toContain('runtimeSingleton::chat::shatteredarchive:chat-line');
   });
+  test('a group override saved by another tab is re-read, without rehydrating the scripts', () => {
+    const { RuntimeSingleton } = importSingleton();
+    void RuntimeSingleton.Instance;
+
+    const storage = listenDomEventCalls.find((c) => c.name === 'storage')!;
+    storage.handler({ key: 'shatteredArchive.userScriptGroups.dsl-mud' });
+
+    expect(reloadGroupOverridesMock).toHaveBeenCalledTimes(1);
+    expect(loadScriptsFromStorageMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('scripts saved by another tab rehydrate that connection, not the overrides', () => {
+    const { RuntimeSingleton } = importSingleton();
+    void RuntimeSingleton.Instance;
+
+    const storage = listenDomEventCalls.find((c) => c.name === 'storage')!;
+    storage.handler({ key: 'userscripts:conn-7' });
+
+    expect(loadScriptsFromStorageMock).toHaveBeenLastCalledWith('conn-7');
+    expect(reloadGroupOverridesMock).not.toHaveBeenCalled();
+  });
+
   describe('a dropped and restored connection', () => {
     const timerScripts = [{ kind: 'timer', enabled: true }];
 

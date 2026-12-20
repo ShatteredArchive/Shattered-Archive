@@ -18,6 +18,9 @@ Purpose: The map window. Chrome follows the HUD theme tokens (--sa-panel-bg, --s
 /WorldMapWindow.module.scss (2026-11-27)
 Purpose: The picture surface is dark now and its colour must equal the renderer's dark label halo (#17191d), or names get a visible box. Every scrolling part uses the dark-scroll mixin: the owner has reported light scrollbars more than once (classifier TH-01).
 
+/WorldMapWindow.module.scss (Go buttons)
+Purpose: `.panelList li button` makes every button in a panel list a full-width row, so a small button beside a name needs the `.foundRow` (or `.continentRow`) wrapper and the `.goButton` rules that outrank it.
+
 /tokenizedStyles.test.ts
 Purpose: Compiles every stylesheet outside themes/ with the real Sass compiler (node environment) and fails on a --sa-ui reference that is not in themeTokens.json or has no fallback, and checks the Group A surfaces really read tokens. jsdom never loads a CSS module, so a component test cannot prove this.
 

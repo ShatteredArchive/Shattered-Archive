@@ -6,6 +6,7 @@ import {
   getEquipmentProfile,
   getEquipmentState,
   patchEqSnapshot,
+  removeWornItem,
   setEquipmentFromDelta,
 } from '../features/equipment/equipment-store';
 import type { EqSlot } from '../features/equipment/equipment-types';
@@ -198,6 +199,7 @@ export function useEquipmentDeltas(connectionId: string) {
 
         if (evt.kind === 'stop_using') {
           const removedRaw = evt.item;
+          void removeWornItem(connectionId, removedRaw);
           const removed = normalizeForCompare(removedRaw);
 
           const wNorm = normalizeForCompare(wielded);

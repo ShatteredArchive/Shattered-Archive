@@ -2,7 +2,7 @@
 //
 // Every area of the published map, as a List (continent by continent, both in alphabetical order, with a box to narrow them by name) or as a
 // Map (a continent's picture, MapContinentView). Choosing one loads it and hands it to the window to look at; where the player is stays where
-// it was.
+// it was. Go sends the route there instead: a continent, an area or a named part of one.
 
 import React from 'react';
 import type { LoadedArea, WorldMapApi, WorldMapIndex } from '../features/worldmap/api';
@@ -20,12 +20,16 @@ export interface MapAreaPickerProps {
   onPick: (area: LoadedArea) => void;
   /** Go to an area (every room of it is a goal): offered on each area of the list when given. */
   onGo?: (area: LoadedArea) => void;
+  /** Go to the nearest room of a continent: offered on each continent heading when given. */
+  onGoContinent?: (continent: { id: string; name: string }) => void;
+  /** Go to a named part of an area: its parts are listed under it, with Go when given. */
+  onGoSubArea?: (area: LoadedArea, subzoneId: string) => void;
   onClose: () => void;
 }
 
 type Listing = { state: 'loading' } | { state: 'failed' } | { state: 'ready'; index: WorldMapIndex };
 
-const MapAreaPicker: React.FC<MapAreaPickerProps> = ({ api, currentId, view, onView, onPick, onGo, onClose }) => {
+const MapAreaPicker: React.FC<MapAreaPickerProps> = ({ api, currentId, view, onView, onPick, onGo, onGoContinent, onGoSubArea, onClose }) => {
   const [listing, setListing] = React.useState<Listing>({ state: 'loading' });
   const [filter, setFilter] = React.useState('');
   const [problem, setProblem] = React.useState('');
@@ -52,6 +56,13 @@ const MapAreaPicker: React.FC<MapAreaPickerProps> = ({ api, currentId, view, onV
     if (mine.signal.aborted) return;
     if (loaded.ok) then(loaded.value);
     else setProblem('That area could not be loaded.');
+  };
+
+  // a continent needs nothing loaded, so an area still on its way must not replace it
+  const goContinent = (continent: { id: string; name: string }): void => {
+    picking.current?.abort();
+    setProblem('');
+    onGoContinent?.({ id: continent.id, name: continent.name });
   };
 
   const groups = listing.state === 'ready' ? groupAreas(listing.index, filter) : [];
@@ -92,23 +103,60 @@ const MapAreaPicker: React.FC<MapAreaPickerProps> = ({ api, currentId, view, onV
         {listing.state === 'ready' && groups.length === 0 && <p className={styles.panelNote}>No area matches.</p>}
         {groups.map((group) => (
           <section key={group.id} aria-label={group.name}>
-            <h4>{group.name}</h4>
+            <div className={styles.continentRow}>
+              <h4>{group.name}</h4>
+              {onGoContinent && (
+                <button
+                  type="button"
+                  className={styles.goButton}
+                  aria-label={`Go to ${group.name}`}
+                  title="Go to the nearest room of this continent"
+                  onClick={() => goContinent(group)}
+                >
+                  Go
+                </button>
+              )}
+            </div>
             <ul>
               {group.areas.map((area) => (
-                <li key={area.id} className={styles.foundRow}>
-                  <button type="button" aria-current={area.id === currentId} onClick={() => void choose(area.id)}>
-                    {area.name}
-                  </button>
-                  {onGo && (
-                    <button
-                      type="button"
-                      className={styles.goButton}
-                      aria-label={`Go to ${area.name}`}
-                      title="Go to the nearest room of this area"
-                      onClick={() => void choose(area.id, onGo)}
-                    >
-                      Go
+                <li key={area.id}>
+                  <div className={styles.foundRow}>
+                    <button type="button" aria-current={area.id === currentId} onClick={() => void choose(area.id)}>
+                      {area.name}
                     </button>
+                    {onGo && (
+                      <button
+                        type="button"
+                        className={styles.goButton}
+                        aria-label={`Go to ${area.name}`}
+                        title="Go to the nearest room of this area"
+                        onClick={() => void choose(area.id, onGo)}
+                      >
+                        Go
+                      </button>
+                    )}
+                  </div>
+                  {area.subzones.length > 0 && (
+                    <ul className={styles.foundRooms} aria-label={`Parts of ${area.name}`}>
+                      {area.subzones.map((part) => (
+                        <li key={part.id} className={styles.foundRow}>
+                          <button type="button" onClick={() => void choose(area.id)}>
+                            {part.name}
+                          </button>
+                          {onGoSubArea && (
+                            <button
+                              type="button"
+                              className={styles.goButton}
+                              aria-label={`Go to ${part.name} (${area.name})`}
+                              title="Go to the nearest room of this part"
+                              onClick={() => void choose(area.id, (loaded) => onGoSubArea(loaded, part.id))}
+                            >
+                              Go
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
                   )}
                 </li>
               ))}

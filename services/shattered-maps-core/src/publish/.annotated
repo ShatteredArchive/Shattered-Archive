@@ -14,3 +14,12 @@ Purpose: Pure on purpose: this package is shared with browser bundles, so the ca
 
 /applyAudit.ts
 Purpose: (owner's rule) newest wins, exits only added; the hold list is the owner's way to keep a text the newest one only varies (night, event). Names given are withheld from map and history. Tests: ../verify/roomAudit.test.ts, ../../scripts/apply-audit.test.mjs.
+
+/addTypedLinks.ts
+Purpose: the only way a typed exit (enter tempest) reaches a map: a walked layer records compass moves, so these come from a list a person reviewed from the log count (audit:typed-exits). Rooms are given by id because a title is shared by look-alike rooms, and a merged-away room is refused. The thresholds repeat the counter's (3 sightings, 2 days, E8); the link is a candidate with one walk's confidence. Tests: ./addTypedLinks.test.ts, ../../scripts/add-typed-links.test.mjs.
+
+/addArea.ts (2026-12-18)
+Purpose: addAreaFromWalk also takes sameRoom (one walked record is one published room, for look-alike titles), renew (a published room that the game rebuilt takes the walked title, text and sector, nothing else: its exits and links stay) and exact (every record a room, none merged). Why: the Tempest's Beneath the Tempest is the published Low Mountain Paths room az11777 rebuilt, found because its exits and neighbours matched, and its look-alike neighbours (3 Southern Foothills, 3 Low Mountain Paths) cannot be told apart by title.
+
+/splitSubzones.ts
+Purpose: all or nothing, and repeatable on purpose so it can follow every rebuild. A room may leave only the Main subzone, and one subzone never mixes kinds, because the route avoids mazes by kind. audited.ts lists every subzone not named Main in the manifest, which clients read as the sub-areas a player can choose: a new non-Main subzone from any producer (add-area --sector-subzone, an import) shows up there.

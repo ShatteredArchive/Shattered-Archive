@@ -8,3 +8,9 @@ Purpose: Parses equipment snapshot data from text lines into structured format.
 
 /equipment-text.ts
 Purpose: Processes and cleans equipment item names by removing ANSI codes and status prefixes.
+
+/equipment-store.ts
+Purpose: Records are keyed by CHARACTER (`<connectionId>::<name>`) with the bare connection id as the fallback when nobody is known. adoptEquipmentRecord copies (never moves) the old per-server record to the first character; "empty" is judged by content because the getters create an empty record as a side effect of reading. Player-facing and design notes: docs/game/user-equipment.md.
+
+/worn.ts
+Purpose: the snapshot's `slots` keeps one item per slot, so fingers, neck and wrists live here; keep patchEqSnapshot and useEquipmentDeltas' removeWornItem call together. Removal is by name only for paired slots.

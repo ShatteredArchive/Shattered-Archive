@@ -16,7 +16,7 @@ export const MAX_PAGES = 20;
 /** Why this text cannot be searched for, or null when it can. */
 export function queryProblem(text: string): string | null {
   const q = text.trim();
-  if (q.length < MIN_QUERY) return `Type at least ${MIN_QUERY} letters of a room’s name.`;
+  if (q.length < MIN_QUERY) return `Type at least ${MIN_QUERY} letters of a name.`;
   if (q.length > MAX_QUERY) return `That is too long: ${MAX_QUERY} letters at most.`;
   return null;
 }
@@ -57,6 +57,15 @@ export function searchProblem(error: ApiError): string {
   if (error.kind === 'offline') return 'The map is offline.';
   return error.kind === 'http' ? error.message : 'The search answer was not understood.';
 }
+
+/** Places listed by name before the rest are only counted. */
+export const MAX_PLACES = 20;
+
+/** A continent, an area or a named part of an area whose name matched. */
+export type Place =
+  | { kind: 'continent'; id: string; name: string }
+  | { kind: 'area'; id: string; name: string }
+  | { kind: 'subzone'; id: string; name: string; areaId: string; areaName: string };
 
 export interface MatchRoom {
   roomId: string;
@@ -108,6 +117,30 @@ export function groupMatches(hits: readonly SearchHit[], index: WorldMapIndex): 
         .map((area) => ({ id: area.id, name: area.name, rooms: labelled(inArea.get(area.id) as SearchHit[]) })),
     }))
     .filter((group) => group.areas.length > 0);
+}
+
+/**
+ * The places whose name holds the text, ignoring case: continents, then areas, then parts of areas, each alphabetical. They come from the index, so
+ * fog of war does not hide them (the area list shows every name too).
+ */
+export function matchPlaces(index: WorldMapIndex, q: string): { places: Place[]; more: number } {
+  const wanted = q.trim().toLowerCase();
+  const holds = ({ name }: { name: string }): boolean => name.toLowerCase().includes(wanted);
+  const used = new Set(index.areas.map((area) => area.continentId));
+  const all: Place[] = [
+    ...index.continents
+      .filter((continent) => used.has(continent.id) && holds(continent))
+      .sort(byName)
+      .map(({ id, name }): Place => ({ kind: 'continent', id, name })),
+    ...index.areas
+      .filter(holds)
+      .sort(byName)
+      .map(({ id, name }): Place => ({ kind: 'area', id, name })),
+    ...index.areas
+      .flatMap((area) => (area.subzones ?? []).filter(holds).map(({ id, name }) => ({ kind: 'subzone' as const, id, name, areaId: area.id, areaName: area.name })))
+      .sort(byName),
+  ];
+  return { places: all.slice(0, MAX_PLACES), more: Math.max(0, all.length - MAX_PLACES) };
 }
 
 /** The floor of each of the wanted rooms the area holds a place for. */

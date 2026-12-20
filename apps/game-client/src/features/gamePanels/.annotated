@@ -1,0 +1,4 @@
+File Index
+
+/panelStore.ts
+Purpose: savePanels is the only write path on purpose: it prunes values equal to PANEL_DEFAULTS (so shipped defaults can change later), keeps unknown fields and panel types (an older build must not delete a newer one's panels) and merges into what storage holds now (two tabs, two characters). Geometry is stored apart, by panel id. Guide: docs/game/custom-panels.md.

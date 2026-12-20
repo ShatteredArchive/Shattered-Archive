@@ -48,6 +48,16 @@ describe('routeSteps', () => {
     expect(step).toEqual({ from: 'a', to: 'b', dir: null, command: 'enter tempest', door: null, floorChange: null, shortcut: null });
   });
 
+  it('carries the evidence state of a typed exit, and of no other step', () => {
+    const steps = routeSteps({
+      start: 'a',
+      goal: 'c',
+      hops: [hop('a', 'b', { kind: 'typed', command: 'enter tempest', state: 'candidate' }), hop('b', 'c', { dir: 'N', state: 'candidate' })],
+    });
+    expect(steps[0].typedState).toBe('candidate');
+    expect('typedState' in steps[1]).toBe(false);
+  });
+
   it('sends nothing for an edge with no direction and no command, rather than guess one', () => {
     const [step] = routeSteps({ start: 'a', goal: 'b', hops: [hop('a', 'b', { kind: 'typed' })] });
     expect(step.command).toBe('');

@@ -44,6 +44,11 @@ considered user-provided input.
   IndexedDB on your device, but only when you turn it on in Game, Settings, Session Logs. Text typed while the
   game asks for a password is not kept. Nothing in a session log is sent to ShatteredArchive; you can download it as a
   file and delete it in the same window, or by clearing the site's data in your browser.
+- The web game client keeps the following in your browser on your device: the custom panels you set up, where they and
+  their windows were placed, and, for each character, the items you carry and wear and the spells and skills as the game
+  last listed them. The item and ability lists are kept whether or not a panel is showing them. None of this is sent to
+  ShatteredArchive. Removing a panel removes its settings and place; clearing the site's data in your browser removes
+  all of it.
 - The Android app can also keep a session log in the phone's app storage. This is off unless you turn it on in
   Settings, Session Logs. Text you type while the game asks for a password is never kept. Nothing is sent to
   ShatteredArchive; you can share or delete each session from the same screen.

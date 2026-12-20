@@ -18,7 +18,7 @@ documented there. This page is the server side: `apps/copilot-server/src/world/`
 | `replay.ts`, `replayCli.ts`, `replayMain.ts` | `Replay`: game-server jsonl through the same path as live play, one target only; `pnpm replay:world` writes a walked layer from years of logs |
 | `typedExits.ts`, `typedExitsCli.ts`, `typedExitsMain.ts` | `pnpm audit:typed-exits`: counts the typed exits (`enter tempest` and its abbreviations) the DSL players used; the replay never makes a link of one (see "Typed exits" below) |
 | `auditCli.ts`, `auditMain.ts` | `pnpm audit:rooms`: what the logs last showed of each published room (the Shattered Maps log audit, [log-audit.md](../shattered-maps/log-audit.md)); not part of the world memory |
-| `regionTrace.ts`, `regionTraceCli.ts`, `regionTraceMain.ts` | `pnpm audit:region-trace`: for a chosen set of room titles, counts the compass moves between rooms told apart by title, exits and description, and writes a walked layer of just that region (see "Region trace" below) |
+| `regionTrace.ts`, `pathTrace.ts`, `regionTraceCli.ts`, `regionTraceMain.ts` | `pnpm audit:region-trace`: for a chosen set of room titles, counts the compass moves between rooms and writes a walked layer of just that region (see "Region trace" below). `pathTrace.ts` (the default) tells rooms apart by the moves typed and the room texts printed, `regionTrace.ts` by title, exits and description |
 | `traceCli.ts`, `traceMain.ts` | `pnpm replay:trace`: walks the community map (Azah) with the logs and writes a verdict per room and link |
 
 ## How a view gets in (diagram D14)
@@ -186,6 +186,18 @@ flowchart TD
   and makes up a tenth of the walks) and, beside it, `<layer>.report.json` with titles and numbers (every target of every exit, the days, the connections by
   target). Limits: two different rooms that look the same are one node, a move between look-alike rooms shows no new room and is not counted, and the layer holds
   room descriptions, so it belongs outside the repository. Typed exits (`enter tempest`) are not compass moves: `audit:typed-exits` counts them.
+  `--method views` is the title, exits and description count described above. `--method path` (the default) reads what was typed and printed instead
+  (`pathTrace.ts`). The game sends one room event for a run of rooms with the same room data, so a corridor of look-alike rooms is one view but several
+  moves; `ApplyContext.steps` (from `feed.ts`) gives every movement command since the last view with the text printed after it. A text that is a room is a
+  room passed through (counted, with its own description and the things in it), a sentence with no exits line is a refused move (not a move), and no text at
+  all breaks the walk. Each unbroken stretch is laid on a grid by its moves; stretches are joined into one picture where at least two different looks lie in
+  the same places (or one look that is the only room of that look on both sides), and a place with a different look than the picture holds, or with things
+  that share nothing with the things already there, does not support a join. What lies at one place is one room, the same look at another place is another
+  room. A gate, portal or any other command breaks the stretch: only walked paths are followed. Commands that do not move the character (`look`, `scan`, `inventory`, `group`, `say`, a harmless spell, `get`, `eat` and the like, `STILL` in `feed.ts`) do not break it, and what they print is no room's text.
+  **Followed moves** count as steps: the game prints "You follow <leader>." when the leader moves, and the lines of the players leaving just before it name the exit (the leader's own line, else the one exit every player
+  seen leaving took; a creature leaving is ignored, and a portal or players going different ways leave the exit unknown, which ends the walk). **Altars** anchor the rooms of a maze: a room with an altar in it (`The vernal
+  altar of Spring floats here`) is one of a kind, so two walks that pass it can be laid against each other though the rooms around it look alike. The report adds `detail`: moves typed, refused, rooms passed
+  through, unreadable steps, stretches, pictures joined and places that hold two looks.
 
 ## Limits to know
 

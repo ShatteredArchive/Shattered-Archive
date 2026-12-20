@@ -44,6 +44,28 @@ const settle = () => act(async () => undefined);
 const names = (group: HTMLElement) => within(group).getAllByRole('button').map((b) => b.textContent);
 
 describe('groupAreas', () => {
+  it('gives each area its parts by name, and keeps an area whose part matches the filter', () => {
+    const parted = {
+      ...index,
+      areas: index.areas.map((area) =>
+        area.id === 'a1'
+          ? {
+              ...area,
+              subzones: [
+                { id: 's2', name: 'Old Mill', rooms: 1 },
+                { id: 's1', name: 'Gnome Factory', rooms: 2 },
+              ],
+            }
+          : area,
+      ),
+    };
+    const [group, ...rest] = groupAreas(parted, 'factory');
+    expect(rest).toEqual([]);
+    expect(group.areas.map((a) => [a.id, a.subzones])).toEqual([
+      ['a1', [{ id: 's1', name: 'Gnome Factory' }, { id: 's2', name: 'Old Mill' }]],
+    ]);
+  });
+
   it('orders continents and their areas by name, ignoring case, and leaves out a continent with none', () => {
     expect(groupAreas(index, '').map((g) => [g.name, g.areas.map((a) => a.name)])).toEqual([
       ['algoron', ['ancient Ruin', 'Dark Forest', 'Old Town']],

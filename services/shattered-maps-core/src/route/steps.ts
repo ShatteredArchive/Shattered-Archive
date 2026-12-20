@@ -3,7 +3,7 @@
  * step changes floor, and the shortcut when the step is one. A typed exit has no direction and sends its own command. Pure.
  */
 
-import type { Direction, Door } from '../schema.js';
+import type { Direction, Door, LinkState } from '../schema.js';
 import type { RoutePath, RouteShortcut } from './graph.js';
 
 /** The command word the game takes for each exit slot. */
@@ -32,6 +32,8 @@ export interface RouteStep {
   /** The step goes up or down. */
   floorChange: 'up' | 'down' | null;
   shortcut: RouteShortcut | null;
+  /** For a typed exit only, the map's evidence for the link (a candidate was seen to work but is not confirmed). Absent for every other step. */
+  typedState?: LinkState;
 }
 
 export function routeSteps(path: RoutePath): RouteStep[] {
@@ -45,6 +47,7 @@ export function routeSteps(path: RoutePath): RouteStep[] {
       door: edge.door ?? null,
       floorChange: dir === 'U' ? 'up' : dir === 'D' ? 'down' : null,
       shortcut: edge.shortcut ?? null,
+      ...(edge.kind === 'typed' && edge.state !== undefined ? { typedState: edge.state } : {}),
     };
   });
 }

@@ -113,6 +113,9 @@ function matchWear(line: string): { slot: EqSlot; item: string } | null {
   const mHands = rest.match(/^(.+)\s+on your hands$/i);
   if (mHands) return { slot: 'worn_on_hands', item: cleanItem(mHands[1]) };
 
+  const mArms = rest.match(/^(.+)\s+on your arms$/i);
+  if (mArms) return { slot: 'worn_on_arms', item: cleanItem(mArms[1]) };
+
   const mBody = rest.match(/^(.+)\s+about your torso$/i);
   if (mBody) return { slot: 'worn_about_body', item: cleanItem(mBody[1]) };
 

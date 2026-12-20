@@ -332,9 +332,11 @@ class FakeDatabase {
     this.upgrading = false;
   }
 
-  createObjectStore(name: string, options: { keyPath: string | string[] }): void {
+  createObjectStore(name: string, options: { keyPath: string | string[] }): { createIndex(): void } {
     if (!this.upgrading) throw makeError({ name: 'InvalidStateError', message: 'not in an upgrade' });
     this.data.stores.set(name, new StoreData(options.keyPath));
+    // Indexes can be declared (the equipment store declares one) but not queried.
+    return { createIndex: () => undefined };
   }
 
   transaction(names: string | string[], mode: string = 'readonly'): FakeTransaction {

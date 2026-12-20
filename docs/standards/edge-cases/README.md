@@ -83,6 +83,8 @@ Skills read this table to choose files; keep it current whenever a file is added
 | [hidden-input-fields.md](hidden-input-fields.md) | HIDIN | a text field that masks a typed secret (the command input during a password prompt): echo, history, events, keep-input, dictation, the reveal eye, text left when the mask ends, the caret after a real press on the eye |
 | [moved-projects.md](moved-projects.md) | MOVE | moving, renaming, archiving or consolidating a repository or folder; an app imported from a sibling repo; compose mounts, docs-hub roots and hook paths naming the old location; a running service rebuilt from a new source (container name, port, network, edge route, cutover, rollback) |
 | [map-legend.md](map-legend.md) | LEGEND | a map legend or key filtered by the marks in the picture: a mark added to the shared renderer, a legend row naming a mark, keys that follow a redraw, marks a viewer adds over the picture |
+| [game-text-state.md](game-text-state.md) | GAMETEXT | state kept from the game's text: inventory, equipment, ability listings, counters changed by messages between listings |
+| [second-window.md](second-window.md) | POPOUT | a second browser window drawn by the same page: detached panels, pop-outs, portals into another document, picture-in-picture |
 
 ## How the skills use it
 

@@ -101,3 +101,45 @@ applies-when: "world map, room identity, room graph, fixtures, transient content
 - Required behaviour: a stop list bounds the flood, and the report says how many rooms it skipped and which titles stopped it; the room count is printed for the owner to compare with what they expect before anything is published.
 - Verify: a test whose second unmapped cluster hangs off the start area and is excluded by the stop list, asserting the cluster's rooms are absent and listed as skipped.
 - Origin: 2026-12-18_map-and-router-for-the-tempest-moonshard-region
+
+### MAPID-15 A destination described by a rule is handled by code that expects a list of rooms
+- Applies when: a destination, target or selection can be described by a rule (a continent, an area, a category) instead of listed room ids.
+- Edge case: code that reads the room list sees an empty or cut list: arrival never fires, nothing is marked on the picture, or the site is asked about only the first rooms.
+- Required behaviour: every reader of the room list handles the rule form explicitly, and no list is cut to a cap without the result saying so.
+- Verify: tests with a rule destination holding more members than any list cap, asserting arrival, the mark on the picture and the question sent to the site.
+- Origin: 2026-12-19_route-to-continents-areas-and-subzones.
+
+### MAPID-16 A reviewed change to a generated map is lost at the next rebuild or publish
+- Applies when: a change a person reviewed (a split, a name, a kind, an added link) is applied to map files that an importer, builder or publisher can generate again.
+- Edge case: the map is generated again without the change and the feature that depends on it disappears with no error.
+- Required behaviour: the change lives in a reviewed file that a script applies, applying it again changes nothing, and the script fails, writing nothing, when it names something the map no longer has.
+- Verify: a test that applies the file twice and compares the results, and one against a map lacking a listed room that asserts the refusal and no output.
+- Origin: 2026-12-19_route-to-continents-areas-and-subzones.
+
+### MAPID-17 A server question built from the player's private history discloses it
+- Applies when: the client asks a server about a set derived from data that stays on the device (visit history, own rooms, recorded gates).
+- Edge case: the convenient request lists the ids (the unvisited rooms to route to), so the server learns what the player has and has not seen, without the player ever pressing a sync button.
+- Required behaviour: the request names the coarsest thing that answers (an area, not its unvisited rooms) and the comparison with the history happens on the device.
+- Verify: a test that builds the target from the history and asserts the request holds no id taken from it.
+- Origin: 2026-12-19_router-explore-the-unknown-modes
+
+### MAPID-18 An automatically chosen goal walks into an area the player told the route to avoid
+- Applies when: code, not the player, chooses a route destination: an explorer, a quest or tale guide, a suggestion.
+- Edge case: the route search exempts the destination's areas from the avoid rules so a chosen goal is always reachable, so an automatic pick inside a dangerous or avoided area leads straight in.
+- Required behaviour: the picker drops targets inside areas the route options avoid (the area the player stands in excepted).
+- Verify: a test with the only nearer target in an avoided area that asserts the farther one is chosen, and with the option off the nearer one.
+- Origin: 2026-12-19_router-explore-the-unknown-modes
+
+### MAPID-19 A shortlist of areas walks through a passage the room search refuses
+- Applies when: something narrows what is loaded or searched by a coarser graph (an area-level shortlist, the site's choice of areas) and the room search has rules about what it may cross.
+- Edge case: the shortlist takes the short passage the search then refuses, so the real longer way is never loaded and the player is told there is none.
+- Required behaviour: every narrowing stage applies the same closures as the search, and lifting a closure to explain a failure also lifts it from the narrowing.
+- Verify: a test with a closed short passage and a longer way through other areas that asserts the longer way is found, both with the site's shortlist and with the client's own.
+- Origin: 2026-12-20_router-affiliation-locked-paths
+
+### MAPID-20 A way that needs a membership is offered because the map records only that it exists
+- Applies when: a passage is open only to some characters (clan, kingdom, alignment, god, class) and the game shows no message naming the requirement.
+- Edge case: the route sends a character somewhere they cannot go, or joins the passages of two factions that no one character can use together.
+- Required behaviour: such a passage is closed unless the character's own membership is known to open it (unknown means closed), and the answer says it is closed to them.
+- Verify: tests for each membership, for none and for not yet known, each asserting which passages are used.
+- Origin: 2026-12-20_router-affiliation-locked-paths

@@ -171,6 +171,16 @@ describe('walking the route', () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
+  it('sends nothing when a destination is chosen, a continent included, until Walk is pressed (RUNLOOP-14)', () => {
+    expect(destination.set({ roomIds: [], continentId: 'c2', label: 'Far Land', source: 'area' })).toBe(true);
+    publish(onRoute(0));
+    jest.advanceTimersByTime(SETTLE_MS * 4);
+    expect(sent).toEqual([]);
+    expect(walker.get().walking).toBe(false);
+    expect(walker.start()).toBe(true);
+    expect(sent).toEqual(['n']);
+  });
+
   it('waits while the room is still the one it left, and while the map is searching', () => {
     walker.start();
     arriveAt(0);

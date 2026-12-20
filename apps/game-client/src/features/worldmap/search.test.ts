@@ -1,11 +1,13 @@
 import type { ApiResult, LoadedArea, SearchHit, SearchResult, WorldMapApi, WorldMapIndex } from './api';
 import {
   MAX_PAGES,
+  MAX_PLACES,
   busiestMatch,
   findRooms,
   groupMatches,
   marksNote,
   matchFloors,
+  matchPlaces,
   queryProblem,
   searchProblem,
 } from './search';
@@ -166,5 +168,52 @@ describe('the floor of the matches', () => {
     const floors = matchFloors(area, new Set(['a', 'b', 'c']));
     expect(marksNote(floors, 3, 1, 'road')).toBe('Marked: 2 on this floor for “road” · 1 on other floors');
     expect(marksNote(floors, 2, 1, 'road')).toBe('Marked: 2 on this floor for “road”');
+  });
+});
+
+describe('matchPlaces', () => {
+  const index: WorldMapIndex = {
+    available: true,
+    versionId: 'v1',
+    credits: [],
+    continents: [
+      { id: 'c2', name: 'Gahboom Isles', areas: 1, rooms: 1 },
+      { id: 'c1', name: 'Arkane', areas: 2, rooms: 4 },
+      { id: 'c3', name: 'Gahboom Void', areas: 0, rooms: 0 },
+    ],
+    areas: [
+      {
+        id: 'hill',
+        name: 'Gahboom Hill',
+        continentId: 'c1',
+        rooms: 4,
+        subzones: [
+          { id: 'guild', name: 'Gahboom Philosophy Guild', rooms: 1 },
+          { id: 'factory', name: 'Gahboom Factory', rooms: 2 },
+        ],
+      },
+      { id: 'bay', name: 'A Gahboom Bay', continentId: 'c2', rooms: 1 },
+    ],
+  };
+
+  it('lists continents with areas first, then areas, then parts of areas with their area, each by name and ignoring case', () => {
+    expect(matchPlaces(index, '  gahBOOM ')).toEqual({
+      places: [
+        { kind: 'continent', id: 'c2', name: 'Gahboom Isles' },
+        { kind: 'area', id: 'bay', name: 'A Gahboom Bay' },
+        { kind: 'area', id: 'hill', name: 'Gahboom Hill' },
+        { kind: 'subzone', id: 'factory', name: 'Gahboom Factory', areaId: 'hill', areaName: 'Gahboom Hill' },
+        { kind: 'subzone', id: 'guild', name: 'Gahboom Philosophy Guild', areaId: 'hill', areaName: 'Gahboom Hill' },
+      ],
+      more: 0,
+    });
+    expect(matchPlaces(index, 'nothing like it')).toEqual({ places: [], more: 0 });
+  });
+
+  it('lists only so many and counts the rest', () => {
+    const areas = Array.from({ length: MAX_PLACES + 3 }, (_, i) => ({ id: `a${i}`, name: `Wood ${i}`, continentId: 'c1', rooms: 1 }));
+    const found = matchPlaces({ ...index, areas }, 'wood');
+    expect(found.places).toHaveLength(MAX_PLACES);
+    expect(found.more).toBe(3);
   });
 });

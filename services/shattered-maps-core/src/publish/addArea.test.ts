@@ -15,11 +15,18 @@ const way = (from: string, dir: Direction, to: string, extra: Partial<Link> = {}
 /** A room whose exits are the walked links out of it, plus the directions only declared. */
 const seen = (id: string, title: string, links: Link[], declared: Direction[] = [], extra: Partial<Room> = {}): Room =>
   room(id, title, {
-    exits: Object.fromEntries([...links.filter((l) => l.from === id).map((l) => [l.dir, l.id]), ...declared.map((d) => [d, `x-${id}-${d}`])]),
+    exits: Object.fromEntries([
+      ...links.filter((l) => l.from === id).map((l) => [l.dir, l.id]),
+      ...declared.map((d) => [d, `x-${id}-${d}`]),
+    ]),
     ...extra,
   });
 
-const walkedMap = (rooms: Room[], links: Link[]): MapFile => ({ version: 1, continents: [{ id: 'w', name: 'W', areas: [area('w', [subzone('ws', rooms)])] }], links });
+const walkedMap = (rooms: Room[], links: Link[]): MapFile => ({
+  version: 1,
+  continents: [{ id: 'w', name: 'W', areas: [area('w', [subzone('ws', rooms)])] }],
+  links,
+});
 
 /** The published map: a hall that leads north to a yard, and a trail whose west exit already goes to the hall. */
 function published(): MapFile {
@@ -27,11 +34,22 @@ function published(): MapFile {
     link('p1', 'hall', 'N', 'yard', { state: 'confirmed', confidence: 1 }),
     link('p2', 'trail', 'W', 'hall', { state: 'confirmed', confidence: 1, offPage: true }),
   ];
-  const keep = area('keep', [subzone('ks', [
-    seen('hall', 'Old Hall', links, [], { description: LONG('A hall of old stone.') }),
-    seen('yard', 'The Yard', links, [], { description: 'A yard.' }),
-  ])], { x: 0, y: 0, w: 4, h: 4 });
-  const woods = area('woods', [subzone('ts', [seen('trail', 'A Trail', links, [], { description: 'A trail.' })])], { x: 6, y: 0, w: 4, h: 4 });
+  const keep = area(
+    'keep',
+    [
+      subzone('ks', [
+        seen('hall', 'Old Hall', links, [], { description: LONG('A hall of old stone.') }),
+        seen('yard', 'The Yard', links, [], { description: 'A yard.' }),
+      ]),
+    ],
+    { x: 0, y: 0, w: 4, h: 4 },
+  );
+  const woods = area('woods', [subzone('ts', [seen('trail', 'A Trail', links, [], { description: 'A trail.' })])], {
+    x: 6,
+    y: 0,
+    w: 4,
+    h: 4,
+  });
   return { version: 1, continents: [{ id: 'c', name: 'C', areas: [keep, woods] }], links };
 }
 
@@ -47,13 +65,20 @@ function towerWalk() {
     way('g1', 'D', 'h1'),
   ];
   const gate = (id: string, text: string, day: string) =>
-    seen(id, 'Tower Gate', links, ['E'], { description: text, sector: 'inside', sources: [{ kind: 'walked', date: day }] });
+    seen(id, 'Tower Gate', links, ['E'], {
+      description: text,
+      sector: 'inside',
+      sources: [{ kind: 'walked', date: day }],
+    });
   const rooms = [
     seen('h1', 'Renamed Hall', links, [], { description: LONG('A hall of old stone.') }),
     gate('g1', 'A black gate.', '2026-05-01'),
     gate('g2', 'A black gate.', '2026-06-01'),
     gate('g3', 'A black gate.', '2026-04-01'),
-    seen('c1', 'Court', links, [], { description: 'A court.', baseline: { contents: [], days: ['2026-05-01'], was: [] } as unknown as Room['baseline'] }),
+    seen('c1', 'Court', links, [], {
+      description: 'A court.',
+      baseline: { contents: [], days: ['2026-05-01'], was: [] } as unknown as Room['baseline'],
+    }),
     seen('c2', 'Court', links, [], { description: 'A court.' }),
   ];
   return walkedMap(rooms, links);
@@ -84,9 +109,19 @@ describe('addAreaFromWalk', () => {
     const hall = map.continents[0].areas[0].subzones[0].rooms[0];
     expect(hall.title).toBe('Old Hall'); // the published room is not rewritten
     expect(linkOf(map, 'hall', 'U')).toMatchObject({ to: 'tower-r1', id: hall.exits.U, reverse: true });
-    expect(linkOf(map, 'tower-r1', 'N')).toMatchObject({ to: 'tower-r2', traversals: 4, reverse: true, state: 'confirmed' });
+    expect(linkOf(map, 'tower-r1', 'N')).toMatchObject({
+      to: 'tower-r2',
+      traversals: 4,
+      reverse: true,
+      state: 'confirmed',
+    });
     expect(linkOf(map, 'tower-r1', 'D')).toMatchObject({ to: 'hall', reverse: true });
-    expect(linkOf(map, 'tower-r1', 'E')).toMatchObject({ to: null, state: 'unknown-target', confidence: 0, reverse: false });
+    expect(linkOf(map, 'tower-r1', 'E')).toMatchObject({
+      to: null,
+      state: 'unknown-target',
+      confidence: 0,
+      reverse: false,
+    });
     expect(roomsIn(map)[0]).toMatchObject({ sector: 'inside', sources: [{ kind: 'walked', date: '2026-06-01' }] });
     expect(roomsIn(map)[1].baseline).toBeUndefined();
     expect(roomsIn(map).every((r) => r.coords !== undefined)).toBe(true);
@@ -99,7 +134,9 @@ describe('addAreaFromWalk', () => {
     const { map } = build(towerWalk());
     const box = newArea(map).placement!;
     const others = map.continents[0].areas.filter((a) => a.id !== 'tower').map((a) => a.placement!);
-    expect(others.every((o) => box.x + box.w! < o.x || o.x + o.w! < box.x || box.y + box.h! < o.y || o.y + o.h! < box.y)).toBe(true);
+    expect(
+      others.every((o) => box.x + box.w! < o.x || o.x + o.w! < box.x || box.y + box.h! < o.y || o.y + o.h! < box.y),
+    ).toBe(true);
 
     const unplaced = published();
     unplaced.continents[0].areas[0].placement = null;
@@ -133,10 +170,16 @@ describe('addAreaFromWalk', () => {
     const first = build(walkedMap(rooms, links));
     const reversed = build(walkedMap(rooms, [...links].reverse()));
 
-    expect(first.report.rooms.map((r) => [r.title, r.records]).sort()).toEqual([['Deep', 1], ['Loop', 2], ['Tower Gate', 1]]);
+    expect(first.report.rooms.map((r) => [r.title, r.records]).sort()).toEqual([
+      ['Deep', 1],
+      ['Loop', 2],
+      ['Tower Gate', 1],
+    ]);
     expect(first.report.entries.map((e) => `${e.from} ${e.dir}`)).toEqual(['hall E', 'hall U']);
     const titles = (result: typeof first) =>
-      result.report.conflicts.map((c) => c.targets.map((id) => result.report.rooms.find((r) => r.id === id)?.title).sort());
+      result.report.conflicts.map((c) =>
+        c.targets.map((id) => result.report.rooms.find((r) => r.id === id)?.title).sort(),
+      );
     expect(titles(first)).toEqual([['Deep', 'Loop']]);
     expect(titles(reversed)).toEqual(titles(first));
   });
@@ -159,7 +202,12 @@ describe('addAreaFromWalk', () => {
   });
 
   it('keeps the most walked target and reports it when records of identical text disagree', () => {
-    const links = [way('h1', 'U', 'a'), way('a', 'N', 'x', { traversals: 5 }), way('a2', 'N', 'y'), way('a', 'W', 'a2')];
+    const links = [
+      way('h1', 'U', 'a'),
+      way('a', 'N', 'x', { traversals: 5 }),
+      way('a2', 'N', 'y'),
+      way('a', 'W', 'a2'),
+    ];
     const walked = walkedMap(
       [
         seen('h1', 'Renamed Hall', links, [], { description: LONG('A hall of old stone.') }),
@@ -203,7 +251,10 @@ describe('addAreaFromWalk', () => {
   it('finds the continent from a walk out of the area when no walk was seen going in', () => {
     const links = [way('g', 'D', 'h1')];
     const walked = walkedMap(
-      [seen('h1', 'Renamed Hall', links, [], { description: LONG('A hall of old stone.') }), seen('g', 'Tower Gate', links)],
+      [
+        seen('h1', 'Renamed Hall', links, [], { description: LONG('A hall of old stone.') }),
+        seen('g', 'Tower Gate', links),
+      ],
       links,
     );
     const { report, map } = build(walked);
@@ -256,6 +307,72 @@ describe('addAreaFromWalk', () => {
     expect(reason(towerWalk(), { startTitle: 'Nowhere' })).toContain('no room "Nowhere"');
     expect(reason(towerWalk(), { same: { x: 'missing' } })).toContain('which the map does not have');
     expect(reason(walkedMap([seen('g', 'Tower Gate', [])], []))).toContain('no walk connects');
+    expect(reason(walkedMap([seen('g', 'Tower Gate', [])], []), { beside: 'nowhere' })).toContain('is not on the map');
+  });
+});
+
+describe('addAreaFromWalk: exact', () => {
+  /** Two rooms with one description and different exits, one north of the other (a corridor of look-alikes), told apart by the layer already. */
+  function corridor(): MapFile {
+    const links = [way('a', 'N', 'b'), way('b', 'S', 'a')];
+    const rooms = [
+      seen('a', 'Tower Gate', links, [], { description: 'A black gate.' }),
+      seen('b', 'Tower Gate', links, [], { description: 'A black gate.' }),
+      seen('h', 'Old Hall', [], [], { description: LONG('A hall of old stone.') }),
+    ];
+    return walkedMap(rooms, [...links, way('h', 'U', 'a')]);
+  }
+
+  it('merges look-alike rooms with different exits by default and keeps them apart when exact', () => {
+    expect(build(corridor()).report.rooms).toHaveLength(1);
+    const { map, report } = build(corridor(), { exact: true });
+    expect(report.rooms.map((r) => r.records)).toEqual([1, 1]);
+    const [first, second] = roomsIn(map);
+    expect(linkOf(map, first.id, 'N')?.to).toBe(second.id);
+    expect(linkOf(map, second.id, 'S')?.to).toBe(first.id);
+    expect(validateMapFile(map).ok).toBe(true);
+  });
+});
+
+describe('addAreaFromWalk: exact keeps identical records apart', () => {
+  it('makes a room of every record, even when title, exits and text are all the same', () => {
+    const links = [way('a', 'N', 'b'), way('b', 'N', 'c'), way('c', 'S', 'b'), way('b', 'S', 'a')];
+    const gate = (id: string) => seen(id, 'Tower Gate', links, ['N', 'S'], { description: 'A black gate.' });
+    const walked = walkedMap(
+      [gate('a'), gate('b'), gate('c'), seen('h', 'Old Hall', [], [], { description: LONG('A hall of old stone.') })],
+      [...links, way('h', 'U', 'a')],
+    );
+    expect(build(walked, { exact: true }).report.rooms.map((r) => r.records)).toEqual([1, 1, 1]);
+    expect(build(walked).report.rooms.map((r) => r.records)).toEqual([3]);
+  });
+});
+
+describe('addAreaFromWalk: an area no walk joins to the map (beside)', () => {
+  const alone = (): MapFile => walkedMap([seen('g', 'Tower Gate', [], ['N'], { description: 'A black gate.' })], []);
+
+  it("puts the area on the continent of the room it sits beside, in the nearest free place to that room's area", () => {
+    const { map, report } = build(alone(), { beside: 'trail' });
+    expect(report.rooms.map((r) => r.title)).toEqual(['Tower Gate']);
+    expect(report.entries).toEqual([]);
+    const tower = map.continents[0].areas.find((a) => a.id === 'tower')!;
+    expect(tower.placement).not.toBeNull();
+    expect(tower.placement).not.toEqual(map.continents[0].areas.find((a) => a.id === 'woods')!.placement);
+    expect(validateMapFile(map).ok).toBe(true);
+  });
+
+  it('wins over what the walks say: the area goes to the continent of that room, the walk-made entries stay', () => {
+    const before = published();
+    const far = area('far', [subzone('fs', [seen('far1', 'A Far Shore', [], [], { description: 'A shore.' })])], {
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 4,
+    });
+    const map: MapFile = { ...before, continents: [...before.continents, { id: 'd', name: 'D', areas: [far] }] };
+    const { map: result, report } = build(towerWalk(), { beside: 'far1' }, map);
+    expect(report.entries.length).toBeGreaterThan(0);
+    expect(result.continents.find((c) => c.id === 'd')!.areas.map((x) => x.id)).toContain('tower');
+    expect(result.continents.find((c) => c.id === 'c')!.areas.map((x) => x.id)).not.toContain('tower');
   });
 });
 
@@ -283,7 +400,10 @@ function towerWithBarracks(): MapFile {
   );
 }
 
-const titlesOf = (map: MapFile): string[] => roomsIn(map).map((r) => r.title).sort();
+const titlesOf = (map: MapFile): string[] =>
+  roomsIn(map)
+    .map((r) => r.title)
+    .sort();
 
 describe('addAreaFromWalk: a stop list bounds the flood (MAPID-14)', () => {
   it('takes in every connected place the map lacks when there is no stop list', () => {
@@ -297,7 +417,11 @@ describe('addAreaFromWalk: a stop list bounds the flood (MAPID-14)', () => {
     expect(titlesOf(map)).toEqual(['Court', 'Tower Gate']); // the armoury lies only behind the barracks, so it is not met either
     expect(report.skipped).toEqual([{ title: 'barracks', records: 1 }]);
     const gate = roomsIn(map).find((r) => r.title === 'Tower Gate')!;
-    expect(map.links.find((l) => l.id === gate.exits.E)).toMatchObject({ to: null, state: 'unknown-target', confidence: 0 });
+    expect(map.links.find((l) => l.id === gate.exits.E)).toMatchObject({
+      to: null,
+      state: 'unknown-target',
+      confidence: 0,
+    });
     expect(validateMapFile(map)).toMatchObject({ ok: true });
   });
 
@@ -320,7 +444,8 @@ describe('addAreaFromWalk: sector subzones', () => {
       way('a1', 'N', 'e1'),
       way('a2', 'N', 'e2'),
     ];
-    const air = (id: string, title: string, declared: Direction[] = ['S']) => seen(id, title, links, declared, { description: 'Swirling wind.', sector: 'air' });
+    const air = (id: string, title: string, declared: Direction[] = ['S']) =>
+      seen(id, title, links, declared, { description: 'Swirling wind.', sector: 'air' });
     return walkedMap(
       [
         seen('h1', 'Renamed Hall', links, [], { description: LONG('A hall of old stone.') }),
@@ -354,7 +479,11 @@ describe('addAreaFromWalk: sector subzones', () => {
 
   it('leaves out Main when every room is in a rule, and the first rule that names a sector wins', () => {
     const { map } = build(stormWalk(), {
-      sectorSubzones: [{ sector: 'inside', name: 'Keep', kind: 'consistent' }, MAZE, { sector: 'air', name: 'Later', kind: 'loop' }],
+      sectorSubzones: [
+        { sector: 'inside', name: 'Keep', kind: 'consistent' },
+        MAZE,
+        { sector: 'air', name: 'Later', kind: 'loop' },
+      ],
     });
     expect(newArea(map).subzones.map((z) => z.id)).toEqual(['tower-keep', 'tower-the-tempest']);
   });
@@ -376,7 +505,18 @@ describe('addAreaFromWalk: sector subzones', () => {
 describe('typed links survive every step that rebuilds the map before it is published (MAPID-13)', () => {
   const withTyped = (): MapFile => ({
     ...published(),
-    typedLinks: [{ id: 'pt1', from: 'hall', command: 'enter yard', to: 'yard', state: 'confirmed', confidence: 0.9, offPage: false, traversals: 5 }],
+    typedLinks: [
+      {
+        id: 'pt1',
+        from: 'hall',
+        command: 'enter yard',
+        to: 'yard',
+        state: 'confirmed',
+        confidence: 0.9,
+        offPage: false,
+        traversals: 5,
+      },
+    ],
   });
 
   it('adding an area keeps them, and an exit toward the new area does not touch them', () => {
@@ -401,10 +541,18 @@ describe('parseSectorSubzone', () => {
 
   it('says what is wrong in one sentence', () => {
     expect(parseSectorSubzone('air')).toEqual({ error: '--sector-subzone needs "<sector>=<name>=<kind>", not "air"' });
-    expect(parseSectorSubzone('air=maze')).toEqual({ error: '--sector-subzone needs "<sector>=<name>=<kind>", not "air=maze"' });
-    expect(parseSectorSubzone('=x=maze')).toEqual({ error: '--sector-subzone needs "<sector>=<name>=<kind>", not "=x=maze"' });
-    expect(parseSectorSubzone('air= =maze')).toEqual({ error: '--sector-subzone needs a sector and a name in "air= =maze"' });
-    expect(parseSectorSubzone('air=The Tempest=swamp')).toEqual({ error: '"swamp" is not a subzone kind (consistent, maze, teleport, loop)' });
+    expect(parseSectorSubzone('air=maze')).toEqual({
+      error: '--sector-subzone needs "<sector>=<name>=<kind>", not "air=maze"',
+    });
+    expect(parseSectorSubzone('=x=maze')).toEqual({
+      error: '--sector-subzone needs "<sector>=<name>=<kind>", not "=x=maze"',
+    });
+    expect(parseSectorSubzone('air= =maze')).toEqual({
+      error: '--sector-subzone needs a sector and a name in "air= =maze"',
+    });
+    expect(parseSectorSubzone('air=The Tempest=swamp')).toEqual({
+      error: '"swamp" is not a subzone kind (consistent, maze, teleport, loop)',
+    });
   });
 });
 
@@ -419,12 +567,98 @@ describe('applyDoors', () => {
       { ExitId: 5.5, ExitKindID: 2 },
       { ExitId: 6 },
     ]);
-    expect([...doors]).toEqual([['azl1', 'door'], ['azl2', 'locked'], ['azl4', 'door']]);
+    expect([...doors]).toEqual([
+      ['azl1', 'door'],
+      ['azl2', 'locked'],
+      ['azl4', 'door'],
+    ]);
     const map = published();
     map.links = [link('azl1', 'hall', 'E', null), link('azl2', 'hall', 'S', null), link('azl9', 'hall', 'W', null)];
     const { map: out, report } = applyDoors(map, doors);
     expect(out.links.map((l) => l.door)).toEqual(['door', 'locked', undefined]);
     expect(report).toEqual({ doors: 1, locked: 1, unmatched: ['azl4'] });
     expect(map.links[0].door).toBeUndefined();
+  });
+});
+
+describe('a published room that was rebuilt in the game (same, sameRoom, renew)', () => {
+  /** The hall was rebuilt: a new title, new text, and an exit east to an annex; a second walked room shares the new title. */
+  function rebuilt() {
+    const links = [way('n1', 'E', 'a1'), way('a1', 'W', 'n1'), way('a1', 'E', 'n2'), way('n2', 'W', 'a1')];
+    return walkedMap(
+      [
+        seen('n1', 'New Name', links, [], {
+          description: 'A rebuilt hall of black glass.',
+          sector: 'mountain',
+          sources: [{ kind: 'walked', date: '2026-12-01' }],
+        }),
+        seen('a1', 'Annex', links, [], { description: 'An annex.' }),
+        seen('n2', 'New Name', links, [], { description: 'A different room with the same new name.' }),
+      ],
+      links,
+    );
+  }
+  const options: Partial<AddAreaOptions> = { startTitle: 'Annex', sameRoom: { n1: 'hall' }, renew: ['hall'] };
+
+  it('names one walked room as the published one when the title is shared, and gives it the title, text and sector it has now', () => {
+    const { map, report } = build(rebuilt(), options);
+    const hall = map.continents[0].areas[0].subzones[0].rooms.find((r) => r.id === 'hall') as Room;
+    expect(hall).toMatchObject({
+      title: 'New Name',
+      description: 'A rebuilt hall of black glass.',
+      sector: 'mountain',
+    });
+    expect(hall.sources?.at(-1)).toEqual({ kind: 'walked', date: '2026-12-01' });
+    expect(report.renewed).toEqual([{ id: 'hall', was: 'Old Hall', now: 'New Name' }]);
+    // the walked room the published one is NOT is a new room of the area, and the way east from the hall leads into the area
+    expect(
+      roomsIn(map)
+        .map((r) => r.title)
+        .sort(),
+    ).toEqual(['Annex', 'New Name']);
+    expect(report.entries).toEqual([{ from: 'hall', dir: 'E', to: 'tower-r1' }]);
+  });
+
+  it('names every walked room with a title by the title when asked that way', () => {
+    const { map, report } = build(rebuilt(), { startTitle: 'Annex', same: { 'New Name': 'hall' }, renew: ['hall'] });
+    expect(report.renewed).toHaveLength(1);
+    expect(roomsIn(map).map((r) => r.title)).toEqual(['Annex']);
+  });
+
+  it('leaves the published room as it is without renew', () => {
+    const { map, report } = build(rebuilt(), { startTitle: 'Annex', sameRoom: { n1: 'hall' } });
+    const hall = map.continents[0].areas[0].subzones[0].rooms.find((r) => r.id === 'hall') as Room;
+    expect(hall.title).toBe('Old Hall');
+    expect(report.renewed).toEqual([]);
+  });
+
+  it('refuses a walked room the layer lacks, a published room the map lacks, and a renewal nothing names', () => {
+    const refusal = (extra: Partial<AddAreaOptions>): string => {
+      const result = addAreaFromWalk(published(), rebuilt(), { ...OPTIONS, startTitle: 'Annex', ...extra });
+      if (result.ok) throw new Error('expected a refusal');
+      return result.reason;
+    };
+    expect(refusal({ sameRoom: { zzz: 'hall' } })).toBe('the walked layer has no room "zzz"');
+    expect(refusal({ sameRoom: { n1: 'ghost' } })).toBe(
+      'walked room "n1" is said to be room ghost, which the map does not have',
+    );
+    expect(refusal({ renew: ['yard'], sameRoom: { n1: 'hall' } })).toBe(
+      'room yard is to be renewed but no walked room is named as it (--is or --same-room)',
+    );
+  });
+
+  it('keeps the text and sector of a renewed room when the walk had none, and writes a source when the room had none', () => {
+    const links = [way('n1', 'E', 'a1'), way('a1', 'W', 'n1')];
+    const walked = walkedMap(
+      [seen('n1', 'New Name', links), seen('a1', 'Annex', links, [], { description: 'An annex.' })],
+      links,
+    );
+    const bare = published();
+    delete (bare.continents[0].areas[0].subzones[0].rooms[0] as Partial<Room>).sources; // a published room with no sources at all
+    const { map } = build(walked, { startTitle: 'Annex', sameRoom: { n1: 'hall' }, renew: ['hall'] }, bare);
+    const hall = map.continents[0].areas[0].subzones[0].rooms.find((r) => r.id === 'hall') as Room;
+    expect(hall.title).toBe('New Name');
+    expect(hall.description).toBe(LONG('A hall of old stone.')); // the walk had no text: the published one stays
+    expect(hall.sources).toEqual([{ kind: 'walked' }]);
   });
 });

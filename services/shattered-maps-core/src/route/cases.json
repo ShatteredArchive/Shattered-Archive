@@ -299,6 +299,102 @@
       "starts": ["ghost"],
       "goals": ["a"],
       "expect": { "ok": false, "reason": "start-unmapped" }
+    },
+    {
+      "name": "goal areas: the cheapest room of any of them ends the route",
+      "rooms": {
+        "s": { "exits": { "E": ["d", "confirmed", "door"], "N": "n1" } },
+        "d": { "area": "g1" },
+        "n1": { "exits": { "N": "n2" } },
+        "n2": { "area": "g2", "exits": { "N": "n3" } },
+        "n3": { "area": "g2" }
+      },
+      "starts": ["s"],
+      "goals": [],
+      "options": { "goalWithin": ["g1", "g2"] },
+      "expect": { "ok": true, "ids": ["s", "n1", "n2"], "cost": 2 }
+    },
+    {
+      "name": "goal areas: the arrival room is judged by no avoid rule",
+      "rooms": {
+        "s": { "exits": { "E": "g" } },
+        "g": { "area": "k", "sector": "water_swim", "kind": "maze" }
+      },
+      "starts": ["s"],
+      "goals": [],
+      "options": { "goalWithin": ["k"], "avoidSectors": ["water_swim"], "avoidAreas": ["k"], "avoidSubzoneKinds": ["maze"] },
+      "expect": { "ok": true, "ids": ["s", "g"], "skips": { "sector": 0, "area": 0, "subzone": 0 } }
+    },
+    {
+      "name": "goal areas: a start already inside one is there",
+      "rooms": {
+        "x": { "exits": { "E": "a" } },
+        "a": { "area": "k", "exits": { "W": "x" } }
+      },
+      "starts": ["x", "a"],
+      "goals": [],
+      "options": { "goalWithin": ["k"] },
+      "expect": { "ok": true, "ids": ["a"], "cost": 0, "commands": [], "expanded": 2 }
+    },
+    {
+      "name": "goal areas: a typed exit leads in (MAPID-13)",
+      "rooms": {
+        "s": { "extra": [{ "to": "g", "dir": null, "kind": "typed", "command": "enter gate" }] },
+        "g": { "area": "k" }
+      },
+      "starts": ["s"],
+      "goals": [],
+      "options": { "goalWithin": ["k"] },
+      "expect": { "ok": true, "ids": ["s", "g"], "commands": ["enter gate"] }
+    },
+    {
+      "name": "goal areas: a shortcut from the start lands in one (MAPID-07)",
+      "rooms": {
+        "s": { "exits": { "E": "m" } },
+        "m": {},
+        "g": { "area": "k" }
+      },
+      "starts": ["s"],
+      "goals": [],
+      "options": {
+        "goalWithin": ["k"],
+        "shortcuts": [{ "to": "g", "cost": 8, "shortcut": { "spell": "gate", "label": "Gate to somewhere", "command": "c gate somewhere" } }]
+      },
+      "expect": { "ok": true, "ids": ["s", "g"], "cost": 8, "commands": ["c gate somewhere"] }
+    },
+    {
+      "name": "goal areas: an unsure link into one is refused (MAPID-06)",
+      "rooms": {
+        "s": { "exits": { "E": ["g", "conflict"] } },
+        "g": { "area": "k" }
+      },
+      "starts": ["s"],
+      "goals": [],
+      "options": { "goalWithin": ["k"] },
+      "expect": { "ok": false, "reason": "no-route", "skips": { "unreliable": 1 } }
+    },
+    {
+      "name": "goal areas: an avoided area in the way still blocks, with the count",
+      "rooms": {
+        "s": { "exits": { "E": "m" } },
+        "m": { "area": "bad", "exits": { "E": "g" } },
+        "g": { "area": "k" }
+      },
+      "starts": ["s"],
+      "goals": [],
+      "options": { "goalWithin": ["k"], "avoidAreas": ["bad"] },
+      "expect": { "ok": false, "reason": "no-route", "skips": { "area": 1 } }
+    },
+    {
+      "name": "goal areas: an area nobody is in changes nothing for listed goals",
+      "rooms": {
+        "s": { "exits": { "E": "g" } },
+        "g": {}
+      },
+      "starts": ["s"],
+      "goals": ["g"],
+      "options": { "goalWithin": ["nowhere"] },
+      "expect": { "ok": true, "ids": ["s", "g"], "cost": 1 }
     }
   ]
 }

@@ -1,0 +1,405 @@
+/* apps/game-client/src/styles/GamePanels.module.scss
+   The player's panels and the window that manages them. Every colour follows the theme, with the Default look as the fallback. */
+$bg: var(--sa-ui-bg, #121212);
+$bg-raised: var(--sa-ui-surface1, #181818);
+$bg-control: var(--sa-ui-surface2, #222222);
+$bg-hover: var(--sa-ui-surface3, #2e2e2e);
+$border: var(--sa-ui-border, #2b2b2b);
+$text: var(--sa-ui-text, #f0f0f0);
+$text-dim: var(--sa-ui-textMuted, #a8a8a8);
+$accent: var(--sa-ui-accent, #8bc34a);
+$danger: var(--sa-ui-danger, #e57373);
+$warn: var(--sa-ui-warn, #ffb74d);
+$shadow: rgb(var(--sa-ui-shade-rgb, 0 0 0) / 0.55);
+
+@mixin surface {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: $bg;
+  color: $text;
+  color-scheme: var(--sa-ui-scheme, dark);
+  border: 1px solid $border;
+  border-radius: 8px;
+  box-shadow: 0 10px 36px $shadow;
+  overflow: hidden;
+  font-size: 0.82rem;
+}
+
+@mixin scrolls {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: $bg-hover $bg;
+}
+
+/* z-index is set inline from the window stack (hooks/useWindowLayer), above the menu bar (3000). */
+.panel {
+  @include surface;
+  position: fixed;
+  pointer-events: auto;
+  /* set here: a detached panel is outside the page's root, which gives the font otherwise */
+  font-family: system-ui, sans-serif;
+  line-height: normal;
+}
+
+/* A panel that fills its own browser window. */
+.detached {
+  inset: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px 3px 10px;
+  min-height: 26px;
+  background: $bg-raised;
+  border-bottom: 1px solid $border;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+/* nothing to drag by in a detached panel */
+.fixedHeader {
+  cursor: default;
+
+  &:active {
+    cursor: default;
+  }
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.buttons {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+%control {
+  font: inherit;
+  color: $text;
+  border: 1px solid $border;
+  border-radius: 4px;
+
+  &:focus-visible {
+    outline: 2px solid $accent;
+    outline-offset: 1px;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+}
+
+%pressable {
+  @extend %control;
+  background: $bg-control;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: $bg-hover;
+    border-color: $accent;
+  }
+
+  &:active:not(:disabled) {
+    border-color: $text;
+  }
+}
+
+.iconButton {
+  @extend %pressable;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 3px;
+  background: transparent;
+  border-color: transparent;
+  line-height: 1;
+}
+
+.button {
+  @extend %pressable;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+
+.danger {
+  @extend %pressable;
+  padding: 3px 8px;
+  border-color: $danger;
+  font-weight: 700;
+}
+
+.field {
+  @extend %control;
+  min-width: 0;
+  padding: 3px 6px;
+  background: $bg-control;
+
+  &::placeholder {
+    color: $text-dim;
+  }
+
+  &::selection {
+    background: $accent;
+    color: $bg;
+  }
+
+  option {
+    background: $bg-control;
+    color: $text;
+  }
+}
+
+.stale,
+.confirm,
+.blocked {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-bottom: 1px solid $border;
+}
+
+.stale,
+.blocked {
+  color: $warn;
+}
+
+.blocked span {
+  flex: 1;
+}
+
+.confirm span {
+  flex: 1;
+}
+
+.body {
+  @include scrolls;
+  padding: 6px 10px;
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  margin: 4px 0;
+  color: $text-dim;
+}
+
+/* a panel's rows: a name, what is known about it, and at most one control */
+.items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  padding: 2px 0;
+}
+
+.itemName {
+  flex: 1;
+  min-width: 0;
+}
+
+.itemMeta {
+  color: $text-dim;
+  white-space: nowrap;
+}
+
+/* a second line under the name */
+.itemDetail {
+  flex-basis: 100%;
+  color: $text-dim;
+  font-size: 0.9em;
+}
+
+.missing {
+  color: $warn;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.section {
+  margin: 8px 0 2px;
+  font-size: 0.85em;
+  font-weight: 600;
+  color: $text-dim;
+  text-transform: uppercase;
+
+  &:first-child {
+    margin-top: 0;
+  }
+}
+
+.warning {
+  margin: 2px 0;
+  color: $warn;
+}
+
+.mark {
+  color: $warn;
+  font-size: 0.85em;
+}
+
+.toolbar {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+
+  > .field {
+    flex: 1;
+  }
+}
+
+.layout {
+  margin-bottom: 6px;
+}
+
+.layoutRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 4px 0 0;
+  padding: 2px 6px 4px;
+  border: 1px solid var(--sa-ui-borderSubtle, #2a2a2a);
+  border-radius: 4px;
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  input {
+    accent-color: $accent;
+  }
+
+  button:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+}
+
+.unlearned .itemName {
+  color: $text-dim;
+}
+
+.addRow {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+
+  > .field {
+    flex: 1;
+  }
+}
+
+.resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  touch-action: none;
+  background: linear-gradient(135deg, transparent 50%, $text-dim 50%, $text-dim 58%, transparent 58%, transparent 72%, $text-dim 72%, $text-dim 80%, transparent 80%);
+}
+
+/* z-index is set inline from the window stack. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: rgb(var(--sa-ui-shade-rgb, 0 0 0) / 0.55);
+}
+
+.manager {
+  @include surface;
+  width: min(620px, 100%);
+  max-height: min(640px, 100%);
+}
+
+.managerHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: $bg-raised;
+  border-bottom: 1px solid $border;
+}
+
+.managerBody {
+  @include scrolls;
+  padding: 10px 12px;
+}
+
+.addForm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+
+  input {
+    flex: 1 1 140px;
+  }
+}
+
+.list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  border-top: 1px solid $border;
+
+  input[type='checkbox'] {
+    accent-color: $accent;
+  }
+
+  input:not([type='checkbox']) {
+    flex: 1 1 130px;
+  }
+}
+
+.kind {
+  color: $text-dim;
+}
+
+.rowConfirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

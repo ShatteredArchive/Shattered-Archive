@@ -29,3 +29,6 @@ Purpose: Binds sharedQuestGuide for the page's life because the quest master's l
 
 /MainContainer.tsx (recall tracker)
 Purpose: Binds sharedRecallTracker for the page for its life, because the recall (or the bind confirmation line) and the arrival it remembers happen with no map or route window open. It sends nothing; the quest guide reads the remembered room to find the task master (see worldmap/route/questMaster.ts).
+
+/MainContainer.tsx (equipment keys)
+Purpose: Two keys on purpose: capture and deltas record under the character IN the game (else the connection id), the modal also shows the last character of this connection after they leave, so it does not fall back to the frozen pre-adoption record. Tests: MainContainer.equipment.test.tsx.

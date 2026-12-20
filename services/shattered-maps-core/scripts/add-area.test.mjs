@@ -91,3 +91,41 @@ test('add-area reads an audited folder directly, stops at a title and puts a sec
   await assert.rejects(addArea(['--published', other, ...args]), /not an audited layer/);
   await assert.rejects(addArea(['--published', audited, ...args.slice(0, -2), '--out', 'C:/x/wwwroot/m.json']), /wwwroot/);
 });
+
+test('add-area puts an area no walk joins beside a published room and keeps look-alike rooms apart with --exact', { skip: !built }, async () => {
+  const same = 'A long dim corridor.';
+  const a = { ...room('a', 'Dim Corridor', { N: 'n1' }, same), sector: 'inside' };
+  const b = { ...room('b', 'Dim Corridor', { S: 's1' }, same), sector: 'inside' };
+  fs.writeFileSync(file('walked-alone.json'), JSON.stringify({ v: 1, map: mapOf([areaOf('w3', [a, b])], [link('n1', 'a', 'N', 'b'), link('s1', 'b', 'S', 'a')]) }));
+  const args = ['--published', audited, '--walked', file('walked-alone.json'), '--title', 'Dim Corridor', '--area-id', 'dim', '--area-name', 'The Dim Corridor', '--out', file('out-alone.json')];
+
+  await assert.rejects(addArea(args), /no walk connects the area to a room of the map/);
+  await assert.rejects(addArea([...args, '--beside', 'nowhere']), /is not on the map/);
+
+  const lines = [];
+  await addArea([...args, '--beside', 'hall', '--exact'], (l) => lines.push(l));
+  assert.match(lines[0], /area dim on continent c: 2 rooms/);
+  assert.ok(lines.some((l) => /dim-r1 {2}Dim Corridor {2}\(1 record\)/.test(l)));
+  const area = JSON.parse(fs.readFileSync(file('out-alone.json'), 'utf8')).continents[0].areas.at(-1);
+  assert.equal(area.id, 'dim');
+  assert.ok(area.placement);
+
+  const merged = [];
+  await addArea([...args, '--beside', 'hall'], (l) => merged.push(l));
+  assert.match(merged[0], /area dim on continent c: 1 rooms/);
+});
+
+test('add-area names one walked room as a published one (--same-room) and renews it (--renew)', { skip: !built }, async () => {
+  const hallRoom = room('h', 'Rebuilt Hall', { E: 'e1' }, 'A hall rebuilt in black glass.');
+  const annex = room('x', 'The Annex', { W: 'e2' }, 'An annex.');
+  fs.writeFileSync(file('walked-renew.json'), JSON.stringify({ v: 1, map: mapOf([areaOf('w4', [hallRoom, annex])], [link('e1', 'h', 'E', 'x'), link('e2', 'x', 'W', 'h')]) }));
+  const args = ['--published', audited, '--walked', file('walked-renew.json'), '--title', 'The Annex', '--area-id', 'annex', '--area-name', 'The Annex', '--out', file('out-renew.json')];
+  const lines = [];
+  await addArea([...args, '--same-room', 'h=hall', '--renew', 'hall'], (l) => lines.push(l));
+  assert.ok(lines.includes('renewed hall: "Hall" is now "Rebuilt Hall"'));
+  assert.ok(lines.includes('entered from hall E -> annex-r1'));
+  const out = JSON.parse(fs.readFileSync(file('out-renew.json'), 'utf8'));
+  assert.equal(out.continents[0].areas[0].subzones[0].rooms.find((r) => r.id === 'hall').title, 'Rebuilt Hall');
+  await assert.rejects(addArea([...args, '--same-room', 'nonsense']), /--same-room needs/);
+  await assert.rejects(addArea([...args, '--same-room', 'h=hall', '--renew', 'yard']), /room yard is to be renewed but no walked room is named/);
+});

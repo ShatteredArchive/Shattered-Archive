@@ -156,7 +156,7 @@ the surer). Drag the map to look around; **Reset view** brings you back. Tap a r
 on your Shattered Archive account (sign in under Settings) and brings in what your other devices saved, and **Erase backup…**. Nothing is sent until you press a button.
 
 **Find a room** takes part of a room's name and lists the matches by continent and area: choose an area to open it with every match ringed in blue, or one room to go to it (**Clear** removes
-the rings). The areas can be browsed as a **List** or as a **Map**, a continent's picture where a tap opens an area; the phone remembers which you chose. While fog is on, **Peek** shows what
+the rings). It also finds continents, areas and the named parts of areas (**Places**), each with **Go**, which shows the way to the closest room there that you can reach. The areas can be browsed as a **List** (with **Go** on each continent, area and part) or as a **Map**, a continent's picture where a tap opens an area; the phone remembers which you chose. While fog is on, **Peek** shows what
 fog hides, faded and with a broken outline, and records nothing; a room search still lists only visited rooms.
 
 ## The map in the game client
@@ -180,13 +180,14 @@ title bar to move it** and **drag its bottom-right corner to resize it**; it rem
   Past the arrow, where there is room, a faded room shows where you would arrive, with its name and its area (and continent, when that changes),
   and a little of the way on; click it like the arrow. With fog of war on, only a place you have visited is named.
 - **Browse areas** (☰ in the title bar) has two views. **List** names every area of the map, continent by continent in alphabetical order: type in the box to find one, and click it to look
-  at it. **Map** shows one continent's picture (pick the continent above it): drag to move it, scroll or use + and − to zoom, and press a box to look at that area. The window remembers which
+  at it. An area with named parts (a factory inside a hill) lists them under it. **Map** shows one continent's picture (pick the continent above it): drag to move it, scroll or use + and − to zoom, and press a box to look at that area. The window remembers which
   view you used.
 - **Reset view** brings you back to your own room and floor and follows you again; it also closes searching and browsing and ends peeking. If the map does not know where you are yet, it
   says so and leaves the picture as it is.
 - **Find a room** (the magnifier in the title bar) takes part of a room's name (at least two letters) and lists the matches by continent and area, with a count for each area. Choose an **area** to
   open it with every matching room **ringed and filled in blue**, or one **room** to go straight to it. **Esc** clears the rings; **Reset view** comes back to you. Rooms you added yourself are
-  found too. With fog of war on, only rooms you have visited are listed. When there are more than 500 matches, type more of the name.
+  found too. With fog of war on, only rooms you have visited are listed. When there are more than 500 matches, type more of the name. Continents, areas and parts of areas with that in
+  their name are listed first, under **Places**, whether or not fog is on; up to 20 are shown.
 - **Selecting a room.** Click a room: it gets a yellow ring, its name and exits show below, and any exits that do not lead straight on are drawn out. Click it again to let it go.
 - **A room's description.** With a room selected, press **Description** to read it in a box that looks like the game, in the game's colours when
   play has recorded the room; otherwise as plain text from the map, and the box says so. A room you added yourself shows what this browser knows
@@ -225,11 +226,15 @@ title bar to move it** and **drag its bottom-right corner to resize it**; it rem
 Pick a place and the map draws the fastest way to it from the room you are in. Nothing moves your character unless you press **Walk**.
 
 - **Choose a destination.** Select a room on the map and press **Route** in the route window, or press **Go** beside a match in **Find a room** (beside an area, it goes to the nearest of its
-  matches), or beside an area in the area list. The way is drawn in orange and the destination is ringed in pink; the rest of the picture is dimmed so the way stands out.
+  matches), beside a name under **Places**, or in the area list beside a continent, an area or a part of one. The way is drawn in orange and the destination is ringed in pink; the rest of the
+  picture is dimmed so the way stands out.
+- **Going to a continent, an area or a part of one** ends at the nearest of its rooms that can be reached under your route options. What you asked to go round is kept on the way there;
+  the room you arrive in may be one of those (going to a continent across the ocean crosses it only if the ocean is allowed). The room is ringed once a way is found.
 - **The route window** is a window of its own (the route button on the map, or **Game > Route…**): drag it by its title, resize it by its corner; it stays open when the map is closed. It shows the next
   step in large text and **Steps** unfolds the rest. **Clear** forgets the destination, and arriving clears it too. A destination is not kept across a reload.
 - **Options** (the gear in the route window): go round water, the ocean, the air, mazes (on to begin with), dangerous areas and kingdoms you choose; go through locked doors. When no way exists the window
   names the option that is in the way (or the options that are in the way together), says which areas the way would go through if you allowed it, and offers an **Allow** button that turns those options off for you. If none of the options you have on would open a way, it says so. Under it, when the site can say, it lists up to five areas near the destination (in the same or the next zones) from which a way does exist with your options, nearest first, and the kind of room that way starts in (for example "starting in ocean"). That list is a suggestion for where to start from, for example by sailing there first; it is not a route. Where the site has counted gates to one of those areas (or to the destination's area) from game logs, the line says what was seen, for example "a gate has worked here once, cast from the ocean". That is something that happened, not a rule of the game: a gate can still fail, and nothing is cast for you.
+- **Exits you type.** Some ways on are not a compass move but a command, such as `enter tempest` into the storm or `enter crack` into the Moonshard. When the way uses one, that step shows the command to type instead of a direction. A step that has only been seen to work in play, not confirmed, says so (`has worked before, not confirmed`). Inside the Tempest the rooms look alike and a flier is thrown to random ones, so the map sends you to the room the walk from the entrance was seen to land in, and the path from the altars to the Eye of the Storm is the one raid groups were seen to take.
 - **It follows you.** It finds a new way if you leave the route. When the map cannot tell which room you are in it says so and shows the way from the likeliest one; select your room and press **I am here**.
 - **Walk** moves your character along the route one room at a time. **Stop**, the emergency stop, or closing the route window ends it. It also stops by itself, saying why, before a door (open it, then press Walk again), when a move fails,
   when a fight starts, when you move yourself, or when the map is no longer sure where you are.

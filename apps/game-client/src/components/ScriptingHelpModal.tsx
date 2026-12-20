@@ -22,6 +22,7 @@ type SectionId =
   | 'examples'
   | 'plugins'
   | 'autoleveling'
+  | 'game-panels'
   | 'pnp';
 
 interface NavSection {
@@ -41,6 +42,7 @@ const NAV_SECTIONS: NavSection[] = [
   { id: 'examples', label: 'Practical Examples' },
   { id: 'plugins', label: 'Plugins' },
   { id: 'autoleveling', label: 'Auto Leveling' },
+  { id: 'game-panels', label: 'Game Panels' },
   { id: 'pnp', label: 'DSL PNP Reference' },
 ];
 
@@ -2906,6 +2908,67 @@ if_hp_below 70 wait_text You wake from your slumber`}</pre>
               <li>
                 <strong>Pause is non-destructive.</strong> Pausing mid-step resumes exactly where it left off — useful
                 if you need to manually interact while the script is running.
+              </li>
+            </ul>
+          </section>
+
+          {/* ── GAME PANELS ───────────────────────────────── */}
+          <section data-section="game-panels" className={styles.section}>
+            <h3 className={styles.sectionHeading}>Game Panels</h3>
+
+            <p className={styles.intro}>
+              Panels are small windows of your own, each with one job, kept on screen while you play. They only show
+              things: a panel never sends a command to the game.
+            </p>
+
+            <div className={styles.callout}>
+              <strong>Open it:</strong> <strong>Game → Panels…</strong> in the menu bar, once the game has said who you
+              are (log in with GMCP on, or type <code>score</code>).
+            </div>
+
+            <h4 className={styles.subHeading}>Using panels</h4>
+            <ul className={styles.list}>
+              <li>
+                <strong>Add</strong> — choose what the panel is for, give it a title if you like, then{' '}
+                <strong>+ New panel</strong>.
+              </li>
+              <li>
+                <strong>Move and size</strong> — drag its title bar, and drag its bottom-right corner to resize.
+              </li>
+              <li>
+                <strong>Header buttons</strong> — ✎ rename or manage, ⏸ switch off (switch it on again in Game →
+                Panels…), × remove.
+              </li>
+              <li>
+                <strong>Own window</strong> — ⇱ moves a panel into its own browser window, for another screen. ⇲, or
+                closing that window, brings it back. If your browser blocks the window, allow pop-ups and choose{' '}
+                <strong>Try again</strong>.
+              </li>
+              <li>
+                <strong>Per character</strong> — each character has its own panels, kept in this browser only.
+              </li>
+            </ul>
+
+            <h4 className={styles.subHeading}>What a panel can show</h4>
+            <ul className={styles.list}>
+              <li>
+                <strong>Inventory</strong> — what you carry and wear. Type <code>inventory</code> and <code>eq</code>{' '}
+                once; picking up, dropping, wearing and removing then keep it current. × beside an item hides it. If it
+                says <em>May be out of date</em>, type <code>inventory</code> again.
+              </li>
+              <li>
+                <strong>Abilities</strong> — your spells and skills with their mana cost. Type <code>spells</code> and{' '}
+                <code>skills</code>. Group them by type or class group, and use <strong>Layout</strong> to choose which
+                groups show, their order and whether cost shows. Class resources such as Threads say{' '}
+                <em>not available yet</em>.
+              </li>
+              <li>
+                <strong>Critical buffs</strong> — the buffs you choose to watch, with the ticks each has left, or{' '}
+                <em>missing</em>.
+              </li>
+              <li>
+                <strong>Negative effects</strong> — harmful effects on you and how long they have left. Nothing to set
+                up.
               </li>
             </ul>
           </section>

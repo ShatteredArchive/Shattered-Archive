@@ -775,6 +775,66 @@ $chrome-border: rgba(255, 255, 255, 0.22);
   }
 }
 
+// a row or a continent's heading with its Go beside it: the name takes the width, Go keeps to the end
+.panelList .foundRow,
+.panelList .continentRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  > span,
+  > h4,
+  > button:not(.goButton) {
+    flex: 1;
+    min-width: 0;
+  }
+
+  > span {
+    padding: 2px 6px;
+  }
+
+  small {
+    margin-left: 6px;
+    color: $text-dim;
+  }
+}
+
+.panelList .continentRow {
+  margin-top: 8px;
+
+  > h4 {
+    margin: 0 0 3px;
+  }
+}
+
+.panelList .foundRow button.goButton,
+.panelList .continentRow button.goButton {
+  flex: none;
+  display: inline-block;
+  width: auto;
+  padding: 1px 10px;
+  background: transparent;
+  color: $text;
+  border: 1px solid $chrome-border;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  &:active {
+    background: rgba(255, 255, 255, 0.2);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--sa-island-accent, var(--sa-accent, #8bc34a));
+    outline-offset: 1px;
+  }
+}
+
 // the room search: an area is the stronger row, its rooms are indented under it
 .panelList li button.foundArea {
   font-weight: 700;

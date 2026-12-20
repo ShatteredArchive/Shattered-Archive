@@ -152,3 +152,23 @@ describe('ScriptingHelpModal — Voice Dictation', () => {
     expect(sectionText()).not.toMatch(/advanced|wav2vec|recognition engine|download|offline/i);
   });
 });
+
+describe('ScriptingHelpModal — Game Panels', () => {
+  it('has its own entry in the side nav that jumps to the section', () => {
+    render(<ScriptingHelpModal isOpen onClose={jest.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Game Panels' }));
+
+    expect(scrolled).toEqual([section('game-panels')]);
+  });
+
+  it('says where panels are, that they send nothing, and what to type to fill them', () => {
+    render(<ScriptingHelpModal isOpen onClose={jest.fn()} />);
+    const help = section('game-panels');
+    const typed = [...help.querySelectorAll('code')].map((code) => code.textContent);
+
+    expect(help).toHaveTextContent('Game → Panels…');
+    expect(help).toHaveTextContent('a panel never sends a command to the game');
+    expect(typed).toEqual(expect.arrayContaining(['inventory', 'eq', 'spells', 'skills']));
+  });
+});

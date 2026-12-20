@@ -142,3 +142,62 @@ describe('useWindowLayer: the Escape key', () => {
     win.unmount();
   });
 });
+
+describe('useWindowLayer: a window that Escape passes by', () => {
+  it('closes the modal below it and leaves the panel', () => {
+    const modalEscape = jest.fn();
+    const panelEscape = jest.fn();
+    const modal = renderHook(() => useWindowLayer({ open: true, onEscape: modalEscape }));
+    const panel = renderHook(() => useWindowLayer({ open: true, onEscape: panelEscape, escape: false }));
+    act(() => panel.result.current.bringToFront());
+    expect(panel.result.current.zIndex).toBeGreaterThan(modal.result.current.zIndex);
+
+    escape();
+
+    expect(modalEscape).toHaveBeenCalledTimes(1);
+    expect(panelEscape).not.toHaveBeenCalled();
+    modal.unmount();
+    panel.unmount();
+  });
+
+  it('opens above the other panels and below an open window', () => {
+    const passive = () => renderHook(() => useWindowLayer({ open: true, onEscape: () => undefined, escape: false }));
+    const window = () => renderHook(() => useWindowLayer({ open: true, onEscape: () => undefined }));
+    const modal = window();
+    const first = passive();
+    const second = passive();
+    const later = window();
+
+    expect(first.result.current.zIndex).toBe(WINDOW_BASE_Z);
+    expect(second.result.current.zIndex).toBe(WINDOW_BASE_Z + 1);
+    expect(modal.result.current.zIndex).toBe(WINDOW_BASE_Z + 2);
+    expect(later.result.current.zIndex).toBe(WINDOW_BASE_Z + 3);
+    [modal, first, second, later].forEach((hook) => hook.unmount());
+  });
+
+  it('leaves the key alone when only such windows are open', () => {
+    const panelEscape = jest.fn();
+    const panel = renderHook(() => useWindowLayer({ open: true, onEscape: panelEscape, escape: false }));
+
+    // fireEvent returns false only when the default was prevented
+    expect(escape()).toBe(true);
+    expect(panelEscape).not.toHaveBeenCalled();
+    panel.unmount();
+  });
+
+  it('follows a change of the option without moving the window', () => {
+    const onEscape = jest.fn();
+    const window = renderHook(({ on }) => useWindowLayer({ open: true, onEscape, escape: on }), {
+      initialProps: { on: false },
+    });
+
+    escape();
+    expect(onEscape).not.toHaveBeenCalled();
+    window.rerender({ on: true });
+    escape();
+
+    expect(onEscape).toHaveBeenCalledTimes(1);
+    expect(window.result.current.zIndex).toBe(WINDOW_BASE_Z);
+    window.unmount();
+  });
+});

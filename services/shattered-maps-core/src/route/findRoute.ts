@@ -7,6 +7,9 @@
  * from the avoid rules, and so are the sector, subzone kind and area they stand in (a player in the water must be able to swim out), and the
  * goal rooms and the areas the caller names for them (a goal in a kingdom the player avoids is still reachable; the route avoids crossing
  * the rest of it).
+ *
+ * A goal is a listed room, or any room of an area in `goalWithin`. The second kind has to be read before it is known to be a goal, so at the
+ * expansion cap it gives `limit` where a listed goal would still be found. The search ends in the first one it reaches and never crosses such an area.
  */
 
 import { ROUTE_LIMITS } from './graph.js';
@@ -94,6 +97,7 @@ export async function findRoute(
   const avoidKinds = new Set<string>(options.avoidSubzoneKinds ?? []);
   const startSet = new Set(starts);
   const goalSet = new Set(goals);
+  const goalWithin = new Set(options.goalWithin ?? []);
   const exemptAreas = new Set(options.goalAreas ?? []);
   const exemptSectors = new Set<string>();
   const exemptKinds = new Set<string>();
@@ -111,8 +115,20 @@ export async function findRoute(
   const heap = new Heap();
   let seq = 0;
 
+  /** The route that ends in `goal`, read back along the hops that reached it cheapest. */
+  function found(goal: string, cost: number): RouteResult {
+    const hops: RouteHop[] = [];
+    let at = goal;
+    for (let hop = prev.get(at); hop !== undefined; hop = prev.get(at)) {
+      hops.push(hop);
+      at = hop.from;
+    }
+    hops.reverse();
+    return { ok: true, path: { start: at, goal, hops }, cost, expanded, skips };
+  }
+
   for (const id of startSet) {
-    if (goalSet.has(id)) return { ok: true, path: { start: id, goal: id, hops: [] }, cost: 0, expanded, skips };
+    if (goalSet.has(id)) return found(id, 0);
   }
 
   async function load(id: string): Promise<RouteNode | 'aborted' | 'error' | 'unmapped' | 'limit'> {
@@ -139,6 +155,7 @@ export async function findRoute(
     if (loaded === 'error') return fail('error');
     if (loaded === 'limit') return fail('limit');
     if (loaded === 'unmapped') continue;
+    if (goalWithin.has(loaded.areaId)) return found(id, 0);
     mapped += 1;
     exemptAreas.add(loaded.areaId);
     if (loaded.sector !== undefined) exemptSectors.add(loaded.sector);
@@ -170,16 +187,7 @@ export async function findRoute(
     const { id } = top;
     if (top.cost > (dist.get(id) as number)) continue; // a dearer entry of a room already settled
 
-    if (goalSet.has(id)) {
-      const hops: RouteHop[] = [];
-      let at = id;
-      for (let hop = prev.get(at); hop !== undefined; hop = prev.get(at)) {
-        hops.push(hop);
-        at = hop.from;
-      }
-      hops.reverse();
-      return { ok: true, path: { start: at, goal: id, hops }, cost: top.cost, expanded, skips };
-    }
+    if (goalSet.has(id)) return found(id, top.cost);
 
     if (!nodes.has(id) && expanded >= maxExpanded) return fail('limit');
     const loaded = await load(id);
@@ -188,6 +196,8 @@ export async function findRoute(
     if (loaded === 'limit') return fail('limit');
     if (loaded === 'unmapped') continue;
     const node = loaded;
+    // before the avoid rules: a room arrived in is a goal whatever it is, as a listed goal is
+    if (goalWithin.has(node.areaId)) return found(id, top.cost);
 
     // where a shortcut lands is the player's own choice of spot; the avoid rules judge every room walked into after it
     if (!startSet.has(id) && prev.get(id)?.edge.kind !== 'shortcut') {

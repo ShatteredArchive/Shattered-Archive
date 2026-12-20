@@ -183,6 +183,12 @@ The live site, https://dsl-log-viewer.shatteredarchive.com/, is a static single-
 (port 5900, network `sa-shared`). The edge proxies that host name to `dsl-log-viewer:5900` (`deploy/nginx/edge-subdomains.conf`); that route did not change
 with the move. The container is still the one built from the old DslLogViewer repository until the owner switches it.
 
+**Local stack and HSTS.** Production answers `shatteredarchive.com` and its subdomains with `Strict-Transport-Security: ...; includeSubDomains`, so a browser that has
+visited production will not use plain `http://` for `dsl-log-viewer.shatteredarchive.com`, even when the hosts file points it at `127.0.0.1`. The local edge therefore
+serves the host over HTTPS too: a block in `deploy/nginx/includes/tls-dev.conf` with its own mkcert certificate, `deploy/nginx/certs/dsl-log-viewer.shatteredarchive.com.pem`
+(issued by `deploy/scripts/setup-certs.ps1` / `.sh`; the `.dev` certificate does not cover a `.com` name). Without it the browser shows an HSTS error with no way to proceed.
+After issuing or replacing the certificate: `docker exec shatteredarchive-nginx nginx -t`, then `docker exec shatteredarchive-nginx nginx -s reload`.
+
 - **Image:** `deploy/dsl-log-viewer.Dockerfile` builds from the repository root with the shared lockfile (`pnpm install --frozen-lockfile`, then
   `pnpm --filter @shatteredarchive/dsl-log-viewer... build`) and serves `dist/` with `deploy/nginx/dsl-log-viewer.conf` (listen 5900, unknown paths answer
   `index.html`). The pins and the Corepack and apk lines are the ones of the other images (`docs/claude/docker-pinning.md`).

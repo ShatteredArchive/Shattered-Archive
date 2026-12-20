@@ -117,6 +117,8 @@ function stepText(step: RouteStep, summary: RouteSummary, visible: ReadonlySet<s
   const place = named !== undefined && (visible === null || visible.has(step.to)) ? ` to ${named}` : '';
   const flags = [
     step.shortcut ? 'you have used this' : '',
+    // a typed exit learned from play and not yet confirmed: it has worked for others, so it is not promised
+    step.typedState !== undefined && step.typedState !== 'confirmed' ? 'has worked before, not confirmed' : '',
     step.door ? (step.door === 'locked' ? 'locked door' : 'door') : '',
     step.floorChange ? `goes ${step.floorChange}` : '',
   ].filter((flag) => flag !== '');

@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ApiResult, LoadedArea, SearchHit, SearchResult, WorldMapApi, WorldMapIndex } from '../features/worldmap/api';
 import MapRoomSearch, { SEARCH_WAIT_MS } from './MapRoomSearch';
 
@@ -40,7 +40,7 @@ const open = async (api = fakeApi(), visible: ReadonlySet<string> | null = null)
   return { ...view, api };
 };
 const status = () => screen.getByRole('status').textContent;
-const type = (value: string) => fireEvent.change(screen.getByRole('searchbox', { name: 'Find a room by name' }), { target: { value } });
+const type = (value: string) => fireEvent.change(screen.getByRole('searchbox', { name: 'Find a room, area or continent' }), { target: { value } });
 const wait = () => act(async () => void jest.advanceTimersByTime(SEARCH_WAIT_MS));
 const press = async (name: string) => {
   await act(async () => void fireEvent.click(screen.getByRole('button', { name })));
@@ -280,5 +280,105 @@ describe('MapRoomSearch: going there', () => {
     expect(onGo).toHaveBeenLastCalledWith({ roomIds: ['r2'], areaId: 'town', label: 'Mill Road (2 of 2)', source: 'search' });
     await press('Go to the 2 matches in Old Town');
     expect(onGo.mock.calls.at(-1)?.[0].roomIds).toEqual(['r1', 'r2']);
+  });
+});
+
+describe('MapRoomSearch: places by name', () => {
+  const placed: WorldMapIndex = {
+    ...index,
+    areas: [
+      { id: 'town', name: 'Old Town', continentId: 'c1', rooms: 3, subzones: [{ id: 'mill', name: 'Old Mill', rooms: 1 }] },
+      { id: 'wood', name: 'Dark Wood', continentId: 'c1', rooms: 1 },
+    ],
+  };
+  const room = (id: string) => ({ id, title: 'Mill Road' });
+  const whole = {
+    id: 'town',
+    name: 'Old Town',
+    map: {
+      continents: [
+        {
+          areas: [
+            {
+              subzones: [
+                { id: 'main', name: 'Main', rooms: [room('r1')] },
+                { id: 'mill', name: 'Old Mill', rooms: [room('r2')] },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  } as unknown as LoadedArea;
+  const onGo = jest.fn();
+  const openPlaces = async (parts: Parameters<typeof fakeApi>[0] = {}, visible: ReadonlySet<string> | null = null) => {
+    const api = fakeApi({ index: { ok: true, value: placed }, area: { ok: true, value: whole }, search: answering([]), ...parts });
+    render(<MapRoomSearch api={api} visible={visible} onPick={onPick} onGo={onGo} onClose={onClose} />);
+    await act(async () => undefined);
+    return api;
+  };
+  const places = () => within(screen.getByRole('region', { name: 'Places' }));
+  const rows = () => places().getAllByRole('listitem').map((li) => li.textContent);
+
+  it('lists matching places with what each is, a part with its area, before any room answers', async () => {
+    await openPlaces();
+    type('old');
+    expect(rows()).toEqual(['Old TownareaGo', 'Old Mill (Old Town)part of an areaGo']);
+    type('algo');
+    expect(rows()).toEqual(['AlgoroncontinentGo']);
+    type('a');
+    expect(screen.queryByRole('region', { name: 'Places' })).not.toBeInTheDocument();
+  });
+
+  it('lists them with fog of war on, though no room is', async () => {
+    await openPlaces({ search: answering(HITS) }, new Set());
+    type('old');
+    await wait();
+    expect(status()).toBe('No room you have visited has that in its name.');
+    expect(rows()).toHaveLength(2);
+  });
+
+  it('goes to a continent with nothing loaded, to an area with every room, and to a part with its rooms', async () => {
+    const api = await openPlaces();
+    type('algo');
+    await press('Go to Algoron');
+    expect(onGo).toHaveBeenLastCalledWith({ roomIds: [], continentId: 'c1', label: 'Algoron', source: 'area' });
+    expect(api.getArea).not.toHaveBeenCalled();
+    type('old');
+    await press('Go to Old Town');
+    expect(api.getArea).toHaveBeenLastCalledWith('town', expect.anything());
+    expect(onGo).toHaveBeenLastCalledWith({ roomIds: ['r1', 'r2'], areaId: 'town', label: 'Old Town', source: 'area' });
+    await press('Go to Old Mill (Old Town)');
+    expect(onGo).toHaveBeenLastCalledWith({ roomIds: ['r2'], areaId: 'town', label: 'Old Mill (Old Town)', source: 'area' });
+  });
+
+  it('sets nothing and says why when the area will not load, or has no such room', async () => {
+    await openPlaces({ area: { ok: false, error: { kind: 'offline' } } });
+    type('old');
+    await press('Go to Old Town');
+    expect(screen.getByText('That area could not be loaded.')).toBeInTheDocument();
+    expect(onGo).not.toHaveBeenCalled();
+  });
+
+  it('says a part has no room when the loaded area does not hold it', async () => {
+    await openPlaces({ area: { ok: true, value: { ...whole, map: { continents: [] } } as unknown as LoadedArea } });
+    type('mill');
+    await press('Go to Old Mill (Old Town)');
+    expect(screen.getByText('That area has no room to go to.')).toBeInTheDocument();
+    expect(onGo).not.toHaveBeenCalled();
+  });
+
+  it('counts the places it does not list', async () => {
+    const areas = Array.from({ length: 22 }, (_, i) => ({ id: `a${i}`, name: `Wood ${i}`, continentId: 'c1', rooms: 1 }));
+    await openPlaces({ index: { ok: true, value: { ...placed, areas } } });
+    type('wood');
+    expect(rows()).toHaveLength(20);
+    expect(places().getByText('2 more: type more of the name.')).toBeInTheDocument();
+  });
+
+  it('offers no places when the window cannot take a destination', async () => {
+    await open(fakeApi({ index: { ok: true, value: placed } }));
+    type('old');
+    expect(screen.queryByRole('region', { name: 'Places' })).not.toBeInTheDocument();
   });
 });
