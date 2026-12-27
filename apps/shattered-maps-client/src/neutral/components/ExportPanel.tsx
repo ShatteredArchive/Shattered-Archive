@@ -15,7 +15,7 @@ export default function ExportPanel() {
   const { state } = useNeutral();
   const { focus, audited, view } = state;
   const eligible = view === 'audited' && focus !== null && (focus.level === 'area' || focus.level === 'subzone');
-  const slice = useMemo(() => (eligible && focus ? sliceMap(audited, focus.level, focus.id) : null), [eligible, focus, audited]);
+  const slice = useMemo(() => (eligible && focus && focus.level !== 'world' ? sliceMap(audited, focus.level, focus.id) : null), [eligible, focus, audited]);
 
   if (view !== 'audited') return null;
   if (!eligible || !focus || !slice) {

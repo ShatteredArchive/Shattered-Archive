@@ -1,15 +1,15 @@
 // apps/game-client/src/components/MapContinentView.tsx
 //
 // A continent's picture for browsing: its areas as boxes with the exits between them, drawn by the shared renderer. Drag moves it, the wheel (or
-// the + and - buttons) zooms, a press on a box chooses that area. The list is the keyboard way in; this picture is for the pointer.
+// the + and - buttons) zooms, a press on a box chooses that area. When the map has placed its continents the picker also offers the World: the
+// continents as boxes, and a press on one opens that continent. The list is the keyboard way in; this picture is for the pointer.
 //
 // The picture is the renderer's SVG put in with dangerouslySetInnerHTML on purpose: renderSvg escapes every name it writes.
 
 import React from 'react';
-import { renderSvg } from '@shatteredarchive/shattered-maps-core';
+import { IDENTITY, fit, panBy, renderSvg, zoomAt, type Size, type View } from '@shatteredarchive/shattered-maps-core';
 import type { WorldMapIndex } from '../features/worldmap/api';
-import { continentSlice, continentsByName } from '../features/worldmap/continent';
-import { IDENTITY, fit, panBy, zoomAt, type Size, type View } from '../features/worldmap/viewport';
+import { continentSlice, continentsByName, hasWorldPicture, worldSlice } from '../features/worldmap/continent';
 import styles from '../styles/WorldMapWindow.module.scss';
 
 export interface MapContinentViewProps {
@@ -23,12 +23,20 @@ const FALLBACK_BOX: Size = { width: 320, height: 240 };
 const ZOOM_STEP = 1.25;
 /** A press that moves less than this is a click, not the start of a drag. */
 const DRAG_SLOP = 4;
+/** The picker's value for the world picture; no continent id can equal it (an id is a slug of letters, digits and hyphens). */
+const WORLD = ':world';
 
 const MapContinentView: React.FC<MapContinentViewProps> = ({ index, currentId, onChoose }) => {
   const continents = React.useMemo(() => continentsByName(index), [index]);
   const [chosen, setChosen] = React.useState<string | null>(null);
-  const continentId = chosen ?? index.areas.find((a) => a.id === currentId)?.continentId ?? continents[0]?.id ?? '';
-  const slice = React.useMemo(() => continentSlice(index, continentId), [index, continentId]);
+  const worldOffered = React.useMemo(() => hasWorldPicture(index), [index]);
+  // the World is only ever chosen on purpose: a map that stops offering it (a newer index) falls back to the continent of the area shown
+  const world = chosen === WORLD && worldOffered;
+  const continentId = (chosen !== WORLD ? chosen : null) ?? index.areas.find((a) => a.id === currentId)?.continentId ?? continents[0]?.id ?? '';
+  const slice = React.useMemo(
+    () => (world ? worldSlice(index) : continentSlice(index, continentId)),
+    [index, continentId, world],
+  );
   const html = React.useMemo(() => ({ __html: renderSvg(slice, { layout: 'grid', theme: 'dark' }) }), [slice]);
 
   const viewportRef = React.useRef<HTMLDivElement>(null);
@@ -101,7 +109,13 @@ const MapContinentView: React.FC<MapContinentViewProps> = ({ index, currentId, o
       suppressClick.current = false;
       return;
     }
-    const id = (event.target as Element).closest?.('[data-area]')?.getAttribute('data-area');
+    const target = event.target as Element;
+    const continent = target.closest?.('[data-continent]')?.getAttribute('data-continent');
+    if (continent) {
+      setChosen(continent);
+      return;
+    }
+    const id = target.closest?.('[data-area]')?.getAttribute('data-area');
     if (id) onChoose(id);
   };
 
@@ -111,9 +125,10 @@ const MapContinentView: React.FC<MapContinentViewProps> = ({ index, currentId, o
         <select
           className={styles.continentSelect}
           aria-label="Continent in the picture"
-          value={continentId}
+          value={world ? WORLD : continentId}
           onChange={(event) => setChosen(event.target.value)}
         >
+          {worldOffered && <option value={WORLD}>World</option>}
           {continents.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}

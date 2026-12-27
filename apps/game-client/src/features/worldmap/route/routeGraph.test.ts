@@ -361,6 +361,49 @@ describe('the corridor and the cap', () => {
   });
 });
 
+describe('an exit the game has shown the room lacks', () => {
+  it('leaves that exit out of the room’s edges, in either case of its direction, and keeps the others', async () => {
+    const { api } = fakeApi();
+    const blocked = new Set(['a1|e']);
+    const graph = createRouteGraph({ api, index, signal, blocked: (room, dir) => blocked.has(`${room}|${dir.toLowerCase()}`) });
+    const a1 = await graph.expand('a1', signal);
+    expect(a1.ok && a1.node.edges).toEqual([]);
+    const a2 = await graph.expand('a2', signal);
+    expect(a2.ok && a2.node.edges.map((e) => e.dir)).toEqual(['E', 'W']);
+  });
+
+  it('asks about each exit of the room it expands with the room id and the direction as the map writes it', async () => {
+    const { api } = fakeApi();
+    const asked: string[] = [];
+    const graph = createRouteGraph({
+      api,
+      index,
+      signal,
+      blocked: (room, dir) => {
+        asked.push(`${room}|${dir}`);
+        return false;
+      },
+    });
+    const a2 = await graph.expand('a2', signal);
+    expect(a2.ok && a2.node.edges.map((e) => e.dir)).toEqual(['E', 'W']);
+    expect(asked.sort()).toEqual(['a2|E', 'a2|W']);
+  });
+
+  it('makes the search go another way, or find no route when there is none', async () => {
+    const { api } = fakeApi();
+    const open = await findRoute(createRouteGraph({ api, index, signal }), ['a1'], ['b1'], {}, signal);
+    expect(open).toMatchObject({ ok: true });
+    const shut = await findRoute(
+      createRouteGraph({ api, index, signal, blocked: (room, dir) => room === 'a1' && dir === 'E' }),
+      ['a1'],
+      ['b1'],
+      {},
+      signal,
+    );
+    expect(shut).toMatchObject({ ok: false, reason: 'no-route' });
+  });
+});
+
 describe('areaCorridor', () => {
   const l = (from: string, to: string, count = 1): AreaLink => ({ from, to, dir: 'E', count });
   const line = [

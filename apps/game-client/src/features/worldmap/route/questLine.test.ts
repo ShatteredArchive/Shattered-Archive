@@ -1,6 +1,12 @@
 // apps/game-client/src/features/worldmap/route/questLine.test.ts
 import {
   createColourLines,
+  isActiveQuestInfo,
+  isMayRequestQuest,
+  isNotOnQuest,
+  isQuestAgain,
+  parseQuestCooldown,
+  parseRecoverItem,
   isQuestCleared,
   isQuestStep,
   parseQuestKind,
@@ -10,6 +16,7 @@ import {
   isQuestItemPickup,
   isRecallBound,
   parseQuestHint,
+  parseStepArea,
   parseQuestLine,
   parseReturnLine,
   parseStolenItem,
@@ -249,6 +256,25 @@ describe('parseQuestLine: the steps of an Elite quest', () => {
   });
 });
 
+describe('parseStepArea', () => {
+  it('is the area after the last " in ", in lower case, for a question step and the cache step', () => {
+    expect(parseStepArea('Question the tinker at Second Floor in Jovar.')).toBe('jovar');
+    expect(parseStepArea('Question the pilgrim at A trophy room in Ivory Waste.')).toBe('ivory waste');
+    expect(parseStepArea('Look for the cache at An Ice Crystal Cavern in The Venerable Forest.')).toBe(
+      'the venerable forest',
+    );
+    expect(parseStepArea('Question the beggar at The Inn in the Woods in Jovar.')).toBe('jovar');
+    expect(parseStepArea(`<10hp> Question the tinker at Second Floor in Jovar.`)).toBe('jovar');
+  });
+
+  it('is null for a line that is not a step, and for a step with no area', () => {
+    expect(parseStepArea('Elite Find - 400 to 600 QP, plus any daily bonus.')).toBeNull();
+    expect(parseStepArea('Question the tinker at Second Floor.')).toBeNull();
+    expect(parseStepArea('Question the tinker at Second Floor in .')).toBeNull();
+    expect(parseStepArea('')).toBeNull();
+  });
+});
+
 describe('parseQuestHint', () => {
   const hint = (text: string, code = '1;33'): string => `${text}${ESC}[${code}m`;
 
@@ -262,6 +288,21 @@ describe('parseQuestHint', () => {
     expect(parseQuestHint(`The ground here has been freshly disturbed. ${ESC}[1;33mPQ dig${ESC}[0m  `)).toBe('pq dig');
     expect(parseQuestHint(`A torn sack jingles. ${ESC}[1;33mPQ search sack${ESC}[0m`)).toBe('pq search sack');
     expect(parseQuestHint(`A cage. ${ESC}[1;33mPQ free Della${ESC}[0m`)).toBe('pq free della');
+  });
+
+  it('is the question command when the game prints both forms, "PQ QUESTION x or PQ ASK x", as it has since 2026-12-24', () => {
+    const both = (npc: string): string =>
+      `A nervous ${npc} beckons you closer. ${ESC}[1;33mPQ QUESTION ${npc}${ESC}[0m or ${ESC}[1;33mPQ ASK ${npc}${ESC}[0m`;
+    expect(parseQuestHint(both('tinker'))).toBe('pq question tinker');
+    expect(parseQuestHint(`${both('minstrel')}  `)).toBe('pq question minstrel');
+  });
+
+  it('never takes PQ ASK as the hint: alone, or after another action, or with more words after it', () => {
+    expect(parseQuestHint(`A nervous tinker. ${ESC}[1;33mPQ ASK tinker${ESC}[0m`)).toBeNull();
+    expect(parseQuestHint(`A hollow. ${ESC}[1;33mPQ dig${ESC}[0m or ${ESC}[1;33mPQ buy prac${ESC}[0m`)).toBeNull();
+    expect(
+      parseQuestHint(`A tinker. ${ESC}[1;33mPQ QUESTION tinker${ESC}[0m or ${ESC}[1;33mPQ ASK tinker${ESC}[0m now`),
+    ).toBeNull();
   });
 
   it.each(['33', '0;33', '93'])('takes the yellow written as %s', (code) => {
@@ -335,5 +376,62 @@ describe('isQuestStep and parseUncovered', () => {
     );
     expect(parseUncovered('You uncover nothing.')).toBeNull();
     expect(parseUncovered('')).toBeNull();
+  });
+});
+
+describe('what pq info answers about the cooldown and an active quest', () => {
+  it('reads "You aren\'t currently on a quest." and "You may request a quest now."', () => {
+    expect(isNotOnQuest("You aren't currently on a quest.")).toBe(true);
+    expect(isNotOnQuest("<10/10hp 5/5m 20/20mv 3000tnl> You aren't currently on a quest.")).toBe(true);
+    expect(isNotOnQuest("You aren't currently on a quest. Honest.")).toBe(false);
+    expect(isMayRequestQuest('You may request a quest now.')).toBe(true);
+    expect(isMayRequestQuest('You may request a quest now, if you like.')).toBe(false);
+  });
+
+  it('reads the end of the wait, and only that line', () => {
+    expect(isQuestAgain('You can now quest again.')).toBe(true);
+    expect(isQuestAgain("Pokli OOC: 'cool quest changes i may actually quest again'")).toBe(false);
+    expect(isQuestAgain('You may quest again in 3 hours.')).toBe(false);
+  });
+
+  it.each([
+    ['Next quest in 12 min 5 sec.', 12 * 60_000 + 5_000],
+    ['Next quest in 0 min 30 sec.', 30_000],
+    ['Next quest in 7 sec.', 7_000],
+    ['Next quest in 4 min.', 240_000],
+    ['Next quest in 1 hour 2 min 3 sec.', 3_600_000 + 120_000 + 3_000],
+    [`${ESC}[1;36mNext quest in 2 min 1 sec.${ESC}[0m`, 121_000],
+  ])('reads the cooldown in %p', (line, ms) => {
+    expect(parseQuestCooldown(line)).toBe(ms);
+  });
+
+  it.each([
+    'Next quest in soon.',
+    'Next quest in .',
+    'Next quest in 5 parsecs.',
+    'Next quest in 12 min 5 sec',
+    'The next quest in 5 min.',
+    "You aren't currently on a quest.",
+    '',
+  ])('reads no cooldown in %p and does not guess', (line) => {
+    expect(parseQuestCooldown(line)).toBeNull();
+  });
+
+  it('knows the lines only an active quest prints', () => {
+    expect(isActiveQuestInfo('Time remaining: 40 min 3 sec.')).toBe(true);
+    expect(isActiveQuestInfo('Time left for current quest: 5 Cycles (2 1/2 hours)')).toBe(true);
+    expect(isActiveQuestInfo('You can clear this quest without a wait.')).toBe(true);
+    expect(isActiveQuestInfo('Clearing now means a 30-minute wait for another quest.')).toBe(true);
+    expect(isActiveQuestInfo('Next quest in 3 min 1 sec.')).toBe(false);
+  });
+
+  it('reads the item from either form, in lower case, and nothing from other lines', () => {
+    expect(parseRecoverItem('Recover the Crown Jewels.')).toBe('the crown jewels');
+    expect(parseRecoverItem("Recover the King's sceptre.")).toBe("the king's sceptre");
+    expect(parseRecoverItem('You are on a quest to recover the fabled blue diamond shard!')).toBe(
+      'the fabled blue diamond shard',
+    );
+    expect(parseRecoverItem('Recover')).toBeNull();
+    expect(parseRecoverItem('Recover the thing and run away from it, fast, now')).toBeNull();
   });
 });

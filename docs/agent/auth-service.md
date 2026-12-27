@@ -20,6 +20,7 @@ status: current
 - **It prunes.** A service or redirect URI removed from the list is deregistered on the next pass, so the list must be exhaustive: every service that uses the hub needs an entry or it loses access.
 - Three refusals limit the damage: unparseable JSON skips the whole pass; an unset or empty value skips the whole pass; a declared service that has published no public key yet keeps its existing keys instead of being revoked while it boots.
 - **A missing entry fails silently.** On 2026-08-16 both `simulacrum-server` and `mud-builder-server` were missing from the list, and every account-based sign-in to them was rejected no matter how valid the credential. Declare a service here even before it ships in this stack (an entry with no published key is a harmless no-op).
+- `shattered-maps-server` (the map editor host) is declared in both compose files with the one redirect URI `https://map-editor.shatteredarchive.dev/api/sso/callback`; `scripts/check-map-editor-deploy.test.mjs` fails if the two files or the server's own URI drift. Its key is registered by the owner (`docs/shattered-maps/map-editor-server.md`, Deploying).
 - Redirect URIs are matched byte for byte by `/api/sso/approve` (`routes/sso.ts`): no trailing slash, no case-insensitivity, no normalisation. They must equal exactly what the consuming service sends.
 - Nothing secret goes in `SERVICE_REGISTRY`. Keys are not listed there.
 

@@ -7,7 +7,8 @@
  */
 
 import { newestDescription, sameText, type RoomAuditState, type SeenDescription } from '../verify/roomAudit.js';
-import { cloneJson, DIRECTIONS, type Link, type MapFile } from '../schema.js';
+import { normalizeTitle } from '../identity.js';
+import { cloneJson, DIRECTIONS, LIMITS, type Link, type MapFile } from '../schema.js';
 
 export interface AuditChange {
   roomId: string;
@@ -29,6 +30,23 @@ export interface AuditReport {
   /** Audited rooms the map no longer has. */
   unknown: number;
   changes: AuditChange[];
+}
+
+/**
+ * The titles a room keeps answering to once `newTitle` replaces its own: its current one first, then the older ones it had, the newest kept
+ * when there are more than a room may hold. A title that only differs in case or spacing from the new one is the new one, not an older one.
+ */
+export function olderTitles(room: { title: string; altTitles?: readonly string[] }, newTitle: string): string[] {
+  const now = normalizeTitle(newTitle);
+  const seen = new Set<string>([now]);
+  const out: string[] = [];
+  for (const title of [room.title.trim(), ...(room.altTitles ?? [])]) {
+    const key = normalizeTitle(title);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(title.trim());
+  }
+  return out.slice(0, LIMITS.maxAltTitles);
 }
 
 /** Room id to its distinct descriptions, for one area. */
@@ -78,6 +96,10 @@ export function applyAudit(
         } else {
           if (newTitle) {
             change.title = { from: room.title, to: title };
+            // the game may print the old title again: the room keeps answering to it
+            const older = olderTitles(room, title);
+            if (older.length > 0) room.altTitles = older;
+            else delete room.altTitles;
             room.title = title;
             report.titles += 1;
           }

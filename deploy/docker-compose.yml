@@ -101,6 +101,7 @@ services:
           - auth.shatteredarchive.dev
           - scrum-poker.shatteredarchive.dev
           - simulacrum.shatteredarchive.dev
+          - map-editor.shatteredarchive.dev
       sa-shared: {}
 
     restart: unless-stopped
@@ -344,6 +345,11 @@ services:
           },
           "mud-builder-server": {
             "redirectUris": []
+          },
+          "shattered-maps-server": {
+            "redirectUris": [
+              "https://map-editor.shatteredarchive.dev/api/sso/callback"
+            ]
           }
         }
       SERVICE_PUBLIC_KEY_DIR: "/repo/apps/auth-server/service-public-keys"
@@ -482,6 +488,72 @@ services:
       shatteredarchive-prod:
         aliases:
           - scrum-poker-client.shatteredarchive.dev
+
+  ############################################################
+  # SHATTERED-MAPS (map-editor.shatteredarchive.dev): the map editor page and the server behind it (the shared working map, flags
+  # for review, role-gated writes: docs/shattered-maps/map-editor-server.md). Additive like scrum-poker: not in nginx's depends_on.
+  # Anyone may read; a write is decided on the server from its own roles.json (host command grant-role) and from what the write
+  # changes. The read-only display maps.shatteredarchive.dev is NOT part of this stack (nginx/edge-maps.conf is dev-only).
+  #
+  # The service key: mint it with the auth-server's register-service command for "shattered-maps-server" and put the private half
+  # at apps/shattered-maps-server/secrets/shattered-service.key (git-ignored). Without it reads still work and sign-in answers 503.
+  #
+  # Worlds: "The DSL" is loaded from the PUBLISHED slice folder the DSL site serves, mounted read-only: set SHATTERED_MAPS_DSL_PUBLISHED
+  # to that folder in the shell of the deploy (never in the tracked deploy/.env). The private audited map is never mounted here. "The Simulacrum" is loaded from the MUD
+  # Builder's open read routes over the stack network. SANDBOX_WITHHOLD is empty on purpose: every entry must match a listed file, and
+  # this Builder holds no private mirror; list names or a prefix ending in one * only if that changes.
+  ############################################################
+  shattered-maps-server:
+    build:
+      context: ..
+      dockerfile: deploy/shattered-maps-server.Dockerfile
+    image: shatteredarchive-prod-shattered-maps-server
+    container_name: shatteredarchive-prod-shattered-maps-server
+    restart: unless-stopped
+    volumes:
+      # Named volume: working copy, flags, roles and the audit file (Personal data: account ids and names). Survives a recreate.
+      - "shattered-maps-data:/data"
+      - "../apps/shattered-maps-server/secrets:/secrets:ro"
+      # Read-only: the DSL's published map folder (see above).
+      - "${SHATTERED_MAPS_DSL_PUBLISHED:-../apps/shattered-maps-server/world-map}:/world-map:ro"
+    environment:
+      NODE_ENV: production
+      PORT: "22000"
+      DATA_DIR: "/data"
+      DSL_WORLD_MAP_DIR: "/world-map"
+      BUILDER_URL: "http://mud-builder-server.shatteredarchive.dev:61000"
+      AUTH_SERVER_URL: "http://auth-server.shatteredarchive.dev:62000"
+      AUTH_SERVER_PUBLIC_URL: "https://auth.shatteredarchive.dev"
+      PUBLIC_URL: "https://map-editor.shatteredarchive.dev"
+      SERVICE_PRIVATE_KEY_PATH: "/secrets/shattered-service.key"
+      # the front proxy and the edge nginx are two hops in front of this process
+      TRUST_PROXY: "2"
+    expose:
+      - "22000"
+    networks:
+      shatteredarchive-prod:
+        aliases:
+          - shattered-maps-server.shatteredarchive.dev
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:22000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+
+  shattered-maps-client:
+    build:
+      context: ..
+      dockerfile: deploy/shattered-maps-client.Dockerfile
+    image: shatteredarchive-prod-shattered-maps-client
+    container_name: shatteredarchive-prod-shattered-maps-client
+    restart: unless-stopped
+    expose:
+      - "80"
+    networks:
+      shatteredarchive-prod:
+        aliases:
+          - shattered-maps-client.shatteredarchive.dev
 
   ############################################################
   # SOULSTEEL (soulsteel.shatteredarchive.dev) — additive, like scrum-poker: not in nginx's
@@ -710,6 +782,7 @@ services:
 volumes:
   auth-server-secrets:
   scrum-poker-data:
+  shattered-maps-data:
   # Public keys published by consuming services for auto-registration. Named explicitly
   # (not project-scoped) because the C# site is a SEPARATE compose project that declares
   # it `external` — without a fixed name each project would create its own, and the two

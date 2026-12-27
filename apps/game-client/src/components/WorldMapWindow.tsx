@@ -80,21 +80,23 @@ import {
   centerOn,
   MIN_SCALE,
   fit,
-  floorLabel,
-  floorName,
   panBy,
   placeView,
+  zoomAt,
+  type PicturePoint as Point,
+  type PictureRect as Rect,
+  type Size,
+  type View,
+} from '@shatteredarchive/shattered-maps-core';
+import {
+  floorLabel,
+  floorName,
   polygonCenter,
   polygonDot,
   MAX_DOTS,
   MIN_DOT_CONFIDENCE,
-  zoomAt,
-  type Point,
-  type Rect,
-  type Size,
   type Dot,
-  type View,
-} from '../features/worldmap/viewport';
+} from '../features/worldmap/roomDots';
 
 type Located = Extract<Location, { status: 'located' }>;
 

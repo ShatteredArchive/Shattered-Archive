@@ -79,3 +79,17 @@ applies-when: "saved settings, user config, defaults merged with stored values, 
 - Verify: a test with a live (stateful) row that types more than one character and asserts the row was not rebuilt (something the row holds
   survives); on a device or browser, type a word one key at a time.
 - Origin: 2026-11-27_autopilot-buff-duration-and-chained-conditions
+
+### SETTINGS-10 A layered setting is stored, cleared or shown at the wrong layer
+- Applies when: a setting has more than one layer a player can edit (the built-in default, the player's own default, a per-character override) and the running value is the layers merged.
+- Edge case: a value equal to the layer below is stored in the upper one and freezes it, so a later change of the lower layer never arrives; clearing a character's value leaves a stale copy that keeps winning; a change of the player's default does not reach a character that never set the field, because the running copy was patched and not rebuilt; or the window shows the merged value without saying which layer it came from.
+- Required behaviour: each layer stores only what differs from the layers below it; clearing a field removes it from that layer; the running value is rebuilt from all layers on every change (SETTINGS-03); the editor says which layer each value comes from and edits only the layer the player chose.
+- Verify: for each pair of layers, a test that (1) setting a value equal to the layer below stores nothing, (2) clearing makes the field read the lower layer again, (3) a change below reaches a field the upper layer never set and leaves one it did set; and a component test that the source of each value is shown.
+- Origin: 2026-12-23_quest-tool-window-and-shadow-route-fixes
+
+### SETTINGS-11 A browser draft or last-used value is keyed once for a service that edits several documents
+- Applies when: unsaved work, a draft or a remembered choice is kept in browser storage for an editor that can open more than one shared document (worlds, projects, maps).
+- Edge case: one key holds the draft, so unsaved work for one document is offered for, or saved over, another one; switching documents drops the work or silently moves it; a key from before the editor had several documents is applied to whichever opens first.
+- Required behaviour: the key (and the stored record) names the document it belongs to; switching flushes the current draft before the other loads; a record from the single-document days is never applied automatically and never deleted (offered for download or discard only).
+- Verify: a test with two documents: edit one, switch, edit the other, switch back, and assert each shows its own draft and the other's is untouched; a test that the old key is still present and unchanged after both open.
+- Origin: 2026-12-25_map-editor-open-dsl-and-simulacrum-worlds

@@ -14,6 +14,7 @@ import {
   getFightOverlay,
   getFightOverlayOrNull,
   getLearnedCooldown,
+  getCharacterPrefs,
   getPrefs,
   getRouteOverride,
   getTargetOverrides,
@@ -128,9 +129,7 @@ describe('autoleveling-user-data', () => {
     ]);
     expect((await getPrefs()).playerClass).toBe('cleric');
 
-    await importRecords([
-      { id: 'pref:global', kind: 'pref', data: { playerClass: 'stale' }, updatedAt: 1 },
-    ]);
+    await importRecords([{ id: 'pref:global', kind: 'pref', data: { playerClass: 'stale' }, updatedAt: 1 }]);
     expect((await getPrefs()).playerClass).toBe('cleric'); // stale import ignored
   });
 
@@ -162,7 +161,15 @@ describe('autoleveling-user-data', () => {
     localStorage.setItem(
       'shatteredarchive:autoleveling:user-paths',
       JSON.stringify([
-        { id: 'p1', name: 'My path', continentName: 'Arkania', areaName: 'Centaur Village', mode: 'auto_level', steps: [], raw: '' },
+        {
+          id: 'p1',
+          name: 'My path',
+          continentName: 'Arkania',
+          areaName: 'Centaur Village',
+          mode: 'auto_level',
+          steps: [],
+          raw: '',
+        },
       ]),
     );
 
@@ -194,7 +201,15 @@ describe('every exported kind is one the server accepts (E20, CLOUDSYNC-01)', ()
     await setBuffOverlay('a', [{ label: 'Sanc', cmd: 'cast sanctuary' }]);
     await setFightOverlay('a', 'Warrior', [{ cmd: 'bash', cooldownSec: 1 }]);
     await setPrefs({ playerClass: 'warrior' });
-    await upsertCustomPath({ id: 'p', name: 'p', continentName: 'c', areaName: 'a', mode: 'auto_level', steps: [], raw: '' } as any);
+    await upsertCustomPath({
+      id: 'p',
+      name: 'p',
+      continentName: 'c',
+      areaName: 'a',
+      mode: 'auto_level',
+      steps: [],
+      raw: '',
+    } as any);
     await bumpLearnedCooldown('bash', 2);
     await setTargetOverride('a', RANGER, { engageName: 'rng' });
     await setRouteOverride('a', ['n'], ['n', 'e']);
@@ -217,7 +232,11 @@ describe('target overrides (E1, E6, E15, E16, E22)', () => {
 
     const mine = await getTargetOverrides('centaur-village');
     expect(mine).toHaveLength(1);
-    expect(mine[0]).toMatchObject({ kind: 'targetOverride', areaSlug: 'centaur-village', data: { key: RANGER_KEY, engageName: 'rng' } });
+    expect(mine[0]).toMatchObject({
+      kind: 'targetOverride',
+      areaSlug: 'centaur-village',
+      data: { key: RANGER_KEY, engageName: 'rng' },
+    });
     expect(mine[0].data).not.toHaveProperty('lookName');
     expect(await getTargetOverrides('gahboom-factory')).toEqual([]);
   });
@@ -231,7 +250,11 @@ describe('target overrides (E1, E6, E15, E16, E22)', () => {
   it('an edit back to the default deletes the record, an edit of another field keeps it', async () => {
     await setTargetOverride('centaur-village', RANGER, { engageName: 'rng' });
     await setTargetOverride('centaur-village', RANGER, { hidden: true });
-    expect((await getTargetOverrides('centaur-village'))[0].data).toEqual({ key: RANGER_KEY, engageName: 'rng', hidden: true });
+    expect((await getTargetOverrides('centaur-village'))[0].data).toEqual({
+      key: RANGER_KEY,
+      engageName: 'rng',
+      hidden: true,
+    });
 
     await setTargetOverride('centaur-village', RANGER, { engageName: 'ranger' });
     expect((await getTargetOverrides('centaur-village'))[0].data).toEqual({ key: RANGER_KEY, hidden: true });
@@ -250,8 +273,14 @@ describe('target overrides (E1, E6, E15, E16, E22)', () => {
   });
 
   it('refuses an unsafe edit and stores nothing', async () => {
-    expect(await setTargetOverride('centaur-village', RANGER, { engageName: 'x;quit' })).toEqual({ ok: false, error: 'unsafe' });
-    expect(await setTargetOverride('centaur-village', RANGER, { lookName: '' })).toEqual({ ok: false, error: 'unsafe' });
+    expect(await setTargetOverride('centaur-village', RANGER, { engageName: 'x;quit' })).toEqual({
+      ok: false,
+      error: 'unsafe',
+    });
+    expect(await setTargetOverride('centaur-village', RANGER, { lookName: '' })).toEqual({
+      ok: false,
+      error: 'unsafe',
+    });
     expect(await getTargetOverrides('centaur-village')).toEqual([]);
   });
 
@@ -263,7 +292,13 @@ describe('target overrides (E1, E6, E15, E16, E22)', () => {
 
   it('reset also removes an imported record that carries a different id for the same key', async () => {
     await importRecords([
-      { id: 'targetOverride:other-device-id', kind: 'targetOverride', areaSlug: 'centaur-village', data: { key: RANGER_KEY, hidden: true }, updatedAt: 5 },
+      {
+        id: 'targetOverride:other-device-id',
+        kind: 'targetOverride',
+        areaSlug: 'centaur-village',
+        data: { key: RANGER_KEY, hidden: true },
+        updatedAt: 5,
+      },
     ]);
     expect(await getTargetOverrides('centaur-village')).toHaveLength(1);
     await resetTargetOverride('centaur-village', RANGER_KEY);
@@ -300,7 +335,10 @@ describe('target overrides (E1, E6, E15, E16, E22)', () => {
     __setUserDataStoreForTests(broken);
 
     expect(await getTargetOverrides('centaur-village')).toEqual([]);
-    expect(await setTargetOverride('centaur-village', RANGER, { engageName: 'rng' })).toEqual({ ok: false, error: 'storage' });
+    expect(await setTargetOverride('centaur-village', RANGER, { engageName: 'rng' })).toEqual({
+      ok: false,
+      error: 'storage',
+    });
     await expect(resetTargetOverride('centaur-village', RANGER_KEY)).resolves.toBeUndefined();
     await expect(deleteTargetOverride('x')).resolves.toBeUndefined();
     warn.mockRestore();
@@ -311,11 +349,19 @@ describe('target overrides (E1, E6, E15, E16, E22)', () => {
     const wire = JSON.parse(JSON.stringify(await exportAll()));
     __setUserDataStoreForTests(memoryKvStore());
     await importRecords(wire);
-    expect((await getTargetOverrides('centaur-village'))[0].data).toEqual({ key: RANGER_KEY, engageName: 'rng', hidden: true });
+    expect((await getTargetOverrides('centaur-village'))[0].data).toEqual({
+      key: RANGER_KEY,
+      engageName: 'rng',
+      hidden: true,
+    });
   });
 
   it('on import the newest updatedAt wins per override record (E13)', async () => {
-    const base = { id: 'targetOverride:centaur-village:' + RANGER_KEY, kind: 'targetOverride' as const, areaSlug: 'centaur-village' };
+    const base = {
+      id: 'targetOverride:centaur-village:' + RANGER_KEY,
+      kind: 'targetOverride' as const,
+      areaSlug: 'centaur-village',
+    };
     await importRecords([{ ...base, data: { key: RANGER_KEY, engageName: 'newer' }, updatedAt: 20 }]);
     await importRecords([{ ...base, data: { key: RANGER_KEY, engageName: 'older' }, updatedAt: 10 }]);
     expect((await getTargetOverrides('centaur-village'))[0].data.engageName).toBe('newer');
@@ -364,7 +410,9 @@ describe('route overrides (one whole-route record per area)', () => {
   });
 
   it('reset removes the override, including an imported copy stored under another id', async () => {
-    await importRecords([{ id: 'routeOverride:copy', kind: 'routeOverride', areaSlug: 'a', data: { dirs: ['n'] }, updatedAt: 5 }]);
+    await importRecords([
+      { id: 'routeOverride:copy', kind: 'routeOverride', areaSlug: 'a', data: { dirs: ['n'] }, updatedAt: 5 },
+    ]);
     expect((await getRouteOverride('a'))?.data.dirs).toEqual(['n']);
     await resetRouteOverride('a');
     expect(await getRouteOverride('a')).toBeNull();
@@ -395,21 +443,46 @@ describe('route overrides (one whole-route record per area)', () => {
     });
 
     it('the newest updatedAt wins whichever order they are stored in', async () => {
-      __setUserDataStoreForTests(memoryKvStore({ 'routeOverride:new': rec('routeOverride:new', ['n'], 9), 'routeOverride:old': rec('routeOverride:old', ['s'], 5) }));
+      __setUserDataStoreForTests(
+        memoryKvStore({
+          'routeOverride:new': rec('routeOverride:new', ['n'], 9),
+          'routeOverride:old': rec('routeOverride:old', ['s'], 5),
+        }),
+      );
       expect((await getRouteOverride('a'))?.data.dirs).toEqual(['n']);
-      __setUserDataStoreForTests(memoryKvStore({ 'routeOverride:old': rec('routeOverride:old', ['s'], 5), 'routeOverride:new': rec('routeOverride:new', ['n'], 9) }));
+      __setUserDataStoreForTests(
+        memoryKvStore({
+          'routeOverride:old': rec('routeOverride:old', ['s'], 5),
+          'routeOverride:new': rec('routeOverride:new', ['n'], 9),
+        }),
+      );
       expect((await getRouteOverride('a'))?.data.dirs).toEqual(['n']);
     });
 
     it('a record with no updatedAt counts as oldest, whichever order they are stored in', async () => {
-      __setUserDataStoreForTests(memoryKvStore({ 'routeOverride:x': rec('routeOverride:x', ['s']), 'routeOverride:y': rec('routeOverride:y', ['n'], 3) }));
+      __setUserDataStoreForTests(
+        memoryKvStore({
+          'routeOverride:x': rec('routeOverride:x', ['s']),
+          'routeOverride:y': rec('routeOverride:y', ['n'], 3),
+        }),
+      );
       expect((await getRouteOverride('a'))?.data.dirs).toEqual(['n']);
-      __setUserDataStoreForTests(memoryKvStore({ 'routeOverride:y': rec('routeOverride:y', ['n'], 3), 'routeOverride:x': rec('routeOverride:x', ['s']) }));
+      __setUserDataStoreForTests(
+        memoryKvStore({
+          'routeOverride:y': rec('routeOverride:y', ['n'], 3),
+          'routeOverride:x': rec('routeOverride:x', ['s']),
+        }),
+      );
       expect((await getRouteOverride('a'))?.data.dirs).toEqual(['n']);
     });
 
     it('a malformed record is ignored, even when it is the newest', async () => {
-      __setUserDataStoreForTests(memoryKvStore({ 'routeOverride:bad': rec('routeOverride:bad', [], 99), 'routeOverride:ok': rec('routeOverride:ok', ['w'], 1) }));
+      __setUserDataStoreForTests(
+        memoryKvStore({
+          'routeOverride:bad': rec('routeOverride:bad', [], 99),
+          'routeOverride:ok': rec('routeOverride:ok', ['w'], 1),
+        }),
+      );
       expect((await getRouteOverride('a'))?.data.dirs).toEqual(['w']);
     });
 
@@ -459,9 +532,24 @@ describe('normalizeRecord and importRecords drop what must not be stored (E3, E5
     ['an unknown kind', { id: 'x', kind: 'nope', data: {}, updatedAt: 1 }],
     ['no data', { id: 'x', kind: 'pref', updatedAt: 1 }],
     ['an override with no areaSlug', { id: 'x', kind: 'targetOverride', data: { key: 'k' }, updatedAt: 1 }],
-    ['an override with unsafe data', { id: 'x', kind: 'targetOverride', areaSlug: 'a', data: { key: 'k', engageName: 'a;b' }, updatedAt: 1 }],
-    ['a custom target with a stacked command', { id: 'x', kind: 'target', areaSlug: 'a', data: { lookName: 'A scout.', engageName: 'scout;quit' }, updatedAt: 1 }],
-    ['a custom target with no keyword', { id: 'x', kind: 'target', areaSlug: 'a', data: { lookName: 'A scout.' }, updatedAt: 1 }],
+    [
+      'an override with unsafe data',
+      { id: 'x', kind: 'targetOverride', areaSlug: 'a', data: { key: 'k', engageName: 'a;b' }, updatedAt: 1 },
+    ],
+    [
+      'a custom target with a stacked command',
+      {
+        id: 'x',
+        kind: 'target',
+        areaSlug: 'a',
+        data: { lookName: 'A scout.', engageName: 'scout;quit' },
+        updatedAt: 1,
+      },
+    ],
+    [
+      'a custom target with no keyword',
+      { id: 'x', kind: 'target', areaSlug: 'a', data: { lookName: 'A scout.' }, updatedAt: 1 },
+    ],
   ])('refuses %s', (_label, rec) => {
     expect(normalizeRecord(rec)).toBeNull();
   });
@@ -480,13 +568,21 @@ describe('normalizeRecord and importRecords drop what must not be stored (E3, E5
   });
 
   it('coerces a missing or non-numeric updatedAt to 0 and keeps the record', () => {
-    expect(normalizeRecord({ id: 'pref:global', kind: 'pref', data: { playerClass: 'x' }, updatedAt: 'soon' })).toMatchObject({ updatedAt: 0 });
+    expect(
+      normalizeRecord({ id: 'pref:global', kind: 'pref', data: { playerClass: 'x' }, updatedAt: 'soon' }),
+    ).toMatchObject({ updatedAt: 0 });
   });
 
   it('a malformed record in a cloud load does not stop the valid ones', async () => {
     await importRecords([
       { id: 'x', kind: 'nope', data: {}, updatedAt: 1 } as any,
-      { id: 'targetOverride:a:k', kind: 'targetOverride', areaSlug: 'a', data: { key: 'k;', hidden: true }, updatedAt: 1 } as any,
+      {
+        id: 'targetOverride:a:k',
+        kind: 'targetOverride',
+        areaSlug: 'a',
+        data: { key: 'k;', hidden: true },
+        updatedAt: 1,
+      } as any,
       { id: 'pref:global', kind: 'pref', data: { playerClass: 'mage' }, updatedAt: 1 },
     ]);
     expect((await getPrefs()).playerClass).toBe('mage');
@@ -571,8 +667,14 @@ describe('custom targets can be edited and removed for good', () => {
 
   it('updateCustomTarget refuses unsafe text and an unknown id', async () => {
     const t = await addCustomTarget('centaur-village', { lookName: 'A scout.', engageName: 'scout' });
-    expect(await updateCustomTarget(t.id, { lookName: 'A scout.', engageName: 'a;b' })).toEqual({ ok: false, error: 'unsafe' });
-    expect(await updateCustomTarget('target:nope', { lookName: 'A.', engageName: 'a' })).toEqual({ ok: false, error: 'missing' });
+    expect(await updateCustomTarget(t.id, { lookName: 'A scout.', engageName: 'a;b' })).toEqual({
+      ok: false,
+      error: 'unsafe',
+    });
+    expect(await updateCustomTarget('target:nope', { lookName: 'A.', engageName: 'a' })).toEqual({
+      ok: false,
+      error: 'missing',
+    });
     expect((await getCustomTargets('centaur-village'))[0].data.engageName).toBe('scout');
   });
 
@@ -596,8 +698,88 @@ describe('custom targets can be edited and removed for good', () => {
       throw new Error('storage unavailable');
     };
     __setUserDataStoreForTests(broken);
-    expect(await updateCustomTarget(t.id, { lookName: 'A scout.', engageName: 'x' })).toEqual({ ok: false, error: 'storage' });
+    expect(await updateCustomTarget(t.id, { lookName: 'A scout.', engageName: 'x' })).toEqual({
+      ok: false,
+      error: 'storage',
+    });
     await expect(removeCustomTarget(t.id)).resolves.toBeUndefined();
     warn.mockRestore();
+  });
+});
+
+describe('class and alignment per character, over the user default (E59, E60, SETTINGS-05, SETTINGS-10)', () => {
+  const ANN = { kind: 'character', characterKey: 'conn-a::ann' } as const;
+  const BEA = { kind: 'character', characterKey: 'conn-a::bea' } as const;
+
+  beforeEach(() => __setUserDataStoreForTests(memoryKvStore()));
+
+  it('reads the saved global class for a character that never chose, and leaves that record as it was (E59)', async () => {
+    await setPrefs({ playerClass: 'Cleric', playerAlignment: 'good' });
+    const before = (await exportAll()).find((r) => r.id === 'pref:global');
+    expect(await getPrefs('conn-a::ann')).toMatchObject({ playerClass: 'Cleric', playerAlignment: 'good' });
+    await setPrefs({ playerClass: 'Paladin' }, ANN);
+    expect((await exportAll()).find((r) => r.id === 'pref:global')).toEqual(before);
+  });
+
+  it("reads a character's own choice, and no other character's", async () => {
+    await setPrefs({ playerClass: 'Cleric' });
+    await setPrefs({ playerClass: 'Paladin', playerAlignment: 'evil' }, ANN);
+    expect(await getPrefs('conn-a::ann')).toMatchObject({ playerClass: 'Paladin', playerAlignment: 'evil' });
+    expect((await getPrefs('conn-a::bea')).playerClass).toBe('Cleric');
+    expect((await getPrefs()).playerClass).toBe('Cleric');
+    expect(await getCharacterPrefs('conn-a::bea')).toEqual({});
+    expect(await getCharacterPrefs(null)).toEqual({});
+  });
+
+  it('keeps one value of a character when the other is written, and only values that differ from the default', async () => {
+    await setPrefs({ playerClass: 'Cleric', playerAlignment: 'good' });
+    await setPrefs({ playerClass: 'Paladin' }, ANN);
+    await setPrefs({ playerAlignment: 'good' }, ANN); // equals the default: nothing to keep
+    expect(await getCharacterPrefs('conn-a::ann')).toEqual({ playerClass: 'Paladin' });
+  });
+
+  it('forgets the overlay when the choice comes back to the default, so a later default reaches the character', async () => {
+    await setPrefs({ playerClass: 'Cleric' });
+    await setPrefs({ playerClass: 'Paladin' }, ANN);
+    await setPrefs({ playerClass: 'Cleric' }, ANN);
+    expect((await exportAll()).some((r) => r.id.startsWith('pref:char:'))).toBe(false);
+    await setPrefs({ playerClass: 'Warrior' });
+    expect((await getPrefs('conn-a::ann')).playerClass).toBe('Warrior');
+  });
+
+  it('writes the user default without touching a character that chose its own', async () => {
+    await setPrefs({ playerClass: 'Paladin' }, BEA);
+    await setPrefs({ playerClass: 'Warrior' });
+    expect((await getPrefs('conn-a::bea')).playerClass).toBe('Paladin');
+  });
+
+  it('reads nothing for a character whose storage cannot be read, and warns', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const broken = memoryKvStore();
+    const realGet = broken.get.bind(broken);
+    broken.get = (async (key: string) => {
+      if (key.startsWith('pref:char:')) throw new Error('unreadable');
+      return realGet(key);
+    }) as typeof broken.get;
+    __setUserDataStoreForTests(broken);
+    try {
+      expect(await getCharacterPrefs('conn-a::ann')).toEqual({});
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('is exported and imported as a pref record, with only the two preferences and only text kept', async () => {
+    await setPrefs({ playerClass: 'Paladin' }, ANN);
+    const exported = (await exportAll()).find((r) => r.id === 'pref:char:conn-a::ann');
+    expect(exported?.kind).toBe('pref');
+    const clean = normalizeRecord({
+      id: 'pref:char:conn-a::bea',
+      kind: 'pref',
+      data: { playerClass: 'Cleric', rest: 5, playerAlignment: 7 },
+    });
+    expect(clean?.data).toEqual({ playerClass: 'Cleric' });
+    expect(normalizeRecord({ id: 'pref:char:conn-a::bea', kind: 'pref', data: { rest: 5 } })).toBeNull();
   });
 });

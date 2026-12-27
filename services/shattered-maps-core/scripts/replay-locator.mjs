@@ -5,12 +5,14 @@
  *   pnpm --filter @shatteredarchive/shattered-maps-core build
  *   node services/shattered-maps-core/scripts/replay-locator.mjs --logs <game-server log folder> --map <published map folder>
  *        [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--target host:port ...]
- *        [--per-area] [--areas <id,id>] [--rules <json file>] [--description-changes] [--variants] [--trail]
+ *        [--per-area] [--areas <id,id>] [--rules <json file>] [--description-changes] [--variants] [--trail] [--titles <word,word>]
  *
  * `--logs` is searched at any depth for `server.log-<day>.jsonl`; `--map` is a folder of `<area id>.json.gz` files with `manifest.json`.
  * `--per-area` prints a table (all play, then each area, odd and even days apart) instead of the JSON; `--areas` limits it to those areas
  * and, without `--per-area`, adds their counts to the JSON. `--rules` is a JSON file with some of the `LocatorRules` numbers.
  * `--variants`, `--description-changes` and `--trail` play the log as the game client does with what it learns and counts as a changed view.
+ * `--titles` takes words (each at least 2 characters): it prints, by room title containing one of them, the arrivals off the map, sure and not sure,
+ * the exit lists shown, and the runs of arrivals off the map that held such a title with the title that ended each (src/locate/titleReport.ts).
  */
 /* global console, process */
 import fs from 'node:fs';
@@ -21,7 +23,20 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_TARGET = 'dsl-mud.org:4000';
-const VALUE_FLAGS = ['--logs', '--map', '--from', '--to', '--target', '--areas', '--rules'];
+const VALUE_FLAGS = ['--logs', '--map', '--from', '--to', '--target', '--areas', '--rules', '--titles'];
+const MIN_TITLE_WORD = 2;
+
+/** The words of `--titles`: trimmed, empties dropped; one line says what is wrong. */
+function titleWords(text) {
+  const words = text
+    .split(',')
+    .map((w) => w.trim())
+    .filter((w) => w !== '');
+  if (words.length === 0) throw new Error('--titles needs at least one word');
+  const short = words.find((w) => w.length < MIN_TITLE_WORD);
+  if (short !== undefined) throw new Error(`--titles words must have at least ${MIN_TITLE_WORD} characters: "${short}"`);
+  return words;
+}
 const SWITCHES = {
   '--per-area': 'perArea',
   '--description-changes': 'descriptionChanges',
@@ -43,6 +58,7 @@ export function parseArgs(argv) {
     if (value === undefined) throw new Error(`${arg} needs a value`);
     if (arg === '--target') args.targets.push(value);
     else if (arg === '--areas') args.areas = value.split(',').filter((id) => id !== '');
+    else if (arg === '--titles') args.titles = titleWords(value);
     else args[arg.slice(2)] = value;
   }
   if (!args.logs || !args.map) throw new Error('--logs <folder> and --map <published folder> are required');
@@ -100,6 +116,8 @@ export async function run(args, core) {
   if (args.descriptionChanges) options.descriptionChanges = true;
   if (args.variants) options.variants = true;
   if (args.trail) options.trail = true;
+  const titleReport = args.titles === undefined ? undefined : core.createTitleReport({ titles: args.titles });
+  if (titleReport) options.onView = (view) => titleReport.see(view);
   const replay = core.createLocatorReplay(publishedMap(args.map, core.mergeSlices), options);
   const files = logFiles(args.logs, core.isReplayLogFile, args.from, args.to);
   for (const { file } of files) {
@@ -107,7 +125,11 @@ export async function run(args, core) {
     for await (const line of lines) replay.line(line);
   }
   const { halves, areas, ...counts } = replay.report();
-  const report = { files: files.length, ...counts };
+  const report = {
+    files: files.length,
+    ...counts,
+    ...(titleReport ? { targets: args.targets, titles: titleReport.report() } : {}),
+  };
   if (!args.perArea && args.areas === undefined) return report;
   const wanted = args.areas ?? Object.keys(areas);
   const chosen = Object.fromEntries(wanted.filter((id) => areas[id]).map((id) => [id, areas[id]]));
@@ -144,7 +166,18 @@ async function main() {
   const distEntry = path.join(here, '..', 'dist', 'index.js');
   if (!fs.existsSync(distEntry))
     throw new Error('the package is not built: run `pnpm --filter @shatteredarchive/shattered-maps-core build` first');
-  const report = await run(args, await import(pathToFileURL(distEntry).href));
+  const core = await import(pathToFileURL(distEntry).href);
+  const report = await run(args, core);
+  if (args.titles !== undefined) {
+    // the target and the file count come first: a pass over the wrong connection or an empty folder is seen at once
+    console.log(`target: ${report.targets.join(', ')} · files: ${report.files} · arrivals: ${report.arrivals} (off the map ${report.offMap})`);
+    if (args.perArea) {
+      const names = new Map(manifestOf(args.map).areas.map((area) => [area.id, area.name]));
+      console.log(`\n${areaTable(report, names)}`);
+    }
+    console.log(`\n${core.titleTable(report.titles)}`);
+    return;
+  }
   if (!args.perArea) {
     console.log(JSON.stringify(report, null, 2));
     return;

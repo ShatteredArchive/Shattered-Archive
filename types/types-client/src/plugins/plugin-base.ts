@@ -208,10 +208,14 @@ export interface PluginRuntimeApi {
    *   { matchText: string }  — case-insensitive substring match (default)
    *   { pattern: string }    — regex match (flags default to 'i')
    */
+  /** " (N)" to append when printing your own copy of a damage line that a player trigger would have rewritten, else "". */
+  damageSuffix?: (line: string) => string;
+
   registerOmitRules: (
     rules: Array<
-      | { matchText: string; eventName?: string; caseInsensitive?: boolean }
-      | { pattern: string; flags?: string; eventName?: string }
+      // replaces: the plugin hides the line only to print its own copy, so it does not count as squelched
+      | { matchText: string; eventName?: string; caseInsensitive?: boolean; replaces?: boolean }
+      | { pattern: string; flags?: string; eventName?: string; replaces?: boolean }
     >,
   ) => void;
 

@@ -662,3 +662,170 @@ describe('a published room that was rebuilt in the game (same, sameRoom, renew)'
     expect(hall.sources).toEqual([{ kind: 'walked' }]);
   });
 });
+
+describe('a place the game now prints under a new title (separate)', () => {
+  /** The published "Old Hall" and the walked "New Hall" share their opening text; an annex lies east of the walked one, the published yard east of that. */
+  function renamedHall() {
+    const links = [way('n1', 'E', 'a1'), way('a1', 'W', 'n1'), way('a1', 'E', 'y1')];
+    return walkedMap(
+      [
+        seen('n1', 'New Hall', links, [], { description: LONG('A hall of old stone.'), sector: 'inside' }),
+        seen('a1', 'Annex', links, [], { description: 'An annex.' }),
+        seen('y1', 'The Yard', links, [], { description: 'A yard.' }),
+      ],
+      links,
+    );
+  }
+
+  it('takes the walked room for the published one by its text when nothing says otherwise', () => {
+    const { map, report } = build(renamedHall(), { startTitle: 'Annex' });
+    expect(roomsIn(map).map((r) => r.title)).toEqual(['Annex']);
+    expect(report.entries).toEqual([{ from: 'hall', dir: 'E', to: 'tower-r1' }]);
+  });
+
+  it('adds the walked room beside the published one, keeps the old room untouched and joins the area to both', () => {
+    const before = published();
+    const { map, report } = build(renamedHall(), { startTitle: 'Annex', separate: ['new hall'] }, before);
+    expect(roomsIn(map).map((r) => r.title)).toEqual(['Annex', 'New Hall']);
+    expect(report.rooms.map((r) => r.title)).toEqual(['Annex', 'New Hall']);
+    expect(report.entries).toEqual([]);
+    expect(linkOf(map, 'tower-r1', 'E')).toMatchObject({ to: 'yard' });
+    const old = map.continents[0].areas[0].subzones[0].rooms.find((r) => r.id === 'hall') as Room;
+    expect(old.title).toBe('Old Hall');
+    expect(old.description).toBe(LONG('A hall of old stone.'));
+    expect(report.renewed).toEqual([]);
+    expect(linkOf(map, 'tower-r2', 'E')).toMatchObject({ to: 'tower-r1', reverse: true });
+    expect(linkOf(map, 'tower-r1', 'W')).toMatchObject({ to: 'tower-r2' });
+    expect(validateMapFile(map)).toMatchObject({ ok: true });
+    expect(before).toEqual(published());
+  });
+
+  it('lets a pin win: a room named as a published one is that room even when its title is separate', () => {
+    const { map, report } = build(renamedHall(), { startTitle: 'Annex', separate: ['New Hall'], sameRoom: { n1: 'hall' } });
+    expect(roomsIn(map).map((r) => r.title)).toEqual(['Annex']);
+    expect(report.entries).toEqual([{ from: 'hall', dir: 'E', to: 'tower-r1' }]);
+  });
+
+  it('leaves every other walked room matched by its text', () => {
+    const { map } = build(renamedHall(), { startTitle: 'Annex', separate: ['Some Other Title'] });
+    expect(roomsIn(map).map((r) => r.title)).toEqual(['Annex']);
+  });
+});
+
+describe('a published room is found by its older titles too (altTitles)', () => {
+  /** The published hall keeps "Old Gatehouse" as an older title; the walk calls it that, with another text and the same exits (north only). */
+  function gatehouseWalk() {
+    const links = [way('n1', 'N', 'a1'), way('a1', 'S', 'n1'), way('a1', 'N', 'y1')];
+    return walkedMap(
+      [
+        seen('n1', 'Old Gatehouse', links, [], { description: 'A gatehouse.' }),
+        seen('a1', 'Annex', links, [], { description: 'An annex.' }),
+        seen('y1', 'The Yard', links, [], { description: 'A yard.' }),
+      ],
+      links,
+    );
+  }
+  const withOlderTitle = (): MapFile => {
+    const map = published();
+    (map.continents[0].areas[0].subzones[0].rooms.find((r) => r.id === 'hall') as Room).altTitles = ['Old Gatehouse'];
+    return map;
+  };
+
+  it('takes the walked room for the published one when its title is an older title of that room', () => {
+    const { map } = build(gatehouseWalk(), { startTitle: 'Annex' }, withOlderTitle());
+    expect(roomsIn(map).map((r) => r.title)).toEqual(['Annex']);
+    expect(validateMapFile(map)).toMatchObject({ ok: true });
+  });
+
+  it('adds it as a room of its own when no published room has that title, old or new', () => {
+    const { map } = build(gatehouseWalk(), { startTitle: 'Annex' });
+    expect(roomsIn(map).map((r) => r.title)).toEqual(['Annex', 'Old Gatehouse']);
+  });
+});
+
+describe('a separate room takes the unwalked exits of its published twin', () => {
+  /** The annex leads west into "New Hall" (a declared exit north, never walked, and no other) and east into the published yard. */
+  function walk(newHallExits: Direction[]) {
+    const links = [way('a1', 'W', 'n1'), way('a1', 'E', 'y1')];
+    return walkedMap(
+      [
+        seen('n1', 'New Hall', links, newHallExits, { description: LONG('A hall of old stone.') }),
+        seen('a1', 'Annex', links, [], { description: 'An annex.' }),
+        seen('y1', 'The Yard', links, [], { description: 'A yard.' }),
+      ],
+      links,
+    );
+  }
+  const withDoor = (): MapFile => {
+    const map = published();
+    const exit = map.links.find((l) => l.id === 'p1')!;
+    exit.door = 'door';
+    exit.sources = [{ kind: 'azah', ref: '1', credit: 'Azah' }, { kind: 'walked', date: '2026-04-04' }];
+    return map;
+  };
+  const hallOf = (map: MapFile) => roomsIn(map).find((r) => r.title === 'New Hall')!;
+
+  it('links the exit to where the twin’s exit leads, as a candidate that carries the twin’s door and sources', () => {
+    const { map, report } = build(walk(['N']), { startTitle: 'Annex', separate: ['New Hall'] }, withDoor());
+    const hall = hallOf(map);
+    expect(map.links.find((l) => l.id === hall.exits.N)).toMatchObject({
+      from: hall.id,
+      dir: 'N',
+      to: 'yard',
+      state: 'candidate',
+      traversals: 0,
+      reverse: false,
+      door: 'door',
+      sources: [{ kind: 'walked', date: '2026-04-04' }], // the imported credit stays with the twin
+    });
+    expect(map.links.find((l) => l.id === hall.exits.N)!.confidence).toBeLessThanOrEqual(0.5);
+    expect(report.fromTwin).toEqual([{ roomId: hall.id, dir: 'N', to: 'yard', twin: 'hall' }]);
+    expect(validateMapFile(map)).toMatchObject({ ok: true });
+  });
+
+  it('leaves every unwalked exit unknown when the exit lists differ', () => {
+    const { map, report } = build(walk(['N', 'S']), { startTitle: 'Annex', separate: ['New Hall'] });
+    // the exit lists differ (N and S against the twin’s N): no twin, every unwalked exit stays unknown
+    expect(report.fromTwin).toEqual([]);
+    const hall = hallOf(map);
+    expect(map.links.find((l) => l.id === hall.exits.N)).toMatchObject({ to: null, state: 'unknown-target' });
+    expect(map.links.find((l) => l.id === hall.exits.S)).toMatchObject({ to: null, state: 'unknown-target' });
+  });
+
+  it('does nothing without separate: the room is the published one', () => {
+    const { report } = build(walk(['N']), { startTitle: 'Annex' });
+    expect(report.fromTwin).toEqual([]);
+    expect(report.rooms.map((r) => r.title)).toEqual(['Annex']);
+  });
+});
+
+describe('a separate room and its twin: the thin cases', () => {
+  const links = [way('a1', 'W', 'n1'), way('a1', 'E', 'y1')];
+  const walkOf = (description: string | undefined) =>
+    walkedMap(
+      [
+        seen('n1', 'New Hall', links, ['N'], description === undefined ? {} : { description }),
+        seen('a1', 'Annex', links, [], { description: 'An annex.' }),
+        seen('y1', 'The Yard', links, [], { description: 'A yard.' }),
+      ],
+      links,
+    );
+  const hall = (map: MapFile) => roomsIn(map).find((r) => r.title === 'New Hall')!;
+
+  it('finds no twin for a room whose text is too short to name it, or that has none', () => {
+    for (const text of ['A hall.', undefined]) {
+      const { map, report } = build(walkOf(text), { startTitle: 'Annex', separate: ['New Hall'] });
+      expect(report.fromTwin).toEqual([]);
+      expect(map.links.find((l) => l.id === hall(map).exits.N)).toMatchObject({ to: null, state: 'unknown-target' });
+    }
+  });
+
+  it('takes a twin exit that has no recorded sources and no door as a link with neither', () => {
+    const map = published();
+    delete (map.links.find((l) => l.id === 'p1') as Partial<Link>).sources;
+    const built = build(walkOf(LONG('A hall of old stone.')), { startTitle: 'Annex', separate: ['New Hall'] }, map).map;
+    const taken = built.links.find((l) => l.id === hall(built).exits.N) as Link;
+    expect(taken).toMatchObject({ to: 'yard', state: 'candidate', sources: [] });
+    expect(taken.door).toBeUndefined();
+  });
+});

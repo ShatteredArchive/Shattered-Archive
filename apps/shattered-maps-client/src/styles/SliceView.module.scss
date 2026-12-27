@@ -11,6 +11,17 @@ $danger: #ef5350;
 $warn: #ffb74d;
 $info: #64b5f6;
 
+/* The picture's sheet is a fixed island (TH-11): the renderer draws its dark theme (labels #e8eaee, tiles #4a505b) on top of this colour, and its label
+   halo is the same colour, so the two must stay equal ($sheet is the renderer's dark halo; a test compares them). The controls around it follow the page. */
+$sheet: #17191d;
+/* Strokes the page adds to the drawing for a state, all at least 3:1 against $sheet and against the dark tile (#4a505b). */
+$stroke-hover: #64b5f6;
+$stroke-accepted: #81c784;
+$stroke-edited: #ffb74d;
+$stroke-rejected: #ff9e94;
+/* the ring a search puts on the rooms it found: yellow, which no other state of the picture uses (3:1 against the sheet and the tile) */
+$stroke-match: #fff176;
+
 .view {
   color: $text;
   @include c.controls($bg-inset, $bg-raised, $border, $text, $text-dim, $accent, $info);
@@ -29,10 +40,34 @@ $info: #64b5f6;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* the floor buttons and the other-floors choice share a row and wrap together */
+.floorBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
   margin-bottom: 8px;
 }
 
-.active {
+.otherFloors {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: $text-dim;
+  font-size: 0.85rem;
+}
+
+.note {
+  margin: 0 0 8px;
+  color: $warn;
+  font-size: 0.85rem;
+}
+
+/* the drawn floor: the controls mixin styles every `.view button` (specificity 0,1,1), so a bare class would lose to it and the floor in use would look like the others */
+.floors button.active {
   border-color: $accent;
   background: rgba(139, 195, 74, 0.15);
 }
@@ -42,15 +77,34 @@ $info: #64b5f6;
   font-size: 0.78rem;
 }
 
-/* The drawing is the core's SVG, written for a light page (dark labels, pale tiles): it sits on its own light sheet in the dark window.
-   The markup is injected, so its attributes are styled with :global selectors. */
-.picture {
-  background: #f4f1ea;
+/* The drawing is the core's SVG in its dark theme (light labels, dark tiles): it sits on its own dark sheet in the dark window.
+   The markup is injected, so its attributes are styled with :global selectors.
+   The viewport is a fixed box that clips; the stage inside it holds the svg and is moved and scaled by a CSS transform (pan and zoom never
+   draw the svg again). A finger or the mouse on it pans, so the page must not scroll or select text under it (touch-action, user-select). */
+.viewport {
+  position: relative;
+  background: $sheet;
   border: 1px solid $border;
   border-radius: 8px;
-  overflow: auto;
-  max-height: 70vh;
-  padding: 4px;
+  overflow: hidden;
+  height: clamp(320px, 70vh, 760px);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $info;
+    outline-offset: 2px;
+  }
+
+  .stage {
+    transform-origin: 0 0;
+    width: max-content;
+  }
 
   :global(svg) {
     display: block;
@@ -61,31 +115,59 @@ $info: #64b5f6;
     cursor: pointer;
   }
 
+  /* an exit that leaves the picture and a stairs arrow go to the room they name (the lists under the picture are the keyboard way) */
+  :global([data-offpage-to]),
+  :global([data-stairs-to]) {
+    cursor: pointer;
+  }
+
+  /* a faint floor behind the drawn one: clicking it chooses that floor (the floor buttons are the keyboard way to the same thing) */
+  :global([data-ghost-room]) {
+    cursor: pointer;
+  }
+
+  /* arranging: the picture's edge takes the accent and what a drag would move shows the move cursor, so the mode can be seen in the picture itself */
+  &[data-arranging='true'] {
+    border-color: $accent;
+    box-shadow: inset 0 0 0 1px $accent;
+
+    :global([data-area]),
+    :global([data-continent]),
+    :global([data-room]) {
+      cursor: move;
+    }
+  }
+
   :global([data-room]:hover) {
-    stroke: #1d4ed8;
+    stroke: $stroke-hover;
     stroke-width: 2;
   }
 
+  :global([data-room][data-match='true']) {
+    stroke: $stroke-match;
+    stroke-width: 3.5;
+  }
+
   :global([data-room][data-selected='true']) {
-    stroke: #1d4ed8;
+    stroke: $stroke-hover;
     stroke-width: 3.5;
   }
 
   :global([data-review='accepted']) {
-    stroke: #2e7d32;
+    stroke: $stroke-accepted;
     stroke-width: 3;
   }
 
   :global([data-review='edited']) {
-    stroke: #ef6c00;
+    stroke: $stroke-edited;
     stroke-width: 3;
   }
 
   :global([data-review='rejected']) {
-    stroke: #b71c1c;
+    stroke: $stroke-rejected;
     stroke-width: 3;
     stroke-dasharray: 4 3;
-    opacity: 0.55;
+    opacity: 0.85;
   }
 
   :global([data-area]) {
@@ -93,7 +175,7 @@ $info: #64b5f6;
   }
 
   :global([data-area]:hover) {
-    stroke: #1d4ed8;
+    stroke: $stroke-hover;
     stroke-width: 2;
   }
 }
@@ -179,4 +261,19 @@ $info: #64b5f6;
 
 .zoomIn {
   padding: 4px 6px;
+}
+
+.place {
+  margin-top: 8px;
+  color: $text-dim;
+  font-size: 0.85rem;
+
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+  }
 }

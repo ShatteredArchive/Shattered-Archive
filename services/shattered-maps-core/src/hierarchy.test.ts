@@ -1,4 +1,4 @@
-import { buildIndex, DIRECTION_OFFSET, resolveAlias, sliceMap, updateRoom } from './hierarchy.js';
+import { buildIndex, DIRECTION_OFFSET, resolveAlias, sliceMap, updateRoom, worldSlice } from './hierarchy.js';
 import { DIRECTIONS, type MapFile, type Room } from './schema.js';
 import { room, sampleMap } from './testing/fixtures.js';
 
@@ -176,6 +176,17 @@ describe('sliceMap', () => {
     ]);
   });
 
+  it('room: the neighbours of a room between cells land one cell from it, with no float noise in the position', () => {
+    const free = structuredClone(map);
+    for (const c of free.continents) for (const a of c.areas) for (const s of a.subzones) for (const r of s.rooms) if (r.id === 'r1') r.coords = { x: 0.14, y: 0.5, z: 0 };
+    const slice = sliceMap(free, 'room', 'r1');
+    expect(slice?.rooms.map((r) => [r.id, r.coords])).toEqual([
+      ['r1', { x: 0.14, y: 0.5, z: 0 }],
+      ['r2', { x: 1.14, y: 0.5, z: 0 }],
+      ['r3', { x: 0.14, y: 1.5, z: 0 }],
+    ]);
+  });
+
   it('room: a neighbour in another area is shown as context, and the link to it leaves the slice only when it is not there', () => {
     const slice = sliceMap(map, 'room', 'r4');
     expect(slice?.rooms.map((r) => [r.id, r.context ?? false])).toEqual([
@@ -241,3 +252,38 @@ describe('sliceMap', () => {
 function structuredCloneMap(map: MapFile): MapFile {
   return JSON.parse(JSON.stringify(map)) as MapFile;
 }
+
+describe('worldSlice', () => {
+  it('makes one box per continent with its placement, or null, and its live rooms', () => {
+    const map = sampleMap();
+    const first = map.continents[0];
+    first.placement = { x: 2, y: -1, w: 6, h: 3 };
+    map.continents.push({ id: 'c2', name: 'Far Shore', areas: [] });
+    const live = first.areas.reduce((sum, a) => sum + a.subzones.reduce((s, z) => s + z.rooms.filter((r) => r.aliasOf === undefined).length, 0), 0);
+    const slice = worldSlice(map);
+    expect(slice.level).toBe('world');
+    expect(slice.areas).toEqual([
+      { id: first.id, name: first.name, placement: { x: 2, y: -1, w: 6, h: 3 }, rooms: live },
+      { id: 'c2', name: 'Far Shore', placement: null, rooms: 0 },
+    ]);
+    expect(slice.rooms).toEqual([]);
+    expect(slice.title).toBe('World');
+    expect(worldSlice(map, 'Everything').title).toBe('Everything');
+  });
+
+  it('does not count a merged-away room, and does not change the map', () => {
+    const map = sampleMap();
+    const before = JSON.stringify(map);
+    const room = map.continents[0].areas[0].subzones[0].rooms[0];
+    room.aliasOf = map.continents[0].areas[0].subzones[0].rooms[1].id;
+    const all = map.continents[0].areas.reduce((sum, a) => sum + a.subzones.reduce((s, z) => s + z.rooms.length, 0), 0);
+    expect(worldSlice(map).areas[0].rooms).toBe(all - 1);
+    room.aliasOf = undefined;
+    delete room.aliasOf;
+    expect(JSON.stringify(map)).toBe(before);
+  });
+
+  it('is not a level sliceMap knows', () => {
+    expect(sliceMap(sampleMap(), 'world' as never, 'world')).toBeNull();
+  });
+});

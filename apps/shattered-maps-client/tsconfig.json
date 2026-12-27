@@ -15,9 +15,7 @@
     "types": ["vite/client"],
     "baseUrl": "src",
     "paths": {
-      "@/*": ["./*"],
-      "@state/*": ["state/*"],
-      "@components/*": ["components/*"]
+      "@/*": ["./*"]
     }
   },
   "include": ["src"],

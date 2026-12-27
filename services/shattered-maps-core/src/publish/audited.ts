@@ -14,7 +14,7 @@
  * published, because its slice would hold an alias that ends nowhere.
  */
 
-import { DATE_PATTERN, type Area, type Link, type MapFile, type MapSource, type Room, type TypedLink } from '../schema.js';
+import { DATE_PATTERN, type Area, type AreaPlacement, type Link, type MapFile, type MapSource, type Room, type TypedLink } from '../schema.js';
 import { validateMapFile } from '../validate.js';
 import { areaLinksOf, type AreaLink } from '../hierarchy.js';
 
@@ -43,7 +43,8 @@ export interface PublishManifest {
   /** The distinct credits found in the sources of the published records, sorted. */
   credits: string[];
   counts: { continents: number; areas: number; subzones: number; rooms: number; links: number; offPageLinks: number };
-  continents: { id: string; name: string; areas: number; rooms: number }[];
+  /** `placement` is the continent's box on the world grid; left out when the continent has none, so a map without placements publishes as before. */
+  continents: { id: string; name: string; areas: number; rooms: number; placement?: AreaPlacement }[];
   areas: {
     id: string;
     name: string;
@@ -129,7 +130,13 @@ export function publishAudited(map: MapFile, options: PublishOptions): PublishRe
   const areaSummary: PublishManifest['areas'] = [];
 
   for (const continent of map.continents) {
-    const summary = { id: continent.id, name: continent.name, areas: 0, rooms: 0 };
+    const summary: PublishManifest['continents'][number] = {
+      id: continent.id,
+      name: continent.name,
+      areas: 0,
+      rooms: 0,
+      ...(continent.placement ? { placement: continent.placement } : {}),
+    };
     for (const area of continent.areas) {
       const subzones = area.subzones.map((s) => ({ ...s, rooms: s.rooms.map((r) => stripRoom(r, report)) }));
       const links: Link[] = [];

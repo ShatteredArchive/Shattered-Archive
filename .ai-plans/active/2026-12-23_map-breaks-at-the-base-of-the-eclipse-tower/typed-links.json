@@ -1,0 +1,5 @@
+[
+  { "from": "az17898", "command": "enter orb", "to": "az17887", "count": 12, "days": 3, "firstDay": "2025-12-31" },
+  { "from": "az17898", "command": "enter mirror", "to": "umbrus-caelum-r12", "count": 5, "days": 2, "firstDay": "2026-06-01" },
+  { "from": "az17887", "command": "enter orb", "to": "az17898", "count": 3, "days": 2, "firstDay": "2026-06-01" }
+]

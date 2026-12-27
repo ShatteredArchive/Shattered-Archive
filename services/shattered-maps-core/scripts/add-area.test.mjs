@@ -129,3 +129,31 @@ test('add-area names one walked room as a published one (--same-room) and renews
   await assert.rejects(addArea([...args, '--same-room', 'nonsense']), /--same-room needs/);
   await assert.rejects(addArea([...args, '--same-room', 'h=hall', '--renew', 'yard']), /room yard is to be renewed but no walked room is named/);
 });
+
+test('add-area --separate adds a walked room whose text is a published room under another title', { skip: !built }, async () => {
+  const text = 'A hall of old stone with a very long opening sentence that names it well enough to be taken for the published one.';
+  const walkedHall = room('h', 'New Hall Name', { N: 'unwalked' }, text);
+  const annex = room('x', 'Annex East', { W: 'e2', E: 'e3' }, 'An annex.');
+  const walkedYard = room('y', 'Yard');
+  const publishedHall = { ...room('hall', 'Hall', { N: 'azl1' }, text) };
+  const folder = file('audited-separate');
+  fs.mkdirSync(folder);
+  const withText = mapOf([areaOf('keep', [publishedHall, room('yard', 'Yard')])], [link('azl1', 'hall', 'N', 'yard')]);
+  fs.writeFileSync(path.join(folder, 'keep.json.gz'), gzipSync(JSON.stringify(withText)));
+  fs.writeFileSync(path.join(folder, 'manifest.json'), JSON.stringify({ status: 'audited', areas: [{ id: 'keep', file: 'keep.json.gz' }] }));
+  fs.writeFileSync(file('walked-separate.json'), JSON.stringify({ v: 1, map: mapOf([areaOf('w5', [walkedHall, annex, walkedYard])], [link('e2', 'x', 'W', 'h'), link('e3', 'x', 'E', 'y')]) }));
+  const args = ['--published', folder, '--walked', file('walked-separate.json'), '--title', 'Annex East', '--area-id', 'annex', '--area-name', 'The Annex', '--out', file('out-separate.json')];
+
+  const plain = [];
+  await addArea(args, (l) => plain.push(l));
+  assert.match(plain[0], /area annex on continent c: 1 rooms/);
+  assert.ok(!plain.some((l) => /New Hall Name/.test(l)));
+
+  const lines = [];
+  await addArea([...args, '--separate', 'New Hall Name'], (l) => lines.push(l));
+  assert.match(lines[0], /area annex on continent c: 2 rooms/);
+  assert.ok(lines.some((l) => /New Hall Name {2}\(1 record\)/.test(l)));
+  assert.ok(!lines.some((l) => l.startsWith('entered from')));
+  assert.ok(lines.includes('exit no walk followed, taken from the published twin hall: annex-r2 N -> yard (candidate)'));
+  await assert.rejects(addArea([...args, '--separate']), /--separate needs a value/);
+});

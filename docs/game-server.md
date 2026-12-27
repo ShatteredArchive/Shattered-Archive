@@ -154,6 +154,8 @@ Controlled via environment variables:
 
 Uses `@shatteredarchive/services-server` Logger with both plain-text and JSONL output.
 
+**What the client prints is logged too.** The web client sends each line its own features print to the terminal (`[QuestBot]`, `[route]`, `[session log]` ...) as a `{"type":"client-log","source":"questbot","text":"..."}` message (`apps/game-client/src/features/connection/clientLogMessage.ts`, sent by `useGameConnection`). The gateway already writes every client message as a `game:client:input` record and forwards only `type: "data"` to the game, so the message is in the log (find it by the payload `type`) and never reaches the game, and no server change is involved. It is not sent while a hidden-input (password) span is open.
+
 When `LOG_RESPECT_SOH` is true, a SOH (Start of Header) character in a `game:remote-server:raw` or `game:client:input` record switches logging off for that WebSocket connection (the DSL MUD brackets a password prompt with two SOH characters, the second switches it back on). Rules:
 
 - The switch is **per connection**. A SOH on one connection never hides another connection's records (a real session, a Simulacrum session and a Copilot test can run at once).

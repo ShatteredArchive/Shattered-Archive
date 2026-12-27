@@ -5,6 +5,7 @@ import { STORAGE_KEY_PREFIX_USERSCRIPTS, UserScriptRuntime } from './userScriptR
 import { canonicalConnectionId } from '../connection/connectionId';
 import { getSessionState, startSessionGate, subscribeSession, SessionChange } from '../connection/sessionGate';
 import { pluginHost } from '../plugins/pluginHost';
+import { tryQuestCommand } from '../questing/questCommands';
 import { ListenDomEvent, ListenEvent, ListenRedispatchMap, DispatchEvent } from '../event-emitter/event-dispatcher';
 import { dslToAnsi } from '../chat/dsl-to-ansi';
 import { ShatteredArchiveChatLine } from '../../types/chat-types/chat-line';
@@ -101,7 +102,7 @@ export class RuntimeSingleton {
       deleteNamedVar: (name: string) => this.deleteNamedVar(name),
 
       // give enabled plugins a chance to intercept unmatched commands
-      aliasFallback: (input: string) => pluginHost.tryExecuteAlias(input),
+      aliasFallback: (input: string) => pluginHost.tryExecuteAlias(input) || tryQuestCommand(input),
     });
 
     this.hydrateRuntime('default');

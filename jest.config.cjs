@@ -18,11 +18,14 @@ const LOCAL_CONFIG_PACKAGES = [
   '<rootDir>/apps/auth-client',
   '<rootDir>/apps/auth-server',
   '<rootDir>/apps/copilot-server',
+
+  '<rootDir>/apps/opponent-card-server',
   '<rootDir>/apps/mud-builder-client',
   '<rootDir>/apps/mud-builder-server',
   '<rootDir>/apps/scrum-poker-client',
   '<rootDir>/apps/scrum-poker-server',
   '<rootDir>/apps/shattered-maps-client',
+  '<rootDir>/apps/shattered-maps-server',
   '<rootDir>/apps/simulacrum-server',
   '<rootDir>/apps/soulsteel-client',
   '<rootDir>/apps/soulsteel-server',
@@ -38,11 +41,14 @@ const LOCAL_CONFIG_IGNORES = [
   '/apps/auth-client/',
   '/apps/auth-server/',
   '/apps/copilot-server/',
+
+  '/apps/opponent-card-server/',
   '/apps/mud-builder-client/',
   '/apps/mud-builder-server/',
   '/apps/scrum-poker-client/',
   '/apps/scrum-poker-server/',
   '/apps/shattered-maps-client/',
+  '/apps/shattered-maps-server/',
   '/apps/simulacrum-server/',
   '/apps/soulsteel-client/',
   '/apps/soulsteel-server/',
@@ -100,7 +106,6 @@ module.exports = {
 
       testPathIgnorePatterns: ['/node_modules/', '/dist/', '/coverage/', ...LOCAL_CONFIG_IGNORES],
       coverageDirectory: '<rootDir>/coverage/server',
-      coverageReporters: ['json-summary'],
     },
 
     // -------------------------
@@ -111,7 +116,7 @@ module.exports = {
       preset: 'ts-jest/presets/default-esm',
       testEnvironment: 'jsdom',
       // The vite `define` that production builds set from COPILOT_LOCAL: false unless a test says otherwise.
-      globals: { __COPILOT_LOCAL__: false, __SIMULACRUM_ADMIN_LOCAL__: false, __MAP_HISTORY_LOCAL__: false },
+      globals: { __COPILOT_LOCAL__: false, __SIMULACRUM_ADMIN_LOCAL__: false, __MAP_HISTORY_LOCAL__: false, __OPPONENT_CARD_LOCAL__: false },
 
       testMatch: [
         '<rootDir>/**/**-client/**/*.test.ts',
@@ -153,7 +158,6 @@ module.exports = {
 
       testPathIgnorePatterns: ['/node_modules/', '/dist/', '/coverage/', ...LOCAL_CONFIG_IGNORES],
       coverageDirectory: '<rootDir>/coverage/client',
-      coverageReporters: ['json-summary'],
     },
   ],
 };

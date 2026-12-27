@@ -27,7 +27,7 @@ export interface WorldMapIndex {
   versionId: string;
   publishedAt?: string;
   credits: string[];
-  continents: { id: string; name: string; areas: number; rooms: number }[];
+  continents: { id: string; name: string; areas: number; rooms: number; /** Where its box sits in the world picture; absent when the map has not placed it. */ placement?: Placement | null }[];
   areas: {
     id: string;
     name: string;
@@ -36,6 +36,8 @@ export interface WorldMapIndex {
     placement?: Placement | null;
     /** The named parts of the area a player can choose; absent when it has none, or the map was published before they were listed. */
     subzones?: AreaSubzone[];
+    /** A hash of the area's published slice: the same text in two map versions means the area did not change. Absent on a site that does not say. */
+    rev?: string;
   }[];
   /** The exits between areas, for the continent picture. */
   areaLinks?: AreaLink[];
@@ -47,7 +49,7 @@ export interface AreaSubzone {
   rooms: number;
 }
 
-/** Where an area's box sits in its continent's picture, in cells. */
+/** Where an area's box sits in its continent's picture (or a continent's in the world picture), in cells. */
 export interface Placement {
   x: number;
   y: number;
@@ -57,7 +59,10 @@ export interface Placement {
 
 export interface SearchHit {
   roomId: string;
+  /** The title the room has now. */
   title: string;
+  /** The older title the query matched (the game renamed the place); null or absent when the room's own title matched. A site from before the field omits it. */
+  matchedTitle?: string | null;
   areaId: string;
   areaName: string;
   subzoneId: string;
@@ -176,6 +181,8 @@ export interface RouteAreasQuery {
   locked: boolean;
   /** Where the character’s recorded gates land: the site may start the way there instead. */
   via?: string[];
+  /** Exits the game refused, `roomId:DIR` each (at most 64): the site leaves them out, so the areas it names are those of the way round. */
+  blocked?: readonly string[];
 }
 
 /** `found`: the published map has a way; `areas` are the ones its cheapest way passes through. */
@@ -214,7 +221,7 @@ export interface Approaches {
 
 export interface WorldMapApi {
   getIndex(signal: AbortSignal): Promise<ApiResult<WorldMapIndex>>;
-  getArea(areaId: string, signal: AbortSignal): Promise<ApiResult<LoadedArea>>;
+  getArea(areaId: string, signal: AbortSignal, options?: { keep?: boolean }): Promise<ApiResult<LoadedArea>>; // keep: false does not remember the page (the route skeleton warms the map without holding it)
   /** One page of at most 100 matches, from `offset`. */
   search(q: string, signal: AbortSignal, offset?: number): Promise<ApiResult<SearchResult>>;
   /** The area a room belongs to; an http 404 when the map has no such room. */
@@ -236,6 +243,7 @@ export interface WorldMapApi {
 const PAGE = 300;
 const MAX_PAGES = 400; // 120,000 rooms: far above the schema's cap; stops a server that never ends its paging
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const AREA_REV = /^[0-9a-f]{8,64}$/;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isString = (v: unknown): v is string => typeof v === 'string';
@@ -288,10 +296,18 @@ function asIndex(v: unknown): WorldMapIndex | null {
     versionId: v.versionId,
     publishedAt: isString(v.publishedAt) ? v.publishedAt : undefined,
     credits: isStringArray(v.credits) ? v.credits : [],
-    continents: continents as WorldMapIndex['continents'],
-    areas: (areas as WorldMapIndex['areas']).map(({ subzones, ...a }) => {
+    continents: (continents as WorldMapIndex['continents']).map(({ placement, ...c }) => {
+      const box = asPlacement(placement);
+      return box ? { ...c, placement: box } : c;
+    }),
+    areas: (areas as WorldMapIndex['areas']).map(({ subzones, rev, ...a }) => {
       const parts = asSubzones(subzones);
-      return { ...a, placement: asPlacement(a.placement), ...(parts ? { subzones: parts } : {}) };
+      return {
+        ...a,
+        placement: asPlacement(a.placement),
+        ...(parts ? { subzones: parts } : {}),
+        ...(typeof rev === 'string' && AREA_REV.test(rev) ? { rev } : {}),
+      };
     }),
     areaLinks: asAreaLinks(v.areaLinks),
   };
@@ -641,7 +657,7 @@ export function createWorldMapApi(options: WorldMapApiOptions): WorldMapApi {
             ? `&toArea=${encodeURIComponent(query.to.area)}`
             : list('to', query.to.rooms);
       const avoid = list('sectors', query.sectors) + list('kinds', query.kinds) + list('avoid', query.avoidAreas);
-      const via = list('via', query.via ?? []);
+      const via = list('via', query.via ?? []) + list('blocked', query.blocked ?? []);
       const r = await get(
         `${prefix}/route-areas?from=${encodeURIComponent(query.from)}${to}${avoid}${query.locked ? '&locked=true' : ''}${via}`,
         signal,
@@ -714,7 +730,7 @@ export function createWorldMapApi(options: WorldMapApiOptions): WorldMapApi {
       return look ? { ok: true, value: look } : { ok: false, error: { kind: 'invalid' } };
     },
 
-    async getArea(areaId, signal) {
+    async getArea(areaId, signal, options) {
       if (!ID.test(areaId) || areaId.length > 64) return { ok: false, error: { kind: 'invalid' } };
       const known = areas.get(areaId);
       if (known) return { ok: true, value: known };
@@ -767,7 +783,7 @@ export function createWorldMapApi(options: WorldMapApiOptions): WorldMapApi {
             map,
             beyond: [...beyond.values()],
           };
-          areas.set(areaId, loaded);
+          if (options?.keep !== false) areas.set(areaId, loaded);
           return { ok: true, value: loaded };
         }
         if (body.nextOffset <= offset) return { ok: false, error: { kind: 'invalid' } }; // a server that does not move forward

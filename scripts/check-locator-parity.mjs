@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The phone app carries copies of shared sources (it cannot import this workspace): the room locator and the route search. This writes those
+ * The phone app carries copies of shared sources (it cannot import this workspace): the room locator, the route search and the world picture's cases. This writes those
  * copies and checks they still match.
  *
  *   node scripts/check-locator-parity.mjs [--write] [--mobile <dsl-client folder>]
@@ -34,6 +34,12 @@ export const GROUPS = [
     files: ['findRoute.ts', 'graph.ts', 'steps.ts', 'cases.json'],
     target: path.join('features', 'world-map', 'route', 'shared'),
     schema: '../../locate/schema',
+  },
+  {
+    name: 'world',
+    files: ['cases.json'],
+    target: path.join('features', 'world-map', 'world'),
+    schema: '../locate/schema',
   },
 ];
 

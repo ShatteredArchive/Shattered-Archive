@@ -1,0 +1,50 @@
+{
+  "about": "A logged quest start: the start alias queued 17 casts at once, the game answered them one every few seconds, and the bot went on early. Command text, offsets in milliseconds and the kind of each reply only; no names, chat or room text.",
+  "alias": [
+    "c 'detect magic'",
+    "c armor",
+    "c shield",
+    "c stone",
+    "c pass",
+    "c bless self",
+    "c frenz self",
+    "c self",
+    "c sanctuary self",
+    "c 'dark essence'",
+    "c 'umbral ward'",
+    "c invis self",
+    "c imbue self",
+    "c 'dark immunity'",
+    "c 'giant strength'",
+    "c intimidate self",
+    "c 'duskblade'"
+  ],
+  "castGapMedianMs": 3284,
+  "failedCastIndex": 14,
+  "failedReplyAtMs": 55123,
+  "unrelatedLines": [
+    {
+      "at": 10432,
+      "kind": "broadcast"
+    },
+    {
+      "at": 39956,
+      "kind": "immortal"
+    }
+  ],
+  "afterAlias": [
+    "stand",
+    "c fly",
+    "c gate slum lord"
+  ],
+  "loggedOutcome": {
+    "note": "what the bot did then, for the record: it went on at 48.1 s with four casts still queued, took the queued failure for the gate, cast the gate twice, then sent the recall and the whole path in one burst at 59.1 s; the gates opened at 71.6 s and 74.9 s",
+    "wentOnAtMs": 48100,
+    "secondGateCastAtMs": 55100,
+    "recallBurstAtMs": 59100,
+    "gatesOpenedAtMs": [
+      71640,
+      74880
+    ]
+  }
+}

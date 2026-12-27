@@ -221,3 +221,57 @@ describe('what other features hear while the game asks for a password (C4, C17, 
     unmount();
   });
 });
+
+describe('the client\u2019s own terminal lines reach the server log as client-log messages', () => {
+  const printed = (rawText: string) => act(() => DispatchEvent('shatteredarchive:write-terminal', { rawText }));
+  const logged = (socket: FakeSocket) => socket.sent.map((m) => JSON.parse(m)).filter((m) => m.type === 'client-log');
+
+  it('sends a tagged line as a client-log message, not as data, and not the echo of a command', () => {
+    const { unmount } = connect();
+    const socket = FakeSocket.instances[0];
+    act(() => socket.open());
+    printed('\u001b[1;33m[QuestBot] The shortcut walk failed (the walk ended): recalling.\u001b[0m\r\n');
+    sendCommand('look'); // its echo is not a client line
+    expect(logged(socket)).toEqual([
+      { type: 'client-log', source: 'questbot', text: 'The shortcut walk failed (the walk ended): recalling.' },
+    ]);
+    expect(sentData(socket)).toEqual([{ type: 'data', data: 'look' }]);
+    unmount();
+  });
+
+  it('sends nothing while the socket is not open, while the game asks for a password, or for text that is not a string', () => {
+    const stopTracking = startHiddenInputTracking();
+    const { unmount } = connect();
+    const socket = FakeSocket.instances[0];
+    printed('[route] before the socket opened');
+    act(() => socket.open());
+    act(() => DispatchEvent('game:remote-server:raw', { payload: 'Password: \u0001' }));
+    printed('[route] while the password prompt is open');
+    act(() => DispatchEvent('shatteredarchive:write-terminal', { rawText: 42 }));
+    act(() => DispatchEvent('shatteredarchive:write-terminal', {}));
+    expect(logged(socket)).toEqual([]);
+    unmount();
+    stopTracking();
+  });
+
+  it('survives a socket that refuses the send', () => {
+    const { unmount } = connect();
+    const socket = FakeSocket.instances[0];
+    act(() => socket.open());
+    const send = jest.spyOn(socket, 'send').mockImplementation(() => {
+      throw new Error('closing');
+    });
+    expect(() => printed('[route] a line the socket refuses')).not.toThrow();
+    expect(send).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+
+  it('stops sending once the hook is gone', () => {
+    const { unmount } = connect();
+    const socket = FakeSocket.instances[0];
+    act(() => socket.open());
+    unmount();
+    printed('[route] after unmount');
+    expect(logged(socket)).toEqual([]);
+  });
+});

@@ -23,11 +23,13 @@ COPY apps/dsl-log-viewer/package.json ./apps/dsl-log-viewer/package.json
 COPY apps/game-server/package.json ./apps/game-server/package.json
 COPY apps/mud-builder-client/package.json ./apps/mud-builder-client/package.json
 COPY apps/mud-builder-server/package.json ./apps/mud-builder-server/package.json
+COPY apps/opponent-card-server/package.json ./apps/opponent-card-server/package.json
 COPY apps/psd-viewer-client/package.json ./apps/psd-viewer-client/package.json
 COPY apps/psd-viewer-server/package.json ./apps/psd-viewer-server/package.json
 COPY apps/scrum-poker-client/package.json ./apps/scrum-poker-client/package.json
 COPY apps/scrum-poker-server/package.json ./apps/scrum-poker-server/package.json
 COPY apps/shattered-maps-client/package.json ./apps/shattered-maps-client/package.json
+COPY apps/shattered-maps-server/package.json ./apps/shattered-maps-server/package.json
 COPY apps/simulacrum-server/package.json ./apps/simulacrum-server/package.json
 COPY apps/soulsteel-client/package.json ./apps/soulsteel-client/package.json
 COPY apps/soulsteel-server/package.json ./apps/soulsteel-server/package.json
@@ -54,6 +56,8 @@ ARG COPILOT_LOCAL
 ARG SIMULACRUM_ADMIN_LOCAL
 # Local-only map description history switch (edge cases LOCAL-01, LOCAL-04). Same rules.
 ARG MAP_HISTORY_LOCAL
+# Local-only opponent card switch (edge cases LOCAL-01, LOCAL-04). Same rules.
+ARG OPPONENT_CARD_LOCAL
 
 ENV VITE_PORT=$VITE_PORT
 ENV VITE_SITE_API=$VITE_SITE_API
@@ -64,6 +68,7 @@ ENV VITE_ENV=$VITE_ENV
 ENV COPILOT_LOCAL=$COPILOT_LOCAL
 ENV SIMULACRUM_ADMIN_LOCAL=$SIMULACRUM_ADMIN_LOCAL
 ENV MAP_HISTORY_LOCAL=$MAP_HISTORY_LOCAL
+ENV OPPONENT_CARD_LOCAL=$OPPONENT_CARD_LOCAL
 
 RUN pnpm --filter @shatteredarchive/game-client... build
 

@@ -1,9 +1,10 @@
 // apps/game-client/src/features/worldmap/route/routeWindow.ts
 //
 // Whether the route window is open. The window is its own window, independent of the map window (it stays when the map closes), so the map, the menu
-// and the page all ask this one place. In memory only: a reload starts with it closed, and the destination it shows is in memory too.
+// and the page all ask this one place. The page's one store remembers whether it was open (hooks/useRememberedOpen.ts), so a restart brings the window back; the destination it shows is in memory only.
 
 import { useSyncExternalStore } from 'react';
+import { rememberOpen, wasOpen } from '../../../hooks/useRememberedOpen';
 
 export interface RouteWindowStore {
   get(): boolean;
@@ -13,8 +14,8 @@ export interface RouteWindowStore {
   toggle(): void;
 }
 
-export function createRouteWindowStore(): RouteWindowStore {
-  let isOpen = false;
+export function createRouteWindowStore(initiallyOpen = false): RouteWindowStore {
+  let isOpen = initiallyOpen;
   const listeners = new Set<() => void>();
   const set = (next: boolean): void => {
     if (next === isOpen) return;
@@ -33,7 +34,8 @@ export function createRouteWindowStore(): RouteWindowStore {
   };
 }
 
-const shared = createRouteWindowStore();
+const shared = createRouteWindowStore(wasOpen('route'));
+shared.subscribe(() => void rememberOpen('route', shared.get()));
 
 /** The one store the page uses. */
 export const sharedRouteWindow = (): RouteWindowStore => shared;

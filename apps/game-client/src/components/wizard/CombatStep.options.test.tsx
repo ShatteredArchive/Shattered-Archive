@@ -43,6 +43,10 @@ async function renderStep(over: { buffs?: BuffRow[]; fightCommands?: FightRow[] 
         buffs: [],
         fightCommands: [],
         playerAlignment: 'neutral',
+        characterKey: null,
+        classSource: 'chosen',
+        seenDiffers: null,
+        onClassChosen: jest.fn(),
         onPatch,
         ...over,
       } as React.ComponentProps<typeof CombatStep>)}

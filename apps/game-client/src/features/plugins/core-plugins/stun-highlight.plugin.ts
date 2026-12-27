@@ -161,12 +161,12 @@ export function createStunHighlightPlugin(): IPluginModule {
     onEnable(api: PluginRuntimeApi) {
       const syncOmitRules = () => {
         const cfg = api.getConfig();
-        const rules: Array<{ matchText: string; caseInsensitive?: boolean }> = [];
+        const rules: Array<{ matchText: string; caseInsensitive?: boolean; replaces?: boolean }> = [];
 
         for (const l of LINES) {
           const enabled = typeof cfg[l.configKey] === 'boolean' ? (cfg[l.configKey] as boolean) : l.defaultEnabled;
           if (!enabled) continue;
-          rules.push({ matchText: l.matchText, caseInsensitive: false });
+          rules.push({ matchText: l.matchText, caseInsensitive: false, replaces: true });
         }
 
         api.registerOmitRules(rules);

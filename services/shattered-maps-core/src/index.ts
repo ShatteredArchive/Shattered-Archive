@@ -7,12 +7,14 @@
  */
 
 export * from './schema.js';
+export * from './positions.js';
 export * from './baseline.js';
 export * from './hierarchy.js';
 export * from './identity.js';
 export * from './export.js';
 export * from './render.js';
 export * from './marks.js';
+export * from './viewport.js';
 export * from './kinds.js';
 export * from './terrainPalette.js';
 export * from './terrain.js';
@@ -31,6 +33,7 @@ export * from './publish/addTypedLinks.js';
 export * from './publish/splitSubzones.js';
 export * from './publish/readPublished.js';
 export * from './publish/applyAudit.js';
+export * from './publish/retitleRooms.js';
 export * from './verify/roomAudit.js';
 export * from './verify/verify.js';
 export * from './verify/slices.js';
@@ -47,8 +50,12 @@ export * from './locate/trail.js';
 export * from './locate/variants.js';
 export * from './locate/roomText.js';
 export * from './locate/replay.js';
+export * from './locate/titleReport.js';
 export * from './route/graph.js';
 export * from './route/findRoute.js';
 export * from './route/steps.js';
+export * from './route/walkReplay.js';
 export * from './discover/index.js';
 export * from './maybe.js';
+export * from './builderLayout.js';
+export * from './mapLayout.js';

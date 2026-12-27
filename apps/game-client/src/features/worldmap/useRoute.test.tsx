@@ -1,13 +1,16 @@
 // The hook the map window reads the route with: one service per world, bound while a component uses it.
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 
 // siteApi.ts reads import.meta.env, which the jest transform does not support; the base only has to be a URL here.
 jest.mock('../auth/siteApi', () => ({ siteApiBase: () => 'https://site.test' }));
 
+import { __resetSharedCommandLogForTests, sharedCommandLog } from '../autoleveling/autoleveling-queue';
 import { DispatchEvent } from '../event-emitter/event-dispatcher';
 import { setQuestMasterPathProvider } from '../questMasterPath';
 import { questWalk } from '../questWalk';
+import { __resetSharedMineForTests, sharedMineKv } from './mine/shared';
 import { __resetSharedDestinationsForTests, sharedDestination } from './route/destination';
+import { createLearnedExits } from './route/learnedExits';
 import { __resetSharedRouteSettingsForTests, sharedRouteSettings } from './route/routeSettings';
 import { sharedRouteWindow } from './route/routeWindow';
 import {
@@ -74,6 +77,31 @@ describe('useRoute', () => {
     expect(sharedRouteService()).not.toBe(first);
   });
 
+  it('keeps an exit the game refused in the page store, for a service of a later session, and reports nothing in a build that is not local', async () => {
+    const fetchSpy = jest.fn();
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+    __resetSharedMineForTests();
+    try {
+      sharedRouteSettings(DSL_WORLD.id).set({ shareMapExits: true });
+      sharedRouteService().blockExit('az1', 'N');
+      // the write is asynchronous (read, then write): wait for it
+      await waitFor(async () => {
+        const kept = await sharedMineKv().get<{ v: number; items: { room: string; dir: string }[] }>('blocked|dsl');
+        expect(kept?.v).toBe(1);
+        expect(kept?.items).toEqual([expect.objectContaining({ room: 'az1', dir: 'n' })]);
+      });
+      // a service built after a reload reads it back from the same store
+      __resetWorldMapSessionForTests();
+      expect(await createLearnedExits(sharedMineKv(), DSL_WORLD.id).load()).toEqual(new Map([['az1', new Set(['n'])]]));
+      // the jest build is not a local build: the sink is absent, so even with the option on nothing is posted
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = originalFetch;
+      __resetSharedMineForTests();
+    }
+  });
+
   it('keeps one world’s destination out of another world’s route, and follows the world that is shown', async () => {
     const sandbox = { id: 'sandbox', label: 'Sandbox', mapPrefix: '/api/world-map/sandbox' };
     registerMapWorld(sandbox);
@@ -110,6 +138,14 @@ describe('sharedRouteWalker', () => {
     expect(first.get()).toEqual({ walking: false, blocked: null, notice: null });
     __resetWorldMapSessionForTests();
     expect(sharedRouteWalker()).not.toBe(first);
+  });
+
+  it('listens for sent casts from its creation on, so a cast sent before the first walk still counts as queued lag (E12)', () => {
+    __resetSharedCommandLogForTests();
+    sharedRouteWalker();
+    DispatchEvent('shatteredarchive:command-sent', { text: "c 'sanctuary'" });
+    expect(sharedCommandLog().allowanceMs()).toBeGreaterThan(0);
+    __resetSharedCommandLogForTests();
   });
 });
 

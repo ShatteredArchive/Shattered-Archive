@@ -1,0 +1,9 @@
+$text-dim: #a8a8a8;
+
+/* The select itself takes its look (dark surface, hover, focus, disabled) from the header's native-control scheme it sits in. */
+.switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: $text-dim;
+}

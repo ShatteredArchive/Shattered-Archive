@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import {
   parseDmgLine, parseDefenceEvent, dmgSource, dmgTarget, stripAnsi,
   computeDefenceStats, buildFightSummaryLines,
-} from '../src/damageParser.ts';
+} from '../../../services/combat-text/src/damageParser.ts';
 
 const lines = fs.readFileSync(new URL('./fixtures/duel-a-plain.txt', import.meta.url), 'utf8').split(/\r?\n/);
 const count = (re) => lines.filter(l => re.test(l)).length;

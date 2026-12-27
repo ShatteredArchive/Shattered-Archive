@@ -250,6 +250,10 @@ export function normalizeRecord(rec: unknown): UserRecord | null {
   }
   if (r.kind === 'pref') {
     if (r.id === PREFS_ID) return { ...(r as UserRecord), updatedAt, data: cleanPrefsData(r.data) };
+    if (r.id.startsWith(CHAR_PREFS_PREFIX)) {
+      const data = cleanCharacterPrefs(r.data);
+      return Object.keys(data).length === 0 ? null : { ...(r as UserRecord), updatedAt, data };
+    }
     if (r.id.startsWith(TARGET_SELECTION_PREFIX)) {
       const deselected = normalizeDeselected(r.data);
       if (!deselected || typeof r.areaSlug !== 'string' || !r.areaSlug) return null;
@@ -269,7 +273,17 @@ export function normalizeRecord(rec: unknown): UserRecord | null {
  */
 export function normalizeRowOptions(row: unknown): unknown {
   if (!row || typeof row !== 'object' || Array.isArray(row)) return row;
-  const { combatState, ridingState, enemyGate, retryUntilSet, moreConditions, conditionMatch, recastAtTicks, lagSec, ...rest } = row as Record<string, unknown>;
+  const {
+    combatState,
+    ridingState,
+    enemyGate,
+    retryUntilSet,
+    moreConditions,
+    conditionMatch,
+    recastAtTicks,
+    lagSec,
+    ...rest
+  } = row as Record<string, unknown>;
   const out: Record<string, unknown> = { ...rest };
   if (combatState === 'in' || combatState === 'out') out.combatState = combatState;
   if (ridingState === 'riding' || ridingState === 'walking') out.ridingState = ridingState;
@@ -279,11 +293,17 @@ export function normalizeRowOptions(row: unknown): unknown {
   const more = cleanConditions(moreConditions);
   if (more.length > 0) out.moreConditions = more;
   if (conditionMatch === 'any') out.conditionMatch = 'any';
-  if (typeof recastAtTicks === 'number' && Number.isInteger(recastAtTicks) && recastAtTicks >= 0 && recastAtTicks <= MAX_RECAST_TICKS) {
+  if (
+    typeof recastAtTicks === 'number' &&
+    Number.isInteger(recastAtTicks) &&
+    recastAtTicks >= 0 &&
+    recastAtTicks <= MAX_RECAST_TICKS
+  ) {
     out.recastAtTicks = recastAtTicks;
   }
   // 0 is a real delay ("no lag"), so only a missing, negative, huge or non-number value is dropped
-  if (typeof lagSec === 'number' && Number.isFinite(lagSec) && lagSec >= 0 && lagSec <= MAX_BUFF_LAG_SEC) out.lagSec = lagSec;
+  if (typeof lagSec === 'number' && Number.isFinite(lagSec) && lagSec >= 0 && lagSec <= MAX_BUFF_LAG_SEC)
+    out.lagSec = lagSec;
   return out;
 }
 
@@ -558,9 +578,7 @@ export async function getFightOverlayOrNull(areaSlug: string, className: string)
   try {
     await ensureMigrated();
     const key = className.trim().toLowerCase();
-    const rec = (await allRecords()).find(
-      (r) => r.kind === 'fight' && r.areaSlug === areaSlug && r.className === key,
-    );
+    const rec = (await allRecords()).find((r) => r.kind === 'fight' && r.areaSlug === areaSlug && r.className === key);
     if (!rec) return null;
     return Array.isArray(rec.data) ? (rec.data as FightRow[]) : [];
   } catch {
@@ -572,9 +590,7 @@ export async function getFightOverlayOrNull(areaSlug: string, className: string)
 export async function getFightOverlay(areaSlug: string, className: string): Promise<FightRow[]> {
   await ensureMigrated();
   const key = className.trim().toLowerCase();
-  const rec = (await allRecords()).find(
-    (r) => r.kind === 'fight' && r.areaSlug === areaSlug && r.className === key,
-  );
+  const rec = (await allRecords()).find((r) => r.kind === 'fight' && r.areaSlug === areaSlug && r.className === key);
   return Array.isArray(rec?.data) ? (rec!.data as FightRow[]) : [];
 }
 
@@ -601,7 +617,10 @@ export async function setFightOverlay(areaSlug: string, className: string, rows:
 // from the learned value instead of 0.
 
 function normalizeAbilityCmd(cmd: string): string {
-  return String(cmd ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return String(cmd ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
 }
 
 const abilityTimingId = (cmdKey: string) => `abilityTiming:${cmdKey}`;
@@ -636,15 +655,65 @@ function cleanPrefsData(data: unknown): AutoLevelPrefs {
   return { ...(other as AutoLevelPrefs), ...normalizeStepPrefs(raw) };
 }
 
-export async function getPrefs(): Promise<AutoLevelPrefs> {
-  await ensureMigrated();
-  const rec = await store.get<UserRecord<AutoLevelPrefs>>(PREFS_ID);
-  return cleanPrefsData(rec?.data);
+/** Where a preference is written: the user's default (`pref:global`) or one character's own value on top of it. */
+export type PrefsLayer = { kind: 'user' } | { kind: 'character'; characterKey: string };
+
+/** The two preferences a character can have of its own: the rest belong to the user (the Rest, Weight and lap-wait values). */
+export type CharacterPrefs = Pick<AutoLevelPrefs, 'playerClass' | 'playerAlignment'>;
+
+const CHAR_PREFS_PREFIX = 'pref:char:';
+const charPrefsId = (characterKey: string) => `${CHAR_PREFS_PREFIX}${characterKey}`;
+
+/** Only the two character preferences, and only text: anything else in a stored or incoming record is dropped. */
+function cleanCharacterPrefs(data: unknown): CharacterPrefs {
+  const raw = data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, unknown>) : {};
+  const out: CharacterPrefs = {};
+  if (typeof raw.playerClass === 'string' && raw.playerClass.trim() !== '') out.playerClass = raw.playerClass;
+  if (typeof raw.playerAlignment === 'string' && raw.playerAlignment.trim() !== '')
+    out.playerAlignment = raw.playerAlignment;
+  return out;
 }
 
-export async function setPrefs(patch: Partial<AutoLevelPrefs>): Promise<void> {
-  const current = await getPrefs();
-  await putRecord({ id: PREFS_ID, kind: 'pref', data: { ...current, ...patch }, updatedAt: 0 });
+/** What one character chose for itself (nothing for a character that never chose, and nothing for `null`). Unreadable storage reads as nothing. */
+export async function getCharacterPrefs(characterKey: string | null): Promise<CharacterPrefs> {
+  if (!characterKey) return {};
+  try {
+    await ensureMigrated();
+    const rec = await store.get<UserRecord<CharacterPrefs>>(charPrefsId(characterKey));
+    return cleanCharacterPrefs(rec?.data);
+  } catch {
+    console.warn('[autoleveling] could not read the character preferences');
+    return {};
+  }
+}
+
+/** The user's preferences; with a character key, that character's own class and alignment on top (an unset one reads the user's). */
+export async function getPrefs(characterKey?: string | null): Promise<AutoLevelPrefs> {
+  await ensureMigrated();
+  const rec = await store.get<UserRecord<AutoLevelPrefs>>(PREFS_ID);
+  const user = cleanPrefsData(rec?.data);
+  return characterKey ? { ...user, ...(await getCharacterPrefs(characterKey)) } : user;
+}
+
+/**
+ * Writes the user's default, or one character's overrides. A character's record keeps only the values that differ from the user's default
+ * (strict equality), and is deleted when none do, so a later change of the default still reaches a character that never chose differently.
+ * The user's record is never rewritten by a character write.
+ */
+export async function setPrefs(patch: Partial<AutoLevelPrefs>, layer: PrefsLayer = { kind: 'user' }): Promise<void> {
+  if (layer.kind === 'user') {
+    const current = await getPrefs();
+    await putRecord({ id: PREFS_ID, kind: 'pref', data: { ...current, ...patch }, updatedAt: 0 });
+    return;
+  }
+  const user = await getPrefs();
+  const own = await getCharacterPrefs(layer.characterKey);
+  const next: CharacterPrefs = { ...own, ...cleanCharacterPrefs(patch) };
+  for (const key of ['playerClass', 'playerAlignment'] as const) {
+    if (next[key] === user[key]) delete next[key];
+  }
+  if (Object.keys(next).length === 0) await deleteRecord(charPrefsId(layer.characterKey));
+  else await putRecord({ id: charPrefsId(layer.characterKey), kind: 'pref', data: next, updatedAt: 0 });
 }
 
 /* ------------------- Rest, Weight and lap-wait values (live findings) ------------------- */
@@ -697,7 +766,14 @@ export async function setTargetSelection(areaSlug: string, deselected: readonly 
   try {
     const ids = normalizeDeselected({ deselected }) ?? [];
     if (ids.length === 0) await deleteRecord(targetSelectionId(areaSlug));
-    else await putRecord({ id: targetSelectionId(areaSlug), kind: 'pref', areaSlug, data: { deselected: ids }, updatedAt: 0 });
+    else
+      await putRecord({
+        id: targetSelectionId(areaSlug),
+        kind: 'pref',
+        areaSlug,
+        data: { deselected: ids },
+        updatedAt: 0,
+      });
   } catch {
     console.warn('[autoleveling] could not save the target selection');
   }
@@ -775,7 +851,11 @@ async function runMigration(): Promise<void> {
 /** "arkania::centaur village" -> "centaur-village" (best effort; the wizard also matches by name). */
 function legacyKeyToSlug(key: string): string {
   const area = key.includes('::') ? key.split('::')[1] : key;
-  return area.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return area
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }
 
 function safeLocalStorage(key: string): unknown {

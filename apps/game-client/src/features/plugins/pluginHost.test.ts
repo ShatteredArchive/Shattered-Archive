@@ -336,7 +336,6 @@ describe('PluginHost.tryExecuteAlias — every core plugin that defines onAlias 
       expect.arrayContaining([
         'crafting-helper',
         'brew',
-        'questbot',
         'people',
         'gourd',
         'enchant',

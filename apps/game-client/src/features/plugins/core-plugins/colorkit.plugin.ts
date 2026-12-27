@@ -181,6 +181,7 @@ export function createColorKitPlugin(): IPluginModule {
             matchText: r.rawMatchText,
             eventName: r.eventName,
             caseInsensitive: true,
+            replaces: true,
           })),
         );
       };
@@ -218,7 +219,7 @@ export function createColorKitPlugin(): IPluginModule {
 
         // Strip trailing newline, colorize, reset, re-add newline
         const stripped = stripAnsi(rawText).replace(/\r?\n$/, '');
-        api.writeTerminal(`{${rule.color}${stripped}{x\n`);
+        api.writeTerminal(`{${rule.color}${stripped}{x${api.damageSuffix?.(rawText) ?? ''}\n`);
 
         // First match wins — don't apply multiple colors to one line
         return;

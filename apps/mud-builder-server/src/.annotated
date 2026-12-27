@@ -30,6 +30,9 @@ Purpose: groups.dat overlay store (Phase 8): stock fallback, validation (prefix 
 /index.ts
 Purpose: HTTP listener; boot log announces write gate and auth state (auth file path or writes-without-auth warning).
 
+/map-layout-store.ts
+Purpose: Map-tab room positions kept OUTSIDE the .are file: `<areaPath>/maplayout/shared/<file>.json` (one per area, whole cells, the "core" layout the world-map flow reads) and `maplayout/personal/<accountId>/<file>.json` (free positions, two decimals, one builder's own view). Both carry a `rev`; a save names the `baseRev` it loaded (null = none) and a mismatch is a 409 with the current rev, so two builders cannot silently overwrite each other. normalizePositions here and the client's layout-layers.ts / layout-file.ts share one set of limits (±100000, 5000 rooms): change them together (HANDOFF-01). Covered by map-layout-store.test.ts and routes/map-layout.test.ts. Whether merc-mud ignores a maplayout/ folder inside the area dir is not verified (merc-mud is not opened for this work).
+
 /presence.ts
 Purpose: Advisory in-memory presence registry (Phase 11): heartbeat/list with a 60s TTL, injectable clock, lazy expiry (no timers); never a lock, never touches disk.
 

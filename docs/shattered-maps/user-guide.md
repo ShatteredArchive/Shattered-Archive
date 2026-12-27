@@ -3,8 +3,7 @@
 Shattered Maps shows the map of the game as a set of places you can zoom into, and helps you decide which of the places a program found are
 good enough to keep. It runs in your browser; nothing you do here changes the game.
 
-Open it at **https://maps.shatteredarchive.dev/** (or http://127.0.0.1:22081/ on the machine that runs it). The older map editor is still there: choose
-**Classic editor** at the top right.
+Open it at **https://maps.shatteredarchive.dev/** (or http://127.0.0.1:22081/ on the machine that runs it). The older classic map editor has been retired. If you used it in this browser, a notice at the top offers **Download my old classic document**: a file of what it had saved, which you can open here with **Open candidates…**. Dismiss the notice with **×**; the saved document stays in your browser either way.
 
 ## Opening a map
 
@@ -18,7 +17,7 @@ exits, room flags). Nothing is dropped without being listed.
 
 ## Zooming
 
-The row under the title has four levels, from large to small: **Continent**, **Area**, **Subzone**, **Room**. Each button shows the name at that level.
+The row under the title has four levels, from large to small: **Continent**, **Area**, **Subzone**, **Room**. Each button shows the name at that level. A map with more than one continent has a **World** button in front of them, with the picture of where the continents lie.
 
 - Press a level to go to it, or **Zoom out** to go up one.
 - On a continent, pick an area from the list. Areas nobody has mapped yet are behind "Areas with no rooms yet".
@@ -27,6 +26,43 @@ The row under the title has four levels, from large to small: **Continent**, **A
   in to it. A room is shown with the rooms its exits lead to.
 - A subzone with several floors has a button for each floor.
 - With the keyboard: Tab to the zoom row once, then the left and right arrow keys, Home and End move between levels, and Enter opens the one you are on.
+
+### Moving around the picture
+
+The picture is dark, like the game's map window, so the same map looks the same in both places; the outlines that show a room you point at, a room you have selected and a flag's state are bright enough to see on it.
+
+The picture can also be moved and magnified without changing the level. This is a different zoom from the row of levels above it: it only changes how close you look at what is on screen.
+
+- **Drag** the empty part of the picture to move it. **Scroll** the mouse wheel over it to zoom in or out where the pointer is. On a touch screen, one finger moves it.
+- The **+**, **−** and **Fit** buttons above the picture zoom in, zoom out, and show the whole picture again. **Fit** is also the **Home** key.
+- Click the picture once, or Tab to it, and the keys work: the **arrow keys** move it, **+** and **-** zoom, **Home** fits. The keys do nothing while you type in a box or hold Ctrl, Alt or Cmd, so the browser's own zoom still works.
+- Opening another place fits it to the window. Moving or zooming the picture never changes the map.
+
+### Floors
+
+An area or a subzone with several floors has a button for each floor; the floor you are looking at is outlined in green. **Page Up** and **Page Down** (with the picture selected) go to the floor above and below, and stop at the top and the bottom. Floors that hold no rooms are skipped.
+
+- **Other floors** (the choice beside the floor buttons): *This floor only*, *Nearby floors (2 up and down)* (the default) or *All floors*. The other floors are drawn faintly behind the one you are on, a little to the side, and fainter the further away they are. Your choice is kept in this browser; choosing the default again forgets it.
+- **Click a faint room** to go to its floor. Changing floor does not move or zoom the picture.
+- A floor with a great many rooms is not drawn behind the others, and a note says so; choose it from the floor buttons to look at it.
+
+### Finding a room
+
+The **Find** box under the breadcrumb looks for part of a room's name (at least 2 letters), and also for areas and continents. The results are grouped by continent and area, with the number of matching rooms in each.
+
+- **Click a room** to go to it: the right floor opens and the room is selected. **Click an area** to open it on the floor with the most matches, with the matching rooms ringed in yellow. **Click a place** (a continent or area in the first list) to open it.
+- Matching rooms are **ringed in yellow** on the floor you are looking at; the key under the picture says so. Press **Esc** (with the picture clicked or chosen) to take the rings off.
+- **Back to start** appears after your first choice and takes you back to where you were looking before it. Following an exit that leaves the picture you are working on (a chip on the picture, the "Leaving this page" list, or a linked room in the room panel) counts as a choice too, so you can get back from the other area. Following stairs, or a link to a room in the same picture, does not count.
+- If there are more than 500 matching rooms the list stops at 500 and says how many there are; type more of the name to narrow it. Typing in the box never moves the picture.
+
+### Finding an area
+
+The **Areas** button next to the Find box opens a panel of every area in the map, two ways:
+
+- **List** shows each continent as a heading with its areas under it and how many rooms each has. Areas with no rooms yet come last.
+- **Map** shows a picture of one continent (choose which in the box beside the switch; **World** shows the continents together when there are several). Click a box to open that area, and click a continent on the world picture to look at it. The area you are in is outlined in green. A continent nobody has placed on the map yet cannot be drawn: the panel says so and lists its areas instead.
+
+Pressing **List** or **Map** is remembered in this browser. Moving or zooming the panel's picture does not move the map. Choosing an area closes the panel, and **Back to start** (beside the Find box) takes you back to where you were before.
 
 ## Reading the picture
 
@@ -37,11 +73,14 @@ The row under the title has four levels, from large to small: **Continent**, **A
 | a red dotted line | two sightings disagree about where the exit goes |
 | a short line ending in **?** | the exit exists but where it goes is not known (a **gap**) |
 | a short line ending in **→** | the exit leads to a room outside this picture (it **leaves the page**) |
-| ▲ or ▼ on a tile | the room has an exit up or down |
+| ▲ or ▼ on a tile | the room has an exit up or down: click it to go to the room it leads to, on its floor |
+| a coloured curve with an arrow, ending in a ringed room | with a room selected, where each of its tangled exits (one that does not lead straight on, or lands far away) really goes |
 | a tile with diagonal amber stripes and a dashed outline | a **maybe** room: Copilot found it while exploring and nobody has confirmed it yet. It is yours alone until it is approved, and a room the map already knows is never replaced by one |
 
 Under the picture, the counts tell you how many gaps, conflicts and exits leaving the page there are, and "Gaps and conflicts" lists them: pick one
-to see its room.
+to see its room. **Click a short line ending in →**, or pick it from **Leaving this page**, to open the room it leads to, in its own area and on its own floor, with that room selected. If the room is not in this map, a message says so and nothing moves.
+
+Select a room whose exits do not lead straight on and the curves are drawn when it is on the floor you are looking at, and the key under the picture explains them. Select another room and they go.
 
 ## A room
 
@@ -80,6 +119,67 @@ Your audited map and review log are kept in this browser automatically. To hand 
 **Empty audited file** starts again (it asks first; download first if you want to keep it). If the browser ever cannot keep your work, a red message says so:
 download the files then.
 
+## The shared map editor (map-editor.shatteredarchive.dev)
+
+On the editor address the Mapper shows the shared map that everyone works on, not a copy in your browser. There are two shared maps, one for each world: **The DSL** and **The Simulacrum**. The top right says which world and which revision of it you are looking at, and who you are.
+
+### Opening a world
+
+Both maps are put on the server for you when it starts, from where they come from (the DSL's published map files for The DSL, the MUD Builder's area files for The Simulacrum), so they are there without signing in. When the page opens it shows the world you used last, or the first world that has a map. If a world has no map yet (its source was not ready when the server started: it keeps trying, so reload in a minute), or when you press **Open a map…** (on a world that is empty), you see **Open a map**: a card for each world with what it holds (its revision, how many areas and rooms, when it was last saved) and what you can do with it.
+
+- **Open** shows the world's shared map.
+- **Load from source** (builders and above) fills a world that is still empty, the same way the server does at start. It works only while the world is empty, and it takes a little while for a big world: the button says it is loading. If somebody else filled the world first, you are taken to their map instead. A note tells you how many areas and rooms came in, and how many files were left out on purpose (some areas are not mirrored).
+- **Start with an empty map instead** (builders and above) opens the world empty, so you can create the first entries by hand.
+
+A button that is switched off always says why next to it: you are not signed in, you are not a builder, or this server has no source set up for that world.
+
+### Switching world
+
+With two worlds, the top right has a **World** menu. Each choice shows the revision, or "empty" for a world with no map. Choosing another world keeps your unsaved work on this one as a draft in this browser (it comes back when you return to that world) and opens the other; choosing a world that is empty takes you to **Open a map**. Unsaved work of one world is never offered in the other. You cannot switch while a save or a load is running. If this browser could not keep your draft, the page asks before you leave.
+
+If you used the editor before there were two worlds, a message says the browser still holds unsaved work from then. It cannot be put back into either world, so it only offers **Download it** and **Hide this message** (hiding does not delete it).
+
+### Replacing a world from its source (managers and above)
+
+If the source has changed since a world was loaded, a manager can press **Replace from source…** (top right). The page reads the source again and shows what would happen before anything is asked: how many things would be **added from the source**, **set back to the source** (things edited here that differ from it) and **lost** (made here and not in the source), the first few of each by name, the positions you placed by hand that would reset, how many review decisions stay on record, and which open flags stay open and which would close. Flags whose room or exit is still in the new map stay open; the others are closed as dismissed with the note "replaced from source". The map as it is now is kept once as the previous copy on the server.
+
+**Replace the shared map** does it; **Cancel** (or Escape) changes nothing. If somebody saved the map while you were looking, nothing is replaced and the page says so: press **Review again** to see the new numbers. Unsaved changes on your page are kept as a draft that can only be downloaded, because they were made on the map that has just been replaced.
+
+- **Anyone** can look: zoom, read rooms, open a candidates file to compare. Arranging, editing and saving are switched off, with the reason written next to them. **Sign in** (top right) takes you to the Shattered Archive sign-in and back.
+- **Trusted accounts** can arrange the map, edit rooms and exits, and press **Save to server**.
+- **Builders and above** can also accept or reject candidates, add new rooms and exits, fill an empty world from its source, and, where the server has it switched on, publish The DSL (below).
+- **Managers and above** can also replace a filled world from its source.
+- Nothing can be removed from the shared map. There is no **Open audited…** or **Empty audited file** here for that reason.
+
+**Save to server** first asks you to confirm: it says which revision it would make, counts what you changed (rooms, links, areas, ...) and says that saving does not publish. **Save revision N** stores it; **Cancel** or Escape stores nothing, and a click outside the box does nothing. Then it sends your changes with the revision you started from. If somebody saved in between, the save is refused and nothing is overwritten: your changes stay on the page and in a draft in this browser. **Reload from server** loads the newest copy (it asks first if you have unsaved changes).
+
+Unsaved work is kept as a draft in this browser while you work, separately for each world. Only what you changed is kept, so even the largest map fits. If you come back later (or the sign-in ran out and you signed in again), a banner offers it: **Restore my unsaved work** when the shared map has not changed since, otherwise only **Download it** or **Discard it**, because putting old work over somebody else's is never done for you.
+
+### Publishing The DSL to the game (builders and above, where switched on)
+
+Saving puts your changes in the shared map and nothing else: the web game client, the mobile app and the site keep showing the older map. **Publish…** (top right, next to the world's name; builders and above, on The DSL only, and only on a server where it has been switched on) writes the saved map where those clients read it. Before it asks, it says which revision is going and how many areas and rooms it holds. **Publish** does it; **Cancel** (or Escape) changes nothing.
+
+- It publishes the **saved** map, so it is switched off while you have unsaved changes (it says "Save to server first"). Save, then publish.
+- After it, the top right shows **Published r<number>**. A revision that is already published cannot be published again; save a change first.
+- If somebody saved or published while you were looking, the page tells you and nothing is written: reload, look, and publish again.
+- On the developer's machine it writes two places: the folder the local site serves (the local web game client shows it at once) and the DSL repository's own map folder. Publishing does not put anything live on the real game by itself: the owner reviews and commits that repository and deploys it; only then do players see the change.
+- **It never replaces newer data.** If the published map is newer than the copy you are editing (a script published since, or the copy was never checked against it), **Publish…** stays closed and the top right says why: "The published map is newer than this copy ..." or "This copy has not been checked against the published map ...". A manager then uses **Replace from source…** once to bring the copy up to date (the page keeps your unsaved work as a draft first), and **Publish…** opens again.
+- The published map is the shared map as it is now. Changes made to the private audited file outside this editor are not in it, so the owner folds an editor change back before the next scripted publish.
+
+### Flagging something for a builder
+
+If a room or an exit looks wrong, a trusted account can flag it. Select the room (or one of its exits), say what looks wrong in a few words (at most 500 characters) and press **Flag for review**. **Your flags** lists what you flagged and what became of it: open, resolved or dismissed, with the builder's note. You can have a limited number of flags open at once; the page tells you when you are at the limit.
+
+### The review queue (builders and above)
+
+The **Review queue** lists the open flags with the place, the note, who raised it and when. **Go to it** takes you to the room or exit. Add a note if you like and press **Resolved** (it was a real problem and you dealt with it) or **Dismiss** (nothing to do). The flag leaves the open list and stays on record.
+
+### Creating entries (builders and above)
+
+The **Create** panel adds things to the shared map: a continent, an area (in a continent), a subzone (in an area, of a kind: consistent, maze, teleport or loop), a room (in a subzone, with an optional terrain, room number and position) and an exit (from the selected room, in a free direction, to another room of the same area or to "not known yet"). A new area or room has no position until you place it with **Arrange**. The panel says why it cannot make something (a name already used, a room number already taken, an empty title). What you create is part of the shared map once you press **Save to server**.
+
+The address `maps.shatteredarchive.dev` is the plain Mapper with no shared map and no sign-in; it works as described in the rest of this guide.
+
 ## Exporting to the Builder
 
 Once places are in the audited map, you can turn an area or a subzone into a file for MUD Builder, the tool that edits the game's world files.
@@ -95,6 +195,45 @@ Once places are in the audited map, you can turn an area or a subzone into a fil
    there**; a new area is loaded by the game at the next copyover. This page never sends anything to the Builder or changes the game.
 
 A room that already has a room number keeps it when it fits your range; the others are given the lowest free numbers.
+
+## Layout files from the Builder
+
+MUD Builder's Map tab lets a builder drag rooms where they want them and **Export layout** as a small `.layout.json` file. The **Layout files** panel puts those
+positions on the audited map, and sends an area's positions back the other way.
+
+1. Press **Load a layout file** and choose the file. Nothing changes yet: you see which area it is for, how many rooms it names, how many **would move** and how many
+   are already there, and any room numbers the audited map does not have (they are left alone and listed). A file that is not a Builder layout, is a newer version
+   than this page reads, or has a position that is not a whole cell shows why and offers nothing to apply.
+2. **Apply to the audited map** moves those rooms. Rooms are found by their room number; the floor a room is on is kept, and no room or exit is added or removed. Each room
+   that moved is written to the review log as an edit of its position. **Cancel** drops the file.
+3. To send positions to the Builder, show the **Audited** map and zoom to an area, check the **Builder file the layout is for** (for example `tiny.are`), and press
+   **Export layout**. The file has the rooms that have both a room number and a position; the page says how many it left out and how many positions it rounded to a whole
+   cell. In the Builder, use **Import layout** on the Map tab.
+
+This page never sends anything to the Builder. What the game's own world map shows from a layout is set by the owner when the map is published.
+
+## Arranging the map by hand
+
+You can move things on the audited map yourself, for example to give a place a shape you have in mind. The pre-generated positions are never lost: you can look at them, or put things back.
+
+Next to the buttons a small pill says what a drag does right now: **✋ Pan mode** (a drag moves the picture), **✥ Arrange mode** (a drag on a continent, area, subzone or room moves it) or **✋ Pan only** when arranging is not offered, with the reason beside it: you are not signed in, you are looking at the candidates, or you are zoomed in to a single room. While you are arranging, the picture's edge turns green and the things you can move show a four-way arrow when the pointer is over them.
+
+1. Show the **Audited** map, sign in if the page asks you to, zoom to a level that has something to move, and press **Arrange** above the picture.
+2. **Drag** what you want to move. On the World picture it is a continent, on a continent an area, on an area one room (or, if you press **Whole subzone** in the bar, the whole subzone that room is in), on a subzone a single room. A drop **snaps to the nearest whole cell** (the bar says **Snaps to whole cells** while you arrange). If this server allows it, the bar also has **A drop lands: Snap to cells / Free**: press **Free** and a drop lands exactly where you let go, between cells (to two decimals), and the bar says **Lands between cells**. The choice is remembered in this browser. While **Snap to cells** is chosen, hold **Alt** when you let go to land that one drop between cells. Two rooms on the same floor must stay at least half a cell apart.
+   A dashed outline shows the cell it will land on; let go to drop it. **Esc** lets go without moving anything. While Arrange is on, dragging the **empty** part of the picture still moves the picture itself, and a drag that starts on something movable only moves that thing.
+3. A drop that would put a room on the same spot as another room of the area, closer than half a cell to it, or outside the map, is refused and the message says so; nothing changes.
+4. Something with no place yet is listed under the picture: press **Place** to put it next to the others, then drag it where it belongs.
+5. **Undo** takes back the last move (up to 50 in a session). **Show seed** draws the pre-generated positions for comparison (you cannot move anything while it is on). **Put this level back** puts everything shown at this level back where the seed had it.
+
+Each room that moves is written to the review log as an edit of its position. The new positions are part of the audited file: **Download audited file** to keep them.
+
+### Saving what you moved as a layout file
+
+The **Map layout** panel (below the layout files) saves everything you moved as a small file the owner can apply to the published map, and reads one back.
+
+1. Choose the world the layout is for (**dsl** or **sandbox**) and press **Export map layout**. The file lists only what you moved, by id; it says how many entries it holds. It holds what was moved since this audited file was opened in this browser.
+2. To load one, press **Load a map layout file** and choose it. You see how many entries would move before anything changes; a file that names something this map does not have is refused whole and the reasons are listed.
+3. **Apply to the audited map** moves those things like any other move: each room is written to the review log, and **Undo** takes the whole file back in one step. Applying the same file again moves nothing.
 
 ## Changing something already accepted
 
@@ -115,7 +254,8 @@ On the **Directions** page, the map icon beside an area that is on this map open
   two areas an exit leads between, arrowheads at the end the exits go in at (both ends when you can go both ways); hover a line to read which way and how many exits, faint lines run a long way.
   The whole continent opens inside the window; zoom in to read the names. An area's name is written in the box when it fits; hover for the name and the room count.
 - **Find an area…** can show the areas as a **List** or as a **Map**: choose with the two buttons at its top. The map is one continent's picture (pick the continent beside the buttons);
-  click a box to open that area. The page remembers which you chose.
+  click a box to open that area. If the map's owner has arranged where the continents lie, **World** is the first choice beside the buttons: it shows the continents
+  as boxes, and clicking one opens that continent. The page remembers which you chose.
 - **Find a room…** takes part of a room's name (at least two letters). The matches are listed by continent and area with a count for each area. Choose an **area** to open it with every
   matching room **ringed in blue**, or choose **one room** to go straight to it. **Esc** clears the rings. When more than 500 rooms match, only the first 500 are listed: type more of the name.
 - **Back to start** appears once you have gone browsing or searching, and takes you back to what you were looking at before.
@@ -156,7 +296,7 @@ the surer). Drag the map to look around; **Reset view** brings you back. Tap a r
 on your Shattered Archive account (sign in under Settings) and brings in what your other devices saved, and **Erase backup…**. Nothing is sent until you press a button.
 
 **Find a room** takes part of a room's name and lists the matches by continent and area: choose an area to open it with every match ringed in blue, or one room to go to it (**Clear** removes
-the rings). It also finds continents, areas and the named parts of areas (**Places**), each with **Go**, which shows the way to the closest room there that you can reach. The areas can be browsed as a **List** (with **Go** on each continent, area and part) or as a **Map**, a continent's picture where a tap opens an area; the phone remembers which you chose. While fog is on, **Peek** shows what
+the rings). It also finds continents, areas and the named parts of areas (**Places**), each with **Go**, which shows the way to the closest room there that you can reach. The areas can be browsed as a **List** (with **Go** on each continent, area and part) or as a **Map**, a continent's picture where a tap opens an area (when the map's owner has arranged where the continents lie, a **World** chip shows them as boxes, and a tap opens that continent); the phone remembers which you chose. While fog is on, **Peek** shows what
 fog hides, faded and with a broken outline, and records nothing; a room search still lists only visited rooms.
 
 ## The map in the game client

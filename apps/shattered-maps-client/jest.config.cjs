@@ -38,8 +38,6 @@ module.exports = {
     '^@shatteredarchive/merc-area$': '<rootDir>/../../services/merc-area/src/index.ts',
     // the core's sources import each other with a .js suffix (ESM): point those at the .ts files
     '^(\\.{1,2}/.*)\\.js$': '$1',
-    '^@state/(.*)$': '<rootDir>/src/state/$1',
-    '^@components/(.*)$': '<rootDir>/src/components/$1',
     '^@/(.*)$': '<rootDir>/src/$1',
   },
 };

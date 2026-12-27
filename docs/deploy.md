@@ -41,6 +41,7 @@ Examples:
 
 - `game-client.shatteredarchive.dev`
 - `web-server.shatteredarchive.dev`
+- `map-editor.shatteredarchive.dev` (the Shattered-Maps editor and its server; see `docs/shattered-maps/map-editor-server.md`, Deploying)
 
 A one‑time script updates the system hosts file so these domains resolve
 to `127.0.0.1`.

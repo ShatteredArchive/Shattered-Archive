@@ -131,3 +131,32 @@ describe('the lines between the areas of a continent', () => {
     expect(draw(three, [{ from: 'a', to: 'b', dir: 'E', count: 1 }])).toMatch(/stroke="transparent" stroke-width="10"/);
   });
 });
+
+describe('the world picture', () => {
+  const world = (areas: MapSlice['areas']): MapSlice => ({ level: 'world', id: 'world', title: 'World', areas, rooms: [], links: [], unplaced: [], derivedCoords: false });
+
+  it('draws each continent as a box a click can find by data-continent, and names itself a world picture', () => {
+    const out = renderSvg(world([box('c1', 'Arkane', 0, 0), box('c2', 'Icewall', 8, 0)]), { layout: 'grid' });
+    expect(out).toContain('data-level="world"');
+    expect(out).toMatch(/<rect data-continent="c1" /);
+    expect(out).toMatch(/<rect data-continent="c2" /);
+    expect(out).not.toContain('data-area=');
+    expect(out).toContain('<title>Arkane (10 rooms)</title>');
+  });
+
+  it('names a continent nobody placed under the picture and draws no box for it', () => {
+    const out = renderSvg(world([box('c1', 'Arkane', 0, 0), { id: 'c2', name: 'Limbo <b>', placement: null, rooms: 3 }]), { layout: 'grid' });
+    expect(out).toContain('data-unplaced="continents"');
+    expect(out).toContain('data-step="16 16"');
+    expect(out).toContain('Not placed yet: Limbo &lt;b&gt;');
+    expect(out).not.toContain('data-continent="c2"');
+  });
+
+  it('says so when there is nothing to draw, and keeps the continent picture as it was', () => {
+    expect(renderSvg(world([]), { layout: 'grid' })).toContain('Nothing mapped here yet');
+    const continent = renderSvg(slice([box('a', 'Alpha', 0, 0)]), { layout: 'grid' });
+    expect(continent).toContain('data-level="continent"');
+    expect(continent).toContain('data-area="a"');
+    expect(continent).not.toContain('data-unplaced');
+  });
+});

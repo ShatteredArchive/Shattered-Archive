@@ -6,10 +6,10 @@ in [schema.md](schema.md); what a person sees is in [user-guide.md](user-guide.m
 
 | Surface | Host | Status | Reads |
 |---------|------|--------|-------|
-| Mapper (curation) | `apps/shattered-maps-client`, a Vite app (Docker, `maps.shatteredarchive.dev`) | done (Phase 22-24) | the audited file, candidate files |
+| Mapper (curation) | `apps/shattered-maps-client`, a Vite app (Docker, `maps.shatteredarchive.dev`) | done (Phase 22-24); since 2026-12-25 the picture pans and zooms, shows the other floors, follows links and traces tangled exits, finds rooms and areas by name or by a picture of the continent, and is drawn in the dark theme ([app.md](app.md)) | the audited file, candidate files, or the shared working copy of a world (no `/api/world-map/*`: it searches the map it has loaded, with no fog) |
 | World map page | the C# site, `GET /maps/world-v2`, linked under Tools; it replaced the beta map (Phase 30, 2026-11-14) | done (Phases 27, 30) | `/api/world-map/*` |
-| Web game-client map window | `apps/game-client`, a floating window opened from Game > Map… | done (Phase 28, reworked as a window) | `/api/world-map/*` |
-| Mobile screen | `shatteredarchive-mobile`: More > World map, a list (each continent with a Map button) plus a WebView page that inlines the generated renderer; same marks and interaction as the website page, by touch (A56) | done (Phase 29, A56) | `/api/world-map/*`, `/js/maps/worldmap2.js` |
+| Web game-client map window | `apps/game-client`, a floating window opened from Game > Map… | done (Phase 28, reworked as a window); the Map view's picker also offers **World** when the index places continents (map layout item, Phase 7) | `/api/world-map/*` |
+| Mobile screen | `shatteredarchive-mobile`: More > World map, a list (each continent with a Map button) plus a WebView page that inlines the generated renderer; same marks and interaction as the website page, by touch (A56) | done (Phase 29, A56); a **World** chip when the index places continents (map layout item, Phase 9) | `/api/world-map/*`, `/js/maps/worldmap2.js` |
 
 The renderer (`renderSvg`) and the slicer (`sliceMap`) live in `services/shattered-maps-core` and are pure. The Vite apps import them as a package. The C# site
 cannot, so the core is published to it as one generated browser script.
@@ -18,7 +18,7 @@ cannot, so the core is published to it as one generated browser script.
 
 ```mermaid
 flowchart TD
-  CORE["shattered-maps-core: schema.ts, hierarchy.ts, fog.ts, terrainPalette.ts, render.ts"] --> BUILD["pnpm build: compiled dist modules"]
+  CORE["shattered-maps-core: schema.ts, positions.ts, hierarchy.ts, fog.ts, terrainPalette.ts, render.ts"] --> BUILD["pnpm build: compiled dist modules"]
   BUILD --> PUB["scripts/publish-map-renderer.mjs: strip imports and exports, join in dependency order, one strict IIFE"]
   PUB --> BUN["DSL wwwroot/js/maps/worldmap2.js and worldmap2.js.sha256"]
   BUN --> TST["RendererBundleTests: the hash file matches the bundle, no module syntax, no network calls"]
@@ -27,7 +27,7 @@ flowchart TD
   CHK["publish-map-renderer.mjs --check"] -.->|"exit 1 when the build and the checked-in bundle differ"| BUN
 ```
 
-- **No bundler, no new dependency.** The compiled files the renderer needs (`schema.js`, `hierarchy.js`, `fog.js`, `terrainPalette.js`, `maybe.js`, `render.js`) are joined in
+- **No bundler, no new dependency.** The compiled files the renderer needs (`schema.js`, `positions.js`, `hierarchy.js`, `fog.js`, `terrainPalette.js`, `maybe.js`, `render.js`) are joined in
   that order; the script refuses any other import, a name declared twice, and a missing public name. A new `renderSvg` option (`theme`, `certainty`, `beyond`)
   therefore reaches the website only when the bundle is republished, and a page draws it only once it passes the option. The output exposes only
   `window.ShatteredMapsCore = { renderSvg, sliceMap, applyFog, escapeXml, MAX_RENDER_ROOMS, DIRECTIONS, TERRAIN }` (frozen).
@@ -37,6 +37,9 @@ flowchart TD
   normalizing line endings (git may check the file out with CRLF).
 - **After a change in shattered-maps-core**: `pnpm --filter @shatteredarchive/shattered-maps-core build`, then `node scripts/publish-map-renderer.mjs` (writes into the DSL repo) and
   commit both repos. `--check` tells you whether they are out of step.
+- **The world level (map layout item, 2026-12-24).** The bundle now knows the renderer's `world` level (continents as boxes, `data-continent`, `data-step`), so a page that republished it
+  can draw the continents once the manifest places them. `--check` reports a difference until the owner runs the script and commits the DSL repo; that is the owner's step, not part of
+  the item. The served manifest and area pages already carry the new data unchanged (`WorldMapApi.Index` clones the manifest, `AreaCore` copies the room objects), so no C# change was needed.
 
 ## The C# page (`/maps/world-v2`)
 
@@ -76,6 +79,23 @@ sequenceDiagram
 - **States**: nothing published, a failing index, and a damaged area each give a sentence in the status line, and the controls stay hidden until there is a map.
 - **Credit**: the line under the title is built from the manifest's `credits` ("Map data by Azah ..."), so the credit travels with the data.
 
+## Workflow (W3): a client draws the published map
+
+```mermaid
+sequenceDiagram
+  participant C as Game client or phone
+  participant A as /api/world-map
+  C->>A: GET index
+  A-->>C: continents (with placement when the map placed them), areas with placement
+  C->>C: World choice, only when a continent has a placement, draws the continents as boxes
+  C->>C: a continent without a placement is named under the picture
+  C->>C: a press on a continent opens its picture, a press on an area opens the area
+  C->>A: GET area
+  A-->>C: rooms with their coords (a moved subzone is just moved rooms)
+```
+
+The phone adds one step: a stored renderer without the world level draws nothing, tells the app, and the app shows a continent with a notice.
+
 ## The web game-client map window
 
 A **production** feature with no flag: a floating window (no backdrop, movable, resizable, geometry remembered like the Copilot window) that shows the published
@@ -91,10 +111,11 @@ every step): with the window closed nothing is drawn, and the site is asked only
 | `features/worldmap/position/positionService.ts` | the one owner of the position: takes every room arrival once, in order, with its move and printed text |
 | `features/worldmap/position/roomTextBuffer.ts`, `learnedLinks.ts`, `roomVariants.ts` | the text printed before an arrival; where the player's own walking showed an exit to lead (`learned2\|world\|room\|dir`, with its evidence; older `learned\|` rows are still read) and the other exit lists and descriptions a room has shown (`variant\|world\|room`); see [locating.md](locating.md) |
 | `features/worldmap/useWorldMap.ts` | the shared client, session, position service and per-world route service; the hooks the window reads the position and the route with (`useWorldMap`, `useRoute`) |
-| `features/worldmap/viewport.ts` | the pan/zoom geometry (pure): zoom around a point, fit a rectangle, centre, where to put the view after a redraw |
+| `services/shattered-maps-core/src/viewport.ts` | the pan/zoom geometry (pure), shared with the map editor page: zoom around a point, fit a rectangle, centre, where to put the view after a redraw (moved from the game client on 2026-12-25) |
+| `features/worldmap/roomDots.ts` | the "you are here" dot on a tile and the floor labels |
 | `features/worldmap/settings.ts` | what the window remembers: other floors shown, labels, fog (an old saved tile choice is ignored: every room is an octagon) |
 | `components/WorldMapWindow.tsx`, `styles/WorldMapWindow.module.scss` | the window; opened from `MainMenuBar.tsx`, mounted lazily by `MainContainer.tsx` |
-| `features/worldmap/route/`, `components/RouteWindow.tsx`, `MapRoutePanel.tsx`, `MapRouteSettings.tsx`, `MapForgetSection.tsx` | the route guide (destination, search, Walk, quest and tale guidance, gate shortcuts), its own window, and the gear's "Forget what the map learned"; see [route-guide.md](route-guide.md) |
+| `features/worldmap/route/`, `components/RouteWindow.tsx`, `MapRoutePanel.tsx`, `MapRouteSettings.tsx`, `MapForgetSection.tsx` | the route guide (destination, search, Walk, quest and tale guidance, gate shortcuts), its own window, and the gear's "Forget what the map learned"; the route options also hold the background warm-up switches (on, and off on a metered link) and, in local builds only, the two off-by-default switches that share exits and rooms the map gets wrong; see [route-guide.md](route-guide.md) |
 
 ```mermaid
 sequenceDiagram
@@ -137,7 +158,7 @@ stateDiagram-v2
 ```
 
 - The picture lives in a CSS-transformed stage (`translate` and `scale`), so panning and zooming never redraw the SVG. The pose is plain numbers; the geometry is in
-  `viewport.ts` and unit-tested without a DOM. The wheel zooms around the pointer (a non-passive listener: React's `onWheel` is passive and cannot stop the page scrolling), the buttons
+  the core's `viewport.ts` and unit-tested without a DOM. The wheel zooms around the pointer (a non-passive listener: React's `onWheel` is passive and cannot stop the page scrolling), the buttons
   and `+`/`-` zoom about the middle, **Fit** shows the rooms of the drawn floor (the renderer's `data-bounds`), arrows pan, PageUp/PageDown change floor, Home resets.
 - **A press only becomes a drag past 4 pixels, and the pointer is captured only then.** Capturing on the press retargets the click that ends it to the viewport, so a click on a room,
   an exit or a ghost floor would never find its element (found in the real browser; jsdom has no pointer capture). The drag delta is taken before the state updater runs

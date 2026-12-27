@@ -366,6 +366,30 @@ describe('position service: starting again', () => {
   });
 });
 
+describe('position service: what the game showed for an answer', () => {
+  it('gives the listeners the title, the exits and the move of the arrival an answer belongs to, and nothing for "I am here"', async () => {
+    const manual = manualSession();
+    const service = make(manual);
+    const seen: unknown[] = [];
+    service.onPlaced((_location, _scope, observed) => seen.push(observed));
+    enter('Gate', ['east']);
+    command('e');
+    enter('Corridor', ['east', 'west']);
+    manual.calls[0].resolve(located('gate'));
+    await settle();
+    manual.calls[1].resolve({ status: 'unmapped' });
+    await settle();
+    expect(seen).toEqual([
+      { title: 'Gate', exits: ['east'], move: null, changed: true },
+      { title: 'Corridor', exits: ['east', 'west'], move: 'E', changed: true },
+    ]);
+    const asked = service.setHere(area, 'h2');
+    await expect(asked).resolves.toEqual({ ok: true });
+    expect(seen).toHaveLength(3);
+    expect(seen[2]).toBeUndefined();
+  });
+});
+
 describe('position service: I am here', () => {
   it('takes its turn behind the waiting arrivals, then publishes and records the room', async () => {
     const manual = manualSession();

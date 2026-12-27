@@ -120,3 +120,19 @@ $info: #64b5f6;
     max-height: none;
   }
 }
+
+/* The panels that write to the shared map, switched off as one when the account may not edit: a fieldset resets its own box so it adds no frame. */
+.gated {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: contents;
+}
+
+/* Why the panels beside the map are switched off, said once above them. */
+.reason {
+  margin: 0 0 8px;
+  color: #a8a8a8;
+  font-size: 0.9em;
+}

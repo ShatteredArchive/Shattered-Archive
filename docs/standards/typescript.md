@@ -55,6 +55,19 @@ Service calls and anonymous endpoints, decided 2026-11-28 (`2026-11-28_discord-c
   Testing Library and asserted on observable output or the `onSave`-style callback payload (as `PluginConfigModal.test.tsx` does).
 - Tests assert concrete behaviour and cover every added branch and error path (`.github/copilot-instructions.md`, "Tests and coverage").
 
+## MUD Builder (`apps/mud-builder-client`, `apps/mud-builder-server`)
+Decided 2026-12-24 for work item `2026-12-24_mud-builder-add-room-on-map-drag-snap-and-back-button` (owner's choice).
+- **Naming and layout:** helper and store modules are kebab-case (`exit-edit.ts`, `model-ops.ts`, `snippet-store.ts`, `routes/snippets.ts`), React components are
+  PascalCase files (`MapPage.tsx`, `RoomEditor.tsx`), and a feature's files sit under `features/<area>/` (client) or `routes/` plus a `*-store.ts` (server). Tests are
+  co-located. This overrides the camelCase rule above for these two packages only.
+- The Types, Errors, Async and state, Security-sensitive code (hand-written request validators, strict ids, body caps) and Testing decisions above apply.
+
+## Shattered-Maps (`apps/shattered-maps-server`, `apps/shattered-maps-client`)
+Decided 2026-12-25 for work item `2026-12-25_map-editor-host-with-server-and-permission-gated-writes` (owner's choices).
+- **Naming and layout, server:** kebab-case modules (`role-store.ts`, `map-store.ts`, `routes/map.ts`), as `scrum-poker-server`, `mud-builder-server` and `simulacrum-server` do. Tests are co-located.
+- **Naming and layout, Mapper:** new modules in `src/neutral/` match the folder: camelCase helpers (`serviceClient.ts`, `flags.ts`), PascalCase component files, one SCSS module per component.
+- The Types, Errors, Async and state, Security-sensitive code and Testing decisions above apply to both packages.
+
 ## shatteredarchive-mobile
 Kebab-case modules in `dsl-client/features/<area>/` (`plugin-config-storage.ts`); tests live in `__tests__/*-test.ts(x)` (46 of 46);
 storage helpers in `plugin-config-storage.ts` also `try`/`catch` and fall back. The Types, Errors and Testing decisions above apply there too.

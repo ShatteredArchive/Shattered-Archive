@@ -54,6 +54,18 @@ describe('publishAudited', () => {
     expect(publishFileName('az-a100')).toBe('az-a100.json.gz');
   });
 
+  it('carries a continent placement into the manifest and leaves the field out when there is none (SETTINGS-07)', () => {
+    const map = sampleMap();
+    map.continents.push({ id: 'c2', name: 'Far Shore', placement: { x: 3, y: -2, w: 5, h: 4 }, areas: [] });
+    map.continents.push({ id: 'c3', name: 'Lost Isle', placement: null, areas: [] });
+    const result = publishAudited(map, { publishedAt: DAY });
+    expect(result.ok).toBe(true);
+    const [c1, c2, c3] = result.manifest!.continents;
+    expect(c1).not.toHaveProperty('placement');
+    expect(c2.placement).toEqual({ x: 3, y: -2, w: 5, h: 4 });
+    expect(c3).not.toHaveProperty('placement');
+  });
+
   it('writes a manifest with the counts, the areas and the continents', () => {
     const result = publishAudited(sampleMap(), { publishedAt: DAY });
     const m = result.manifest!;

@@ -339,6 +339,9 @@ importers:
 
   apps/dsl-log-viewer:
     dependencies:
+      '@shatteredarchive/combat-text':
+        specifier: workspace:*
+        version: link:../../services/combat-text
       '@xterm/addon-fit':
         specifier: ^0.10.0
         version: 0.10.0(@xterm/xterm@5.5.0)
@@ -523,6 +526,15 @@ importers:
         specifier: ^5.2.1
         version: 5.2.1(supports-color@8.1.1)
 
+  apps/opponent-card-server:
+    dependencies:
+      '@shatteredarchive/combat-text':
+        specifier: workspace:*
+        version: link:../../services/combat-text
+      express:
+        specifier: ^5.2.1
+        version: 5.2.1(supports-color@8.1.1)
+
   apps/psd-viewer-client:
     dependencies:
       react:
@@ -674,6 +686,24 @@ importers:
         specifier: ^8.1.6
         version: 8.1.6(@types/node@25.9.5)(esbuild@0.28.1)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.22.4)
 
+  apps/shattered-maps-server:
+    dependencies:
+      '@shatteredarchive/services-server':
+        specifier: workspace:*
+        version: link:../../services/services-server
+      '@shatteredarchive/shattered-maps-core':
+        specifier: workspace:*
+        version: link:../../services/shattered-maps-core
+      '@shatteredarchive/types-server':
+        specifier: workspace:*
+        version: link:../../types/types-server
+      dotenv:
+        specifier: ^17.4.2
+        version: 17.4.2
+      express:
+        specifier: ^5.2.1
+        version: 5.2.1(supports-color@8.1.1)
+
   apps/simulacrum-server:
     dependencies:
       '@shatteredarchive/services-server':
@@ -784,6 +814,8 @@ importers:
   sdks/sdks-client: {}
 
   sdks/sdks-server: {}
+
+  services/combat-text: {}
 
   services/copilot-core: {}
 

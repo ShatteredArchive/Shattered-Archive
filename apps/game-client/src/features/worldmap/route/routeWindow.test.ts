@@ -1,5 +1,6 @@
 // The open state of the route window: one shared place for the map's button, the menu and the page.
 import { act, renderHook } from '@testing-library/react';
+import { wasOpen } from '../../../hooks/useRememberedOpen';
 import { createRouteWindowStore, sharedRouteWindow, useRouteWindowOpen } from './routeWindow';
 
 describe('the route window store', () => {
@@ -36,5 +37,16 @@ describe('the route window store', () => {
     expect(shared.result.current).toBe(true);
     act(() => sharedRouteWindow().close());
     expect(shared.result.current).toBe(false);
+  });
+
+  it('can start open, as a restart brings back a window left open', () => {
+    expect(createRouteWindowStore(true).get()).toBe(true);
+  });
+
+  it('the shared store writes its state, so the next page load finds the window as it was', () => {
+    act(() => sharedRouteWindow().open());
+    expect(wasOpen('route')).toBe(true);
+    act(() => sharedRouteWindow().close());
+    expect(wasOpen('route')).toBe(false);
   });
 });

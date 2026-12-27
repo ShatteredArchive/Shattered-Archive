@@ -30,6 +30,7 @@ BLOCK=$(cat <<'EOF'
 127.0.0.1 simulacrum-admin.shatteredarchive.dev
 127.0.0.1 copilot.shatteredarchive.dev
 127.0.0.1 maps.shatteredarchive.dev
+127.0.0.1 map-editor.shatteredarchive.dev
 # END ShatteredArchive
 EOF
 )

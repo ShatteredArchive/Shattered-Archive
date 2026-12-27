@@ -1,3 +1,4 @@
+import { Places, roundPosition } from './positions.js';
 import { cloneJson, type Coords, type Direction, type MapFile, type Room } from './schema.js';
 
 /**
@@ -26,8 +27,6 @@ const DIRS = Object.keys(STEP) as Direction[];
 
 /** Columns left empty between one group of rooms and the next. */
 const GROUP_GAP = 2;
-
-const key = (x: number, y: number, z: number): string => `${x},${y},${z}`;
 
 export interface LayoutResult {
   map: MapFile;
@@ -59,11 +58,11 @@ export function layoutUnplaced(map: MapFile): LayoutResult {
     }
 
   /** Cells taken on the grid being laid out; replaced for each group. */
-  let occupied = new Set<string>();
+  let occupied = new Places();
   let maxX = -GROUP_GAP - 1;
   for (const r of rooms)
     if (r.coords !== undefined) {
-      occupied.add(key(r.coords.x, r.coords.y, r.coords.z ?? 0));
+      occupied.add(r.coords.x, r.coords.y, r.coords.z ?? 0);
       maxX = Math.max(maxX, r.coords.x);
     }
 
@@ -71,18 +70,18 @@ export function layoutUnplaced(map: MapFile): LayoutResult {
   let current: Room[] = [];
   const put = (room: Room, x: number, y: number, z: number): void => {
     let at = { x, y };
-    if (occupied.has(key(x, y, z))) {
+    if (occupied.has(x, y, z)) {
       search: for (let r = 1; ; r += 1)
         for (let dy = -r; dy <= r; dy += 1)
           for (let dx = -r; dx <= r; dx += 1) {
-            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || occupied.has(key(x + dx, y + dy, z))) continue;
-            at = { x: x + dx, y: y + dy };
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || occupied.has(x + dx, y + dy, z)) continue;
+            at = { x: roundPosition(x + dx), y: roundPosition(y + dy) };
             break search;
           }
     }
-    const coords: Coords = { x: at.x, y: at.y, z };
+    const coords: Coords = { x: roundPosition(at.x), y: roundPosition(at.y), z };
     room.coords = coords;
-    occupied.add(key(at.x, at.y, z));
+    occupied.add(coords.x, coords.y, z);
     current.push(room);
     placed += 1;
   };
@@ -114,14 +113,14 @@ export function layoutUnplaced(map: MapFile): LayoutResult {
   for (const room of rooms) {
     if (room.coords !== undefined) continue;
     groups += 1;
-    occupied = new Set();
+    occupied = new Places();
     current = [];
     put(room, 0, 0, 0);
     grow([room]);
     const minX = Math.min(...current.map((r) => (r.coords as Coords).x));
     const shift = maxX + GROUP_GAP + 1 - minX;
     for (const r of current) {
-      (r.coords as Coords).x += shift;
+      (r.coords as Coords).x = roundPosition((r.coords as Coords).x + shift);
       maxX = Math.max(maxX, (r.coords as Coords).x);
     }
   }

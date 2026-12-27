@@ -1838,15 +1838,23 @@ orange  = an orange`}</pre>
               the assignment, navigates to the area, collects the item, turns it in, optionally buys a gem, rests, and
               repeats. Stops automatically on combat and can auto-resume after combat clears. Per-quest and per-area
               stats are tracked in IndexedDB and viewable any time with <code>pq stats</code>. A dropped connection stops
-              the bot; type <code>pq start</code> again once you are back in the game.
+              the bot; type <code>pq start</code> again once you are back in the game. The Quest bot is a tool of its
+              own, not a plugin: open <strong>Game → Quest…</strong> for its window, with Start and Stop, the settings
+              in tabs (Quests, Routes, Shopping, Safety), the route check and the saved statistics.
             </p>
             <ul className={styles.list}>
               <li>
-                Enable from <strong>Plugins → Manage Plugins</strong>
+                Settings are saved at once. <em>My defaults</em> apply to every character; switch the window to your
+                character to give that character its own value, and take it back with <em>Use my default</em>
               </li>
               <li>
-                Set <em>Home location</em> to your clan hall (Wargar, Thaxanos, Shadow, Darkonin, or Verminasia) —
-                determines all navigation paths
+                <em>Home location</em> is Auto by default: your clan or kingdom from login (Wargar, Thaxanos, Shadow,
+                Darkonin or Verminasia), or the kingdom around your recall room when you have neither. Choose one in
+                the Routes tab to override it — it determines all navigation paths
+              </li>
+              <li>
+                <em>Quest difficulty</em> is Elite by default. With <em>Guide me for quests</em> on, the bot walks by
+                the map, including Normal quests, which it combs room by room for the item
               </li>
               <li>
                 Set <em>Start alias</em> to an alias name (e.g. <code>buff</code>) to run before each quest cycle —
@@ -1860,9 +1868,16 @@ orange  = an orange`}</pre>
                 (leave blank to skip)
               </li>
               <li>
-                <em>Gem pouch</em> and <em>Gem buy gold threshold</em> (default 600) control the post-turn-in gem
-                merchant step — set the threshold to <code>0</code> to always visit when a gem-merchant path is
-                configured for your home location
+                <em>Gem pouch</em> and <em>Gem buy gold threshold</em> (default 550) control the post-turn-in gem
+                merchant step: with at least that much gold the bot buys as many blue gems as the gold pays for (at
+                most <em>Most blue gems per visit</em>, at <em>Blue gem price</em>) in one command — set the threshold to{' '}
+                <code>0</code> to always visit when a gem-merchant path is configured for your home location
+              </li>
+              <li>
+                <em>The room for each step</em> names the room a sale, a purchase or a vault put must be done in; the
+                bot sends the step only once the game says you are in that room. An after-pickup rule can also keep an
+                item (the golden flatware, for example) for your vault instead of selling it when the shop already holds
+                enough or its price has fallen
               </li>
               <li>
                 <em>Egg buy QP threshold</em> auto-runs <code>pq buy egg</code> at the quest master once your quest
@@ -1886,6 +1901,16 @@ orange  = an orange`}</pre>
                   <code>pq start</code>
                 </span>
                 <span>Enable the bot. Runs the start alias then walks to the quest master.</span>
+              </div>
+              <div className={styles.tableRow}>
+                <span className={styles.tableKey}>
+                  <code>pq resume</code>
+                </span>
+                <span>
+                  After a fight or an attack: carry on with the quest you already have from where you stand (the
+                  Resume button does the same). It asks the game which quest is active, finds its way from here, and
+                  recalls first only if the map cannot. It asks for no new quest.
+                </span>
               </div>
               <div className={styles.tableRow}>
                 <span className={styles.tableKey}>
@@ -2049,69 +2074,9 @@ Forbidden Forest    — icewall_port start
 A Blazing Aurora    — justice_bind start
 Jovar               — icewall_port start`}</pre>
             <div className={styles.callout}>
-              <strong>Area not listed?</strong> Add it via the <em>Custom Areas (JSON)</em>
-              config field — no plugin update needed. Type <code>pq areas</code> to confirm the new area was parsed
-              correctly.
-            </div>
-
-            <h4 className={styles.subHeading}>Adding custom areas</h4>
-            <p>
-              Open <strong>Plugins → Quest Bot → Configure</strong> and paste a JSON array into the{' '}
-              <em>Custom Areas</em> field:
-            </p>
-            <pre className={styles.code}>{`[
-  {
-    "name":        "my new area",          // must match what the quest master says
-    "startPoint":  "icewall_port",         // home path key to reach the continent
-    "startToArea": ["n", "n", "e", "e"],  // commands from that port to the area entrance
-    "rooms": {
-      "a dark cave": ["w", "w", "s"],      // room name → walk path to search
-      "a dimly lit chamber": ["n", "n"]
-    }
-  }
-]`}</pre>
-            <p>
-              Valid <code>startPoint</code> values:
-            </p>
-            <div className={styles.table}>
-              <div className={styles.tableRow}>
-                <span className={styles.tableKey}>
-                  <code>justice_bind</code>
-                </span>
-                <span>Arkane justice bind point</span>
-              </div>
-              <div className={styles.tableRow}>
-                <span className={styles.tableKey}>
-                  <code>icewall_port</code>
-                </span>
-                <span>Icewall ship portal</span>
-              </div>
-              <div className={styles.tableRow}>
-                <span className={styles.tableKey}>
-                  <code>alth_port</code>
-                </span>
-                <span>Althainia ship portal</span>
-              </div>
-              <div className={styles.tableRow}>
-                <span className={styles.tableKey}>
-                  <code>alth_arena</code>
-                </span>
-                <span>Althainia via gaming portal</span>
-              </div>
-              <div className={styles.tableRow}>
-                <span className={styles.tableKey}>
-                  <code>tropica_port</code>
-                </span>
-                <span>Tropica ship portal</span>
-              </div>
-              <div className={styles.tableRow}>
-                <span className={styles.tableKey}>
-                  <code>succubus</code>
-                </span>
-                <span>
-                  <code>c gate bloody nose</code> gate
-                </span>
-              </div>
+              <strong>Area not listed?</strong> Quests are walked by the map, so the rooms of an area come from the
+              world map itself: walk to the area and map its rooms there, and the bot finds them by name. There is no
+              area file to edit. Type <code>pq areas</code> to list the built-in fallback paths.
             </div>
 
             {/* ── Text to Speech ── */}

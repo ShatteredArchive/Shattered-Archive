@@ -6,5 +6,11 @@ Purpose: `key` stays after the session so views can show the last character; any
 /characterRecords.ts
 Purpose: the per-character localStorage store the inventory and ability stores share; get() must stay the same object until a change (useSyncExternalStore).
 
+/characterProfile.ts
+Purpose: level, class and race per character, learned from text the client already reads (login data, score sheet, the identity the score sheet fills); nothing is sent. The identity plugin clears class and race at a new name, so this keeps the last known. A class is stored only when the served catalog names it (a title is not a class); a catalog that cannot be had stores none and the next score sheet says it again. resolveClass() is the order every tool uses (choice, seen, last known, default) and never calls the default "seen". Bound from hooks/useQuesting.ts.
+
 /listingCapture.ts
 Purpose: owns the listeners for one kind of listing (keys come from `name`); it starts characterStore first so a quit line takes effect before the listing reads on, and saves to the character the listing started under.
+
+/characterProfile.ts (classSeenAt)
+Purpose: (invariant) classSeenAt is the time the class was last shown by the game; the Autopilot wizard compares it with the page start to tell "seen this session" from "last known", so a write that only keeps the old class must not move it.

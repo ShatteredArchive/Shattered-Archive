@@ -172,3 +172,23 @@ describe('ScriptingHelpModal — Game Panels', () => {
     expect(typed).toEqual(expect.arrayContaining(['inventory', 'eq', 'spells', 'skills']));
   });
 });
+
+describe('ScriptingHelpModal — the quest bot commands', () => {
+  it('lists pq resume between pq start and pq stop, and says it carries on the quest in hand without asking for a new one', () => {
+    render(<ScriptingHelpModal isOpen onClose={jest.fn()} />);
+    const plugins = section('plugins');
+    const keys = [...plugins.querySelectorAll('code')].map((code) => code.textContent);
+
+    const start = keys.indexOf('pq start');
+    const resume = keys.indexOf('pq resume');
+    const stop = keys.indexOf('pq stop');
+    expect(resume).toBeGreaterThan(start);
+    expect(resume).toBeLessThan(stop);
+
+    const resumeCode = [...plugins.querySelectorAll('code')].find((code) => code.textContent === 'pq resume');
+    const row = resumeCode?.closest('div') as HTMLElement;
+    expect(row).toHaveTextContent('from where you stand');
+    expect(row).toHaveTextContent('Resume button');
+    expect(row).toHaveTextContent('It asks for no new quest');
+  });
+});

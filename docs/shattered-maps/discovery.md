@@ -14,7 +14,7 @@ round: the caller (the game client or the Copilot server) chooses the map by the
 
 | Finding | Meaning | Confidence |
 |---|---|---|
-| `known` | the room the map holds: matched by the link taken (title agrees), else by a unique title whose exits nest with the view | 0.9 by link, 0.6 by title |
+| `known` | the room the map holds: matched by the link taken (title agrees), else by a unique title whose exits nest with the view (a room's title is its own or one of its older titles, `altTitles`) | 0.9 by link, 0.6 by title |
 | `new-exit` | a known room whose view shows exits the map does not have (the first case the owner wants: simple new exits) | as `known` |
 | `mismatch` | the map says the exit taken leads to a room with another title than the one shown: a changed or wrong link, never trusted | 0.9 |
 | `edge` | arrived from a known room by an exit the map has no target for (a stub, or no slot at all) onto a title no room of the map has | 0.85 |
@@ -66,7 +66,7 @@ after the readers are built, the rule [schema.md](schema.md) already gives for d
 
 ## Submitting and integrating a finding (Phase 60)
 
-Copilot sends what it found to the C# site ([contribute.md](../game/contribute.md#map-discovery-copilot)); a person (or Claude, in the owner's place, in
+Copilot sends what it found to the C# site ([contribute.md](../game/contribute.md#map-discovery-copilot)), and a local-build client that was allowed to share unknown rooms sends the same shape with `source: "player"` (one room, the step off the map; the validator accepts `copilot` or `player`, and the integrated rooms are "maybe" rooms either way); a person (or Claude, in the owner's place, in
 `/copilot-train`) approves it at the console. The approved file is data, not a map: the map is rebuilt by tooling, so the file is folded in as a step of that tooling.
 
 - `validateMapDiscovery(input, world)` (`src/discover/submission.ts`): the strict check before sending. The world is the connection's, never typed; an anchor room whose

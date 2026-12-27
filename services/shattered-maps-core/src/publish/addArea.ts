@@ -50,6 +50,12 @@ export interface AddAreaOptions {
    */
   stopAt?: readonly string[];
   /**
+   * Walked titles the game now prints for a place the map holds under an OLDER title (same opening text, same exits): the walked room is
+   * added as a room of its own, never taken for the published one, so both names place a player. Without it a room of the same long text is a
+   * renamed room and is not added (a rebuilt room that should only be retitled is `renew`). A pin (`same`, `sameRoom`) still wins.
+   */
+  separate?: readonly string[];
+  /**
    * A published room the area sits beside: it names the continent and the place the area is put near, and wins over what the walks say. For an
    * area no walk joins to the map (the only way in is a typed exit, which a walk never records, or it is a room that was teleported to).
    */
@@ -108,6 +114,8 @@ export interface AddAreaReport {
   skipped: { title: string; records: number }[];
   /** Published rooms that took the title, description and sector of the walked room they were rebuilt as. */
   renewed: { id: string; was: string; now: string }[];
+  /** Exits of a `separate` room that no walk followed and that take the target of the same exit of the published twin (as a candidate link). */
+  fromTwin: { roomId: string; dir: Direction; to: string; twin: string }[];
   /** The subzones of the new area and how many rooms each holds. */
   subzones: { id: string; name: string; kind: SubzoneKind; rooms: number }[];
 }
@@ -141,8 +149,8 @@ export function addAreaFromWalk(published: MapFile, walked: MapFile, options: Ad
   const byTitle = new Map<string, Room[]>();
   const byDescription = new Map<string, Room[]>();
   for (const room of have) {
-    const title = flat(room.title);
-    byTitle.set(title, [...(byTitle.get(title) ?? []), room]);
+    // a published room is found by its older titles too (a walked room with the game's old title is that room)
+    for (const title of new Set([room.title, ...(room.altTitles ?? [])].map(flat))) byTitle.set(title, [...(byTitle.get(title) ?? []), room]);
     const text = flat(room.description);
     if (text.length >= LONG) byDescription.set(text.slice(0, COMPARED), [...(byDescription.get(text.slice(0, COMPARED)) ?? []), room]);
   }
@@ -156,12 +164,15 @@ export function addAreaFromWalk(published: MapFile, walked: MapFile, options: Ad
     if (!publishedIds.has(id)) return { ok: false, reason: `walked room "${walkedId}" is said to be room ${id}, which the map does not have` };
   }
 
+  const separateTitles = new Set((options.separate ?? []).map((title) => flat(title)));
+
   /** The published rooms a walked room could be: none means the map lacks it. */
   const matches = (room: Room): string[] => {
     const pin = pinned.get(room.id);
     if (pin !== undefined) return [pin];
     const said = named.get(flat(room.title));
     if (said !== undefined) return [said];
+    if (separateTitles.has(flat(room.title))) return [];
     const text = flat(room.description);
     const titled = (byTitle.get(flat(room.title)) ?? []).filter(
       (p) => (text !== '' && flat(p.description).slice(0, COMPARED) === text.slice(0, COMPARED)) || exitKey(p) === exitKey(room),
@@ -335,6 +346,19 @@ export function addAreaFromWalk(published: MapFile, walked: MapFile, options: Ad
   };
   const idOfTarget = (t: Target): string => ('group' in t ? idOf(t.group) : t.published);
 
+  // A room added under `separate` has a published twin: the room with the same opening text and the same exits under the older title.
+  const sharedExits: AddAreaReport['fromTwin'] = [];
+  const twinOf = new Map<number, Room>();
+  groups.forEach((members, g) => {
+    if (!separateTitles.has(flat(rooms[g].title))) return;
+    const text = flat(rooms[g].description).slice(0, COMPARED);
+    const exitsOfGroup = [...new Set(members.flatMap((r) => Object.keys(r.exits)))].sort().join(',');
+    const twins = text.length < LONG ? [] : have.filter((p) => flat(p.description).slice(0, COMPARED) === text && exitKey(p) === exitsOfGroup);
+    if (twins.length === 1) twinOf.set(g, twins[0]);
+  });
+  const twinIds = new Set([...twinOf.values()].map((t) => t.id));
+  const publishedLinks = new Map(published.links.map((l) => [l.id, l]));
+
   groups.forEach((members, g) => {
     const table = walks(members);
     const declared = new Set<Direction>(members.flatMap((r) => Object.keys(r.exits) as Direction[]));
@@ -344,6 +368,29 @@ export function addAreaFromWalk(published: MapFile, walked: MapFile, options: Ad
       const seen = [...(table.get(dir)?.values() ?? [])].sort((a, b) => b.count - a.count || nameOf(a.target).localeCompare(nameOf(b.target)));
       if (seen.length > 1) conflicts.push({ roomId: idOf(g), dir, targets: seen.map((s) => idOfTarget(s.target)) });
       const best = seen[0];
+      // an exit no walk followed leads where the same exit of the twin leads (a candidate: the twin's own evidence, not a walk of this room)
+      const twinSlot = best === undefined ? twinOf.get(g)?.exits[dir] : undefined;
+      const twinLink = twinSlot === undefined ? undefined : publishedLinks.get(twinSlot);
+      if (twinLink?.to != null && !twinIds.has(twinLink.to)) {
+        const link: Link = {
+          id: `${options.areaId}-l${links.length + 1}`,
+          from: idOf(g),
+          dir,
+          to: twinLink.to,
+          state: 'candidate',
+          confidence: Math.min(twinLink.confidence, 0.5),
+          offPage: false,
+          traversals: 0,
+          reverse: false,
+          // only the twin's own walks: an imported credit (Azah's) is not carried to a record that person never made
+          sources: (twinLink.sources ?? []).filter((s) => s.kind === 'walked'),
+          ...(twinLink.door !== undefined ? { door: twinLink.door } : {}),
+        };
+        links.push(link);
+        rooms[g].exits[dir] = link.id;
+        sharedExits.push({ roomId: idOf(g), dir, to: twinLink.to, twin: (twinOf.get(g) as Room).id });
+        continue;
+      }
       const link = addLink(idOf(g), dir, best ? idOfTarget(best.target) : null, best?.link, seen.reduce((n, s) => n + s.count, 0), day(members));
       rooms[g].exits[dir] = link.id;
     }
@@ -417,6 +464,7 @@ export function addAreaFromWalk(published: MapFile, walked: MapFile, options: Ad
       blocked,
       conflicts,
       renewed,
+      fromTwin: sharedExits,
       skipped: [...skippedRecords].map(([title, ids]) => ({ title: (stopTitles.get(title) as string), records: ids.size })).sort((a, b) => a.title.localeCompare(b.title)),
       subzones: laid.subzones.map((s) => ({ id: s.id, name: s.name, kind: s.kind, rooms: s.rooms.length })),
     },

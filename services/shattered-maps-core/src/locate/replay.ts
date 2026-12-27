@@ -12,7 +12,7 @@
  */
 
 import { buildIndex } from '../hierarchy.js';
-import { normalizeTitle } from '../identity.js';
+import { normalizeTitle, roomTitleKeys } from '../identity.js';
 import { isDirection, type Direction, type LinkState, type MapFile } from '../schema.js';
 import { exitMask, hashText, normalizeDescription } from './fingerprint.js';
 import {
@@ -199,6 +199,20 @@ export interface ReplayView {
   sureRoomId: string | null;
   /** The rooms of the map that carry the title. */
   titled: readonly string[];
+  /** A move or changed room data: the replay counts it. False for the repeat the game prints before every prompt. */
+  arrival: boolean;
+  /** The move that led here as the replay matched it to the typed commands (null: none, or the room was dark). */
+  move?: Direction | null;
+}
+
+/** A move the game refused, as the replay matched it to the typed commands. */
+export interface ReplayFailure {
+  /** `YYYY-MM-DD` of the record. */
+  day: string;
+  /** The move that was refused, or null when no typed move was waiting for an answer. */
+  move: Direction | null;
+  /** `no-exit`: "Alas, you cannot go that way."; `shut`: "The <thing> is closed."; `other`: any other refusal in the list. */
+  kind: 'no-exit' | 'shut' | 'other';
 }
 
 export interface LocatorReplay {
@@ -210,6 +224,8 @@ export interface LocatorReplay {
 export interface ReplayOptions {
   targets: readonly string[];
   onView?: (view: ReplayView) => void;
+  /** Called for every refused move, before the next arrival (a refusal is followed by a repeat of the room data, which is no arrival). */
+  onFailure?: (failure: ReplayFailure) => void;
   /** Other numbers for the locator. */
   rules?: Readonly<LocatorRules>;
   /** As the game client may do: a printed description that differs from the one before it makes the view a changed one. */
@@ -226,12 +242,14 @@ export function createLocatorReplay(map: MapFile, options: ReplayOptions): Locat
   const byTitle = new Map<string, RoomRow[]>();
   for (const { room, areaId } of index.rooms.values()) {
     if (room.aliasOf !== undefined) continue;
-    const key = normalizeTitle(room.title);
     const row: RoomRow = { id: room.id, areaId, exits: Object.keys(room.exits).filter(isDirection) };
     if (room.description !== undefined) row.description = room.description;
-    const list = byTitle.get(key);
-    if (list) list.push(row);
-    else byTitle.set(key, [row]);
+    // a room answers to its older titles too: the game may print one again
+    for (const key of roomTitleKeys(room)) {
+      const list = byTitle.get(key);
+      if (list) list.push(row);
+      else byTitle.set(key, [row]);
+    }
   }
 
   const link = (from: string, dir: Direction): { to: string; state: LinkState } | undefined => {
@@ -346,9 +364,14 @@ export function createLocatorReplay(map: MapFile, options: ReplayOptions): Locat
       buffer.push(line);
       const plain = plainRoomText(line).trim();
       if (queue.length > 0 && (FAILURE_STARTS.some((f) => plain.startsWith(f)) || DOOR_CLOSED.test(plain))) {
-        queue.shift();
+        const refused = queue.shift() ?? null;
         headSince = at; // the next command in line waits from now
         report.movementFailures += 1;
+        options.onFailure?.({
+          day: new Date(at).toISOString().slice(0, 10),
+          move: refused,
+          kind: DOOR_CLOSED.test(plain) ? 'shut' : plain.startsWith(FAILURE_STARTS[0]) ? 'no-exit' : 'other',
+        });
       }
     }
     if (buffer.length > MAX_BUFFER_LINES) buffer = buffer.slice(-MAX_BUFFER_LINES);
@@ -471,6 +494,8 @@ export function createLocatorReplay(map: MapFile, options: ReplayOptions): Locat
       ...(read.description === undefined ? {} : { description: read.description }),
       sureRoomId: located.result.sure ? located.result.rooms[0].id : null,
       titled: rows.map((r) => r.id),
+      arrival: move !== null || changed,
+      move,
     });
 
     if (move === null && !changed) return; // the game repeats the room data before every prompt: not an arrival

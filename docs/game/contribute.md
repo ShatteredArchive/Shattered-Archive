@@ -170,6 +170,43 @@ its own world only: the DSL's in `Server.Web.Public/MapDiscoveryContributions/`,
 map (outside every web root), carrying `verify: "Simulacrum-found, to be verified on the DSL"`, which it keeps for good. A rejected row writes nothing. Folding the
 files into a map is the map tooling's job, see [discovery.md](../shattered-maps/discovery.md).
 
+A discovery's `source` is `copilot` (the training companion) or `player` (a client that was allowed to share unknown rooms, see below); the hash ignores the source, so the
+same finding from either is one row.
+
+---
+
+## Map exit findings (clients)
+
+A client that walks the map learns where the map is wrong about an exit: the game refused it from a room the client was sure of (`kind: "missing"`, "Alas, you cannot
+go that way."), or it was shut where the map has no door (`kind: "shut"`). The client reports each such exit once. About the world, not the player: no character
+name, no connection id.
+
+`POST /contribute/mapexit` (every build; the DSL world only). Body (camelCase, at most 4 KB):
+
+```json
+{ "world": "dsl", "kind": "missing | shut", "roomId": "az...", "dir": "N|NE|E|SE|S|SW|W|NW|U|D", "title": "the room's title in the map, max 120", "day": "YYYY-MM-DD", "source": "player" }
+```
+
+**Responses:** 200 `{ ok, hash, receivedAt }`; 400 a problem; 409 already exists (a client keeps a 409 as "sent"); 413 over 4 KB; 429 more than 1000 pending; 503 the store failed.
+**Deduplication:** SHA-256 of world, kind, room and direction, so another client, or the same one on another day, reports the same exit once.
+**Storage:** a pending row in `map_exit_finding` (`MapExitFindingModel`; intake, validator, hash and contribution file in `Server.Dsl/MapDiscovery/MapExitFinding.cs`).
+**Approval:** `dotnet run --project Server/Server.Jobs -c Release -- --map-exits` asks `approve` or `reject` for each pending row (answers can be piped in) and writes one
+`map-exit-finding/1` JSON file per approved row into `Server.Web.Public/MapDiscoveryContributions/exits/`.
+
+### Reading the production site's submissions
+
+Clients of this machine's own site fill the local database; clients of the production site fill production's. One approval therefore needs both:
+
+`dotnet run --project Server/Server.Jobs -c Release -- --pull-production https://<production site> [--dry-run]` reads the pending `map_exit_finding` and `map_discovery`
+rows from production and stores each one it does not hold yet in the local database (a row held in any state, a rejected one too, is not stored again), then asks
+production to delete every row now held locally, so production's pending cap never fills. `--dry-run` stores and deletes nothing. The rows are checked as the intake
+checks them (payload parses, request valid, content matches its hash); a row that fails stays on production and is reported. Then `--map-exits` and `--map-discoveries` approve as always.
+
+The routes behind it, `GET /contribute/export/{mapexit|mapdiscovery}` (up to 500 pending rows) and `POST /contribute/export/{kind}/delete` (`{ "keys": [hash, ...] }`), need the
+header `X-Export-Key`. The key is a server secret (Restricted): on the site it is read from the environment variable `CONTRIBUTE_EXPORT_KEY`, or the file named by
+`CONTRIBUTE_EXPORT_KEY_FILE` (a docker secret), at least 24 characters; the job reads `CONTRIBUTE_EXPORT_KEY` or `Server/secrets/contribute-export-key.txt` (git-ignored).
+A site with no key configured answers 404 to both routes; a wrong key is 401. The key is never logged and never committed.
+
 ---
 
 ## Shared Design Notes
@@ -195,6 +232,7 @@ Key classes:
 - `ContributeController.Identify()` — `POST /contribute/identify`
 - `ContributeController.CreatureLore()` — `POST /contribute/creaturelore`
 - `ContributeController.MapDiscovery()` — `POST /contribute/mapdiscovery` (the DSL world); the intake, validator, hash and contribution file are in `Server.Dsl/MapDiscovery/`, the approval job is `Server.Jobs/Adhoc/ProcessMapDiscoveryJob.cs`
+- `ContributeController.MapExit()` — `POST /contribute/mapexit`; `ContributeController.Export()` and `ExportDelete()` — the key-guarded export (`Server.Dsl/MapDiscovery/ContributeExport.cs`); the jobs are `Server.Jobs/Adhoc/ProcessMapExitFindingJob.cs` and `PullProductionContributionsJob.cs`
 
 Storage uses `DBManager.SaveData<ItemIdentificationModel>` and `DBManager.SaveData<CreatureLoreModel>` from `Server.Datastore`.
 

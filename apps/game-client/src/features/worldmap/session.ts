@@ -16,6 +16,7 @@ import {
   lookAlikeShare,
   normalizeDescription,
   pinBack,
+  roomTitleKeys,
   trailDepth,
   type Direction,
   type LocatedRoom,
@@ -134,9 +135,17 @@ function depthOf(index: AreaIndex): number {
   return index.depth;
 }
 
-/** The rooms of an area with this title. */
+/** The rooms of an area with this title: a room answers to its own title and to the older ones the game used to print for it (`altTitles`). */
 export function titledRooms(area: LoadedArea, titleKey: string): Room[] {
-  return [...indexOf(area).rooms.values()].filter((r) => normalizeTitle(r.title) === titleKey);
+  return [...indexOf(area).rooms.values()].filter((r) => roomTitleKeys(r).includes(titleKey));
+}
+
+/** A search hit is a room of this title when its current title is, or the older title the site matched is. */
+function hitHasTitle(hit: SearchHit, titleKey: string): boolean {
+  return (
+    normalizeTitle(hit.title) === titleKey ||
+    (typeof hit.matchedTitle === 'string' && normalizeTitle(hit.matchedTitle) === titleKey)
+  );
 }
 
 function exitsOf(room: Room): Direction[] {
@@ -283,7 +292,7 @@ export function createWorldMapSession(
       if (options.skipSearch?.()) return null;
       const found = await api.search(title.trim().slice(0, 100), signal);
       if (!found.ok) return failure(found.error);
-      hits = found.value.results.filter((h) => normalizeTitle(h.title) === titleKey);
+      hits = found.value.results.filter((h) => hitHasTitle(h, titleKey));
       searches.set(titleKey, hits);
     }
     if (hits.length === 0) return { status: 'unmapped' };

@@ -15,6 +15,7 @@ import { normalizePluginModule } from './normalizePluginModule';
 import { ROUTED_WINDOW_EVENTS } from './routed-gmcp-events';
 import { DispatchEvent, ListenEvent } from '../event-emitter/event-dispatcher';
 import { onEmergencyStop } from '../emergencyStop/emergencyStop';
+import { damageSuffix } from '../combat/damage/damage-suffix';
 import { setPluginOmitRules, type PluginOmitRuleInput } from '../userScripts/triggerOmitStore';
 import { renderDslToAnsi } from '../userScripts/dslToAnsi';
 
@@ -193,6 +194,8 @@ function makeDefaultApi(
         // ignore
       }
     },
+
+    damageSuffix,
 
     registerOmitRules: (rules: PluginOmitRuleInput[]) => {
       setPluginOmitRules(pluginId, rules);

@@ -23,6 +23,8 @@ import {
   isDirection,
   type MapFile,
 } from './schema.js';
+import { normalizeTitle } from './identity.js';
+import { isPosition } from './positions.js';
 
 export const MAX_ERRORS = 20;
 /** The most characters `parseMapFile` accepts by default (about 40 MB of JSON). */
@@ -82,6 +84,14 @@ class Check {
     }
     return value;
   }
+  /** A position (see `positions.ts`): at most two decimals, from `min` to `max`. */
+  position(value: unknown, path: string, min: number, max: number): number | null {
+    if (!isPosition(value) || value < min || value > max) {
+      this.fail(path, `must be a number from ${min} to ${max} with at most two decimals`);
+      return null;
+    }
+    return value;
+  }
   int(value: unknown, path: string, min: number, max: number): number | null {
     if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
       this.fail(path, `must be a whole number from ${min} to ${max}`);
@@ -116,6 +126,14 @@ function sources(c: Check, value: unknown, path: string): void {
     if (o.credit !== undefined) c.str(o.credit, `${p}.credit`, LIMITS.shortText);
     if (o.date !== undefined) c.date(o.date, `${p}.date`);
   });
+}
+
+/** A box on a grid (an area on its continent, a continent on the world): positions within the limit (two decimals), a size of at least one cell. */
+function placement(c: Check, value: unknown, path: string): void {
+  const po = c.obj(value, path, ['x', 'y', 'w', 'h']);
+  if (!po) return;
+  for (const key of ['x', 'y'] as const) c.position(po[key], `${path}.${key}`, -LIMITS.maxCoord, LIMITS.maxCoord);
+  for (const key of ['w', 'h'] as const) if (po[key] !== undefined) c.position(po[key], `${path}.${key}`, 1, LIMITS.maxCoord);
 }
 
 function exitSlots(c: Check, value: unknown, path: string): Obj | null {
@@ -306,12 +324,13 @@ export function validateMapFile(input: unknown): ValidationResult {
 
   c.arr(root.continents, 'map.continents', LIMITS.maxContinents)?.forEach((continent, ci) => {
     const cp = `map.continents[${ci}]`;
-    const co = c.obj(continent, cp, ['id', 'name', 'areas']);
+    const co = c.obj(continent, cp, ['id', 'name', 'placement', 'areas']);
     if (!co) return;
     const cid = c.id(co.id, `${cp}.id`);
     if (cid !== null && continentIds.has(cid)) c.fail(`${cp}.id`, 'duplicate continent id');
     if (cid !== null) continentIds.add(cid);
     c.str(co.name, `${cp}.name`, LIMITS.shortText, 1);
+    if (co.placement !== undefined && co.placement !== null) placement(c, co.placement, `${cp}.placement`);
     c.arr(co.areas, `${cp}.areas`, LIMITS.maxAreas)?.forEach((area, ai) => {
       const ap = `${cp}.areas[${ai}]`;
       areas += 1;
@@ -322,15 +341,7 @@ export function validateMapFile(input: unknown): ValidationResult {
       if (aid !== null && areaIds.has(aid)) c.fail(`${ap}.id`, 'duplicate area id');
       if (aid !== null) areaIds.add(aid);
       c.str(ao.name, `${ap}.name`, LIMITS.shortText, 1);
-      if (ao.placement !== null) {
-        const po = c.obj(ao.placement, `${ap}.placement`, ['x', 'y', 'w', 'h']);
-        if (po) {
-          for (const key of ['x', 'y'] as const)
-            c.int(po[key], `${ap}.placement.${key}`, -LIMITS.maxCoord, LIMITS.maxCoord);
-          for (const key of ['w', 'h'] as const)
-            if (po[key] !== undefined) c.int(po[key], `${ap}.placement.${key}`, 1, LIMITS.maxCoord);
-        }
-      }
+      if (ao.placement !== null) placement(c, ao.placement, `${ap}.placement`);
       if (ao.sources !== undefined) sources(c, ao.sources, `${ap}.sources`);
       c.arr(ao.subzones, `${ap}.subzones`, LIMITS.maxSubzones)?.forEach((subzone, si) => {
         const sp = `${ap}.subzones[${si}]`;
@@ -350,6 +361,7 @@ export function validateMapFile(input: unknown): ValidationResult {
           const ro = c.obj(room, rp, [
             'id',
             'title',
+            'altTitles',
             'sector',
             'vnum',
             'description',
@@ -364,7 +376,17 @@ export function validateMapFile(input: unknown): ValidationResult {
           const rid = c.id(ro.id, `${rp}.id`);
           if (rid !== null && roomIds.has(rid)) c.fail(`${rp}.id`, 'duplicate room id');
           if (rid !== null) roomIds.add(rid);
-          c.str(ro.title, `${rp}.title`, LIMITS.shortText, 1);
+          const title = c.str(ro.title, `${rp}.title`, LIMITS.shortText, 1);
+          if (ro.altTitles !== undefined) {
+            const seen = new Set<string>(title === null ? [] : [normalizeTitle(title)]);
+            c.arr(ro.altTitles, `${rp}.altTitles`, LIMITS.maxAltTitles)?.forEach((alt, ai) => {
+              const text = c.str(alt, `${rp}.altTitles[${ai}]`, LIMITS.shortText, 1);
+              if (text === null) return;
+              const key = normalizeTitle(text);
+              if (seen.has(key)) c.fail(`${rp}.altTitles[${ai}]`, 'repeats the title of the room or an older title');
+              seen.add(key);
+            });
+          }
           if (ro.sector !== undefined) c.str(ro.sector, `${rp}.sector`, LIMITS.shortText);
           if (ro.description !== undefined) c.str(ro.description, `${rp}.description`, LIMITS.description);
           const vnum = ro.vnum === undefined ? null : c.int(ro.vnum, `${rp}.vnum`, 0, LIMITS.maxVnum);
@@ -372,8 +394,8 @@ export function validateMapFile(input: unknown): ValidationResult {
           if (ro.coords !== undefined) {
             const xo = c.obj(ro.coords, `${rp}.coords`, ['x', 'y', 'z']);
             if (xo) {
-              c.int(xo.x, `${rp}.coords.x`, -LIMITS.maxCoord, LIMITS.maxCoord);
-              c.int(xo.y, `${rp}.coords.y`, -LIMITS.maxCoord, LIMITS.maxCoord);
+              c.position(xo.x, `${rp}.coords.x`, -LIMITS.maxCoord, LIMITS.maxCoord);
+              c.position(xo.y, `${rp}.coords.y`, -LIMITS.maxCoord, LIMITS.maxCoord);
               if (xo.z !== undefined) c.int(xo.z, `${rp}.coords.z`, -LIMITS.maxCoord, LIMITS.maxCoord);
             }
           }

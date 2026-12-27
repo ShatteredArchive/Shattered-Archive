@@ -64,6 +64,13 @@ shattered-service.key
 apps/scrum-poker-server/data/*
 !apps/scrum-poker-server/data/.gitkeep
 
+# Shattered-Maps server: the working copy, flags, roles and audit file are the host-mounted volume's content, never committed.
+apps/shattered-maps-server/data/*
+!apps/shattered-maps-server/data/.gitkeep
+# The default for the compose mount of the DSL's map folder when no variable names one: stays empty, never holds committed data.
+apps/shattered-maps-server/world-map/*
+!apps/shattered-maps-server/world-map/.gitkeep
+
 # ============================================================
 # Logs
 # ============================================================

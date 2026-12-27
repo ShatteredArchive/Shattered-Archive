@@ -38,7 +38,7 @@ Relations are applied in order and `of` must already be placed (a relation that 
 
 ## 2. Tangled links, mazes and teleports
 
-`classifyLink(dir, from, to, occupied)` (core `src/render.ts`) says whether a link makes a clean join: the target lies the way the exit points (within one cell sideways) and no other room stands in the way. The renderer draws a **clean** link as the full line it always was. Any other link on the drawn floor is a **chip** on its room, and a line only when its room is traced:
+`classifyLink(dir, from, to, occupied)` (core `src/render.ts`) says whether a link makes a clean join: the target lies the way the exit points (within one cell sideways) and no other room stands in the way (a room on a whole cell stands in the way of the cell it rounds to; a room between cells, once free placement is on, stands in the way of a point within half a cell of it, `Places` in `src/positions.ts`). The renderer draws a **clean** link as the full line it always was. Any other link on the drawn floor is a **chip** on its room, and a line only when its room is traced:
 
 | Look | Meaning | Attributes |
 |---|---|---|
@@ -71,7 +71,7 @@ Tests: core `continentLayout.test.ts`, `render.tangle.test.ts` (100%), the two s
 ## Gotchas
 
 - The phone drew an old renderer once after a deploy: the site serves `worldmap2.js` with a one-day cache lifetime. The app now asks for `worldmap2.js?v=<ten-minute bucket>`.
-- The published slices are the owner's: replacing the folder the local site serves is the owner's call (a backup copy `audited-before-layout/` was kept for this change).
+- The published slices are the owner's: replacing the folder the local site serves is the owner's call (a backup copy `audited-before-layout/` was kept for this change). A builder's **Publish…** in the map editor writes that same folder (a second way to publish, on a dev host that switched it on): positions and layout saved in the editor are what it publishes, and the audited file this layout came from does not learn them ([map-editor-server.md](map-editor-server.md#post-apiworldsworldpublish)).
 - Layout only moves boxes; it never changes a room's coordinates or a link.
 
 ## Areas laid out by their exits, and the lines between them (A56 follow-up)

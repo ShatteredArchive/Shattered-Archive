@@ -85,6 +85,7 @@
   background: #14161c;
   cursor: grab;
   touch-action: none;
+  user-select: none;
 }
 
 .mb-map-svg:active {
@@ -441,4 +442,77 @@
   padding: 0.75rem;
   max-height: 320px;
   overflow-y: auto;
+}
+
+.mb-map-layout-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  color: #9aa3b2;
+  font-size: 0.85rem;
+}
+
+.mb-map-layout-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mb-map-layout-note--warn {
+  color: #e5534b;
+}
+
+.mb-map-tool,
+.mb-map-snap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #9aa3b2;
+  font-size: 0.85rem;
+}
+
+.mb-map-tool label,
+.mb-map-snap {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+}
+
+.mb-map-move-ghost {
+  fill: rgba(47, 111, 235, 0.18);
+  stroke: #2f6feb;
+  stroke-width: 2;
+  stroke-dasharray: 5 3;
+  pointer-events: none;
+}
+
+.mb-map-move-ghost--bad {
+  fill: rgba(229, 83, 75, 0.18);
+  stroke: #e5534b;
+}
+
+.mb-map-room--selected rect {
+  stroke: #e0af68;
+  stroke-width: 3;
+}
+
+.mb-map-import {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.mb-map-import-btn {
+  padding: 2px 8px;
+  border: 1px solid #3a3f4b;
+  border-radius: 4px;
+  color: #c9d1d9;
+  font-size: 0.85rem;
+}
+
+.mb-map-import-btn--off {
+  opacity: 0.5;
+  cursor: not-allowed;
 }

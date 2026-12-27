@@ -23,7 +23,7 @@ no Copilot marker and `check:local-only` does not look at it. What is local-only
 
 ```mermaid
 flowchart TD
-  F["MapFile version 1"] --> C["continents"]
+  F["MapFile version 1"] --> C["continents: placement on the world, optional"]
   F --> L["links: a flat list, rooms refer to them by id"]
   C --> A["areas: placement on the continent, written down or null"]
   A --> S["subzones: kind consistent, maze, teleport or loop"]
@@ -33,7 +33,10 @@ flowchart TD
 - **Placement is explicit.** An area's `placement` (`x`, `y`, optional `w`, `h` on its continent's grid) is written by whoever lays
   the continent out. It is never computed from a room count; `null` means nobody has placed the area, and the viewer says so
   ("Not placed yet: ...") instead of guessing.
-- **Room coordinates** (`coords: {x, y, z?}`, whole numbers) are on the room's subzone grid; `y` grows southward, `z` upward. A room
+- **A continent's `placement`** (same shape, on the world's grid) is optional: absent or `null` means nobody has placed it on the world.
+  `worldSlice` draws the continents as boxes (the world picture, `data-continent` on each box) and the publisher copies the field into
+  the manifest's continent entries when there is one, so the C# index serves it as it serves the rest of the manifest.
+- **Room coordinates** (`coords: {x, y, z?}`; `x` and `y` are positions, numbers with at most two decimals within ±100000 (`positions.ts`: a drag may land between cells), `z` is a whole number) are on the room's subzone grid; `y` grows southward, `z` upward. A room
   without coordinates is listed as `unplaced` in a slice. Nothing invents a position, except the room-level slice, which lays a
   focus room's neighbours out by the direction of the exit that reaches them and says so (`derivedCoords`).
 - **Subzone kinds.** `consistent`: rooms keep their places. `maze`: exits shuffle between visits. `teleport`: exits land elsewhere.
@@ -49,6 +52,14 @@ flowchart TD
 - **The vnum rule.** `vnum` is the game's room number. It is optional, a whole number from 0 to 2147483647, and unique among *live*
   rooms of one file. It is never an identity: two imports can disagree about a vnum, and a room can exist before anyone knows it.
   A merged-away room keeps its vnum (so the merge can be undone) and is exempt from the uniqueness check.
+- **Older titles.** `altTitles` (optional, at most 8, each 1 to 200 characters) lists the titles the game printed for this room before it was renamed.
+  A view with one of them is this room's view, exactly as one with `title` is (`roomTitleKeys` in `identity.ts` is the one list of what a room answers
+  to). A title is compared as `normalizeTitle` compares it, so an older title may not repeat the room's title or another older title (the strict reader
+  says so). Unlike `aliasOf`, the room stays live and keeps all its exits: one place, two names. `apply-audit.mjs` and `retitle-rooms.mjs` both move
+  the title they replace into the list, newest first, and the oldest fall off past 8. **Rollout:** the strict reader of this package refuses a field it does not know, so a tool built before the field refuses a
+  file that carries it. The readers of the published map (the site, the game client, the mobile app) do not parse strictly and ignore the field, so none breaks;
+  but an older title places the player only once the site's `/search` answers it (`matchedTitle`) and the client's session reads it, so data with older titles is
+  published after those are deployed.
 - **Aliases.** A merged-away room has `aliasOf` (the room that absorbed it) and no exits. `resolveAlias` follows a chain of merges
   to the live room and gives up (null) on a loop or a chain longer than 16.
 
@@ -166,7 +177,7 @@ stateDiagram-v2
 `validateMapFile(value)` / `parseMapFile(text, maxChars = 40,000,000)` never throw. They report up to 20 problems, each with the path
 of the value. Unknown fields are errors; every string and list has a cap (`LIMITS` in `schema.ts`: 16 continents, 4,000 areas,
 20,000 subzones, 60,000 rooms, 240,000 links, 2,000 typed links, 200-character names, 8,000-character descriptions, 16 sources, 64 history entries);
-ids match `^[a-z0-9][a-z0-9._:-]{0,63}$`; numbers are whole and bounded. The references must hold: every link starts and ends at a
+ids match `^[a-z0-9][a-z0-9._:-]{0,63}$`; numbers are whole and bounded, except a **position** (`x`, `y` of a room, an area or a continent, and a box's `w` and `h`), which may carry up to two decimals (one rule, `positions.ts`: `POSITION_STEP` 0.01, `isPosition`, `roundPosition`; `z` stays whole). The references must hold: every link starts and ends at a
 live room (a link marked `offPage` may end at a room on another page, that is in another file, as in the per-area candidate files of the
 [import](import-azah.md)), every exit slot names a link that starts there in that direction (and the other way round), an unknown-target link has
 no target and every other link has one (typed links follow the same rule and share the link ids), vnums are unique among live rooms, aliases end at a live room. A map that passes is the
@@ -180,7 +191,7 @@ same object handed back, typed.
   direction order; the text is stable. In `hex`, `x`/`y` are read as axial `q`/`r` (flat-top, N straight up), and east and west
   exits, which that layout cannot show, are listed in `unsupportedExits`. History, sources and undo images are not exported.
 - `renderSvg(slice, {layout, tile?, z?, labels?, ...})` draws one floor (further options below). Octagons for the grid, hexagons for the hex layout, derived from
-  the DSL Mapper's `octMath.ts`, `hexMath.ts` and `svgExport.ts` (MIT, same author). Unlike the Mapper's export every text is
+  the DSL Mapper's `octMath.ts`, `hexMath.ts` and `svgExport.ts` (MIT, same author; the copies in the Mapper were removed with the classic editor on 2026-12-25, the DslMapper repository still has them). Unlike that export every text is
   escaped (`& < > " '`) in content and in attributes, and the output contains no script, style, link or event handler.
   Link look: confirmed solid, candidate dashed, conflict red with short dashes, unknown target a stub ending `?`, off-page a stub
   ending in an arrow (turned the way the exit goes), up/down a mark on the tile. A floor with more than 5,000 rooms is not drawn (a message instead).

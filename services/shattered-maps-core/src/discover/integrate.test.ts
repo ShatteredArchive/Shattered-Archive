@@ -84,6 +84,12 @@ describe('validateMapDiscovery', () => {
     expect(validateMapDiscovery(mixed, 'dsl', NOW)).toMatchObject({ ok: false, errors: ['anchor.roomId is not a room of the dsl map.'] });
   });
 
+  it('takes a discovery from a player as well as from Copilot, and still refuses any other source', () => {
+    expect(validateMapDiscovery({ ...request('dsl'), source: 'player' }, 'dsl', NOW)).toMatchObject({ ok: true });
+    expect(validateMapDiscovery({ ...request('dsl'), source: 'copilot' }, 'dsl', NOW)).toMatchObject({ ok: true });
+    expect(validateMapDiscovery({ ...request('dsl'), source: 'bot' }, 'dsl', NOW)).toMatchObject({ ok: false, errors: ['source must be "copilot" or "player".'] });
+  });
+
   it('lists every problem at once, not the first only', () => {
     const bad = { ...request(), source: 'mirror', session: 'has space', day: '2026-02-30', rooms: [] };
     const checked = validateMapDiscovery(bad, 'sandbox', NOW);

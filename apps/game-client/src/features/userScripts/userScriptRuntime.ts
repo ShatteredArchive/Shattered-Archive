@@ -5,6 +5,7 @@ import { scheduleDroppable } from '../connection/sessionGate';
 import { runAsScript } from '../emergencyStop/emergencyStop';
 import { runUserScript } from './runtime';
 import { DispatchEvent, ListenEvent } from '../event-emitter/event-dispatcher';
+import { USER_TIMER_FIRED_EVENT } from './userTimerEvent';
 import { canonicalConnectionId } from '../connection/connectionId';
 import { SendCommandFn } from '../../types/userscript-types/send-command-function';
 import { ScriptErrorInfo } from '../../types/userscript-types/script-error-info';
@@ -13,7 +14,7 @@ import { ProbeOpponentConditionLine } from '../combat/probe-opponent-condition';
 import { probeChatRange } from '../chat/chat-probe';
 import { stripAnsi } from '../autoleveling/autoleveling-text';
 import { dslToAnsi } from '../chat/dsl-to-ansi';
-import { DamageEventPayload, parseDamageLine, parseDamageSource, tryParseTarget } from '../combat/damage/damage-map';
+import { DamageEventPayload, parseDamageLine, parseDamageSource, parseDrainLine, tryParseTarget } from '../combat/damage/damage-map';
 import { ProbeLevelUpLine } from '../level/probe-level-up';
 
 // Global vars + global runtime
@@ -25,7 +26,7 @@ import {
   getGlobalVarsSnapshot,
 } from './globalScriptsStore';
 import { invokeGlobalById, invokeGlobalSync } from './globalRuntime';
-import { OmitRule, setOmitRules, shouldOmitLine } from './triggerOmitStore';
+import { OmitRule, setOmitRules, shouldOmitLine, isReplacedByPlugin } from './triggerOmitStore';
 import { safeTrim } from './safeTrim';
 import {
   GROUP_OVERRIDES_UPDATED_EVENT,
@@ -759,6 +760,10 @@ export class UserScriptRuntime {
       DispatchEvent(eventName, {
         rawText: line,
         ...damage,
+        // the trigger still runs, so it can keep count, but what it writes is dropped (see executeScript)
+        squelched: shouldOmitLine('shatteredarchive:raw-data', stripAnsi(line), true),
+        // a plugin prints its own copy: a trigger that rewrites the line stays quiet and the plugin adds the number
+        replaced: isReplacedByPlugin(stripAnsi(line)),
       });
       return eventName;
     }
@@ -777,7 +782,7 @@ export class UserScriptRuntime {
 
   processForDamageLine(line: string): DamageEventPayload | null {
     const parsed = parseDamageLine(line);
-    if (!parsed) return null;
+    if (!parsed) return parseDrainLine(line);
 
     const tokenStartIndex = line.indexOf(parsed.token);
     const source = tokenStartIndex !== -1 ? parseDamageSource(line, tokenStartIndex) : null;
@@ -1039,6 +1044,9 @@ export class UserScriptRuntime {
 
       if (now >= nextAt) {
         this.timerNextFireAt.set(script.id, now + interval);
+        // told before the script runs: whatever it sends (a cast holds the game's queue for seconds) comes right after, and automation that walks
+        // can then tell a stall caused by a timer from one caused by the map
+        DispatchEvent(USER_TIMER_FIRED_EVENT, { id: script.id, name: script.name, group: script.group, intervalMs: interval, at: now });
         this.executeScript(script);
       } else {
         this.timerNextFireAt.set(script.id, nextAt);
@@ -1066,6 +1074,10 @@ export class UserScriptRuntime {
     const vars: Record<string, unknown> = payloadVars && typeof payloadVars === 'object' ? payloadVars : {};
 
     const apiRef = {} as ScriptSandboxApi;
+    // a trigger on a squelched line must not put that line back on the screen
+    const flags = extraContext?.event?.payload as { squelched?: unknown; replaced?: unknown } | null | undefined;
+    const muted =
+      flags?.squelched === true || (flags?.replaced === true && (script as { omitFromOutput?: unknown }).omitFromOutput === true);
 
     Object.assign(apiRef, {
       sendCommand: (cmd: string) => {
@@ -1102,7 +1114,7 @@ export class UserScriptRuntime {
         invokeGlobalSync(this.activeConnectionId, globalId, apiRef, args),
 
       writeTerminal: (dsl: string) => {
-        if (!dsl) return;
+        if (!dsl || muted) return;
 
         try {
           const ansi = dslToAnsi(dsl);

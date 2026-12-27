@@ -63,6 +63,11 @@ export interface QuestGuide {
   bind(): () => void;
   /** Resolves when the quest line being looked up (if any) has been dealt with. */
   whenSettled(): Promise<void>;
+  /**
+   * Shows the way to a room of an area by its title (the quest bot's after-pickup rule: the room with the cabinet). True when the
+   * destination now shown is that room; false when the map has no such area or room (the route window says why).
+   */
+  routeToPlace(area: string, room: string): Promise<boolean>;
 }
 
 /** The directions as the player would type them: "n, n, e". */
@@ -306,5 +311,24 @@ export function createQuestGuide(deps: QuestGuideDeps): QuestGuide {
       };
     },
     whenSettled: () => Promise.all([running, returning]).then(() => undefined),
+    async routeToPlace(area, room) {
+      // replaces whatever the guide was setting (after a pickup it sets the way to the quest master)
+      controller?.abort();
+      const own = new AbortController();
+      controller = own;
+      deps.destination().clear();
+      running = guide([{ area, room }], own.signal).catch(() => {
+        if (!own.signal.aborted) echo('The map could not be read, so no route was set.');
+      });
+      await running;
+      const shown = deps.destination().get();
+      const isRoom =
+        shown !== null && shown.source === 'quest' && shown.label.toLowerCase().startsWith(room.toLowerCase());
+      // a newer request owns the destination now: this one neither answers yes nor touches what that one set
+      if (own.signal.aborted) return false;
+      // the area alone (no room of that title) is not the place asked for
+      if (!isRoom && shown !== null) deps.destination().clear();
+      return isRoom;
+    },
   };
 }

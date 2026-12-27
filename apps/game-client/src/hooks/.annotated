@@ -60,6 +60,9 @@ Purpose: (gotcha) connect() closes the old socket, whose close event arrives aft
 /useGameConnection.ts (command-sent)
 Purpose: (gotcha) sendTelnetData announces shatteredarchive:command-sent with an EMPTY text while the hidden-input span is open, whoever sent the line: the logger, scripts and counters that listen must never receive a password, and this is the one physical send point. The socket itself still gets the real text. Test: useGameConnection.test.ts (what other features hear while the game asks for a password).
 
+/useQuesting.ts
+Purpose: (gotcha) binds the quest engine like useAutoLeveling does, with its own listener keys (QuestEngine::raw-data, ::char-data, ::close) so a default-key listener registered before or after still receives; the `questing` emergency stopper returns 'Quest' only when something was running. The controller state is set once from the effect on purpose (disable comment in the file). It also starts the login affiliation and the recall-kingdom lookup the home is resolved from, and ends a running quest when the character quits or another logs in on the connection (a run belongs to the character that started it). The tests replace the character store's subscription and the map-backed recall lookup, because importing the map pulls in import.meta. It also binds the character profile (level, class, race), released on unmount. Test: useQuesting.test.tsx.
+
 /useAutoLeveling.ts (listener keys)
 Purpose: (gotcha) its socket listeners need keys of their own: the dispatcher keeps ONE listener per key, and sharing the sandbox hook’s keys silently left one of the two deaf. Test: useAutoLeveling.socket.test.tsx.
 
@@ -83,3 +86,6 @@ Purpose: For always-on panels: skipped by Escape, and inserted above other such 
 
 /usePopoutWindow.ts
 Purpose: the popup is written with document.write for standards mode; that also gives it the page's address, so a reload there would boot a second game client, which the pagehide listener prevents. A browser check of popups must not use Playwright context.route: interception stalls their stylesheets. Tests: usePopoutWindow.test.tsx.
+
+/useRememberedOpen.ts
+Purpose: (invariant) one storage key (shatteredarchive:windows-open:v1) holds the open state of the map, route and quest windows, so a client restart reopens the ones that were open. Window position and size are kept separately by useFloatingPanel; storage that refuses writes leaves the window working, just not remembered. The route window's shared store (features/worldmap/route/routeWindow.ts) reads and writes the same key, so the two cannot disagree after a restart. Tests: useRememberedOpen.test.tsx (including storage that refuses writes) and routeWindow.test.ts.

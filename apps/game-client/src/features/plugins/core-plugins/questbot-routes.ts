@@ -4,17 +4,18 @@ import type { PluginRouteEntry, PluginRouteGroup } from '@shatteredarchive/types
 import type { RouteOverrides } from '../routeOverrides';
 
 const HALL_ROUTE_LABELS: Record<string, string> = {
-  quest_master: 'Recall to the quest master',
-  to_quest_master: 'Resting room to the quest master',
+  quest_master: 'Recall to the task master',
+  to_quest_master: 'Resting room to the task master',
   to_resting_room: 'Recall to the resting room',
   rest_command: 'Resting commands',
-  justice_bind: 'Quest master to Arkania (Justice bind)',
-  icewall_port: 'Quest master to Icewall',
-  alth_port: 'Quest master to Althainia port',
-  alth_arena: 'Quest master to the Althainia gaming arena',
-  tropica_port: 'Quest master to Tropica',
+  justice_bind: 'Task master to Arkania (Justice bind)',
+  icewall_port: 'Task master to Icewall',
+  alth_port: 'Task master to Althainia port',
+  alth_arena: 'Task master to the Althainia gaming arena',
+  tropica_port: 'Task master to Tropica',
   succubus: 'Succubus gate',
-  gem_merchant: 'Quest master to the gem merchant',
+  gem_merchant: 'Task master to the gem store (ends with the buy command)',
+  vault: 'Recall to the vault room',
 };
 
 // ── ids ───────────────────────────────────────────────────────────────────────

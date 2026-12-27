@@ -4,6 +4,7 @@ import { doc, room as legacyRoom, exit as legacyExit } from '../testing/fixtures
 import NeutralApp from './NeutralApp';
 import { AUDITED_KEY, REVIEW_KEY } from './persist';
 import { useNeutral } from './state';
+import { installPointerEvent } from '../testing/pointerEvent';
 import { initialState, neutralReducer, type NeutralState } from './store';
 
 /** The whole viewer: opening files, zooming, reviewing candidates into the audited file, and editing it. */
@@ -29,7 +30,7 @@ describe('an empty viewer', () => {
     expect(screen.getByRole('heading', { name: 'The audited file is empty' })).toBeTruthy();
     expect(screen.queryByRole('toolbar', { name: 'Zoom level' })).toBeNull();
     expect((screen.getByRole('radio', { name: /Candidates/ }) as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByRole('link', { name: 'Classic editor' }).getAttribute('href')).toBe('#/legacy');
+    expect(screen.queryByRole('link', { name: 'Classic editor' })).toBeNull();
   });
 
   it('reads the audited file and the review log from the browser when it starts', () => {
@@ -363,4 +364,366 @@ describe('zooming', () => {
     render(<NeutralApp initial={state} />);
     expect(screen.getByRole('article', { name: 'Room The Well' })).toBeTruthy();
   });
+});
+
+describe('arranging in the viewer', () => {
+  beforeAll(installPointerEvent);
+  const audited = (...actions: Parameters<typeof neutralReducer>[1][]): NeutralState => actions.reduce(neutralReducer, initialState(candidatesMap()));
+  const dragArea = (dx: number, dy: number): void => {
+    const box = document.querySelector('[data-area="a-farm"]') as Element;
+    const picture = document.querySelector('[aria-label^="Map picture"]') as HTMLElement;
+    fireEvent.pointerDown(box, { clientX: 100, clientY: 100, pointerId: 1, button: 0, isPrimary: true });
+    fireEvent.pointerMove(picture, { clientX: 100 + dx, clientY: 100 + dy, pointerId: 1 });
+    fireEvent.pointerUp(picture, { clientX: 100 + dx, clientY: 100 + dy, pointerId: 1 });
+  };
+  const farmAt = (): unknown => stored<{ continents: { areas: { id: string; placement: unknown }[] }[] }>(AUDITED_KEY).continents[0].areas.find((a) => a.id === 'a-farm')?.placement;
+
+  it('Arrange is off until asked; then a drag moves the area box, the file and the seed record are kept, and Undo takes it back', async () => {
+    render(<NeutralApp initial={audited()} />);
+    dragArea(48, 0); // not arranging: nothing happens
+    expect(screen.queryByRole('button', { name: /Undo/ })).toBeNull();
+    expect(localStorage.getItem(AUDITED_KEY)).toBeNull(); // nothing moved, nothing was saved
+    pick(/^Arrange$/);
+    dragArea(48, 32);
+    await waitFor(() => expect(farmAt()).toEqual({ x: 3, y: 2, w: 2, h: 1 }));
+    expect(status().textContent).toContain('Moved 1 area.');
+    expect(stored<{ areas: Record<string, unknown> }>('shatteredmaps.arrange').areas).toEqual({ 'a-farm': { x: 0, y: 0, w: 2, h: 1 } });
+    pick(/Undo \(1\)/);
+    await waitFor(() => expect(farmAt()).toEqual({ x: 0, y: 0, w: 2, h: 1 }));
+    expect(status().textContent).toContain('Took back the last move.');
+  });
+
+  it('Show seed draws the pre-generated places and cannot be dragged on; "Put this level back" puts the moved ones back', async () => {
+    render(<NeutralApp initial={audited({ type: 'arrange-move', target: { level: 'area', id: 'a-farm' }, x: 5, y: 5, meta: { at: '2026-11-07' } })} />);
+    pick(/^Arrange$/);
+    pick(/Show seed/);
+    expect(screen.getByText(/Showing the positions the seed gave/)).toBeTruthy();
+    const seedBox = document.querySelector('[data-area="a-farm"]') as Element;
+    expect(seedBox.getAttribute('x')).toBe('40'); // PAD 40 + (0 - 0) * 16: the seed place is the left-most one
+    dragArea(48, 0);
+    expect(localStorage.getItem(AUDITED_KEY)).toBeNull(); // looking at the seed: the drag changed nothing, so nothing was saved
+    pick(/Show seed/);
+    pick(/Put this level back/);
+    await waitFor(() => expect(farmAt()).toEqual({ x: 0, y: 0, w: 2, h: 1 }));
+    expect((screen.getByRole('button', { name: /Put this level back/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('is not offered on the candidates file, nor at the room view', () => {
+    const { unmount } = render(<NeutralApp initial={reviewing()} />);
+    expect((screen.getByRole('button', { name: /^Arrange$/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('Arranging works on the audited file: switch to it first.')).toBeTruthy();
+    unmount();
+    render(<NeutralApp initial={audited({ type: 'focus', focus: { level: 'room', id: 'r-gate' } })} />);
+    expect((screen.getByRole('button', { name: /^Arrange$/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('Zoom out to a subzone to arrange rooms.')).toBeTruthy();
+  });
+
+  it('a refused drop shows the reason and changes nothing', async () => {
+    render(<NeutralApp initial={audited({ type: 'focus', focus: { level: 'subzone', id: 's-fields' } })} />);
+    pick(/^Arrange$/);
+    const [stepX] = (document.querySelector('svg')!.getAttribute('data-step') ?? '').split(' ').map(Number);
+    const tile = document.querySelector('[data-room="r-barn"]') as Element;
+    const picture = document.querySelector('[aria-label^="Map picture"]') as HTMLElement;
+    fireEvent.pointerDown(tile, { clientX: 100, clientY: 100, pointerId: 1, button: 0, isPrimary: true });
+    fireEvent.pointerMove(picture, { clientX: 100 - stepX, clientY: 100, pointerId: 1 }); // onto r-gate's cell (and r-cellar's: the seed has both there)
+    fireEvent.pointerUp(picture, { clientX: 100 - stepX, clientY: 100, pointerId: 1 });
+    expect(screen.getByRole('alert').textContent).toContain('That cell is taken.');
+    expect(localStorage.getItem(AUDITED_KEY)).toBeNull(); // nothing was staged (the provider has not saved a change)
+  });
+
+  it('a map with two continents has the World picture, and a continent can be moved on it', async () => {
+    const two = candidatesMap();
+    two.continents[0].placement = { x: 0, y: 0 };
+    two.continents.push({ id: 'c-salt', name: 'Saltreach', placement: { x: 6, y: 0 }, areas: [] });
+    render(<NeutralApp initial={neutralReducer(initialState(two), { type: 'focus', focus: { level: 'world', id: 'world' } })} />);
+    expect(screen.getByRole('heading', { name: 'World' })).toBeTruthy();
+    pick(/^Arrange$/);
+    expect(screen.getByText('Drag a continent to move it; it lands on the nearest cell. Esc lets go.')).toBeTruthy();
+    const box = document.querySelector('[data-continent="c-green"]') as Element;
+    const picture = document.querySelector('[aria-label^="Map picture"]') as HTMLElement;
+    fireEvent.pointerDown(box, { clientX: 100, clientY: 100, pointerId: 1, button: 0, isPrimary: true });
+    fireEvent.pointerMove(picture, { clientX: 132, clientY: 100, pointerId: 1 });
+    fireEvent.pointerUp(picture, { clientX: 132, clientY: 100, pointerId: 1 });
+    await waitFor(() => expect(stored<{ continents: { id: string; placement: unknown }[] }>(AUDITED_KEY).continents[0].placement).toEqual({ x: 2, y: 0 }));
+  });
+});
+
+describe('links in the picture', () => {
+  const selectedTile = (id: string): Element | null => document.querySelector(`svg polygon[data-room="${id}"][data-selected="true"]`);
+
+  it('opens the room an exit that leaves the picture lands in: its subzone and floor, and the room selected', () => {
+    render(<NeutralApp initial={reviewing()} />);
+    expect(document.querySelector('svg polygon[data-room="r-quay"]')).toBeNull();
+    fireEvent.click(document.querySelector('g[data-link="l4"][data-offpage-to="r-quay"]') as Element);
+    expect(document.querySelector('svg polygon[data-room="r-quay"]')).toBeTruthy(); // the Quay's picture, on its floor 1
+    expect(document.querySelector('svg polygon[data-room="r-gate"]')).toBeNull();
+    expect(selectedTile('r-quay')).toBeTruthy();
+    expect(within(screen.getByLabelText('Selected item')).getByText(/The Quay/)).toBeTruthy();
+  });
+
+  it('says so, in an alert, when the room is not in this map, and stays where it was', () => {
+    const state = reviewing();
+    (state.candidates as NonNullable<typeof state.candidates>).links.find((l) => l.id === 'l4')!.to = 'r-gone';
+    render(<NeutralApp initial={state} />);
+    fireEvent.click(document.querySelector('g[data-link="l4"][data-offpage-to="r-gone"]') as Element);
+    expect(screen.getByRole('alert').textContent).toContain('That room is not in this map.');
+    expect(document.querySelector('svg polygon[data-room="r-gate"]')).toBeTruthy();
+  });
+});
+
+describe('finding a place', () => {
+  const atContinent = (): NeutralState => neutralReducer(initialState(), { type: 'open-candidates', map: candidatesMap(), name: 'c.json' });
+  const finder = (): HTMLInputElement => screen.getByRole('textbox', { name: /Find/ }) as HTMLInputElement;
+  const type = (text: string) => fireEvent.change(finder(), { target: { value: text } });
+  const rings = (): string[] => [...document.querySelectorAll('svg polygon[data-match="true"]')].map((p) => p.getAttribute('data-room') as string).sort();
+  const results = () => within(screen.getByRole('region', { name: 'Search results' }));
+  const back = () => screen.queryByRole('button', { name: 'Back to start' });
+
+  it('lists the rooms that match, opens the chosen one on its floor with it selected and ringed, and Back to start returns', () => {
+    render(<NeutralApp initial={atContinent()} />);
+    expect(screen.queryByRole('region', { name: 'Search results' })).toBeNull();
+    expect(back()).toBeNull();
+    type('quay');
+    fireEvent.click(results().getByRole('button', { name: 'The Quay' }));
+    expect(document.querySelector('svg polygon[data-room="r-quay"][data-selected="true"]')).toBeTruthy();
+    expect(rings()).toEqual(['r-quay']);
+    expect(document.activeElement).toBe(document.querySelector('[aria-label^="Map picture"]'));
+    expect(document.querySelector('li[data-kind="match"]')).toBeTruthy();
+    fireEvent.click(back() as HTMLElement);
+    expect(document.querySelector('svg [data-area="a-farm"]')).toBeTruthy(); // the continent's boxes again
+    expect(rings()).toEqual([]);
+    expect(back()).toBeNull();
+    expect(finder().value).toBe('quay'); // what was typed stays
+  });
+
+  it('opens an area where most of its matches are, ringing them all, and selects nothing', () => {
+    render(<NeutralApp initial={atContinent()} />);
+    type('the');
+    fireEvent.click(results().getByRole('button', { name: 'Open North Farm, 4 matches' }));
+    expect(rings()).toEqual(['r-barn', 'r-gate', 'r-well']); // the Fields' floor 0 holds three; the Cellar's one is in another subzone
+    expect(document.querySelector('svg [data-selected="true"]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Back to start' })).toBeTruthy();
+  });
+
+  it('opens a place chosen by its own name', () => {
+    render(<NeutralApp initial={atContinent()} />);
+    type('harbor');
+    fireEvent.click(results().getByRole('button', { name: /^Harbor/ }));
+    expect(document.querySelector('svg polygon[data-room="r-quay"]')).toBeTruthy(); // the harbor's one room, drawn
+    expect(back()).toBeTruthy();
+  });
+
+  it('goes back to where the FIRST choice was made from, however many were made', () => {
+    render(<NeutralApp initial={atContinent()} />);
+    type('gate');
+    fireEvent.click(results().getByRole('button', { name: 'The Gate' }));
+    type('quay');
+    fireEvent.click(results().getByRole('button', { name: 'The Quay' }));
+    expect(rings()).toEqual(['r-quay']);
+    fireEvent.click(back() as HTMLElement);
+    expect(document.querySelector('svg [data-area="a-farm"]')).toBeTruthy(); // the continent, not the Gate's subzone
+  });
+
+  // found at the owner's third test: after an exit led to another area there was no way back to the place being worked on
+  it('counts an exit that leaves the picture as a first step: Back to start returns to the place it was followed from', () => {
+    render(<NeutralApp initial={reviewing()} />);
+    expect(back()).toBeNull();
+    fireEvent.click(document.querySelector('g[data-link="l4"][data-offpage-to="r-quay"]') as Element);
+    expect(document.querySelector('svg polygon[data-room="r-quay"]')).toBeTruthy();
+    expect(document.querySelector('svg polygon[data-room="r-gate"]')).toBeNull();
+    fireEvent.click(back() as HTMLElement);
+    expect(document.querySelector('svg polygon[data-room="r-gate"]')).toBeTruthy(); // the Fields again, where the exit was followed from
+    expect(document.querySelector('svg polygon[data-room="r-quay"]')).toBeNull();
+    expect(back()).toBeNull();
+  });
+
+  it('counts a linked room in the room panel the same way, and not one in the same picture', () => {
+    render(<NeutralApp initial={reviewing()} />);
+    const panelLink = (title: string): HTMLElement => within(document.querySelector('aside') as HTMLElement).getByRole('button', { name: title });
+    fireEvent.click(document.querySelector('svg polygon[data-room="r-gate"]') as Element);
+    fireEvent.click(panelLink('The Barn')); // the same subzone: nothing left behind
+    expect(back()).toBeNull();
+    fireEvent.click(document.querySelector('svg polygon[data-room="r-well"]') as Element);
+    fireEvent.click(panelLink('The Quay')); // another area
+    expect(document.querySelector('svg polygon[data-room="r-well"]')).toBeNull();
+    fireEvent.click(back() as HTMLElement);
+    expect(document.querySelector('svg polygon[data-room="r-well"]')).toBeTruthy();
+  });
+
+  it('does not count a room that is not in the map, which goes nowhere', () => {
+    const state = reviewing();
+    (state.candidates as NonNullable<typeof state.candidates>).links.find((l) => l.id === 'l4')!.to = 'r-gone';
+    render(<NeutralApp initial={state} />);
+    fireEvent.click(document.querySelector('g[data-link="l4"][data-offpage-to="r-gone"]') as Element);
+    expect(back()).toBeNull();
+  });
+
+  it('takes the rings off with Escape, and leaves the place and Back to start', () => {
+    render(<NeutralApp initial={atContinent()} />);
+    type('gate');
+    fireEvent.click(results().getByRole('button', { name: 'The Gate' }));
+    expect(rings()).toEqual(['r-gate']);
+    expect(fireEvent.keyDown(window, { key: 'Escape' })).toBe(true);
+    expect(rings()).toEqual([]);
+    expect(document.querySelector('svg polygon[data-room="r-gate"][data-selected="true"]')).toBeTruthy();
+    expect(back()).toBeTruthy();
+    expect(screen.queryByText(/Esc takes the rings off/)).toBeNull();
+  });
+
+  it('leaves the rings alone for any other key', () => {
+    render(<NeutralApp initial={atContinent()} />);
+    type('gate');
+    fireEvent.click(results().getByRole('button', { name: 'The Gate' }));
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(rings()).toEqual(['r-gate']);
+  });
+
+  it('works the results out again when the map changes: the view switch moves a ring off a room that has another name there', () => {
+    const audited = candidatesMap();
+    audited.continents[0].areas[0].subzones[0].rooms[0].title = 'The Portal';
+    const state = neutralReducer(initialState(audited), { type: 'open-candidates', map: candidatesMap(), name: 'c.json' });
+    render(<NeutralApp initial={neutralReducer(state, { type: 'focus', focus: { level: 'subzone', id: 's-fields' } })} />);
+    type('gate');
+    fireEvent.click(results().getByRole('button', { name: 'The Gate' }));
+    expect(rings()).toEqual(['r-gate']);
+    fireEvent.click(screen.getByRole('radio', { name: /Audited/ }));
+    expect(rings()).toEqual([]); // in the audited file the room is "The Portal": nothing matches "gate" there
+    expect(results().getByText('Nothing is called “gate”.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: /Candidates/ }));
+    expect(rings()).toEqual(['r-gate']);
+  });
+
+  it('takes the search away with the map: an empty audited file has none, however the view was reached', () => {
+    const state = atContinent();
+    render(<NeutralApp initial={state} />);
+    type('quay');
+    fireEvent.click(results().getByRole('button', { name: 'The Quay' }));
+    fireEvent.click(screen.getByRole('radio', { name: /Audited/ })); // the audited file is empty: no find bar, nothing to go back with
+    expect(screen.queryByRole('search', { name: 'Find a place' })).toBeNull();
+  });
+
+  it('shows no search on an empty map', () => {
+    render(<NeutralApp initial={initialState()} />);
+    expect(screen.queryByRole('search', { name: 'Find a place' })).toBeNull();
+  });
+});
+
+describe('finding an area', () => {
+  const atContinent = (): NeutralState => neutralReducer(initialState(), { type: 'open-candidates', map: candidatesMap(), name: 'c.json' });
+  const areasButton = (): HTMLElement => screen.getByRole('button', { name: 'Areas' });
+  const panel = () => screen.queryByRole('region', { name: 'Areas' });
+  const back = () => screen.queryByRole('button', { name: 'Back to start' });
+
+  it('opens and closes the panel from the Areas button, and shows the areas as a list first', () => {
+    render(<NeutralApp initial={atContinent()} />);
+    expect(panel()).toBeNull();
+    expect(areasButton().getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(areasButton());
+    expect(areasButton().getAttribute('aria-expanded')).toBe('true');
+    expect(within(panel() as HTMLElement).getByRole('button', { name: 'North Farm 4 rooms' })).toBeTruthy();
+    expect(localStorage.getItem('shatteredmaps.view')).toBeNull(); // opening writes nothing (E29)
+    fireEvent.click(areasButton());
+    expect(panel()).toBeNull();
+  });
+
+  it('opens the chosen area, closes the panel, and offers Back to start, which returns to the continent', () => {
+    render(<NeutralApp initial={atContinent()} />);
+    expect(back()).toBeNull();
+    fireEvent.click(areasButton());
+    fireEvent.click(within(panel() as HTMLElement).getByRole('button', { name: 'Harbor 1 room' }));
+    expect(panel()).toBeNull();
+    expect(document.querySelector('svg polygon[data-room="r-quay"]')).toBeTruthy(); // the harbor's one room, drawn
+    expect(document.activeElement).toBe(document.querySelector('[aria-label^="Map picture"]'));
+    fireEvent.click(back() as HTMLElement);
+    expect(document.querySelector('svg [data-area="a-farm"]')).toBeTruthy(); // the continent's boxes again
+    expect(back()).toBeNull();
+  });
+
+  it('opens an area from a box of the picture, and the panel remembers the area the viewer is in', () => {
+    localStorage.setItem('shatteredmaps.view', '{"finder":"map"}');
+    render(<NeutralApp initial={atContinent()} />);
+    fireEvent.click(areasButton());
+    fireEvent.click(panel()?.querySelector('svg [data-area="a-farm"]') as Element);
+    expect(panel()).toBeNull();
+    expect(screen.getByText(/This area has 2 subzones/)).toBeTruthy(); // the Farm has two subzones: the viewer is asked which to see
+    fireEvent.click(areasButton());
+    expect(panel()?.querySelector('svg [data-area="a-farm"]')?.getAttribute('data-current')).toBe('true');
+    expect(within(panel() as HTMLElement).getByText('The green outline is the area you are in.')).toBeTruthy();
+  });
+
+  it('counts as a first step like a search choice does: Back to start goes to where the viewer was before either', () => {
+    render(<NeutralApp initial={atContinent()} />);
+    fireEvent.click(areasButton());
+    fireEvent.click(within(panel() as HTMLElement).getByRole('button', { name: 'Harbor 1 room' }));
+    fireEvent.change(screen.getByRole('textbox', { name: /Find/ }), { target: { value: 'gate' } });
+    fireEvent.click(within(screen.getByRole('region', { name: 'Search results' })).getByRole('button', { name: 'The Gate' }));
+    fireEvent.click(back() as HTMLElement);
+    expect(document.querySelector('svg [data-area="a-farm"]')).toBeTruthy(); // the continent, not the Harbor
+  });
+
+  it('is gone with the map: no panel for an empty audited file', () => {
+    render(<NeutralApp initial={atContinent()} />);
+    fireEvent.click(areasButton());
+    fireEvent.click(screen.getByRole('radio', { name: /Audited/ }));
+    expect(panel()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Areas' })).toBeNull();
+  });
+});
+
+describe('arranging at an area: one room or a whole subzone', () => {
+  const area = (): NeutralState => neutralReducer(initialState(candidatesMap()), { type: 'focus', focus: { level: 'area', id: 'a-farm' } });
+  const fieldsRooms = (): Record<string, number | undefined> =>
+    Object.fromEntries(
+      stored<{ continents: { areas: { subzones: { id: string; rooms: { id: string; coords?: { x: number } }[] }[] }[] }[] }>(AUDITED_KEY)
+        .continents[0].areas[0].subzones.find((s) => s.id === 's-fields')!
+        .rooms.map((r) => [r.id, r.coords?.x]),
+    );
+  const dragRoom = (id: string, cells: number): void => {
+    const [stepX] = (document.querySelector('svg')!.getAttribute('data-step') ?? '').split(' ').map(Number);
+    const tile = document.querySelector(`[data-room="${id}"]`) as Element;
+    const picture = document.querySelector('[aria-label^="Map picture"]') as HTMLElement;
+    fireEvent.pointerDown(tile, { clientX: 100, clientY: 100, pointerId: 1, button: 0, isPrimary: true });
+    fireEvent.pointerMove(picture, { clientX: 100 + cells * stepX, clientY: 100, pointerId: 1 });
+    fireEvent.pointerUp(picture, { clientX: 100 + cells * stepX, clientY: 100, pointerId: 1 });
+  };
+
+  it('starts on One room: the sentence says a room moves, and a drag moves only that room', async () => {
+    localStorage.clear();
+    const before = candidatesMap().continents[0].areas[0].subzones.find((s) => s.id === 's-fields')!.rooms.filter((r) => !r.aliasOf);
+    render(<NeutralApp initial={area()} />);
+    pick(/^Arrange$/);
+    expect(screen.getByRole('button', { name: /One room/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('Drag a room to move it; it lands on the nearest cell. Esc lets go.')).toBeTruthy();
+    expect(screen.getByText('Snaps to whole cells')).toBeTruthy();
+    const gate = before.find((r) => r.id === 'r-gate')!;
+    dragRoom('r-gate', 6);
+    await waitFor(() => expect(fieldsRooms()['r-gate']).toBe((gate.coords?.x ?? 0) + 6));
+    expect(fieldsRooms()['r-barn']).toBe(before.find((r) => r.id === 'r-barn')!.coords?.x); // the rest of the subzone stayed
+  });
+
+  it('Whole subzone moves every room of the subzone together; going back to One room moves one again', async () => {
+    localStorage.clear();
+    const before = candidatesMap().continents[0].areas[0].subzones.find((s) => s.id === 's-fields')!.rooms.filter((r) => !r.aliasOf);
+    render(<NeutralApp initial={area()} />);
+    pick(/^Arrange$/);
+    pick(/Whole subzone/);
+    expect(screen.getByText('Drag a subzone to move it; it lands on the nearest cell. Esc lets go.')).toBeTruthy();
+    dragRoom('r-gate', 6);
+    await waitFor(() => expect(fieldsRooms()['r-gate']).toBe((before.find((r) => r.id === 'r-gate')!.coords?.x ?? 0) + 6));
+    expect(fieldsRooms()['r-barn']).toBe((before.find((r) => r.id === 'r-barn')!.coords?.x ?? 0) + 6);
+    pick(/One room/);
+    expect(screen.getByText('Drag a room to move it; it lands on the nearest cell. Esc lets go.')).toBeTruthy();
+  });
+
+  it('has no One room / Whole subzone switch at a subzone or a continent', () => {
+    const { unmount } = render(<NeutralApp initial={audited2({ type: 'focus', focus: { level: 'subzone', id: 's-fields' } })} />);
+    pick(/^Arrange$/);
+    expect(screen.queryByRole('button', { name: /Whole subzone/ })).toBeNull();
+    unmount();
+    render(<NeutralApp initial={audited2({ type: 'focus', focus: { level: 'continent', id: 'c-green' } })} />);
+    pick(/^Arrange$/);
+    expect(screen.queryByRole('button', { name: /Whole subzone/ })).toBeNull();
+  });
+
+  const audited2 = (...actions: Parameters<typeof neutralReducer>[1][]): NeutralState => actions.reduce(neutralReducer, initialState(candidatesMap()));
 });

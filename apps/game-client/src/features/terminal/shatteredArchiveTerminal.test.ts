@@ -5,10 +5,11 @@
 import type { Terminal as XTerm } from '@xterm/xterm';
 import type { FitAddon } from '@xterm/addon-fit';
 import { ShatteredArchiveTerminal } from './shatteredArchiveTerminal';
-import { DispatchEvent } from '../event-emitter/event-dispatcher';
+import { DispatchEvent, ListenEvent } from '../event-emitter/event-dispatcher';
 import { setOmitRules } from '../userScripts/triggerOmitStore';
 import { setTerminalWidth } from './terminalWidth';
 import { setTerminalFont } from './terminalFont';
+import { setTerminalWrapMode, TERMINAL_WRAP_CHANGED_EVENT } from './terminalWrapMode';
 
 interface Fake {
   term: XTerm;
@@ -423,5 +424,158 @@ describe("fixed line width", () => {
     attach(s.term);
 
     expect(s.term.resize).toHaveBeenLastCalledWith(80, 20);
+  });
+});
+describe("word wrapping", () => {
+  const ESC = "\u001b";
+  // A fake whose column count is `cols`, with the resize subscription xterm offers (the other fakes have none).
+  function makeWrapTerm(cols: number) {
+    const f = makeTerm();
+    const dispose = jest.fn();
+    let onResize: () => void = () => undefined;
+    Object.assign(f.term, {
+      cols,
+      onResize: jest.fn((handler: () => void) => {
+        onResize = handler;
+        return { dispose };
+      }),
+    });
+    return { ...f, dispose, resize: () => onResize() };
+  }
+  const written = (f: { write: jest.Mock }) => f.write.mock.calls.map((c) => c[0] as string);
+  const MOVED = `aaaa bbbb cccc ddd${ESC}[0m${ESC}[16G${ESC}[K\r\ndddd eeee`;
+
+  beforeEach(() => setTerminalWrapMode("word"));
+  afterAll(() => {
+    setTerminalWrapMode("word");
+    setTerminalWidth("full");
+  });
+
+  it("moves a word that does not fit to the next line before it reaches xterm", () => {
+    const f = makeWrapTerm(18);
+    terminal.attach(f.term, fit);
+
+    send("aaaa bbbb cccc dddd eeee");
+
+    expect(written(f)).toEqual([MOVED]);
+  });
+
+  it("writes text that fits exactly as it came", () => {
+    const f = makeWrapTerm(18);
+    terminal.attach(f.term, fit);
+
+    send("hello\r\n");
+    send("<10hp> ");
+
+    expect(written(f)).toEqual(["hello\r\n", "<10hp> "]);
+  });
+
+  it("leaves xterm to wrap by itself in Anywhere mode, and follows a change of mode at the next write", () => {
+    const f = makeWrapTerm(18);
+    terminal.attach(f.term, fit);
+
+    setTerminalWrapMode("anywhere");
+    send("aaaa bbbb cccc dddd eeee");
+    setTerminalWrapMode("word");
+    send("\r\naaaa bbbb cccc dddd eeee");
+
+    expect(written(f)).toEqual(["aaaa bbbb cccc dddd eeee", `\r\n${MOVED}`]);
+  });
+
+  it("does not trust the column after a resize: the rest of that line passes unchanged", () => {
+    const f = makeWrapTerm(20);
+    terminal.attach(f.term, fit);
+
+    send("aaaa bbbbbbbbbbbbb");
+    f.resize();
+    send("bbbb");
+
+    expect(written(f)).toEqual(["aaaa bbbbbbbbbbbbb", "bbbb"]);
+  });
+
+  it("does not trust the column after a width change or a switch of the wrap mode", () => {
+    const f = makeWrapTerm(20);
+    terminal.attach(f.term, fit);
+
+    send("aaaa bbbbbbbbbbbbb");
+    setTerminalWidth(120);
+    send("bbbb");
+    send("\r\naaaa bbbbbbbbbbbbb");
+    setTerminalWrapMode("anywhere");
+    setTerminalWrapMode("word");
+    send("bbbb");
+
+    expect(written(f)).toEqual(["aaaa bbbbbbbbbbbbb", "bbbb", "\r\naaaa bbbbbbbbbbbbb", "bbbb"]);
+  });
+
+  it("still hears the wrap-mode change when another listener is added on the same event with the default key", () => {
+    const f = makeWrapTerm(20);
+    terminal.attach(f.term, fit);
+    const late = jest.fn();
+    const off = ListenEvent(TERMINAL_WRAP_CHANGED_EVENT, late);
+
+    send("aaaa bbbbbbbbbbbbb");
+    setTerminalWrapMode("anywhere");
+    setTerminalWrapMode("word");
+    send("bbbb");
+
+    expect(late).toHaveBeenCalledTimes(2);
+    expect(written(f)).toEqual(["aaaa bbbbbbbbbbbbb", "bbbb"]);
+    off();
+  });
+
+  it("stops listening for resizes on detach, and a new terminal starts from column zero", () => {
+    const first = makeWrapTerm(18);
+    terminal.attach(first.term, fit);
+    send("aaaa bbbb cccc ");
+    terminal.detach();
+    expect(first.dispose).toHaveBeenCalledTimes(1);
+
+    const second = makeWrapTerm(18);
+    terminal.attach(second.term, fit);
+    send("aaaa bbbb cccc dddd eeee");
+
+    expect(written(second)).toEqual([MOVED]);
+  });
+
+  it("copes with a terminal that has no resize subscription and one whose subscription cannot be disposed", () => {
+    const plain = makeTerm();
+    (plain.term as unknown as { cols: number }).cols = 18;
+    terminal.attach(plain.term, fit);
+    send("aaaa bbbb cccc dddd eeee");
+    expect(written(plain)).toEqual([MOVED]);
+
+    const stubborn = makeWrapTerm(18);
+    stubborn.dispose.mockImplementation(() => {
+      throw new Error("already disposed");
+    });
+    terminal.attach(stubborn.term, fit);
+    expect(() => terminal.detach()).not.toThrow();
+  });
+
+  it("gives the same text whichever feature wrote the pieces", () => {
+    const f = makeWrapTerm(18);
+    terminal.attach(f.term, fit);
+
+    send("aaaa bbbb cccc ");
+    send("ddd", { fromUserScript: true });
+    send("d eeee");
+
+    expect(written(f).join("")).toBe(MOVED);
+  });
+
+  it("keeps the saved scroll position when a word is moved with auto-scroll off, in one write", () => {
+    const f = makeWrapTerm(18);
+    terminal.attach(f.term, fit);
+    terminal.setAutoScroll(false);
+    f.scroller.scrollTop = 120;
+    f.write.mockImplementation(() => {
+      f.scroller.scrollTop = 0;
+    });
+
+    send("aaaa bbbb cccc dddd eeee");
+
+    expect(f.write).toHaveBeenCalledTimes(1);
+    expect(f.scroller.scrollTop).toBe(120);
   });
 });

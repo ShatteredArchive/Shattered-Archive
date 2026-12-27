@@ -28,16 +28,19 @@ export interface ShortcutContext {
   continentOf: (areaId: string) => string | undefined;
   /** Casts that did not work for this destination: command to when it failed. A later success clears it. */
   failed: ReadonlyMap<string, number>;
+  /** Which spells the player lets a route use; a spell not named here is used. */
+  allow?: Partial<Record<'gate' | 'portal' | 'nexus', boolean>>;
 }
 
 export function usableShortcuts(records: readonly GateRecord[], context: ShortcutContext): Shortcut[] {
-  const { level, continent, continentOf, failed } = context;
+  const { level, continent, continentOf, failed, allow = {} } = context;
   const out: Shortcut[] = [];
   const landings = new Set<string>();
   // the newest first: where two land in one room, the later success is the better one
   for (const record of [...records].sort((a, b) => b.at - a.at)) {
     const broke = failed.get(record.command);
     if (broke !== undefined && record.at <= broke) continue;
+    if (allow[record.spell] === false) continue;
     if (record.spell === 'gate') {
       const { recommendedLevel } = record;
       if (recommendedLevel !== undefined && (level === null || recommendedLevel > level + GATE_LEVELS_ABOVE)) continue;

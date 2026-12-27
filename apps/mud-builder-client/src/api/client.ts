@@ -414,6 +414,22 @@ export interface AreaMapResponse {
   rooms: AreaMapRoom[];
 }
 
+/** One saved layout layer: room number (as a string key) to a cell position. Shared = whole cells, personal = up to two decimals. */
+export interface LayerDoc {
+  rev: number;
+  updatedAt: string;
+  positions: Record<string, { x: number; y: number }>;
+}
+
+/** GET /api/map/:file/layout: the shared layer, `null` when none was saved. */
+export interface LayoutResponse {
+  file: string;
+  shared: LayerDoc | null;
+}
+
+/** The caller's own layer, or why there is none to read (a local key, the master key, no sign-in, auth off). */
+export type PersonalLayout = { status: 'ok'; doc: LayerDoc | null } | { status: 'unavailable'; reason: string };
+
 export interface WorldMapArea {
   file: string;
   name?: string;
@@ -481,6 +497,34 @@ export const api = {
   world: () => request<{ areas: WorldAreaSummary[] }>('/api/world'),
   areaMap: (file: string) => request<AreaMapResponse>(`/api/map/${encodeURIComponent(file)}`),
   worldMap: () => request<WorldMapResponse>('/api/map'),
+  getLayout: (file: string, signal?: AbortSignal) =>
+    request<LayoutResponse>(`/api/map/${encodeURIComponent(file)}/layout`, { signal }),
+  /** 401, 403 and 404 mean "no personal layer for this caller" (E11), not a failure; anything else still throws. */
+  getPersonalLayout: async (file: string, signal?: AbortSignal): Promise<PersonalLayout> => {
+    try {
+      const res = await request<{ file: string; personal: LayerDoc | null }>(`/api/map/${encodeURIComponent(file)}/layout/personal`, { signal });
+      return { status: 'ok', doc: res.personal };
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403 || e.status === 404)) {
+        return { status: 'unavailable', reason: e.status === 404 ? 'this server keeps no personal layouts (sign-in is off)' : e.message };
+      }
+      throw e;
+    }
+  },
+  putSharedLayout: (file: string, baseRev: number | null, positions: Record<string, { x: number; y: number }>) =>
+    request<LayoutResponse>(`/api/map/${encodeURIComponent(file)}/layout/shared`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ baseRev, positions }),
+    }),
+  putPersonalLayout: (file: string, baseRev: number | null, positions: Record<string, { x: number; y: number }>) =>
+    request<{ file: string; personal: LayerDoc }>(`/api/map/${encodeURIComponent(file)}/layout/personal`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ baseRev, positions }),
+    }),
+  deletePersonalLayout: (file: string) =>
+    request<{ file: string; deleted: boolean }>(`/api/map/${encodeURIComponent(file)}/layout/personal`, { method: 'DELETE' }),
   spawn: (file: string) => request<SimulateResetsResult>(`/api/areas/${encodeURIComponent(file)}/spawn`),
   getArea: (file: string) =>
     request<{ file: string; area: AreaFile; baseHash: string }>(`/api/areas/${encodeURIComponent(file)}`),

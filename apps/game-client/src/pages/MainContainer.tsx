@@ -37,7 +37,10 @@ import { adoptEquipmentRecord } from '../features/equipment/equipment-store';
 import { connectionOfCharacter, getCharacterState, subscribeCharacter } from '../features/character/characterStore';
 
 import AutoLevelingWizard from '../components/AutoLevelingWizard';
+import QuestWindow from '../components/QuestWindow';
+import { useRememberedOpen } from '../hooks/useRememberedOpen';
 import { useAutoLeveling } from '../hooks/useAutoLeveling';
+import { useQuesting } from '../hooks/useQuesting';
 import { RuntimeSingleton } from '../features/userScripts/runtimeSingleton';
 import { ShatteredArchiveTerminal } from '../features/terminal/shatteredArchiveTerminal';
 import { DispatchEvent, ListenEvent } from '../features/event-emitter/event-dispatcher';
@@ -47,6 +50,7 @@ import ContributeIdentifyModal from '../components/ContributeIdentifyModal';
 import ContributeCreatureLoreModal from '../components/ContributeCreatureLoreModal';
 import ScriptingHelpModal from '../components/ScriptingHelpModal';
 import { useAuthCallback } from '../hooks/useAuthCallback';
+import { sharedCommandLog } from '../features/autoleveling/autoleveling-queue';
 import { movementTracker } from '../features/movement/movementTracker';
 import { startTrailRecorder } from '../features/worldmap/mine/trailRecorder';
 import { startVisitRecorder } from '../features/worldmap/fog/visitRecorder';
@@ -73,6 +77,14 @@ const RouteWindow = React.lazy(() => import('../components/RouteWindow'));
 
 // Local-only Copilot window. With `__COPILOT_LOCAL__` false (production) the import is removed and this is `null`.
 const CopilotWindow = __COPILOT_LOCAL__ ? React.lazy(() => import('../components/CopilotWindow')) : null;
+
+// Local-only opponent card: its own switch. With `__OPPONENT_CARD_LOCAL__` false (production) the import is removed and this is `null`.
+const withAnotherWindow = (open: number[]): number[] => {
+  let slot = 0;
+  while (open.includes(slot)) slot++; // a closed window's place is used again
+  return [...open, slot];
+};
+const OpponentCardWindow = __OPPONENT_CARD_LOCAL__ ? React.lazy(() => import('../components/OpponentCardWindow')) : null;
 
 // Local-only Simulacrum Admin: its own switch, independent of Copilot's. With `__SIMULACRUM_ADMIN_LOCAL__` false (production) the import is
 // removed and this is `null`.
@@ -207,6 +219,12 @@ export const MainContainer: React.FC = () => {
   React.useEffect(() => startInventoryCapture(), []);
   React.useEffect(() => startAbilityCapture(), []);
   React.useEffect(() => movementTracker.bind(), []);
+  // a cast sent by anything (a timer, a macro) holds the game's queue: the tracker does not call a move behind it stalled
+  React.useEffect(() => {
+    const log = sharedCommandLog();
+    movementTracker.setBusyAllowance(() => log.allowanceMs());
+    return () => movementTracker.setBusyAllowance(null);
+  }, []);
   // the rooms this browser sees, kept for the map window's add-room flow (titles and exits only; nothing leaves the browser)
   React.useEffect(() => startTrailRecorder(), []);
   // where the player is on the map, followed room by room whether or not the map is open (bound before the recorder that reads it)
@@ -238,6 +256,7 @@ export const MainContainer: React.FC = () => {
   const [isScriptModalOpen, setIsScriptModalOpen] = React.useState(false);
   const [isPluginsModalOpen, setIsPluginsModalOpen] = React.useState(false);
   const [isAutoLevelingModalOpen, setIsAutoLevelingModalOpen] = React.useState(false);
+  const [isQuestOpen, setIsQuestOpen] = useRememberedOpen('quest');
 
   // Contribute modals
   const [isIdentifyModalOpen, setIsIdentifyModalOpen] = React.useState(false);
@@ -251,8 +270,10 @@ export const MainContainer: React.FC = () => {
   const handleOpenLibrary = () => main.openLibraryModal();
   const handleOpenEquipment = () => main.openEquipmentModal();
   const handleOpenAutoLeveling = () => setIsAutoLevelingModalOpen(true);
-  const [isMapOpen, setIsMapOpen] = React.useState(false);
+  const [isMapOpen, setIsMapOpen] = useRememberedOpen('map');
   const isRouteOpen = useRouteWindowOpen();
+  // one entry for each open window, so two players can be compared side by side
+  const [opponentCards, setOpponentCards] = React.useState<number[]>([]);
   const [isCopilotOpen, setIsCopilotOpen] = React.useState(false);
   const handleOpenCopilot = () => setIsCopilotOpen(true);
   // The menu says when Copilot is switched off (it starts off). The switch lives in the lazily loaded Copilot code, so it is read there;
@@ -329,6 +350,8 @@ export const MainContainer: React.FC = () => {
   useEquipmentDeltas(equipmentKey);
 
   const auto = useAutoLeveling(connectionId, gameConn.isConnected);
+  // the Quest engine: its own listeners, stopper and the typed pq commands; the Quest window reads its status and drives its controller
+  const quest = useQuesting(connectionId);
 
   /**
    * Plugin lifetime is scoped to the CONNECTION, and to nothing else.
@@ -399,12 +422,14 @@ export const MainContainer: React.FC = () => {
         onOpenEquipment={handleOpenEquipment}
         onOpenPanels={() => setPanelManager({})}
         onOpenAutoLeveling={handleOpenAutoLeveling}
+        onOpenQuest={() => setIsQuestOpen(true)}
         onOpenIdentifyObject={handleOpenIdentifyObject}
         onOpenCreatureLore={handleOpenCreatureLore}
         onOpenScriptingHelp={handleOpenScriptingHelp}
         onOpenMap={() => setIsMapOpen(true)}
         onOpenRoute={() => sharedRouteWindow().open()}
         onOpenCopilot={__COPILOT_LOCAL__ ? handleOpenCopilot : undefined}
+        onOpenOpponentCard={__OPPONENT_CARD_LOCAL__ ? () => setOpponentCards(withAnotherWindow) : undefined}
         copilotOff={__COPILOT_LOCAL__ ? copilotOff : undefined}
         onOpenSimulacrumAdmin={
           __SIMULACRUM_ADMIN_LOCAL__ && simulacrumAdminAvailable ? handleOpenSimulacrumAdmin : undefined
@@ -506,6 +531,14 @@ export const MainContainer: React.FC = () => {
         return <AutoLevelingWizard {...autoLevelingProps} />;
       })()}
 
+      <QuestWindow
+        isOpen={isQuestOpen}
+        onClose={() => setIsQuestOpen(false)}
+        connectionId={connectionId}
+        status={quest.status}
+        controller={quest.controller}
+      />
+
       {/* ✅ CHANGED: pass connectionId to both contribute modals */}
       <ContributeIdentifyModal
         isOpen={isIdentifyModalOpen}
@@ -546,6 +579,15 @@ export const MainContainer: React.FC = () => {
       {__COPILOT_LOCAL__ && CopilotWindow && (
         <React.Suspense fallback={null}>
           <CopilotWindow isOpen={isCopilotOpen} onClose={() => setIsCopilotOpen(false)} />
+        </React.Suspense>
+      )}
+
+      {/* Local-only opponent card: with its build flag false this branch and the lazy import are removed from the bundle. */}
+      {__OPPONENT_CARD_LOCAL__ && OpponentCardWindow && (
+        <React.Suspense fallback={null}>
+          {opponentCards.map((slot) => (
+            <OpponentCardWindow key={slot} slot={slot} isOpen onClose={() => setOpponentCards((open) => open.filter((other) => other !== slot))} />
+          ))}
         </React.Suspense>
       )}
 

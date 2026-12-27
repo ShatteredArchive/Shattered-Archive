@@ -1,0 +1,178 @@
+{
+  "revision": 3,
+  "savedAt": "2026-12-25T12:00:00.000Z",
+  "map": {
+    "version": 1,
+    "generatedAt": "2026-12-01",
+    "continents": [
+      {
+        "id": "c-green",
+        "name": "Greenmarch",
+        "placement": {
+          "x": 0,
+          "y": 0,
+          "w": 4,
+          "h": 3
+        },
+        "areas": [
+          {
+            "id": "a-fields",
+            "name": "Fields",
+            "placement": {
+              "x": 0,
+              "y": 0,
+              "w": 2,
+              "h": 1
+            },
+            "subzones": [
+              {
+                "id": "s-fields",
+                "name": "Open fields",
+                "kind": "consistent",
+                "rooms": [
+                  {
+                    "id": "r-gate",
+                    "title": "The Gate",
+                    "description": "A tall gate.",
+                    "exits": {
+                      "E": "l1"
+                    },
+                    "coords": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "sources": [
+                      {
+                        "kind": "azah",
+                        "ref": "r-gate",
+                        "credit": "Test Author",
+                        "date": "2026-10-01"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "r-barn",
+                    "title": "The Barn",
+                    "exits": {
+                      "W": "l2"
+                    },
+                    "coords": {
+                      "x": 1,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "sources": [
+                      {
+                        "kind": "azah",
+                        "ref": "r-barn",
+                        "credit": "Test Author",
+                        "date": "2026-10-01"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "a-harbor",
+            "name": "Harbor",
+            "placement": null,
+            "subzones": [
+              {
+                "id": "s-quay",
+                "name": "Quay",
+                "kind": "consistent",
+                "rooms": [
+                  {
+                    "id": "r-quay",
+                    "title": "The Quay",
+                    "exits": {},
+                    "coords": {
+                      "x": 0,
+                      "y": 0,
+                      "z": 0
+                    },
+                    "sources": [
+                      {
+                        "kind": "azah",
+                        "ref": "r-quay",
+                        "credit": "Test Author",
+                        "date": "2026-10-01"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "links": [
+      {
+        "id": "l1",
+        "from": "r-gate",
+        "dir": "E",
+        "to": "r-barn",
+        "state": "confirmed",
+        "confidence": 0.95,
+        "offPage": false,
+        "traversals": 3,
+        "reverse": true
+      },
+      {
+        "id": "l2",
+        "from": "r-barn",
+        "dir": "W",
+        "to": "r-gate",
+        "state": "confirmed",
+        "confidence": 0.95,
+        "offPage": false,
+        "traversals": 2,
+        "reverse": true
+      }
+    ]
+  },
+  "log": {
+    "version": 1,
+    "decisions": [
+      {
+        "kind": "room",
+        "id": "r-gate",
+        "status": "accepted",
+        "at": "2026-12-01",
+        "note": "looked right"
+      },
+      {
+        "kind": "link",
+        "id": "l1",
+        "status": "edited",
+        "at": "2026-12-02",
+        "note": "fixed the door",
+        "edits": [
+          "door"
+        ]
+      }
+    ]
+  },
+  "arranged": {
+    "continents": {},
+    "areas": {
+      "a-fields": {
+        "x": 0,
+        "y": 1,
+        "w": 2,
+        "h": 1
+      }
+    },
+    "rooms": {
+      "r-barn": {
+        "x": 2,
+        "y": 0,
+        "z": 0
+      }
+    }
+  }
+}

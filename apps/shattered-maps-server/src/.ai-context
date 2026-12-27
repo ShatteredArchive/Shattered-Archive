@@ -1,0 +1,9 @@
+The server behind the Mapper's editor host (map-editor.shatteredarchive.dev): the shared working copy of the map, flags for review, and role-gated writes. Anyone may read; every write is decided here from this service's own roles.json and from what the write changes, never from what the editor shows (docs/shattered-maps/map-editor-server.md has the routes and the permission table).
+
+Not built on createExpressService on purpose: that helper parses JSON at 1 MiB before any route and answers CORS for localhost, and this service needs a map-sized body on one route and no CORS headers at all (a cookie-authenticated write must not be answerable cross-site). Keep it that way.
+
+Names and account ids are Personal data. They live only in the data folder (roles.json, flags.json, audit.jsonl) and never in a stdout log line; the role store logs row positions, not names.
+
+The tier table is permissions.ts and nothing else decides a tier: the editor reads what it may do from GET /api/whoami and carries no copy of the table.
+
+The server holds one copy per world (dsl, sandbox) under DATA_DIR/worlds/<id>/ (copy, previous copy, flags). roles.json and audit.jsonl stay at the root and are shared: permissions are service-wide, the `world` scope in permissions.ts is accepted and ignored. Sources (the DSL's published slice folder, the MUD Builder's area routes) are optional: with none configured the server still starts and serves reads.

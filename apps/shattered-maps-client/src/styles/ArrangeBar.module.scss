@@ -1,0 +1,72 @@
+@use 'neutral-controls' as c;
+
+$bg-raised: #181818;
+$bg-inset: #101010;
+$border: #2b2b2b;
+$text: #f0f0f0;
+$text-dim: #a8a8a8;
+$accent: #8bc34a;
+$info: #64b5f6;
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: $text;
+  @include c.controls($bg-inset, $bg-raised, $border, $text, $text-dim, $accent, $info);
+
+  button[aria-pressed='true'] {
+    border-color: $accent;
+    background: rgba(139, 195, 74, 0.15);
+  }
+}
+
+/* which of the two a drag does now: a pill with a mark and words (not colour alone); the accent while arranging */
+.mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border: 1px solid $border;
+  border-radius: 999px;
+  color: $text-dim;
+  font-size: 0.82rem;
+
+  &[data-mode='arrange'] {
+    border-color: $accent;
+    color: $text;
+    background: rgba(139, 195, 74, 0.15);
+  }
+}
+
+/* the one-room / whole-subzone switch: the same pressed look as the other bar buttons, with a small label in front */
+.grain {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.label {
+  color: $text-dim;
+  font-size: 0.82rem;
+}
+
+/* how a drop lands (whole cells, or between cells when the host allows free placement); the title says which and why */
+.snap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border: 1px solid $border;
+  border-radius: 999px;
+  color: $text-dim;
+  font-size: 0.82rem;
+  cursor: help;
+}
+
+.hint {
+  color: $text-dim;
+  font-size: 0.82rem;
+}

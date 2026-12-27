@@ -5,6 +5,8 @@ each lists a key only while the picture it is next to holds that mark. "On the s
 scrolled into view: panning and zooming never change a legend; choosing another floor, area or continent, a route, or the player's dot does.
 For what a player sees see [user-guide.md](user-guide.md#the-map-on-the-shattered-archive-site) and [the game client section](user-guide.md#the-map-in-the-game-client). Where each surface is described: [surfaces.md](surfaces.md).
 
+The Mapper (the map editor's `SliceView`) also keys the **trace** (the curves drawn from the selected room's tangled exits): that row is not a mark id, it is shown while the picture holds `data-layer="trace"`, so it goes when another room is selected. The same goes for the **search ring** (a yellow ring on a room that matches what was typed in the Find box, [finding-and-browsing.md](finding-and-browsing.md#the-mapper-the-map-editors-page)): a row for a state, not a mark id, shown only while a ringed room is drawn on the shown floor. The Mapper draws its picture with the renderer's **dark** theme since 2026-12-25, as the other two do; the legend keys are drawn by the renderer and are the same in both themes (see [app.md](app.md#the-picture-is-dark-2026-12-25)).
+
 Work item: `2026-12-18_map-legend-shows-only-what-is-on-screen` (the plan, amendments A1 to A3 and the measured results).
 
 ## How it works

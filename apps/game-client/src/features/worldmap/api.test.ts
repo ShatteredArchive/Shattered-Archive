@@ -91,6 +91,16 @@ describe('getIndex', () => {
     expect(calls[0].init.cache).toBeUndefined();
   });
 
+  it('keeps the revision of an area when it is a hash, and drops one that is not', async () => {
+    const area = (id: string, rev: unknown) => ({ id, name: id, continentId: 'c1', rooms: 1, rev });
+    const { api } = make([
+      { body: { ...indexBody, areas: [area('a1', 'a1b2c3d4e5f60718'), area('a2', 'NOT A HASH'), area('a3', 7), area('a4', undefined)] } },
+    ]);
+    const r = await api.getIndex(signal());
+    expect(r.ok && r.value.areas.map((a) => a.rev)).toEqual(['a1b2c3d4e5f60718', undefined, undefined, undefined]);
+    expect(r.ok && r.value.areas.map((a) => 'rev' in a)).toEqual([true, false, false, false]);
+  });
+
   it('keeps the named parts of an area that are whole, and drops the rest', async () => {
     const hill = { id: 'a1', name: 'Hill', continentId: 'c1', rooms: 3 };
     const works = { id: 's1', name: 'The Works', rooms: 2 };
@@ -222,6 +232,46 @@ describe('the continent picture’s part of the index', () => {
     const second = await api.getIndex(signal());
     expect(second.ok && second.value.areaLinks).toEqual([]);
   });
+
+  it('keeps a placement written with decimals (free placement) exactly as the site sent it, and still drops a box with no size', async () => {
+    const { api } = make([
+      {
+        body: {
+          available: true,
+          versionId: 'v1',
+          continents: [{ id: 'c', name: 'C', areas: 1, rooms: 1, placement: { x: -0.5, y: 0.25, w: 4.5, h: 3 } }],
+          areas: [{ id: 'a', name: 'a', continentId: 'c', rooms: 1, placement: { x: 0.5, y: 1.25, w: 2.25, h: 1.5 } }],
+          areaLinks: [],
+        },
+      },
+    ]);
+    const r = await api.getIndex(signal());
+    expect(r.ok && r.value.continents[0].placement).toEqual({ x: -0.5, y: 0.25, w: 4.5, h: 3 });
+    expect(r.ok && r.value.areas[0].placement).toEqual({ x: 0.5, y: 1.25, w: 2.25, h: 1.5 });
+  });
+
+  it('keeps a continent\u2019s placement only when it is a box the renderer can draw', async () => {
+    const c = (id: string, placement?: unknown) => ({ id, name: id, areas: 0, rooms: 1, ...(placement === undefined ? {} : { placement }) });
+    const { api } = make([
+      {
+        body: {
+          available: true,
+          versionId: 'v1',
+          continents: [c('a', { x: 1, y: 2, w: 3, h: 4 }), c('b', { x: 'one', y: 2 }), c('c', null), c('d'), c('e', { x: -2, y: 0, h: -1 })],
+          areas: [],
+        },
+      },
+    ]);
+    const r = await api.getIndex(signal());
+    expect(r.ok && r.value.continents.map((x) => [x.id, x.placement])).toEqual([
+      ['a', { x: 1, y: 2, w: 3, h: 4 }],
+      ['b', undefined],
+      ['c', undefined],
+      ['d', undefined],
+      ['e', { x: -2, y: 0 }],
+    ]);
+    expect(r.ok && 'placement' in r.value.continents[1]).toBe(false);
+  });
 });
 
 describe('search', () => {
@@ -279,6 +329,15 @@ describe('search', () => {
 });
 
 describe('getArea', () => {
+  it('keeps the positions of rooms between cells (free placement) as the site sent them, floor and all', async () => {
+    const between = { ...room('r1', 'Square'), coords: { x: 1.5, y: 0.25, z: 2 } };
+    const { api } = make([{ body: page('town', [between], null, { links: [] }) }]);
+    const r = await api.getArea('town', signal());
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.map.continents[0].areas[0].subzones[0].rooms[0].coords).toEqual({ x: 1.5, y: 0.25, z: 2 });
+  });
+
   it('joins the pages of an area into one map file and asks for the next offset', async () => {
     const link = {
       id: 'l1',
@@ -330,6 +389,19 @@ describe('getArea', () => {
     const second = await api.getArea('town', signal());
     expect(calls).toHaveLength(1);
     expect(first.ok && second.ok && second.value).toBe(first.ok && first.value);
+  });
+
+  it('does not remember an area it was told not to keep, and still serves one it holds', async () => {
+    const { api, calls } = make([{ body: page('town', [room('r1', 'A')], null) }, { body: page('town', [room('r1', 'A')], null) }, { body: page('town', [room('r1', 'A')], null) }]);
+    const passing = await api.getArea('town', signal(), { keep: false });
+    expect(passing.ok).toBe(true);
+    const again = await api.getArea('town', signal(), { keep: false });
+    expect(again.ok).toBe(true);
+    expect(calls).toHaveLength(2);
+    const kept = await api.getArea('town', signal());
+    const reused = await api.getArea('town', signal(), { keep: false });
+    expect(calls).toHaveLength(3);
+    expect(kept.ok && reused.ok && reused.value).toBe(kept.ok && kept.value);
   });
 
   it.each([['Upper'], ['has space'], ['../x'], [''], ['a'.repeat(65) + '!']])(
@@ -1050,6 +1122,14 @@ describe('getRouteAreas', () => {
     const { api, calls } = make([{ body: { found: true, areas: [] } }]);
     await api.getRouteAreas!({ ...base, to: { area: 'a1' }, via: ['g1', 'g.2'] }, signal());
     expect(calls[0].url).toBe(`${BASE}/api/world-map/route-areas?from=r1&toArea=a1&via=g1,g.2`);
+  });
+
+  it('names the exits the game refused, after the gates', async () => {
+    const { api, calls } = make([{ body: { found: true, areas: [] } }, { body: { found: true, areas: [] } }]);
+    await api.getRouteAreas!({ ...base, to: { area: 'a1' }, via: ['g1'], blocked: ['r1:E', 'r.2:NW'] }, signal());
+    expect(calls[0].url).toBe(`${BASE}/api/world-map/route-areas?from=r1&toArea=a1&via=g1&blocked=r1%3AE,r.2%3ANW`);
+    await api.getRouteAreas!({ ...base, to: { area: 'a2' }, blocked: [] }, signal());
+    expect(calls[1].url).toBe(`${BASE}/api/world-map/route-areas?from=r1&toArea=a2`);
   });
 
   it.each([

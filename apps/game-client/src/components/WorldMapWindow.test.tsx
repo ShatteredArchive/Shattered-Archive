@@ -4,7 +4,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import type { ApiResult, LoadedArea, RoomArea, WorldMapApi } from '../features/worldmap/api';
 import type { Location, WorldMapSession } from '../features/worldmap/session';
 import { createSettingsStore, type SettingsStore } from '../features/worldmap/settings';
-import { MIN_SCALE, polygonCenter } from '../features/worldmap/viewport';
+import { MIN_SCALE } from '@shatteredarchive/shattered-maps-core';
+import { polygonCenter } from '../features/worldmap/roomDots';
 import { __resetForTests as resetRoomData, setRoomData } from '../features/room/roomDataStore';
 import { DispatchEvent } from '../features/event-emitter/event-dispatcher';
 import * as sharedModule from '../features/worldmap/useWorldMap';

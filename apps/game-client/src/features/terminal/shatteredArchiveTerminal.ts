@@ -6,6 +6,8 @@ import { StripAnsi } from '@shatteredarchive/utils-client';
 import { shouldOmitLine } from '../userScripts/triggerOmitStore';
 import { getTerminalWidth, TERMINAL_WIDTH_CHANGED_EVENT } from './terminalWidth';
 import { TERMINAL_FONT_CHANGED_EVENT, type TerminalFont } from './terminalFont';
+import { WordWrapper } from './terminalWordWrap';
+import { getTerminalWrapMode, TERMINAL_WRAP_CHANGED_EVENT } from './terminalWrapMode';
 
 // The width xterm and FitAddon reserve for the vertical scrollbar when none is configured.
 const SCROLLBAR_PX = 14;
@@ -30,6 +32,10 @@ export class ShatteredArchiveTerminal {
   private term: XTerm | null = null;
   private fit: FitAddon | null = null;
   private autoScroll = true;
+  // Word wrapping happens here, before xterm.write: xterm itself only breaks at the last column. It counts the cursor column from the text, so
+  // anything that moves the real cursor or the width (resize, width change, wrap-mode change) must invalidate it.
+  private wrapper = new WordWrapper();
+  private offResize: { dispose(): void } | null = null;
   // The xterm scroll container, looked up once and reused: with auto-scroll off every
   // received line used to run a DOM querySelector just to read its scrollTop.
   private scrollableEl: HTMLDivElement | null = null;
@@ -41,6 +47,13 @@ export class ShatteredArchiveTerminal {
   public attach(term: XTerm, fitAddon: FitAddon): void {
     this.term = term;
     this.fit = fitAddon;
+    this.wrapper = new WordWrapper();
+    this.disposeResize();
+    try {
+      this.offResize = term.onResize(() => this.wrapper.invalidate());
+    } catch {
+      this.offResize = null; // a terminal without resize events
+    }
 
     // Fit immediately, then re-fit once fonts are ready.
     this.Fit();
@@ -49,10 +62,21 @@ export class ShatteredArchiveTerminal {
   }
 
   public detach(): void {
+    this.disposeResize();
+    this.wrapper = new WordWrapper();
     this.term = null;
     this.fit = null;
     this.autoScroll = true;
     this.scrollableEl = null;
+  }
+
+  private disposeResize(): void {
+    try {
+      this.offResize?.dispose();
+    } catch {
+      // already disposed
+    }
+    this.offResize = null;
   }
 
   /** The terminal's scroll container, cached while it is still inside `root`. */
@@ -185,7 +209,7 @@ export class ShatteredArchiveTerminal {
         }
       }
 
-      t.write(raw);
+      t.write(getTerminalWrapMode() === 'word' ? this.wrapper.write(raw, t.cols) : raw);
 
       if (this.autoScroll) {
         try {
@@ -212,7 +236,10 @@ export class ShatteredArchiveTerminal {
       });
     });
 
+    ListenEvent(TERMINAL_WRAP_CHANGED_EVENT, () => this.wrapper.invalidate(), { key: 'ShatteredArchiveTerminal::wrap-changed' });
+
     ListenEvent(TERMINAL_WIDTH_CHANGED_EVENT, () => {
+      this.wrapper.invalidate();
       this.Fit();
       this.refreshAll();
     });

@@ -1,0 +1,3 @@
+The DSL damage and defence line parser, shared by the DSL log viewer (which re-exports it) and the opponent card server. Its tests live in apps/dsl-log-viewer/test and run under node --test by importing src/damageParser.ts directly, so that file must stay one file that Node type stripping can load: no relative imports, enums, namespaces or constructor parameter properties.
+
+The same defence wordings are parsed by the web and mobile combat-compression plugins (apps/game-client/src/features/plugins/core-plugins/combat-compression.plugin.ts and the mobile copy): change the wordings in all three together.

@@ -143,3 +143,17 @@ applies-when: "world map, room identity, room graph, fixtures, transient content
 - Required behaviour: such a passage is closed unless the character's own membership is known to open it (unknown means closed), and the answer says it is closed to them.
 - Verify: tests for each membership, for none and for not yet known, each asserting which passages are used.
 - Origin: 2026-12-20_router-affiliation-locked-paths
+
+### MAPID-21 A player's home or starting point is taken from one source and used as certain
+- Applies when: a feature starts from "the player's home" (a kingdom, a clan, the room recall leads to) and the source can be missing, stale or a guess: a clan or kingdom field from a once-per-login message, a recall room learned from play, a loner with no affiliation.
+- Edge case: the home is taken from the recall room when the character belongs to another city, or from an old login after the character left a clan, or guessed for a loner and then treated like a known fact, so the route walks the wrong city's streets with no sign of why.
+- Required behaviour: the home is resolved in a fixed order (the player's choice, then the known affiliation, then a guess from a sure recall room, then a default, then none); a guess never overrides a choice or a known affiliation and is shown as a guess; an unknown value is "none" and the feature refuses to start with one line; what was learned from a login is forgotten when the session ends.
+- Verify: a table test over every source present and absent, asserting the home, the named source and that a guess is marked; a test that a quit, a drop and a new login clear the affiliation.
+- Origin: 2026-12-23_quest-tool-window-and-shadow-route-fixes
+
+### MAPID-22 An area added to the map leaves the rooms that join it to the mapped world off the map
+- Applies when: a region, area or room set is added to the published map from walks, and players reach it from a published room through more than one room.
+- Edge case: the new area's own rooms are added, but the few rooms between the nearest published room and the area (a gateway, a staircase, a door room) are not. Every walk into the area then crosses an unmapped stretch: the position is lost, the window says "not on the map yet", a route walk stops, and the position comes back only at the first room the map has (Umbrus Caelum was published and the tower rooms before it were not).
+- Required behaviour: the proposal for a new area lists the walked path from the nearest published room into the area and back, room by room, and marks each title as on the map, added, or a named gap with the owner's decision; a title on that path that is none of these is a finding, never a silent omission.
+- Verify: a replay or title report over the days the area was walked, for the titles of that path, asserting 0 arrivals off the map (or only the named gaps) before the area is published.
+- Origin: 2026-12-23_map-breaks-at-the-base-of-the-eclipse-tower

@@ -20,6 +20,8 @@ type Compiled = {
   regex?: RegExp;
   caseInsensitive: boolean;
   omitAll: boolean;
+  /** The rule hides a line only because the plugin prints its own copy of it, so the line is not squelched. */
+  replaces?: boolean;
 };
 
 let compiled: Compiled[] = [];
@@ -29,8 +31,8 @@ let compiled: Compiled[] = [];
 const pluginCompiled: Map<string, Compiled[]> = new Map();
 
 export type PluginOmitRuleInput =
-  | { matchText: string; eventName?: string; caseInsensitive?: boolean }
-  | { pattern: string; flags?: string; eventName?: string };
+  | { matchText: string; eventName?: string; caseInsensitive?: boolean; replaces?: boolean }
+  | { pattern: string; flags?: string; eventName?: string; replaces?: boolean };
 
 export function setPluginOmitRules(pluginId: string, rules: PluginOmitRuleInput[]): void {
   if (rules.length === 0) {
@@ -54,6 +56,7 @@ export function setPluginOmitRules(pluginId: string, rules: PluginOmitRuleInput[
           regex,
           caseInsensitive: false,
           omitAll: false,
+          replaces: r.replaces,
         });
       } catch {
         // skip invalid regex
@@ -71,6 +74,7 @@ export function setPluginOmitRules(pluginId: string, rules: PluginOmitRuleInput[
       needleLower: needle.toLowerCase(),
       caseInsensitive: (r as { caseInsensitive?: boolean }).caseInsensitive !== false,
       omitAll: false,
+      replaces: r.replaces,
     });
   }
 
@@ -137,9 +141,9 @@ function lowerOf(line: string): string {
   return lowerValue;
 }
 
-function checkRules(rules: Compiled[], ev: string, line: string): boolean {
+function checkRules(rules: Compiled[], ev: string, line: string, squelchOnly: boolean): boolean {
   for (const r of rules) {
-    if (r.eventName !== ev) continue;
+    if (r.eventName !== ev || (squelchOnly && r.replaces)) continue;
     if (r.omitAll) return true;
     if (r.regex) {
       r.regex.lastIndex = 0;
@@ -156,16 +160,31 @@ function checkRules(rules: Compiled[], ev: string, line: string): boolean {
   return false;
 }
 
-export function shouldOmitLine(eventName: string, line: string): boolean {
+/** `squelchOnly` leaves out the rules of plugins that print their own copy of the line they hide. */
+/** Whether a plugin hides this line to print its own copy of it. */
+export function isReplacedByPlugin(line: string): boolean {
+  for (const rules of pluginCompiled.values()) {
+    const own = rules.filter((rule) => rule.replaces);
+    if (checkRules(own, 'shatteredarchive:raw-data', line, false) || checkRules(own, 'event:damage', line, false)) return true;
+  }
+  return false;
+}
+
+/** Whether one of the player's own triggers hides this line for this event (plugin rules left out). */
+export function isOmittedByTrigger(eventName: string, line: string): boolean {
+  return checkRules(compiled, eventName, line, false);
+}
+
+export function shouldOmitLine(eventName: string, line: string, squelchOnly = false): boolean {
   if (compiled.length === 0 && pluginCompiled.size === 0) return false;
 
   const ev = safeTrim(eventName);
   if (!ev) return false;
 
-  if (checkRules(compiled, ev, line)) return true;
+  if (checkRules(compiled, ev, line, squelchOnly)) return true;
 
   for (const rules of pluginCompiled.values()) {
-    if (checkRules(rules, ev, line)) return true;
+    if (checkRules(rules, ev, line, squelchOnly)) return true;
   }
 
   return false;

@@ -136,4 +136,22 @@ describe('layoutUnplaced', () => {
   it('a map with no rooms has nothing to place', () => {
     expect(layoutUnplaced({ version: 1, continents: [], links: [] })).toEqual({ map: { version: 1, continents: [], links: [] }, placed: 0, groups: 0 });
   });
+
+it('lays an unplaced room one cell from a room between cells, and keeps the position clean of float noise (E13)', () => {
+    const { map } = layoutUnplaced(mk([{ id: 'a', coords: { x: 0.14, y: 0.5, z: 0 }, exits: { E: 'b' } }, { id: 'b' }]));
+    expect(coordsOf(map).b).toEqual({ x: 1.14, y: 0.5, z: 0 });
+    expect(validateMapFile(map).ok).toBe(true);
+  });
+
+  it('sends a room to the nearest free cell when a room between cells sits on the cell its exit leads to', () => {
+    const { map } = layoutUnplaced(mk([{ id: 'a', coords: { x: 0, y: 0, z: 0 }, exits: { E: 'b' } }, { id: 'c', coords: { x: 1.25, y: 0.25, z: 0 } }, { id: 'b' }]));
+    const b = coordsOf(map).b as Coords;
+    expect(b).not.toEqual({ x: 1, y: 0, z: 0 });
+    expect(Math.max(Math.abs(b.x - 1), Math.abs(b.y))).toBe(1); // the ring just around the taken cell
+  });
+
+  it('still leaves a room alone that is on the other floor from the room between cells', () => {
+    const { map } = layoutUnplaced(mk([{ id: 'a', coords: { x: 0, y: 0, z: 0 }, exits: { E: 'b' } }, { id: 'c', coords: { x: 1.25, y: 0.25, z: 1 } }, { id: 'b' }]));
+    expect(coordsOf(map).b).toEqual({ x: 1, y: 0, z: 0 });
+  });
 });

@@ -1,0 +1,109 @@
+File Index
+
+/permissions.ts
+Purpose: The one table of what each write needs (trusted for arrange/edit/flag, builder for review/accept/create, nobody for delete). `requiredTier` takes a scope argument and ignores it: per-world rules are meant to be a later change to this file only. An anonymous caller or a tier the ladder does not know fails closed. `publish` (builder) is the tier rule only: whether the host allows publishing at all is `config.dslPublishEnabled`, so `whoami.can.publish` is true for a builder even where the page must not offer it (the worlds list says whether publishing is on).
+
+/role-store.ts
+Purpose: This service's own roles.json (the shape of the Builder's, a separate file; the shared one is never touched). An unreadable file locks the store and unlocks by itself when the file changes, so a fix on the host needs no restart; a row with a tier this build does not know is skipped, never promoted. Warnings carry row positions, not names.
+
+/role-routes.ts
+Purpose: Matches the web client's ServiceRolesController and the Builder's roles.ts: the hub supplies only globalRole, this service keeps the tiers. withHubBootstrap wraps the account lookup so the FIRST hub owner/admin to appear while roles.json is empty becomes owner (never over a locked file); POST /api/roles is strictly-below on both the granter's tier and the target's current tier, hub owner/admin up to admin, owner never over HTTP. The lock check runs before the tier check on purpose: a locked file reads everyone as user, which would otherwise answer 403 instead of 503.
+
+/app.ts
+Purpose: The Express app without a listener, so tests start it on an ephemeral port. Built by hand rather than with createExpressService (body limit and CORS, see .ai-context).
+
+/config.ts
+Purpose: Environment to settings. The data folder is the only thing needed to run; a missing hub setting turns sign-in off, not the server. The cookie is Secure whenever PUBLIC_URL is https. FREE_PLACEMENT is read only from the process environment (exactly "true"), never from a request or the map; the flag gates saves, not reads. `DSL_WORLD_MAP_RELEASE_DIR` (A3) is read only with the publish switch on and must not be the source folder.
+
+/sso.ts
+Purpose: Hub sign-in under /api (start, callback, logout). The key file is read per call so a key registered after start works without a restart; a refused code is 502 with no hub detail passed on. Missing settings are named in the 503, never silently turned into "anonymous".
+
+/session-account.ts
+Purpose: Who a request is. Four answers, not two: a hub that does not answer is "unavailable" (a write waits with 503), never "anonymous" (which would be a 401 for someone who is signed in). Introspect only; this service keeps no account store.
+
+/same-origin.ts
+Purpose: The guard every non-GET request passes (custom header plus own Origin). With the absent-CORS rule in app.ts this is what stops a page on another site writing as a signed-in visitor.
+
+/cookies.ts
+Purpose: The one cookie, scoped to /api so the static editor files never carry it.
+
+/cli/grant-role.ts
+Purpose: The host's role command. Logic and tests here; grant-role-bin.ts is only the process entry.
+
+/testing/app-fixture.ts
+Purpose: Test support (a running app, a fake hub, a request helper that sends the editor's header). Excluded from the build in tsconfig.json.
+
+/validators.ts
+Purpose: The strict readers for a save (map through core's validateMapFile, review log, seed record). They REFUSE what is malformed with 422; the Mapper's persist.ts readers DROP it so a damaged browser copy still opens. Keep the two in step on the shape, not on the leniency. With the flag off, core accepts two decimals but a save is still refused whole (firstFractionalPosition); the stored copy is read with decimals allowed so a flag rollback never bricks it.
+
+/change-classifier.ts
+Purpose: Compares the stored and the submitted map by entity id (continent, area, subzone, room, link, typed link) into added / modified / removed, and checks the log only grows. A rename or move keeps the id, so it is a modification; reordering is no change. permissions.ts turns the result into a tier.
+
+/map-store.ts
+Purpose: The working copy on disk. Temp file then rename, one .prev backup, re-read when mtime or size changes (the host may restore .prev by hand). A corrupt file answers 503 and is never replaced. withLock serialises the compare-and-commit, which is what makes a stale base a 409 rather than a lost update.
+
+/audit-log.ts
+Purpose: One line per stored save (account id and username, so Personal data); rotates at 5 MiB. A write failure is logged without names and never fails the save.
+
+/body.ts
+Purpose: The size cap. A declared Content-Length over the cap is refused before sign-in is checked (so an anonymous oversize request is still a 413), and the cap is enforced again while reading for a body with no honest length.
+
+/map-routes.ts
+Purpose: GET and PUT /api/worlds/:world/map (one copy per world; an unknown world is a 404 before the account is even asked). The order of the checks in PUT is the contract (docs/shattered-maps/map-editor-server.md); the required tier comes from what changed, never from the request.
+
+/cli/import-map.ts
+Purpose: The host step that loads the first copy of ONE world (--world dsl or sandbox is required). Refuses to overwrite an existing copy without --replace.
+
+/fixtures/working-copy.golden.json
+Purpose: A stored copy as an earlier build wrote it. A test reads it, so a change to the stored shape that would strand a deployed file fails here first. working-copy.golden-free.json is the same copy with two-decimal positions: the free-placement readers must read it, and a flag-off server must refuse it.
+
+/testing/map-fixture.ts
+Purpose: A small valid sample map with invented places and helpers that change it the way an editor would. Links must also sit in their room's exit slot or the map is invalid.
+
+/flag-store.ts
+Purpose: flags.json, the review queue. Holds account ids and usernames (Personal data); routes send only usernames plus a `mine` marker. Bounded: 100 open per account, 2000 open overall, the oldest closed flags dropped past 1000. Has its own lock, not the map store's: a flag only READS the map to check its target exists, so the two never need to be atomic together. The one exception is a replace from source: it takes this lock INSIDE the map lock (never the other way round) and closes the flags whose target is gone with `closeWhere`, in one write, so no flag raised meanwhile is judged against the old map.
+
+/flag-routes.ts
+Purpose: GET/POST /api/worlds/:world/flags and POST .../flags/:id/resolve (one queue per world). A trusted account sees only its own flags, builder or higher the whole queue; the tier check is the permission table, not the route. A typed link counts as a "link" target.
+
+/worlds.ts
+Purpose: The closed list of worlds (dsl, sandbox). An id from a URL is compared with it by exact equality before a path, a store or a source is touched; never join a raw id into a path.
+
+/world-registry.ts
+Purpose: Both worlds' stores, one folder each under worlds/. A working-copy.json or flags.json sitting directly in the data folder is the single-world server's: it is never read, moved or deleted, only warned about once (import it with import-map --world).
+
+/world-routes.ts
+Purpose: GET /api/worlds, the list the page chooses from. Anonymous, so it carries no path, URL or withhold list, only whether a source is configured. A world whose file cannot be read is listed as unreadable rather than failing the list. Also holds POST load (builder, only at revision 0) and POST replace/preview and replace (manager); both check world, account, tier and source configuration BEFORE the body is read, so a refused caller costs no source read. POST publish (builder) writes the SAVED copy into `DSL_WORLD_MAP_DIR` through `publisher.ts` and checks, in order: world, account, roles file, tier, publishable world (the DSL only), the host switch (503 `publish-off`), then the body and, under the world's lock, empty / stale base / already published (the same revision twice is a 409, which is also what the second of two simultaneous presses gets; a lost `published-dsl.json` allows a republish). The DSL entry of the list carries a `publish` block (switch, last published revision, version id, time; never the folder). Publish never replaces newer data (A3): after the already-published check it reads the staging manifest fresh and compares its version id with the alignment (`folder-changed` newer or unknown), and refuses a release folder dated after the staging one (`release-newer`); a release failure after the staging write is `publish-partial` (aligned, no marker, retry allowed). The worlds list's DSL entry carries `folder` and `release` while publishing is on.
+
+/seed.ts
+Purpose: Fills a world that has a source and NO map (revision 0) by itself, from index.ts once the server listens, so the page needs no sign-in or button to show both maps (owner decision 2026-12-25, plan amendment A4). Retries a failed read at 5 s doubling to 10 min because the Builder may come up after this server. Only revision 0 is ever filled, re-checked under the world's lock, so a builder's Load, a save or a second pass that got there first wins and a world with a map never reads its source. Saved as account 'system' (audit action load, username deployment); the log carries a reason code only. The DSL map is ~29 MiB unpacked against the 64 MiB MAX_MAP_BYTES default (nginx allows 96 MiB for a map save). It also records the alignment (the manifest's version id the copy was built from) when the source has one: Load and Replace do the same in world-routes.ts, because the publish route's newer-data check depends on all three.
+
+/replace.ts
+Purpose: What a replace from source would do, as a plan the preview shows and the commit applies: added, changed back and lost rows (counts by kind plus 20 examples), layout and log effect, and which open flags stay or close. The commit does NOT trust the preview: it re-reads the source under the locks and plans again, and `baseRevision` only says what the manager looked at. Open flags stay when their target survives; the rest close as dismissed with the note 'replaced from source'.
+
+/sources/source.ts
+Purpose: What every world source promises: one whole, strictly checked map or a SourceError with a short reason and no host path or URL (SRCIMP-01). Reasons map to 503 not configured, 502 unreadable or invalid, 504 timeout. A source never stores anything; the load route does, in one step under the world's lock.
+
+/sources/dsl-folder.ts
+Purpose: Reads the DSL's published slice folder (manifest.json plus gzipped slices), mounted read-only. Chosen over the C# routes and the private audited-map.json (owner decision 2026-12-25). Treats the folder as hostile: slice names must be what the publisher writes, plain files only, one shared inflate budget, one bad slice fails everything.
+
+/sources/index.ts
+Purpose: Builds the configured sources (a world with none is absent, the server still starts) and runs one read under the deadline. The load route holds the world's lock while it reads, so a second load waits and then gets 409 instead of reading again.
+
+/sources/builder-areas.ts
+Purpose: The Simulacrum's source: the MUD Builder's open read routes (list, then each file) run through core mapFromMerc. The Builder is another service, so its answers are untrusted (size, count and time caps, no redirects, four requests at a time, one failure fails all). The withhold list (file names or prefix*) keeps the private Arkane mirror out; an entry that matches nothing refuses the whole load, because a typo would let a private file in. The dev Builder lists 88 arkane_* files plus lesserimpact.are (checked 2026-12-25).
+
+/file-names.ts
+Purpose: One rule for what counts as a plain file name, shared by the config's withhold list and the names a source lists, so neither can stand for a path. A withhold entry is a plain name or a plain prefix with one trailing *.
+
+/testing/fake-builder.ts
+Purpose: A local HTTP stand-in for the MUD Builder's read routes, with three invented areas from builder-areas.fixture.json (generated once from invented area text, no game data). Used by the source and route tests.
+
+/publisher.ts
+Purpose: Writes the published slices (one `<area id>.json.gz` per area, then `manifest.json`) into the DSL site's world-map folder. Its output must stay byte-identical to `services/shattered-maps-core/scripts/publish-audited.mjs`, which is the reference: `publisher.test.ts` runs both on one map and compares the files, so a change to either is made to both (`versionIdOf` is a copy of the script's). Touches only slice-shaped names that the previous manifest listed; refuses a `candidates` folder and a manifest that is not audited; the manifest is written last, so a failed write leaves the old one. Answers carry fixed reasons, never a path. `publishToFolders` (A3) writes the same bytes to several folders (the staging folder the local site serves, then the repository's release folder): every folder is checked first so a refusal writes nothing anywhere; a failure after the first folder reports `written` and the `versionId` it holds so the route can record that.
+
+/folder-state.ts
+Purpose: What a published folder's manifest says about itself (version id and day) and how that compares with the set the editor's copy was aligned with: current, newer, unknown, empty, unreadable. The worlds list reads it cached by the file's times and size; the publish route reads it fresh, because the decision to overwrite must be made on what is on disk now. An unreadable, oversize or non-object manifest is `unreadable`, a manifest with no version id is `unknown`, and neither can ever be taken as `current`.
+
+/publish-state.ts
+Purpose: The marker of what was last published per world (`published-<world>.json` in the data folder: revision, version id, time; no names, who published is in the audit log). Missing, damaged or foreign reads as "never published", never an error; `write` returns false instead of throwing because the files are already out when it runs. Also `source-<world>.json` (2026-12-26, A3): the version id of the published set the editor's copy was last ALIGNED with (written by the seed, Load, Replace and a successful publish). A missing or damaged file means no alignment, and the publish route refuses on that, so the check never fails open.

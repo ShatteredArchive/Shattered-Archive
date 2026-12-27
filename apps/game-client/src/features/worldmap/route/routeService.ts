@@ -31,12 +31,18 @@ import {
   type WorldMapApi,
   type WorldMapIndex,
 } from '../api';
-import type { PositionService } from '../position/positionService';
+import type { KvStore } from '../../autoleveling/autoleveling-idb';
+import type { ObservedRoom, PositionService } from '../position/positionService';
+
+/** The most arrivals in a row the route follows while the position is not sure (a longer stretch of look-alike rooms is searched again). */
+const MAX_RECKONED = 24;
 import type { Location } from '../session';
 import { loadAreaMeta, type AreaMeta } from './areaMeta';
 import type { Destination, DestinationStore } from './destination';
 import type { GateRecord } from './gateRecords';
 import { areaCorridor, createRouteGraph, type ClientRouteGraph } from './routeGraph';
+import type { LearnedExits } from './learnedExits';
+import { createRouteSkeleton, revsOf } from './routeSkeleton';
 import { avoidedSectors, avoidedSubzoneKinds, type RouteSettings, type RouteSettingsStore } from './routeSettings';
 import { usableShortcuts, type Shortcut } from './shortcuts';
 
@@ -69,6 +75,8 @@ export interface RouteSummary {
   expanded: number;
   /** The areas the route crosses, in order, each once in a row. */
   areaIds: string[];
+  /** The names of the continents the route crosses, in order, each once in a row (the open sea is a continent of its own on the map). Absent in a route built without them. */
+  continentNames?: string[];
   skips: RouteSkips;
 }
 
@@ -77,7 +85,8 @@ export type RouteState =
   | { phase: 'searching'; destination: Destination }
   | { phase: 'route'; destination: Destination; route: RouteSummary; at: number; ignored: IgnoredOption[] }
   | { phase: 'tentative'; destination: Destination; route: RouteSummary; candidates: number; ignored: IgnoredOption[] }
-  | { phase: 'arrived'; destination: Destination; sure: boolean }
+  /** `room`: the room the arrival was at, when it is known (a sure position, or the room the route led to in a stretch of look-alike rooms). */
+  | { phase: 'arrived'; destination: Destination; sure: boolean; room?: string }
   | {
       phase: 'no-route';
       destination: Destination;
@@ -120,6 +129,17 @@ export interface RouteServiceDeps {
   gates?: { list: () => Promise<readonly GateRecord[]>; subscribe: (listener: () => void) => () => void };
   /** The character's level, or null while the game has not said. */
   level?: () => number | null;
+  /**
+   * The route skeleton (routeSkeleton.ts): the areas the service has seen are kept in memory for later searches. `store` also keeps them between
+   * sessions; `warm` loads the rest of the map in the background, nearest areas first. Absent: the memory-only skeleton, no warm-up.
+   */
+  skeleton?: { store?: KvStore; warm?: boolean };
+  /** Is the connection metered (data saver, mobile network)? The map is not warmed on one unless the settings allow it. Absent: not metered. */
+  metered?: () => boolean;
+  /** Where the refused exits are kept between sessions (learnedExits.ts). Absent: they are remembered until the page is reloaded. */
+  learned?: LearnedExits;
+  /** Told about an exit the game refused or a shut door the map lacks, with the title of the room it leaves (worldmap/report: local builds only, and only when the player allows it). */
+  findings?: { exit(kind: 'missing' | 'shut', roomId: string, dir: string, title: string): void };
 }
 
 export interface RouteService {
@@ -131,11 +151,23 @@ export interface RouteService {
   whenSettled(): Promise<void>;
   /** A cast did not take the character anywhere: this destination is routed without it until it works again. */
   shortcutFailed(command: string): void;
+  /**
+   * The game refused `dir` from `roomId` ("Alas, you cannot go that way.") although the map says it leaves it: the route is searched again without
+   * that exit, and later searches leave it out too until another
+   * map world is shown. Never called for a shut door: the game's exit list leaves those out as well, so only its answer tells the two apart.
+   */
+  blockExit(roomId: string, dir: string): void;
+  /**
+   * The game said the way is shut (a door, a gate) on an exit the map shows no door on. The walk opens it as always; this only lets the finding be reported.
+   */
+  reportShut(roomId: string, dir: string): void;
 }
 
 /** How long the index and the site's area facts are trusted before they are read again (the api itself drops its cache on a restart). */
 export const FACTS_MAX_AGE_MS = 5 * 60 * 1000;
 const MAX_GOAL_AREA_LOOKUPS = 8;
+/** The most refused exits one `route-areas` request carries (the site's limit). */
+const MAX_BLOCKED_SENT = 64;
 const LIFT_ORDER: readonly AvoidOption[] = ['dangerous', 'kingdoms', 'water', 'oceans', 'air', 'mazes', 'locked'];
 const IDLE: RouteState = { phase: 'idle' };
 const NONE_LIFTED: ReadonlySet<AvoidOption> = new Set();
@@ -215,10 +247,40 @@ const STALE = Symbol('stale');
 export function createRouteService(deps: RouteServiceDeps): RouteService {
   const now = deps.now ?? Date.now;
   const search = deps.search ?? findRoute;
+  const skeleton = createRouteSkeleton({ ...(deps.skeleton?.store ? { store: deps.skeleton.store } : {}), world: deps.world });
+  let warmController: AbortController | null = null;
+  /** The map version the whole map is held for, so a finished warm-up is not asked again. */
+  let warmedFor: string | null = null;
   const listeners = new Set<() => void>();
   /** Casts that did not work for this destination: command to when. */
   const failed = new Map<string, number>();
   let failedFor: Destination | null = null;
+  /** Exits the map lists that the game contradicted: room id to the directions (lower case) left out of every search. */
+  const blockedExits = new Map<string, Set<string>>();
+  const isBlocked = (roomId: string, dir: string): boolean => blockedExits.get(roomId)?.has(dir.toLowerCase()) === true;
+  /** The exits kept from earlier sessions are read once per world shown, then merged in. */
+  let learnedLoaded = false;
+  async function loadLearned(): Promise<void> {
+    if (learnedLoaded || deps.learned === undefined) return;
+    const kept = await deps.learned.load();
+    learnedLoaded = true;
+    for (const [room, dirs] of kept) {
+      const set = blockedExits.get(room) ?? new Set<string>();
+      for (const dir of dirs) set.add(dir);
+      blockedExits.set(room, set);
+    }
+  }
+  /** The title of the room the player is placed in now, for a finding; blank while an arrival is still being placed. */
+  const titleHere = (): string => {
+    const view = deps.position.get();
+    return view.phase === 'done' ? view.title : '';
+  };
+  /** The refused exits as the site reads them (`roomId:DIR`), the newest first, at most what it accepts. */
+  const blockedList = (): string[] =>
+    [...blockedExits]
+      .flatMap(([room, dirs]) => [...dirs].map((dir) => `${room}:${dir.toUpperCase()}`))
+      .reverse()
+      .slice(0, MAX_BLOCKED_SENT);
 
   let state: RouteState = IDLE;
   let lastLocation: Location | null = null;
@@ -244,7 +306,7 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
   }
 
   /** The player reached the destination: say so, and let the destination go. A guess does not clear it. */
-  function arrive(destination: Destination, sure: boolean): void {
+  function arrive(destination: Destination, sure: boolean, room?: string): void {
     controller?.abort();
     token += 1;
     if (sure) {
@@ -252,7 +314,7 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
       deps.destination.clear();
       clearing = false;
     }
-    publish({ phase: 'arrived', destination, sure });
+    publish(room === undefined ? { phase: 'arrived', destination, sure } : { phase: 'arrived', destination, sure, room });
   }
 
   async function readFacts(api: WorldMapApi, signal: AbortSignal): Promise<ApiResult<NonNullable<typeof facts>>> {
@@ -306,6 +368,8 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
       const area = room === path.goal ? goalArea : graph.areaOf(room);
       if (area !== undefined && areaIds[areaIds.length - 1] !== area) areaIds.push(area);
     }
+    // a room the skeleton served has no title yet: the pages of the areas the route crosses are read (the api keeps them)
+    await graph.loadTitles(rooms, signal);
     const titles: Record<string, string> = {};
     for (const room of rooms) {
       const title = graph.titleOf(room);
@@ -313,6 +377,12 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
     }
     const areaNames: Record<string, string> = {};
     for (const area of index.areas) if (areaIds.includes(area.id)) areaNames[area.id] = area.name;
+    const continentNames: string[] = [];
+    for (const id of areaIds) {
+      const continentId = index.areas.find((a) => a.id === id)?.continentId;
+      const name = index.continents.find((c) => c.id === continentId)?.name;
+      if (name !== undefined && continentNames[continentNames.length - 1] !== name) continentNames.push(name);
+    }
     return {
       start: path.start,
       goal: path.goal,
@@ -323,6 +393,7 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
       cost: result.cost,
       expanded: result.expanded,
       areaIds,
+      continentNames,
       skips: result.skips,
     };
   }
@@ -336,10 +407,14 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
       publish({ phase: 'unavailable', destination, ...unavailableOf(location) });
       return;
     }
-    const startRoom = location.roomIds[0];
+    // in a stretch of rooms that look alike the position is not sure, but the room the route led to is the best account of where the player stands
+    // (see `onArrival`): the next search starts there, so a step to the other rooms of the goal does not end with "not sure which room"
+    const reckonedHere = !location.sure && reckonedRoom !== null && location.roomIds.includes(reckonedRoom);
+    const startRoom = reckonedHere && reckonedRoom !== null ? reckonedRoom : location.roomIds[0];
+    const sure = location.sure || reckonedHere;
     const here = location.area.continentId;
-    if (isGoal(destination, startRoom, here) && location.sure) return arrive(destination, true);
-    if (location.roomIds.some((id) => isGoal(destination, id, here))) return arrive(destination, false);
+    if (isGoal(destination, startRoom, here) && sure) return arrive(destination, true, startRoom);
+    if (!reckonedHere && location.roomIds.some((id) => isGoal(destination, id, here))) return arrive(destination, false);
 
     const own = new AbortController();
     controller = own;
@@ -358,6 +433,9 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
       const read = await live(readFacts(api, signal));
       if (!read.ok) return publish({ phase: 'error', destination, error: read.error });
       const { index, meta } = read.value;
+      skeleton.adopt(index.versionId, revsOf(index));
+      await live(skeleton.hydrate());
+      await live(loadLearned());
 
       const goalAreas = await live(goalAreasOf(api, destination, index, signal));
       if (goalAreas === null) {
@@ -383,6 +461,7 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
               continent: location.area.continentId,
               continentOf: (id) => index.areas.find((a) => a.id === id)?.continentId,
               failed,
+              allow: { gate: settings.useGate, portal: settings.usePortal, nexus: settings.useNexus },
             })
           : [];
       const searchIn = (
@@ -404,7 +483,7 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
         );
       const show = async (result: Extract<RouteResult, { ok: true }>, graph: ClientRouteGraph): Promise<void> => {
         const route = await live(summarize(result, graph, index, api, signal));
-        if (location.sure) return publish({ phase: 'route', destination, route, at: 0, ignored });
+        if (sure) return publish({ phase: 'route', destination, route, at: 0, ignored });
         publish({ phase: 'tentative', destination, route, candidates: location.roomIds.length, ignored });
       };
       // Where a way DOES exist from, near the destination, under the options in force: a suggestion only, so a site without it, an error or an
@@ -448,14 +527,25 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
         const options = optionsFor(settings, meta, kingdoms, goalAreas, lift);
         const query = routeQuery(startRoom, destination, options);
         const via = gates.map((gate) => gate.to);
-        const answer = await live(api.getRouteAreas(via.length > 0 ? { ...query, via } : query, signal));
+        const blocked = blockedList();
+        const answer = await live(
+          api.getRouteAreas({ ...query, ...(via.length > 0 ? { via } : {}), ...(blocked.length > 0 ? { blocked } : {}) }, signal),
+        );
         return answer.ok ? answer.value : null;
       };
 
       const named = await ask(NONE_LIFTED);
       if (named?.found) {
         const areas = new Set([...named.areas, location.area.id, ...goalAreas]);
-        const narrow = createRouteGraph({ api, index, signal, corridor: areas, maxAreasLoaded: areas.size });
+        const narrow = createRouteGraph({
+          api,
+          index,
+          signal,
+          corridor: areas,
+          maxAreasLoaded: areas.size,
+          blocked: isBlocked,
+          skeleton,
+        });
         // a gate that lands outside the areas named cannot be part of the way
         const result = await live(
           searchIn(
@@ -482,7 +572,14 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
         api,
         index,
         signal,
+        // Also after an exit the game refused: a way round that crosses more areas than this margin holds is given up, not searched for. Measured on
+        // the map of 2026-12 (docs/shattered-maps/walk-replay.md): most refused exits have a way round of a few moves in the same area, but the one
+        // in the forest has a 45-move way round that loads 182 areas, and a goal with no way round loads all 359 reachable ones; the load cap (60)
+        // ends both, and a wider corridor only makes the search load the cap before it says so. The fix for that case is the site naming the areas
+        // (`route-areas` taking the refused exits), not a wider guess here.
         corridor: corridorFor(index, location.area.id, goalAreas, gates),
+        blocked: isBlocked,
+        skeleton,
       });
       const run = (lift: ReadonlySet<AvoidOption>): Promise<RouteResult> => searchIn(graph, lift, gates);
 
@@ -515,31 +612,94 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
     }
   }
 
-  function start(destination: Destination): void {
-    running = compute(destination).catch(() => {
-      // a search that fails unexpectedly is an error state, never an unhandled rejection
-      publish({ phase: 'error', destination, error: null });
-    });
+  /** Once a search has finished: load the rest of the map into the skeleton, behind the player (never while nobody is listening). */
+  function warmAllowed(): boolean {
+    const s = deps.settings.get();
+    return deps.skeleton?.warm === true && s.warmMap && (s.warmMapMetered || !(deps.metered?.() ?? false));
   }
 
-  function onArrival(location: Location): void {
+  function warmSoon(): void {
+    if (!warmAllowed() || bound === 0 || facts === null || warmedFor === facts.index.versionId) return;
+    const at = currentLocation();
+    if (at === null || at.status !== 'located') return;
+    const { api, index } = facts;
+    warmController ??= new AbortController();
+    void skeleton
+      .warm({ api, index, from: at.area.id, signal: warmController.signal })
+      .then((report) => {
+        if (report.complete) warmedFor = index.versionId;
+      })
+      .catch(() => undefined);
+  }
+
+  /** How many arrivals in a row the route has followed without the position being sure (see `onArrival`). */
+  let reckoned = 0;
+  /** The room the route led the player to through look-alike rooms, while the locator is still unsure (null once it is sure, or the view stops fitting). */
+  let reckonedRoom: string | null = null;
+
+  function start(destination: Destination): void {
+    reckoned = 0;
+    running = compute(destination)
+      .catch(() => {
+        // a search that fails unexpectedly is an error state, never an unhandled rejection
+        publish({ phase: 'error', destination, error: null });
+      })
+      .finally(warmSoon);
+  }
+
+  function onArrival(location: Location, observed?: ObservedRoom): void {
     lastLocation = location;
+    // the room the route led to holds only while the view still fits it and the locator is not sure
+    if (location.status !== 'located' || location.sure || (reckonedRoom !== null && !location.roomIds.includes(reckonedRoom))) {
+      reckonedRoom = null;
+    }
     if (!active()) return;
     const destination = deps.destination.get();
     if (destination === null) return;
     // on the route: only the marker moves
     if (state.phase === 'route' && location.status === 'located' && location.sure) {
+      reckoned = 0;
       const room = location.roomIds[0];
-      if (isGoal(destination, room, location.area.continentId)) return arrive(destination, true);
+      if (isGoal(destination, room, location.area.continentId)) return arrive(destination, true, room);
       const at = state.route.rooms.indexOf(room);
       if (at >= 0) return publish({ ...state, at });
+    }
+    // on the route, in a stretch of rooms that look alike (a forest of one title): the locator cannot be sure which, but the move that was sent
+    // is the route's next step and the room that came is one of the rooms that fit the view and includes the route's next room, so the route is
+    // followed, not searched again (a search from an unsure room ends the walk with "not sure which room", the failure of 2026-12-26 in an Icewall
+    // forest). Bounded, and never for a typed step or a view that came with no move.
+    if (state.phase === 'route' && location.status === 'located' && !location.sure) {
+      const step = state.route.steps[state.at];
+      const next = state.route.rooms[state.at + 1];
+      if (
+        step !== undefined &&
+        next !== undefined &&
+        step.dir !== null &&
+        step.shortcut === null &&
+        observed?.move === step.dir &&
+        location.roomIds.includes(next) &&
+        reckoned < MAX_RECKONED
+      ) {
+        reckoned += 1;
+        reckonedRoom = next;
+        if (isGoal(destination, next, location.area.continentId)) return arrive(destination, true, next);
+        return publish({ ...state, at: state.at + 1 });
+      }
+    }
+    // after the look-alike case above (a neighbour that prints the same is taken to be reached): a step was sent and the game printed the room
+    // the route stands in again (the view did not change), so the step has not happened: it is queued behind a slow command or held by lag
+    // (2026-12-26: "imp" typed between two steps, the move came a second after the walk had ended on an Icewall shore). The route is neither
+    // searched again nor followed: the walker waits for the move, and a move that never comes ends the walk by its own timeout.
+    if (state.phase === 'route' && location.status === 'located' && !location.sure && observed?.move != null && observed.changed === false) {
+      const here = state.route.rooms[state.at];
+      if (here !== undefined && location.roomIds.includes(here)) return;
     }
     start(destination);
   }
 
   function attach(): () => void {
     const stops = [
-      deps.position.onPlaced((location) => onArrival(location)),
+      deps.position.onPlaced((location, _scope, observed) => onArrival(location, observed)),
       deps.destination.subscribe(() => {
         if (clearing) return;
         const destination = deps.destination.get();
@@ -547,6 +707,11 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
         else if (active()) start(destination);
       }),
       deps.settings.subscribe(() => {
+        // the player switched the warm-up off: what is loading stops (what is held stays)
+        if (!warmAllowed()) {
+          warmController?.abort();
+          warmController = null;
+        }
         const destination = deps.destination.get();
         if (destination !== null && active()) start(destination);
       }),
@@ -563,6 +728,8 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
             deps.watchWorld(() => {
               lastLocation = null;
               facts = null;
+              blockedExits.clear();
+              learnedLoaded = false;
               const destination = deps.destination.get();
               if (destination !== null && active()) start(destination);
             }),
@@ -598,6 +765,8 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
           release?.();
           release = null;
           lastLocation = null;
+          warmController?.abort();
+          warmController = null;
           controller?.abort();
           token += 1;
         }
@@ -611,6 +780,20 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
       failedFor = destination;
       failed.set(command, now());
       if (bound > 0 && active()) start(destination);
+    },
+    blockExit(roomId, dir) {
+      const key = dir.trim().toLowerCase();
+      if (key === '') return;
+      const set = blockedExits.get(roomId) ?? new Set<string>();
+      set.add(key);
+      blockedExits.set(roomId, set);
+      void deps.learned?.add(roomId, key);
+      deps.findings?.exit('missing', roomId, key, titleHere());
+      const destination = deps.destination.get();
+      if (destination !== null && bound > 0 && active()) start(destination);
+    },
+    reportShut(roomId, dir) {
+      deps.findings?.exit('shut', roomId, dir, titleHere());
     },
   };
 }

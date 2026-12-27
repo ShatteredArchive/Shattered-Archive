@@ -1,8 +1,10 @@
-import type { ChangeEvent } from 'react';
+import { useState, type ChangeEvent } from 'react';
 import { legacyToMapFile } from '../adapter';
 import { downloadText, openFile } from '../fileio';
 import { useNeutral } from '../state';
+import { useService } from '../service/serviceState';
 import styles from '../../styles/FileBar.module.scss';
+import SaveDialog from './SaveDialog';
 
 /**
  * Opening and saving: a candidates file (a neutral map file, plain or gzipped, or a DslMapper document read through the adapter), the
@@ -13,6 +15,8 @@ const today = (): string => new Date().toISOString().slice(0, 10);
 
 export default function FileBar() {
   const { state, dispatch } = useNeutral();
+  const service = useService();
+  const [saving, setSaving] = useState(false);
 
   const refuse = (errors: string[]): void =>
     dispatch({ type: 'notice', notice: { tone: 'error', text: `${errors.slice(0, 3).join(' ')}${errors.length > 3 ? ` (and ${errors.length - 3} more)` : ''}` } });
@@ -58,19 +62,34 @@ export default function FileBar() {
         Open candidates…
         <input type="file" accept=".json,.gz,application/json,application/gzip" onChange={openCandidates} aria-label="Open a candidates file" />
       </label>
-      <label className={styles.file}>
-        Open audited…
-        <input type="file" accept=".json,application/json" onChange={openAudited} aria-label="Open the audited file" />
-      </label>
+      {!service && (
+        <label className={styles.file}>
+          Open audited…
+          <input type="file" accept=".json,application/json" onChange={openAudited} aria-label="Open the audited file" />
+        </label>
+      )}
+      {service && (
+        <>
+          <button type="button" disabled={service.saveBlocked !== null || service.busy !== 'idle'} title={service.saveBlocked ?? undefined} onClick={() => setSaving(true)}>
+            {service.busy === 'saving' ? 'Saving…' : 'Save to server'}
+          </button>
+          <button type="button" disabled={service.busy !== 'idle'} onClick={() => void service.reload()}>
+            {service.busy === 'loading' ? 'Loading…' : 'Reload from server'}
+          </button>
+          {saving && <SaveDialog onClose={() => setSaving(false)} />}
+        </>
+      )}
       <button type="button" onClick={download}>
         Download audited file
       </button>
       <button type="button" onClick={downloadLog}>
         Download review log
       </button>
-      <button type="button" onClick={clear}>
-        Empty audited file
-      </button>
+      {!service && (
+        <button type="button" onClick={clear}>
+          Empty audited file
+        </button>
+      )}
       <fieldset className={styles.views}>
         <legend>Showing</legend>
         <label>
@@ -81,9 +100,6 @@ export default function FileBar() {
           Candidates{state.candidatesName ? ` (${state.candidatesName})` : ''}
         </label>
       </fieldset>
-      <a className={styles.classic} href="#/legacy">
-        Classic editor
-      </a>
     </div>
   );
 }

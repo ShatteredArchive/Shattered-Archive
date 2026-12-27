@@ -1,6 +1,6 @@
 // What the logs say a published room looks like now, and bringing the map up to it.
 import { applyAudit } from '../publish/applyAudit.js';
-import type { MapFile } from '../schema.js';
+import { LIMITS, type MapFile } from '../schema.js';
 import { area, link, room, subzone } from '../testing/fixtures.js';
 import { validateMapFile } from '../validate.js';
 import { createRoomAudit, emptyAuditState, newestDescription, type RoomAuditState } from './roomAudit.js';
@@ -177,6 +177,39 @@ describe('applyAudit', () => {
     expect(out.continents[0].areas[0].subzones[0].rooms[1].description).toBe('A new yard.');
     expect(report.descriptions).toBe(2);
     expect(history.a.yard).toBeUndefined();
+  });
+
+  it('keeps the title a newer one replaces as an older title of the room, newest first, and drops it again when the game goes back', () => {
+    const rooms = (m: MapFile) => m.continents[0].areas[0].subzones[0].rooms;
+    const renamed = applyAudit(map(), state()).map;
+    expect(rooms(renamed)[0].altTitles).toEqual(['Hall']);
+    expect(rooms(renamed)[1].altTitles).toBeUndefined(); // the yard kept its title
+
+    const again = state();
+    again.rooms.hall.title = 'Grand Hall';
+    const twice = applyAudit(renamed, again).map;
+    expect(rooms(twice)[0]).toMatchObject({ title: 'Grand Hall', altTitles: ['Great Hall', 'Hall'] });
+
+    const back = state();
+    back.rooms.hall.title = 'hall';
+    const returned = applyAudit(twice, back).map;
+    expect(rooms(returned)[0]).toMatchObject({ title: 'hall', altTitles: ['Grand Hall', 'Great Hall'] });
+    expect(validateMapFile(returned)).toMatchObject({ ok: true });
+  });
+
+  it('keeps no older title for a change of case or spacing only, and not more than a room may hold', () => {
+    const rooms = (m: MapFile) => m.continents[0].areas[0].subzones[0].rooms;
+    const cased = state();
+    cased.rooms.hall.title = 'HALL';
+    expect(rooms(applyAudit(map(), cased).map)[0]).toMatchObject({ title: 'HALL' });
+    expect(rooms(applyAudit(map(), cased).map)[0].altTitles).toBeUndefined();
+
+    const full = map();
+    rooms(full)[0].altTitles = Array.from({ length: LIMITS.maxAltTitles }, (_v, i) => `Old ${i}`);
+    const out = rooms(applyAudit(full, state()).map)[0];
+    expect(out.altTitles).toHaveLength(LIMITS.maxAltTitles);
+    expect(out.altTitles?.[0]).toBe('Hall');
+    expect(out.altTitles).not.toContain(`Old ${LIMITS.maxAltTitles - 1}`);
   });
 
   it('keeps the map title when the audit holds none', () => {

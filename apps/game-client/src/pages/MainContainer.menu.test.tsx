@@ -7,6 +7,7 @@ import { MainContainer } from './MainContainer';
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 jest.mock('../components/AutoLevelingWizard', () => require('../testing/windowStub').windowStubModule('autopilot'));
+jest.mock('../components/QuestWindow', () => require('../testing/windowStub').windowStubModule('quest'));
 jest.mock('../components/UserScriptSandboxModal', () => require('../testing/windowStub').windowStubModule('sandbox'));
 jest.mock('../components/PluginsModal', () => require('../testing/windowStub').windowStubModule('plugins'));
 jest.mock('../components/ContributeIdentifyModal', () => require('../testing/windowStub').windowStubModule('identify'));
@@ -48,6 +49,7 @@ describe('MainContainer — menu items that call an opener of the page hooks', (
 describe('MainContainer — menu items that open a window the page owns', () => {
   const WINDOWS: Array<[label: string, window: string]> = [
     ['Autopilot…', 'autopilot'],
+    ['Quest…', 'quest'],
     ['Script Sandbox…', 'sandbox'],
     ['Manage Plugins…', 'plugins'],
     ['Identify Object…', 'identify'],

@@ -29,6 +29,7 @@ import type { MapSlice, SliceRoom } from './hierarchy.js';
 import { canonicalSector, TERRAIN, terrainFill } from './terrainPalette.js';
 import { isMaybeRoom, MAYBE_NOTE, MAYBE_STRIPE, maybePattern, maybePatternId } from './maybe.js';
 import { formatMarks, type MarkId } from './marks.js';
+import { Places } from './positions.js';
 
 export interface RenderView {
   /** Always 'grid': a room is an octagon (the game has eight compass directions, N NE E SE S SW W NW, plus up and down). The hexagon layout was removed on 2026-11-14. */
@@ -308,12 +309,16 @@ const TANGLED_TILE = { fill: '#e9dcf5', stroke: TANGLE_COLOR, scale: 1 };
 
 export type JoinVerdict = 'clean' | 'twist' | 'teleport';
 
+const isTaken = (occupied: ReadonlySet<string> | Places, x: number, y: number): boolean =>
+  occupied instanceof Places ? occupied.has(x, y) : occupied.has(`${Math.round(x)},${Math.round(y)}`);
+
 /**
  * Does the link make a clean join on the grid? Clean: the target lies the way the exit points (within one cell sideways) and no other room
  * is in the way, so a straight line between the two says the truth. Otherwise it is a twist (a wrong side, sideways, or something in the way)
  * or, when it also lands `TELEPORT_CELLS` or more cells away, a teleport. Only the direction and distance matter, not the layout.
+ * `occupied` is the rooms' places: a set of whole-cell keys (`"x,y"`), or a `Places` when rooms may lie between cells.
  */
-export function classifyLink(dir: Direction, from: Coords, to: Coords, occupied: ReadonlySet<string>): JoinVerdict {
+export function classifyLink(dir: Direction, from: Coords, to: Coords, occupied: ReadonlySet<string> | Places): JoinVerdict {
   if (dir === 'U' || dir === 'D') return 'clean';
   const v = DIR_VEC[dir];
   const dirX = Math.abs(v.ux) < 0.3 ? 0 : Math.sign(v.ux);
@@ -326,7 +331,7 @@ export function classifyLink(dir: Direction, from: Coords, to: Coords, occupied:
   if (!onSide || sideways > 1) return length >= TELEPORT_CELLS ? 'teleport' : 'twist';
   const steps = Math.max(Math.abs(dx), Math.abs(dy));
   for (let i = 1; i < steps; i += 1)
-    if (occupied.has(`${Math.round(from.x + (dx * i) / steps)},${Math.round(from.y + (dy * i) / steps)}`)) return 'twist';
+    if (isTaken(occupied, from.x + (dx * i) / steps, from.y + (dy * i) / steps)) return 'twist';
   return 'clean';
 }
 
@@ -472,6 +477,8 @@ function continentSvg(slice: MapSlice, view: RenderView): string {
   // One cell of the continent grid is 16 pixels: a laid-out continent is 60 to 180 cells across, so it opens as a picture of a few thousand pixels at most.
   const cell = CONTINENT_CELL;
   const placed = slice.areas.flatMap((area) => (area.placement === null ? [] : [{ area, p: area.placement }]));
+  // the world picture is this picture with continents for boxes: a click opens a continent instead of an area
+  const boxAttr = slice.level === 'world' ? 'data-continent' : 'data-area';
   const minX = Math.min(...placed.map(({ p }) => p.x));
   const minY = Math.min(...placed.map(({ p }) => p.y));
   const rects = new Map(placed.map(({ area, p }) => [area.id, { x: PAD + (p.x - minX) * cell, y: PAD + (p.y - minY) * cell, w: (p.w ?? 1) * cell - GAP, h: (p.h ?? 1) * cell - GAP }] as const));
@@ -488,7 +495,7 @@ function continentSvg(slice: MapSlice, view: RenderView): string {
     maxY = Math.max(maxY, y + h);
     const name = escapeXml(area.name);
     // The area's place, sized by its rooms: hover names it with its room count, a click opens it.
-    const attrs = `data-area="${escapeXml(area.id)}" fill="${dark ? dark.tile : DEFAULT_FILL}" stroke="${dark ? dark.stroke : '#667'}"`;
+    const attrs = `${boxAttr}="${escapeXml(area.id)}" fill="${dark ? dark.tile : DEFAULT_FILL}" stroke="${dark ? dark.stroke : '#667'}"`;
     boxes.push(
       `<rect ${attrs} x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" rx="3"><title>${name} (${n(area.rooms)} rooms)</title></rect>`,
     );
@@ -514,16 +521,16 @@ function continentSvg(slice: MapSlice, view: RenderView): string {
   const more = unplaced.length - named.length;
   const note =
     unplaced.length > 0
-      ? `<text x="${PAD}" y="${n(maxY + 24)}" font-size="11" font-family="sans-serif"${ink} data-unplaced="areas">Not placed yet: ${escapeXml(named.join(', '))}${more > 0 ? escapeXml(` and ${more} more`) : ''}</text>`
+      ? `<text x="${PAD}" y="${n(maxY + 24)}" font-size="11" font-family="sans-serif"${ink} data-unplaced="${slice.level === 'world' ? 'continents' : 'areas'}">Not placed yet: ${escapeXml(named.join(', '))}${more > 0 ? escapeXml(` and ${more} more`) : ''}</text>`
       : '';
   const width = Math.max(420, maxX + PAD);
   const height = Math.max(120, maxY + PAD + (note ? 24 : 0));
   const title = escapeXml(slice.title);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" width="${n(width)}" height="${n(height)}" role="img" aria-label="${title}" data-layout="${escapeXml(view.layout)}" data-level="continent" data-marks="${marks}"><title>${title}</title>${boxes.join('')}${note}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" width="${n(width)}" height="${n(height)}" role="img" aria-label="${title}" data-layout="${escapeXml(view.layout)}" data-level="${slice.level}" data-step="${cell} ${cell}" data-marks="${marks}"><title>${title}</title>${boxes.join('')}${note}</svg>`;
 }
 
 export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }): string {
-  if (slice.level === 'continent') {
+  if (slice.level === 'continent' || slice.level === 'world') {
     return slice.areas.length === 0 ? message(slice, 'Nothing mapped here yet', view) : continentSvg(slice, view);
   }
   const tile =
@@ -564,7 +571,8 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
 
   const floorIds = new Set(floor.map((r) => r.id));
   const coordsOf = new Map(floor.map((r) => [r.id, r.coords] as const));
-  const occupied = new Set(floor.map((r) => `${Math.round(r.coords.x)},${Math.round(r.coords.y)}`));
+  const occupied = new Places();
+  for (const r of floor) occupied.add(r.coords.x, r.coords.y);
   const titleOf = new Map(placed.map((r) => [r.id, r.title] as const)); // every floor: a staircase names the room it goes to
   // The tangled links of the drawn floor (an exit that does not lead straight on), and for each room the rooms whose tangled exits land in it.
   const arrivals = new Map<string, string[]>();
@@ -590,9 +598,10 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
       : DEFAULT_BEYOND_FURTHER;
   const beyond: { link: Link; room: BeyondRoom; cx: number; cy: number; further: { title: string; cx: number; cy: number; route: boolean }[] }[] = [];
   if (beyondById.size > 0) {
-    const taken = new Set(occupied);
-    const free = (cx: number, cy: number): boolean => !taken.has(`${Math.round(cx)},${Math.round(cy)}`);
-    const take = (cx: number, cy: number): void => void taken.add(`${Math.round(cx)},${Math.round(cy)}`);
+    const taken = new Places();
+    for (const r of floor) taken.add(r.coords.x, r.coords.y);
+    const free = (cx: number, cy: number): boolean => !taken.has(cx, cy);
+    const take = (cx: number, cy: number): void => taken.add(Math.round(cx), Math.round(cy));
     for (const link of slice.links) {
       const room = link.offPage && link.to !== null ? beyondById.get(link.to) : undefined;
       const from = coordsOf.get(link.from);
@@ -974,5 +983,5 @@ export function renderSvg(slice: MapSlice, view: RenderView = { layout: 'grid' }
   const ghostAttr = ghostsSkipped ? ' data-ghosts="skipped"' : ghostCount > 0 ? ` data-ghosts="${ghostCount}"` : '';
   const sectorsAttr = sectorsSeen.size > 0 ? ` data-sectors="${TERRAIN.filter((t) => sectorsSeen.has(t.sector)).map((t) => t.sector).join(',')}"` : '';
   const title = escapeXml(slice.title);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" width="${n(width)}" height="${n(height)}" role="img" aria-label="${title}" data-layout="${escapeXml(view.layout)}" data-level="${escapeXml(slice.level)}" data-floor="${n(z)}"${view.trace !== undefined ? ` data-trace="${escapeXml(view.trace)}"` : ''}${boundsAttr}${ghostAttr}${tangles > 0 ? ` data-tangles="${tangles}"` : ''}${sectorsAttr} data-marks="${formatMarks(marksSeen)}"><title>${title}</title>${maybeSeen ? maybePattern(palette.tile) : ''}${ghostLayers.join('')}${beyondLayer.length > 0 ? `<g data-layer="beyond">${beyondLayer.join('')}</g>` : ''}<g data-layer="links">${lines.join('')}</g><g data-layer="tiles">${tiles.join('')}</g>${traceLayer.length > 0 ? `<g data-layer="trace">${traceLayer.join('')}</g>` : ''}<g data-layer="labels">${texts.join('')}${doors.join('')}${locked.join('')}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(width)} ${n(height)}" width="${n(width)}" height="${n(height)}" role="img" aria-label="${title}" data-layout="${escapeXml(view.layout)}" data-level="${escapeXml(slice.level)}" data-floor="${n(z)}" data-step="${n(pitchX)} ${n(pitchY)}"${view.trace !== undefined ? ` data-trace="${escapeXml(view.trace)}"` : ''}${boundsAttr}${ghostAttr}${tangles > 0 ? ` data-tangles="${tangles}"` : ''}${sectorsAttr} data-marks="${formatMarks(marksSeen)}"><title>${title}</title>${maybeSeen ? maybePattern(palette.tile) : ''}${ghostLayers.join('')}${beyondLayer.length > 0 ? `<g data-layer="beyond">${beyondLayer.join('')}</g>` : ''}<g data-layer="links">${lines.join('')}</g><g data-layer="tiles">${tiles.join('')}</g>${traceLayer.length > 0 ? `<g data-layer="trace">${traceLayer.join('')}</g>` : ''}<g data-layer="labels">${texts.join('')}${doors.join('')}${locked.join('')}</g></svg>`;
 }

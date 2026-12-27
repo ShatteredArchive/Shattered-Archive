@@ -13,13 +13,19 @@ Purpose: (invariant) a room the published map has is never added again, under an
 Purpose: Pure on purpose: this package is shared with browser bundles, so the caller reads and gunzips the slices (scripts/published-folder.mjs) and passes a reader in. Refuses a manifest whose status is not `audited`, so a candidate layer is never taken for the published map.
 
 /applyAudit.ts
-Purpose: (owner's rule) newest wins, exits only added; the hold list is the owner's way to keep a text the newest one only varies (night, event). Names given are withheld from map and history. Tests: ../verify/roomAudit.test.ts, ../../scripts/apply-audit.test.mjs.
+Purpose: (owner's rule) newest wins, exits only added; the hold list is the owner's way to keep a text the newest one only varies (night, event). Names given are withheld from map and history. A title the newest one replaces is kept as an older title (altTitles, olderTitles), so a game that prints the old one again still places the player. Tests: ../verify/roomAudit.test.ts, ../../scripts/apply-audit.test.mjs.
+
+/retitleRooms.ts (2026-12-23)
+Purpose: a place the game renamed that the map holds as ONE room: the room takes the new title and keeps the old as an older title. It takes a reviewed list because the logs cannot say two titles are one place (a title repeats across the world); it is not a merge (a merged-away room stops placing) and not --separate (two rooms). All or nothing. Tests: ./retitleRooms.test.ts, ../../scripts/retitle-rooms.test.mjs.
 
 /addTypedLinks.ts
 Purpose: the only way a typed exit (enter tempest) reaches a map: a walked layer records compass moves, so these come from a list a person reviewed from the log count (audit:typed-exits). Rooms are given by id because a title is shared by look-alike rooms, and a merged-away room is refused. The thresholds repeat the counter's (3 sightings, 2 days, E8); the link is a candidate with one walk's confidence. Tests: ./addTypedLinks.test.ts, ../../scripts/add-typed-links.test.mjs.
 
 /addArea.ts (2026-12-18)
 Purpose: addAreaFromWalk also takes sameRoom (one walked record is one published room, for look-alike titles), renew (a published room that the game rebuilt takes the walked title, text and sector, nothing else: its exits and links stay) and exact (every record a room, none merged). Why: the Tempest's Beneath the Tempest is the published Low Mountain Paths room az11777 rebuilt, found because its exits and neighbours matched, and its look-alike neighbours (3 Southern Foothills, 3 Low Mountain Paths) cannot be told apart by title.
+
+/addArea.ts (2026-12-23)
+Purpose: addAreaFromWalk also takes separate (a walked title the game now prints for a place the map holds under an older title: added as its own room, so BOTH names place a player, instead of being taken for the renamed published room). Why: the Eclipse tower base was printed as Eclipse Tower Gateway and Eclipse Tower while the map held Tower Gateway and Common Room of Eclipse Tower (Storm Keep); the owner wants the older names kept in case the game brings them back. An exit of the new room that no walk followed takes the published twin's target and door as a candidate link with only the twin's walked sources (an imported credit is never copied), and the published rooms' own slots are left alone, so the trail and Darkmoor Ascent still lead to the old rooms.
 
 /splitSubzones.ts
 Purpose: all or nothing, and repeatable on purpose so it can follow every rebuild. A room may leave only the Main subzone, and one subzone never mixes kinds, because the route avoids mazes by kind. audited.ts lists every subzone not named Main in the manifest, which clients read as the sub-areas a player can choose: a new non-Main subzone from any producer (add-area --sector-subzone, an import) shows up there.

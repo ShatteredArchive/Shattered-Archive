@@ -6,7 +6,7 @@
  *   node scripts/publish-map-renderer.mjs [--out <folder>] [--check]
  *
  * The renderer (`renderSvg`) and the slicer (`sliceMap`) are the same code the Mapper runs. They live in shattered-maps-core, which is pure
- * ES modules with no dependencies, so the bundle is made by joining five compiled files (schema, hierarchy, fog, terrainPalette, render) into one IIFE: no bundler,
+ * ES modules with no dependencies, so the bundle is made by joining the compiled files (schema, positions, hierarchy, fog, terrainPalette, maybe, marks, render) into one IIFE: no bundler,
  * no new dependency, byte-for-byte repeatable. The output is `worldmap2.js` plus `worldmap2.js.sha256` in the C# repo
  * (`Server/Server.Web.Public/wwwroot/js/maps`); the C# repo's `RendererBundleTests` compares the two, so a hand edit of the bundle fails.
  *
@@ -25,7 +25,7 @@ export const BUNDLE_NAME = 'worldmap2.js';
 export const HASH_NAME = 'worldmap2.js.sha256';
 
 /** The modules in dependency order, and what the page may call. Anything else a module imports is an error. */
-export const MODULES = ['schema.js', 'hierarchy.js', 'fog.js', 'terrainPalette.js', 'maybe.js', 'marks.js', 'render.js'];
+export const MODULES = ['schema.js', 'positions.js', 'hierarchy.js', 'fog.js', 'terrainPalette.js', 'maybe.js', 'marks.js', 'render.js'];
 export const PUBLIC_NAMES = [
   'renderSvg',
   'sliceMap',

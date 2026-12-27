@@ -32,6 +32,10 @@ export type AllTimeRecord = {
   totalQuestMs: number;
   sessionCount: number;
   firstQuestAt: number;
+  /** Whole run time (one reward to the next, the first from the start) of the quests counted in cycleQp; 0 in a record saved before it was kept. */
+  totalCycleMs: number;
+  /** The quest points of the quests whose cycle time is in totalCycleMs: the rate an hour is cycleQp over totalCycleMs. */
+  cycleQp: number;
 };
 
 export type AreaRecord = {
@@ -94,6 +98,8 @@ export async function recordQuestCompletion(opts: {
   qp: number;
   gold: number;
   durationMs: number;
+  /** From the last reward (or the start of the run) to this one; the all-time rate an hour is worked from it. */
+  cycleMs?: number;
   areaName: string | null;
 }): Promise<void> {
   const db = await openDb();
@@ -117,11 +123,17 @@ export async function recordQuestCompletion(opts: {
       totalQuestMs: 0,
       sessionCount: 0,
       firstQuestAt: 0,
+      totalCycleMs: 0,
+      cycleQp: 0,
     };
     at.questCount += 1;
     at.totalQp += opts.qp;
     at.totalGold += opts.gold;
     at.totalQuestMs += opts.durationMs;
+    if (opts.cycleMs !== undefined && opts.cycleMs > 0) {
+      at.totalCycleMs = (at.totalCycleMs ?? 0) + opts.cycleMs;
+      at.cycleQp = (at.cycleQp ?? 0) + opts.qp;
+    }
     if (!at.firstQuestAt) at.firstQuestAt = Date.now();
     store.put(at, ALLTIME_KEY);
     await txDone(tx);
@@ -166,6 +178,8 @@ export async function incrementSessionCount(): Promise<void> {
     totalQuestMs: 0,
     sessionCount: 0,
     firstQuestAt: 0,
+    totalCycleMs: 0,
+    cycleQp: 0,
   };
   at.sessionCount += 1;
   store.put(at, ALLTIME_KEY);
@@ -193,16 +207,18 @@ export async function loadAllTime(): Promise<AllTimeRecord> {
   const tx = db.transaction(STORE_ALLTIME, 'readonly');
   const result = await idbGet<AllTimeRecord>(tx.objectStore(STORE_ALLTIME), ALLTIME_KEY);
   await txDone(tx);
-  return (
-    result ?? {
-      questCount: 0,
-      totalQp: 0,
-      totalGold: 0,
-      totalQuestMs: 0,
-      sessionCount: 0,
-      firstQuestAt: 0,
-    }
-  );
+  // a record saved before the cycle figures were kept has none: they start at zero
+  return {
+    questCount: 0,
+    totalQp: 0,
+    totalGold: 0,
+    totalQuestMs: 0,
+    sessionCount: 0,
+    firstQuestAt: 0,
+    totalCycleMs: 0,
+    cycleQp: 0,
+    ...result,
+  };
 }
 
 export async function loadRecentSessions(limit = 5): Promise<SessionRecord[]> {

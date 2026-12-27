@@ -1,0 +1,406 @@
+/* apps/game-client/src/styles/QuestWindow.module.scss — the Quest window: header, scope switch, tabs, settings fields, run and stats tabs */
+/* A floating window with no backdrop (position, size and stacking come from useFloatingPanel and useWindowLayer in QuestWindow.tsx), so the
+   command input behind it keeps working. Only the window takes pointer events. */
+.modal {
+  pointer-events: auto;
+  box-sizing: border-box;
+  background: var(--sa-ui-bg, #101010);
+  border: 1px solid var(--sa-ui-border, #333);
+  border-radius: 6px;
+  box-shadow: 0 10px 30px rgb(var(--sa-ui-shade-rgb, 0 0 0) / 0.85);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  touch-action: none;
+  background: linear-gradient(
+    135deg,
+    transparent 50%,
+    rgba(255, 255, 255, 0.35) 50%,
+    rgba(255, 255, 255, 0.35) 56%,
+    transparent 56%,
+    transparent 70%,
+    rgba(255, 255, 255, 0.35) 70%,
+    rgba(255, 255, 255, 0.35) 76%,
+    transparent 76%
+  );
+}
+
+.header {
+  cursor: grab;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--sa-ui-surface1, #181818);
+  border-bottom: 1px solid var(--sa-ui-border, #333);
+}
+
+.title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--sa-ui-text, #e6e6e6);
+}
+
+.closeButton {
+  margin-left: auto;
+  border: none;
+  background: transparent;
+  color: var(--sa-ui-text, #ccc);
+  font-size: 1rem;
+  cursor: pointer;
+  padding: 0 4px;
+
+  &:hover {
+    background: var(--sa-ui-surface3, #333);
+    border-radius: 3px;
+  }
+}
+
+.statusBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--sa-ui-borderSubtle, #2a2a2a);
+  font-size: 0.78rem;
+  color: var(--sa-ui-text, #d0d0d0);
+}
+
+.statusFact {
+  color: var(--sa-ui-textMuted, #a0a0a0);
+
+  b {
+    color: var(--sa-ui-text, #e6e6e6);
+    font-weight: 600;
+  }
+}
+
+.reason {
+  flex-basis: 100%;
+  font-size: 0.74rem;
+  color: var(--sa-ui-warn, #e8b840);
+}
+
+.buttons {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+}
+
+.scopeBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  color: var(--sa-ui-textMuted, #a0a0a0);
+  border-bottom: 1px solid var(--sa-ui-borderSubtle, #2a2a2a);
+}
+
+.tabs {
+  display: flex;
+  gap: 2px;
+  padding: 6px 10px 0;
+  border-bottom: 1px solid var(--sa-ui-border, #333);
+  background: var(--sa-ui-surface1, #181818);
+}
+
+.tab {
+  padding: 5px 12px;
+  font-size: 0.78rem;
+  color: var(--sa-ui-textMuted, #a0a0a0);
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 4px 4px 0 0;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--sa-ui-text, #e6e6e6);
+  }
+}
+
+.tabActive {
+  color: var(--sa-ui-text, #fff);
+  background: var(--sa-ui-bg, #101010);
+  border-color: var(--sa-ui-border, #333);
+}
+
+.body {
+  flex: 1;
+  padding: 10px 12px;
+  overflow: auto;
+  min-height: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sa-ui-borderStrong, #555) var(--sa-ui-bg, #141414);
+
+  &::-webkit-scrollbar {
+    width: 8px;
+  }
+  &::-webkit-scrollbar-track {
+    background: var(--sa-ui-bg, #141414);
+  }
+  &::-webkit-scrollbar-thumb {
+    background-color: var(--sa-ui-surface3, #555);
+    border-radius: 4px;
+    border: 1px solid var(--sa-ui-borderSubtle, #222);
+  }
+}
+
+.field {
+  margin-bottom: 10px;
+  padding: 10px;
+  border: 1px solid var(--sa-ui-border, #2f2f2f);
+  border-radius: 6px;
+  background: var(--sa-ui-bg, #101010);
+}
+
+.labelRow {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--sa-ui-text, #e6e6e6);
+}
+
+.origin {
+  margin-left: auto;
+  font-size: 0.7rem;
+  color: var(--sa-ui-textMuted, #a0a0a0);
+}
+
+.originOwn {
+  color: var(--sa-ui-accent, #8bc34a);
+}
+
+.desc {
+  font-size: 0.75rem;
+  color: var(--sa-ui-textMuted, #a0a0a0);
+  margin-bottom: 6px;
+}
+
+.note {
+  margin-top: 4px;
+  font-size: 0.72rem;
+  color: var(--sa-ui-warn, #e8b840);
+}
+
+.input {
+  width: 100%;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--sa-ui-border, #444);
+  background: var(--sa-ui-bg, #111);
+  color: var(--sa-ui-text, #f0f0f0);
+  font-size: 0.8rem;
+  font-family: monospace;
+  box-sizing: border-box;
+  outline: none;
+
+  &:focus {
+    border-color: var(--sa-ui-accent, #8bc34a);
+    box-shadow: 0 0 0 1px rgb(var(--sa-ui-accent-rgb, 139 195 74) / 0.5);
+  }
+}
+
+.checkboxRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.8rem;
+  color: var(--sa-ui-text, #d0d0d0);
+}
+
+.helpText {
+  margin: 0 0 6px;
+  padding: 6px 8px;
+  font-size: 0.74rem;
+  line-height: 1.35;
+  color: var(--sa-ui-text, #d0d0d0);
+  border-left: 3px solid var(--sa-ui-accent, #8bc34a);
+  background: var(--sa-ui-surface1, #181818);
+}
+
+/* a list of checkboxes that scrolls inside itself (areas, abilities) */
+.checklist {
+  max-height: 200px;
+  overflow-y: auto;
+  margin-top: 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--sa-ui-border, #333);
+  border-radius: 4px;
+  background: var(--sa-ui-bg, #111);
+}
+
+.dropdown {
+  position: relative;
+  margin-top: 4px;
+}
+
+.dropdownButton {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--sa-ui-border, #444);
+  border-radius: 4px;
+  background: var(--sa-ui-surface2, #222);
+  color: var(--sa-ui-text, #e0e0e0);
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dropdownPanel {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  top: 100%;
+  margin-top: 2px;
+  padding: 6px;
+  border: 1px solid var(--sa-ui-border, #444);
+  border-radius: 4px;
+  background: var(--sa-ui-bg, #111);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+}
+
+.listHead {
+  margin: 6px 0 2px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--sa-ui-textMuted, #a0a0a0);
+}
+
+.subItem {
+  padding-left: 22px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.chip {
+  padding: 1px 8px;
+  border: 1px solid var(--sa-ui-border, #444);
+  border-radius: 10px;
+  background: var(--sa-ui-surface2, #222);
+  color: var(--sa-ui-text, #e0e0e0);
+  font-size: 0.72rem;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--sa-ui-accent, #8bc34a);
+  }
+}
+
+.commandRow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.facts {
+  margin: 0 0 10px;
+  padding: 8px 10px 8px 24px;
+  font-size: 0.76rem;
+  color: var(--sa-ui-textMuted, #a0a0a0);
+  border: 1px dashed var(--sa-ui-border, #2f2f2f);
+  border-radius: 6px;
+
+  li {
+    margin: 2px 0;
+  }
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 14px;
+  font-size: 0.8rem;
+  margin: 0 0 12px;
+
+  dt {
+    color: var(--sa-ui-textMuted, #a0a0a0);
+  }
+  dd {
+    margin: 0;
+    color: var(--sa-ui-text, #e6e6e6);
+  }
+}
+
+.sectionTitle {
+  margin: 12px 0 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--sa-ui-text, #e6e6e6);
+}
+
+.empty {
+  font-size: 0.8rem;
+  color: var(--sa-ui-textMuted, #888);
+}
+
+.primaryButton,
+.secondaryButton,
+.linkButton {
+  border-radius: 3px;
+  font-size: 0.78rem;
+  padding: 4px 10px;
+  cursor: pointer;
+  border: 1px solid transparent;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.primaryButton {
+  background: var(--sa-ui-accent, #2f6bff);
+  color: var(--sa-ui-textInverse, #fff);
+  border-color: var(--sa-ui-accent, #244fc0);
+}
+
+.secondaryButton {
+  background: var(--sa-ui-surface2, #222);
+  color: var(--sa-ui-text, #ccc);
+  border-color: var(--sa-ui-border, #444);
+}
+
+.linkButton {
+  background: transparent;
+  color: var(--sa-ui-accent, #8bc34a);
+  padding: 0 4px;
+  font-size: 0.72rem;
+}
+
+@media (max-width: 640px) {
+  .tab {
+    padding: 5px 8px;
+  }
+}

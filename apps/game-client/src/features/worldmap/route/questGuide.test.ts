@@ -236,6 +236,69 @@ describe('guiding to a quest', () => {
   });
 });
 
+describe('walking to a named room (routeToPlace)', () => {
+  it('shows the room as the destination and answers true', async () => {
+    await expect(guide.routeToPlace('verminasia', 'The Woods')).resolves.toBe(true);
+    expect(destination.get()).toMatchObject({ roomIds: ['v3'], source: 'quest', label: 'The Woods (Verminasia)' });
+  });
+
+  it('does not take a room whose title only contains the one asked for', async () => {
+    await expect(guide.routeToPlace('verminasia', 'Woods')).resolves.toBe(false);
+    expect(destination.get()).toBeNull();
+  });
+
+  it('answers false and clears a destination when the area has no room of that title', async () => {
+    await expect(guide.routeToPlace('algoron', 'The Attic')).resolves.toBe(false);
+    expect(destination.get()).toBeNull();
+  });
+
+  it('answers false and says so when the area is not on the map', async () => {
+    await expect(guide.routeToPlace('atlantis', 'The Woods')).resolves.toBe(false);
+    expect(echoed.join('\n')).toContain('"atlantis" is not on the map');
+    expect(destination.get()).toBeNull();
+  });
+
+  it('answers false and says so when the map cannot be read', async () => {
+    api.getIndex.mockResolvedValue({ ok: false });
+    await expect(guide.routeToPlace('verminasia', 'The Woods')).resolves.toBe(false);
+    expect(echoed.join('\n')).toContain('could not be read');
+  });
+
+  it('finds the room whatever the case of the title and of the area it was asked with', async () => {
+    await expect(guide.routeToPlace('VERMINASIA', 'room of holy ceremony')).resolves.toBe(true);
+    expect(destination.get()).toMatchObject({ roomIds: ['v1'], source: 'quest' });
+  });
+
+  it('sends nothing to the game: it only sets the destination', async () => {
+    const sent = jest.fn();
+    const off = ListenEvent('shatteredarchive:send-command', sent, { key: 'test::place-sent' });
+    await guide.routeToPlace('verminasia', 'The Hills');
+    expect(sent).not.toHaveBeenCalled();
+    off();
+  });
+
+  it('answers false and says so when reading the map throws', async () => {
+    api.getIndex.mockRejectedValue(new Error('offline'));
+    await expect(guide.routeToPlace('verminasia', 'The Woods')).resolves.toBe(false);
+    expect(echoed.join('\n')).toContain('no route was set');
+  });
+
+  it('replaces the destination the guide had set before', async () => {
+    await heard(line('algoron', 'The Bank'));
+    expect(destination.get()?.roomIds).toEqual(['r3']);
+    await expect(guide.routeToPlace('verminasia', 'The Hills')).resolves.toBe(true);
+    expect(destination.get()?.roomIds).toEqual(['v4']);
+  });
+
+  it('answers false when a newer request replaced this one', async () => {
+    const first = guide.routeToPlace('verminasia', 'The Woods');
+    const second = guide.routeToPlace('verminasia', 'The Hills');
+    await expect(first).resolves.toBe(false);
+    await expect(second).resolves.toBe(true);
+    expect(destination.get()?.roomIds).toEqual(['v4']);
+  });
+});
+
 describe('ending the quest route', () => {
   const stolen = (item: string): string =>
     `The Royal Taskmaster of Verminasia says 'Vile thieves have stolen ${item} from the royal treasury!'\r\n`;

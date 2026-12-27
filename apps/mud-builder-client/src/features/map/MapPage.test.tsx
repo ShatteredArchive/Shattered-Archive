@@ -770,3 +770,126 @@ describe('MapPage edit mode — save pipeline (Phase 14b step 5)', () => {
     confirmSpy.mockRestore();
   });
 });
+
+describe('MapPage saved layouts (layers over the generated seed)', () => {
+  // Seed: room 100 at cell (0,0), room 101 east of it at (1,0), the portal stub south of 100 at (0,1).
+  // A room's <rect> is drawn at x = 40 + (cellX - minX) * 170 and y = 40 + (cellY - minY) * 100.
+  const rectOf = (name: string) => {
+    const rect = screen.getByRole('button', { name }).querySelector('rect') as SVGRectElement;
+    return { x: Number(rect.getAttribute('x')), y: Number(rect.getAttribute('y')) };
+  };
+  const ROOM_100 = 'room #100 The Test Room';
+  const ROOM_101 = 'room #101 The Back Room';
+
+  let shared: unknown;
+  let personal: { status: number; body: unknown };
+  let layoutSignals: AbortSignal[];
+
+  beforeEach(() => {
+    shared = null;
+    personal = { status: 200, body: { file: 'tiny.are', personal: null } };
+    layoutSignals = [];
+    globalThis.fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const reply = (status: number, body: unknown) =>
+        ({ ok: status < 400, status, statusText: `status ${status}`, json: async () => body }) as unknown as Response;
+      if (url.endsWith('/api/areas')) return reply(200, { areas: [{ file: 'tiny.are', name: 'Tiny' }] });
+      if (url.endsWith('/api/map/tiny.are')) return reply(200, TINY_MAP);
+      if (url.endsWith('/layout/personal')) {
+        if (init?.signal) layoutSignals.push(init.signal);
+        return reply(personal.status, personal.body);
+      }
+      if (url.endsWith('/layout')) {
+        if (init?.signal) layoutSignals.push(init.signal);
+        return shared instanceof Error ? reply(500, { error: shared.message }) : reply(200, { file: 'tiny.are', shared });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    }) as unknown as typeof fetch;
+  });
+
+  const doc = (rev: number, positions: Record<string, { x: number; y: number }>) => ({ rev, updatedAt: '2026-12-24T00:00:00.000Z', positions });
+
+  it('with no layer saved draws exactly the generated layout and says so', async () => {
+    render(<MapPage />);
+    await screen.findByRole('button', { name: ROOM_100 });
+    expect(rectOf(ROOM_100)).toEqual({ x: 40, y: 40 });
+    expect(rectOf(ROOM_101)).toEqual({ x: 210, y: 40 });
+    expect(screen.getByText('no shared layout · no personal layout yet')).toBeTruthy();
+  });
+
+  it('draws a room at its shared position, the rest where the seed put them', async () => {
+    shared = doc(3, { '100': { x: 3, y: 2 } });
+    render(<MapPage />);
+    await screen.findByRole('button', { name: ROOM_100 });
+    // room 101 stays at cell (1,0), so the drawing starts from x=1, y=0 and room 100 sits two columns and two rows in
+    expect(rectOf(ROOM_101)).toEqual({ x: 40, y: 40 });
+    expect(rectOf(ROOM_100)).toEqual({ x: 380, y: 240 });
+    expect(screen.getByText('shared v3 · no personal layout yet')).toBeTruthy();
+  });
+
+  it('a personal position wins over the shared one', async () => {
+    shared = doc(1, { '100': { x: 3, y: 2 } });
+    personal = { status: 200, body: { file: 'tiny.are', personal: doc(2, { '100': { x: 0, y: 4 } }) } };
+    render(<MapPage />);
+    await screen.findByRole('button', { name: ROOM_100 });
+    expect(rectOf(ROOM_100)).toEqual({ x: 40, y: 440 });
+    expect(screen.getByText('shared v1 · personal v2')).toBeTruthy();
+  });
+
+  it('the Layout choice Shared ignores the personal layer and Seed ignores both', async () => {
+    shared = doc(1, { '100': { x: 3, y: 2 } });
+    personal = { status: 200, body: { file: 'tiny.are', personal: doc(2, { '100': { x: 0, y: 4 } }) } };
+    render(<MapPage />);
+    await screen.findByRole('button', { name: ROOM_100 });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Layout' }), { target: { value: 'shared' } });
+    expect(rectOf(ROOM_100)).toEqual({ x: 380, y: 240 });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Layout' }), { target: { value: 'seed' } });
+    expect(rectOf(ROOM_100)).toEqual({ x: 40, y: 40 });
+    expect(rectOf(ROOM_101)).toEqual({ x: 210, y: 40 });
+  });
+
+  it('shows why there is no personal layer and still draws the shared one', async () => {
+    shared = doc(1, { '100': { x: 3, y: 2 } });
+    personal = { status: 403, body: { error: 'a personal layout needs a centrally-authenticated account' } };
+    render(<MapPage />);
+    await screen.findByRole('button', { name: ROOM_100 });
+    expect(rectOf(ROOM_100)).toEqual({ x: 380, y: 240 });
+    expect(screen.getByText(/no personal layout: a personal layout needs a centrally-authenticated account/)).toBeTruthy();
+  });
+
+  it.each([
+    [401, /no personal layout: .*Access tab/],
+    [404, /no personal layout: this server keeps no personal layouts/],
+  ])('a %i on the personal route is a note, not a page error', async (status, note) => {
+    personal = { status, body: status === 401 ? { error: 'a valid builder token is required' } : {} };
+    render(<MapPage />);
+    await screen.findByRole('button', { name: ROOM_100 });
+    expect(screen.getByText(note)).toBeTruthy();
+    expect(screen.queryByText(/could not be read/)).toBeNull();
+  });
+
+  it('a failing layout read draws the generated layout and says it could not read the layouts', async () => {
+    shared = new Error('disk on fire');
+    render(<MapPage />);
+    await screen.findByRole('button', { name: ROOM_100 });
+    expect(rectOf(ROOM_100)).toEqual({ x: 40, y: 40 });
+    expect(screen.getByText(/Saved layouts could not be read \(disk on fire\); showing the generated layout/)).toBeTruthy();
+  });
+
+  it('aborts the layout requests when the tab unmounts', async () => {
+    const { unmount } = render(<MapPage />);
+    await screen.findByRole('button', { name: ROOM_100 });
+    expect(layoutSignals).toHaveLength(2);
+    expect(layoutSignals.every((s) => !s.aborted)).toBe(true);
+    unmount();
+    expect(layoutSignals.every((s) => s.aborted)).toBe(true);
+  });
+
+  it('does not draw until the layers arrived, so the map never jumps from the seed to the saved positions', async () => {
+    shared = doc(1, { '100': { x: 3, y: 2 } });
+    render(<MapPage />);
+    expect(screen.queryByRole('button', { name: ROOM_100 })).toBeNull();
+    await screen.findByRole('button', { name: ROOM_100 });
+    expect(rectOf(ROOM_100)).toEqual({ x: 380, y: 240 });
+  });
+});

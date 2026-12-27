@@ -25,7 +25,7 @@ describe('SliceView: gaps, conflicts and links that leave the page', () => {
     show();
     const conflict = q('svg line[data-state="conflict"]');
     expect(conflict).toHaveLength(1);
-    expect(conflict[0].getAttribute('stroke')).toBe('#c0392b');
+    expect(conflict[0].getAttribute('stroke')).toBe('#ff6b5b'); // the dark theme's conflict red
     expect(conflict[0].getAttribute('stroke-dasharray')).toBe('2 2');
     const confirmed = q('svg line[data-state="confirmed"]');
     expect(confirmed.length).toBeGreaterThan(0);

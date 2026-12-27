@@ -21,9 +21,9 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const LOCAL_COMPOSE_FILES = ['docker-compose.shattered-archive-experimental.yml'];
-export const LOCAL_DOCKERFILES = ['copilot-server.Dockerfile'];
+export const LOCAL_DOCKERFILES = ['copilot-server.Dockerfile', 'opponent-card-server.Dockerfile'];
 /** nginx files that only the experimental compose mounts: each local-only feature's vhost template and CSP override. */
-export const LOCAL_NGINX_FILE = /^edge-(copilot|simulacrum-admin)[\w-]*\.conf$/;
+export const LOCAL_NGINX_FILE = /^edge-(copilot|simulacrum-admin|opponent-card)[\w-]*\.conf$/;
 
 /** Comments explaining a switch are allowed in a shared Dockerfile. */
 const DOCKERFILE_COMMENT = /^\s*#/;
@@ -69,6 +69,29 @@ export const FEATURES = [
     markerConst: 'MAP_HISTORY_BUNDLE_MARKER',
     // the route of the rooms' earlier descriptions exists only on the owner's machine
     distNeedles: ['api/world-map/history'],
+  },
+  {
+    // the map's own reporting of exits and rooms it gets wrong (apps/game-client/src/features/worldmap/report): off by default and, for now, in a local build only,
+    // behind the Copilot build switch (__COPILOT_LOCAL__), so it has no switch of its own to allow in a production Dockerfile
+    name: 'Map Findings',
+    pattern: /map[-_ ]?findings/i,
+    allowedDockerfileLines: [DOCKERFILE_COMMENT],
+    markerFile: 'apps/game-client/src/features/worldmap/report/marker.ts',
+    markerConst: 'MAP_FINDINGS_BUNDLE_MARKER',
+    // the route the reporter posts to: a production bundle has no business calling it
+    distNeedles: ['contribute/mapexit'],
+  },
+  {
+    name: 'Opponent Card',
+    pattern: /opponent[-_ ]?card/i,
+    allowedDockerfileLines: [
+      /^\s*COPY\s+apps\/opponent-card-server\/package\.json\s+\S+\s*$/,
+      /^\s*(ARG|ENV)\s+OPPONENT_CARD_LOCAL(=\$OPPONENT_CARD_LOCAL)?\s*$/,
+      DOCKERFILE_COMMENT,
+    ],
+    markerFile: 'apps/game-client/src/features/opponentCard/marker.ts',
+    markerConst: 'OPPONENT_CARD_BUNDLE_MARKER',
+    distNeedles: ['opponent-card.shatteredarchive.dev'],
   },
 ];
 

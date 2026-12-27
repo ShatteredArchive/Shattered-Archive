@@ -5,9 +5,9 @@
  *
  *   node services/shattered-maps-core/scripts/add-area.mjs (--in <map.json> | --published <audited folder>) --walked <walked layer>
  *     --title <a room title of the area> --area-id <slug> --area-name <name> --out <map.json>
- *     [--beside <published room id>] [--exact] [--is "<walked title>=<published room id>"]... [--same-room "<walked room id>=<published room id>"]... [--renew <published room id>]... [--stop-at "<walked title>"]... [--sector-subzone "<sector>=<name>=<kind>"]...
+ *     [--beside <published room id>] [--exact] [--is "<walked title>=<published room id>"]... [--same-room "<walked room id>=<published room id>"]... [--renew <published room id>]... [--stop-at "<walked title>"]... [--separate "<walked title>"]... [--sector-subzone "<sector>=<name>=<kind>"]...
  *
- * --same-room: one walked room (by its id in the layer) is a published one, where look-alike rooms share a title. --renew: that published room was rebuilt in the game and takes the walked title, description and sector. --stop-at: a title the flood never adds nor crosses (a neighbouring place the map also lacks). --sector-subzone: the rooms of a sector go to a
+ * --separate: the game now prints this title for a place the map holds under an older title (same text): add it as a room of its own so both names place a player (without it the same long text is taken for a renamed room and nothing is added). --same-room: one walked room (by its id in the layer) is a published one, where look-alike rooms share a title. --renew: that published room was rebuilt in the game and takes the walked title, description and sector. --stop-at: a title the flood never adds nor crosses (a neighbouring place the map also lacks). --sector-subzone: the rooms of a sector go to a
  * subzone of their own with that kind (maze, teleport, loop, consistent). --exact: the walked rooms are already told apart (audit:region-trace): never merge two that differ. --beside: a published room the area sits beside, for an area no walk joins to the map. --published reads an audited folder instead of a whole-map file.
  */
 /* global console, process */
@@ -19,7 +19,7 @@ import { readPublishedFolder } from './published-folder.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 function parseArgs(argv, flags, switches = []) {
-  const args = { same: [], sameRoom: [], renew: [], stopAt: [], sectorSubzones: [] };
+  const args = { same: [], sameRoom: [], renew: [], stopAt: [], separate: [], sectorSubzones: [] };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--') continue;
@@ -35,6 +35,7 @@ function parseArgs(argv, flags, switches = []) {
     else if (name === 'same-room') args.sameRoom.push(value);
     else if (name === 'renew') args.renew.push(value);
     else if (name === 'stop-at') args.stopAt.push(value);
+    else if (name === 'separate') args.separate.push(value);
     else if (name === 'sector-subzone') args.sectorSubzones.push(value);
     else args[name] = value;
   }
@@ -53,7 +54,7 @@ async function loadCore() {
 }
 
 export async function run(argv, log = console.log) {
-  const args = parseArgs(argv, ['in', 'published', 'walked', 'title', 'area-id', 'area-name', 'out', 'beside', 'is', 'same-room', 'renew', 'stop-at', 'sector-subzone'], ['exact']);
+  const args = parseArgs(argv, ['in', 'published', 'walked', 'title', 'area-id', 'area-name', 'out', 'beside', 'is', 'same-room', 'renew', 'stop-at', 'separate', 'sector-subzone'], ['exact']);
   for (const need of ['walked', 'title', 'area-id', 'area-name', 'out']) if (!args[need]) throw new Error(`--${need} is required`);
   if (Boolean(args.in) === Boolean(args.published)) throw new Error('give exactly one of --in and --published');
   refuseWebRoot(args.out);
@@ -89,6 +90,7 @@ export async function run(argv, log = console.log) {
     sameRoom,
     renew: args.renew,
     stopAt: args.stopAt,
+    separate: args.separate,
     sectorSubzones,
   });
   if (!result.ok) throw new Error(result.reason);
@@ -98,6 +100,7 @@ export async function run(argv, log = console.log) {
   for (const zone of r.subzones) log(`  subzone ${zone.id} "${zone.name}" (${zone.kind}): ${zone.rooms} rooms`);
   for (const stop of r.skipped) log(`  stopped at "${stop.title}": ${stop.records} walked record${stop.records === 1 ? '' : 's'} not added`);
   for (const room of r.rooms) log(`  ${room.id}  ${room.title}  (${room.records} record${room.records === 1 ? '' : 's'})`);
+  for (const way of r.fromTwin) log(`exit no walk followed, taken from the published twin ${way.twin}: ${way.roomId} ${way.dir} -> ${way.to} (candidate)`);
   for (const room of r.renewed) log(`renewed ${room.id}: "${room.was}" is now "${room.now}"`);
   for (const way of r.entries) log(`entered from ${way.from} ${way.dir} -> ${way.to}`);
   for (const way of r.blocked) log(`left alone (leads elsewhere already): ${way.from} ${way.dir}, a walk went to ${way.to}`);

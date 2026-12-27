@@ -73,6 +73,8 @@ export const LIMITS = {
   maxTypedLinks: 2_000,
   command: 80,
   shortText: 200,
+  /** The most older titles one room keeps. */
+  maxAltTitles: 8,
   description: 8_000,
   maxSources: 16,
   maxContents: 64,
@@ -174,6 +176,11 @@ export interface Coords {
 export interface Room {
   id: string;
   title: string;
+  /**
+   * Older titles the game used to print for this room (it renamed the place and the map keeps one room). A view with one of them is
+   * this room's view, exactly as one with `title` is. Never equal to `title` (compared as `normalizeTitle` does), no repeats.
+   */
+  altTitles?: string[];
   sector?: string;
   /** The game's room number when known. Never used as identity; unique among live rooms of a file. */
   vnum?: number;
@@ -216,6 +223,8 @@ export interface Area {
 export interface Continent {
   id: string;
   name: string;
+  /** The continent's box on the world's grid, in the same cells as an area's placement. Absent or `null`: nobody has placed it on the world yet. */
+  placement?: AreaPlacement | null;
   areas: Area[];
 }
 

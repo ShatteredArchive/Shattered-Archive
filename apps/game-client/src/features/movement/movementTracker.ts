@@ -35,6 +35,8 @@ type PendingEntry = {
 /** Head-of-queue-relative timeout — corpus-validated, see file header. */
 export const HEAD_TIMEOUT_MS = 1200;
 const TIMEOUT_POLL_MS = 100;
+/** Added after the game's expected end of queued casts before a move behind them counts as stalled. */
+export const BUSY_MARGIN_MS = 2000;
 
 const ANSI_CSI_RE = /\[[0-9;]*m/g;
 function stripAnsi(input: string): string {
@@ -90,6 +92,19 @@ class MovementTracker {
   private bound = false;
   /** A room was too dark to see since the last one that was seen. */
   private dark = false;
+  /** How long the game is still busy with casts already sent (0 = unknown or idle): a move behind a cast is answered only when the cast is done. */
+  private busyAllowance: () => number = () => 0;
+  /** The latest time the game was expected to be busy until, as seen by the timeout poll; 0 when the queue is empty. */
+  private busyEnd = 0;
+
+  /**
+   * Gives the timeout the game's queued lag (the shared command log). While a cast sent by anything (a timer, a macro, the quest bot) holds the
+   * game's input queue, a move behind it cannot be answered: counting that wait as a stalled move ended a quest walk (2026-12-26, a food
+   * macro). Null puts the plain timeout back.
+   */
+  setBusyAllowance(allowance: (() => number) | null): void {
+    this.busyAllowance = allowance ?? (() => 0);
+  }
 
   /** Idempotent; returns an unbind function. Safe to call multiple times (no-op after the first). */
   bind(): () => void {
@@ -129,6 +144,7 @@ class MovementTracker {
       }
       this.queue = [];
       this.headSince = null;
+      this.busyEnd = 0;
       this.lastRoom = null;
       this.dark = false;
       this.bound = false;
@@ -225,8 +241,17 @@ class MovementTracker {
   }
 
   private checkTimeout(): void {
-    if (this.queue.length === 0 || this.headSince === null) return;
-    if (Date.now() - this.headSince >= HEAD_TIMEOUT_MS) {
+    if (this.queue.length === 0 || this.headSince === null) {
+      this.busyEnd = 0;
+      return;
+    }
+    const now = Date.now();
+    const allowance = this.busyAllowance();
+    if (Number.isFinite(allowance) && allowance > 0) this.busyEnd = Math.max(this.busyEnd, now + allowance);
+    // a move queued behind a cast is timed from when the game is expected to be done with it, plus a margin: the estimate runs short of a
+    // real cast (3.1 s guessed, 3.9 s seen with three more commands behind it)
+    const since = this.busyEnd > this.headSince ? this.busyEnd + BUSY_MARGIN_MS : this.headSince;
+    if (now - since >= HEAD_TIMEOUT_MS) {
       // No success/failure signal arrived while this entry was at the front of the
       // queue for the full window — treat as a failure so the caller doesn't hang
       // forever; `reasonLine` flags it as a timeout rather than an explicit server

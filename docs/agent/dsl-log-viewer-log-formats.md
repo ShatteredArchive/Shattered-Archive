@@ -4,7 +4,7 @@ title: DSL log viewer log formats, how each tab reads them, and how the exports 
 kind: protocol
 tags: [dsl, log-viewer, jsonl, playback, bbcode, ansi, export, blank-lines, clean-log, game-server]
 repo: ShatteredArchive
-paths: [apps/dsl-log-viewer/src/components/LogPlayback.tsx, apps/dsl-log-viewer/src/components/LogPasteViewer.tsx, apps/dsl-log-viewer/src/damageParser.ts, apps/dsl-log-viewer/scripts/build-clean-jsonl.mjs]
+paths: [apps/dsl-log-viewer/src/components/LogPlayback.tsx, apps/dsl-log-viewer/src/components/LogPasteViewer.tsx, apps/dsl-log-viewer/src/damageParser.ts, services/combat-text/src/damageParser.ts, apps/dsl-log-viewer/scripts/build-clean-jsonl.mjs]
 verified_date: 2026-12-17
 verified_commit: 31d5545d+working-tree
 status: current
@@ -27,6 +27,7 @@ One JSON object per line; entries are sorted by `timestamp` (stable) after parsi
 |---|---|---|
 | `game:remote-server:raw` | `{"type":"raw","data":"<text with ANSI>"}` | a text entry; records with an empty `data` are skipped |
 | `game:client:input` | a JSON STRING: `"{\"type\":\"data\",\"data\":\"nod aoth\"}"` | a dim `> nod aoth` line |
+| `game:client:input`, payload `type` `client-log` | `"{\"type\":\"client-log\",\"source\":\"questbot\",\"text\":\"The shortcut walk failed ...\"}"` | not a command: a line the client printed to its own terminal (`[QuestBot]`, `[route]`, ...), logged so the reason a walk or the quest bot stopped is in the server log. Readers keep only `type` `data`, so this is ignored by them |
 | `game:remote-server:gmcp` | `{"type":"gmcp","data":"char_data {...}"}` | ignored |
 | `dsl-message` (legacy) | the text itself | a text entry, de-duplicated on timestamp+text |
 | `damage` (legacy) | structured round data | round summaries |

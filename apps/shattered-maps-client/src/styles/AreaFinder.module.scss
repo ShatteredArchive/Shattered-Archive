@@ -1,0 +1,157 @@
+@use 'neutral-controls' as c;
+
+/* Dark palette, as in FindPanel.module.scss and SliceView.module.scss. */
+$bg-raised: #181818;
+$bg-inset: #101010;
+$border: #2b2b2b;
+$text: #f0f0f0;
+$text-dim: #a8a8a8;
+$accent: #8bc34a;
+$info: #64b5f6;
+/* The picture's sheet is the same fixed island as the map's (the renderer's dark label halo; see SliceView.module.scss). */
+$sheet: #17191d;
+/* The outline of the area the viewer is in, and of the box under the pointer: each at least 3:1 against the sheet and against the dark tile. */
+$stroke-current: #8bc34a;
+$stroke-hover: #64b5f6;
+
+.finder {
+  padding: 8px 12px;
+  background: $bg-raised;
+  border-bottom: 1px solid $border;
+  color: $text;
+  @include c.controls($bg-inset, $bg-raised, $border, $text, $text-dim, $accent, $info);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.switch {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.active {
+  border-color: $accent;
+}
+
+.pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: $text-dim;
+}
+
+/* The list has a height of its own and scrolls inside it (OVERLAY-01), on the dark scheme the mixin sets (TH-01). */
+.body {
+  margin-top: 8px;
+  max-height: min(320px, 40vh);
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid $border;
+  border-radius: 6px;
+  background: $bg-inset;
+}
+
+.continent + .continent {
+  margin-top: 8px;
+}
+
+.heading {
+  margin: 0 0 4px;
+  font-size: 0.75rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: $text-dim;
+}
+
+.names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  button[aria-current='true'] {
+    border-color: $accent;
+  }
+}
+
+.dim {
+  color: $text-dim;
+  font-size: 0.8rem;
+}
+
+.none,
+.cut,
+.note {
+  margin: 0 0 8px;
+  color: $text-dim;
+  font-size: 0.85rem;
+}
+
+.note {
+  margin: 8px 0 0;
+}
+
+.picture {
+  margin-top: 8px;
+}
+
+/* The picture sits in a fixed box that clips; the stage inside it is moved and scaled by a transform, so a pan or a zoom never draws the svg
+   again. A finger or the mouse on it pans, so the page must not scroll or select text under it. The markup is injected: :global selectors. */
+.viewport {
+  position: relative;
+  background: $sheet;
+  border: 1px solid $border;
+  border-radius: 8px;
+  overflow: hidden;
+  height: clamp(220px, 40vh, 420px);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $info;
+    outline-offset: 2px;
+  }
+
+  .stage {
+    transform-origin: 0 0;
+    width: max-content;
+  }
+
+  :global(svg) {
+    display: block;
+    max-width: none;
+  }
+
+  :global([data-area]),
+  :global([data-continent]) {
+    cursor: pointer;
+  }
+
+  :global([data-area]:hover),
+  :global([data-continent]:hover) {
+    stroke: $stroke-hover;
+    stroke-width: 2;
+  }
+
+  :global([data-area][data-current='true']) {
+    stroke: $stroke-current;
+    stroke-width: 3;
+  }
+}

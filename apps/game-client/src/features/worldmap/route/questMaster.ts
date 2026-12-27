@@ -60,8 +60,18 @@ export async function followDirections(
   return room;
 }
 
+/** Where the recall room is kept between page loads and logins, for the character in the game (see recallStore.ts). */
+export interface RecallStore {
+  /** The room kept for this world and the character in the game, or null (none kept, or no character in the game). */
+  load(world: string): string | null;
+  /** Keeps the room, or forgets it with null. Does nothing when no character is in the game. */
+  save(world: string, roomId: string | null): void;
+}
+
 export interface RecallTrackerDeps {
   position: Pick<PositionService, 'onPlaced'>;
+  /** Keeps what was learned between sessions: the recall room is the character's, and it does not change when the page is loaded again. */
+  saved?: RecallStore;
   /** The world shown now: a room id of one world means nothing in another. */
   world: () => string;
   now?: () => number;
@@ -70,7 +80,7 @@ export interface RecallTrackerDeps {
 export interface RecallTracker {
   /** Starts listening; returns the release. */
   bind(): () => void;
-  /** The room the character's last recall left them in, or null when not known (never recalled, rebound, reconnected, another world). */
+  /** The room the character's last recall left them in, or null when not known (never recalled here, rebound, another world). A new session keeps what the character's earlier ones learned. */
   recallRoomId(): string | null;
 }
 
@@ -87,11 +97,17 @@ export function createRecallTracker(deps: RecallTrackerDeps): RecallTracker {
   /** The room the player stood in when the recall was sent: the game sends the room again after any command, and that is not the recall room. */
   let leftFrom: string | null = null;
 
+  /** What was learned, in memory and (for the character in the game) kept for the next session. */
+  function learn(roomId: string | null): void {
+    known = roomId === null ? null : { roomId, world: deps.world() };
+    deps.saved?.save(deps.world(), roomId);
+  }
+
   /** The game said the recall point is this room: the one the player stands in, or nothing when the locator is not sure of it. */
   function onLine(line: string): void {
     if (!isRecallBound(line)) return;
     waitingUntil = null;
-    known = here === null ? null : { roomId: here, world: deps.world() };
+    learn(here);
   }
 
   function onSend(text: string): void {
@@ -102,7 +118,7 @@ export function createRecallTracker(deps: RecallTrackerDeps): RecallTracker {
     } else if (BIND.test(line)) {
       // the recall point may be about to change: what was learned no longer says where recall leads
       waitingUntil = null;
-      known = null;
+      learn(null);
     } else if (waitingUntil !== null && classifyMovement(line).isMove) {
       waitingUntil = null;
     }
@@ -137,7 +153,7 @@ export function createRecallTracker(deps: RecallTrackerDeps): RecallTracker {
           // the same room again is the game repeating it (or a recall that did not happen): keep waiting for the room recall leads to
           if (here === null || here === leftFrom) return;
           waitingUntil = null;
-          known = { roomId: here, world: deps.world() };
+          learn(here);
         }),
         subscribeSession((change) => {
           if (change.state !== 'down') return;
@@ -152,7 +168,8 @@ export function createRecallTracker(deps: RecallTrackerDeps): RecallTracker {
         here = null;
       };
     },
-    recallRoomId: () => (known !== null && known.world === deps.world() ? known.roomId : null),
+    recallRoomId: () =>
+      known !== null && known.world === deps.world() ? known.roomId : (deps.saved?.load(deps.world()) ?? null),
   };
 }
 

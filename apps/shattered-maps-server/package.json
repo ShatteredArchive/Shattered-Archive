@@ -1,0 +1,25 @@
+{
+  "name": "@shatteredarchive/shattered-maps-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shattered-Maps server: the shared working map, flags for review and role-gated writes behind the map editor host",
+  "main": "dist/index.js",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "jest --config ./jest.config.cjs --runInBand --passWithNoTests",
+    "format": "prettier --write \"src/**/*.{ts,js,json}\"",
+    "dev": "tsx src/index.ts",
+    "start": "node dist/index.js",
+    "grant-role": "node dist/cli/grant-role-bin.js",
+    "import-map": "node dist/cli/import-map-bin.js"
+  },
+  "dependencies": {
+    "@shatteredarchive/services-server": "workspace:*",
+    "@shatteredarchive/shattered-maps-core": "workspace:*",
+    "@shatteredarchive/types-server": "workspace:*",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1"
+  }
+}

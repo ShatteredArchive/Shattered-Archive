@@ -1,0 +1,19 @@
+{
+  "format": "shattered-map-layout",
+  "version": 1,
+  "world": "sandbox",
+  "continents": [
+    { "id": "c1", "x": 2, "y": -1, "w": 6, "h": 3 },
+    { "id": "c2", "x": 0, "y": 0 }
+  ],
+  "areas": [
+    { "id": "forest", "x": 9, "y": 9 },
+    { "id": "town", "x": 5, "y": 5, "w": 3, "h": 2 }
+  ],
+  "subzones": [
+    { "id": "town-main", "x": 10, "y": 20 }
+  ],
+  "rooms": [
+    { "id": "t2", "x": 30, "y": 30 }
+  ]
+}

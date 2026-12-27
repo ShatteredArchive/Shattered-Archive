@@ -2,12 +2,28 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { AreaFile, RoomExit, RoomsSection } from '@shatteredarchive/merc-area';
 
-import { api, ApiError, type AreaListEntry, type AreaMapResponse, type ExternalRef, type PreviewResult } from '../../api/client.js';
+import { api, ApiError, type AreaListEntry, type AreaMapResponse, type ExternalRef, type LayerDoc, type PreviewResult } from '../../api/client.js';
 import { ConflictPanel } from '../areas/workbench.js';
 import PreviewPane from '../areas/PreviewPane.js';
 import { LOCK_STATES } from '../../data/flags.js';
 import { applyOps, areaToMapRooms, describeOp, inferDirection, type ExitOp } from './exit-edit.js';
 import { DOOR_NAMES, layoutArea, type AreaLayout, type LayoutEdge, type PlacedRoom } from './layout.js';
+import { nextFreeVnum } from '../areas/model-ops.js';
+import { applyPosOps, describePosOp, planLayoutImport, stagePlace, type PosOp } from './layout-edit.js';
+import { makeLayoutFile } from './layout-file.js';
+import { restoreStaged, type MapFrame, type MapSession } from './map-session.js';
+import {
+  GRID,
+  dropCheck,
+  dropReasonText,
+  nearestFreeCell,
+  resolveLayout,
+  roundPosition,
+  toWholeCells,
+  type Position,
+  type RoomPositions,
+} from './layout-layers.js';
+import MapLayoutBar, { type LayoutChoice, type MapTool } from './MapLayoutBar.js';
 import WorldMap from './WorldMap.js';
 import { Toast, type ToastState } from '../shared/Toast.js';
 import './map.css';
@@ -39,13 +55,17 @@ import './map.css';
  *   exits would make its counts misleading).
  */
 
-const CELL_W = 170;
-const CELL_H = 100;
-const NODE_W = 140;
-const NODE_H = 56;
+const { cellW: CELL_W, cellH: CELL_H, nodeW: NODE_W, nodeH: NODE_H, pad: PAD } = GRID;
 const PORTAL_W = 140;
 const PORTAL_H = 44;
-const PAD = 40;
+/** A press must travel this far (client px) before it becomes a drag: a click never moves a room. */
+const MOVE_SLOP = 4;
+const ARROW_STEPS: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
 
 
 interface ViewBox {
@@ -59,17 +79,14 @@ function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-const centerOf = (cell: [number, number]): [number, number] => [
-  PAD + cell[0] * CELL_W + NODE_W / 2,
-  PAD + cell[1] * CELL_H + NODE_H / 2,
-];
-
 function AreaMapSvg({
   file,
   layout,
   spawnCounts,
   spawnLive = false,
   editMode = false,
+  tool = 'connect',
+  snap = true,
   focusVnum = null,
   onOpenRoom,
   onOpenPortal,
@@ -77,14 +94,26 @@ function AreaMapSvg({
   resolveExit,
   onUpdateExit,
   onRemoveExit,
+  onMoveRoom,
+  onMoveRejected,
+  isLinked,
+  selectedVnum = null,
+  centerCellRef,
+  initialFrame = null,
+  onFrameChange,
 }: {
   file: string;
-  layout: AreaLayout;
+  /** A resolved layout is not shifted to a (0,0) origin: `minX`/`minY` say which cell the drawing starts from. */
+  layout: AreaLayout & { minX?: number; minY?: number };
   spawnCounts?: Map<number, number>;
   /** Phase 14c: true when spawnCounts holds LIVE per-room totals rather than boot-state ones — swaps the badge to its amber variant. */
   spawnLive?: boolean;
   /** Phase 14b: enables drag-to-connect + keyboard connect; room click/onOpenRoom is suppressed while on. */
   editMode?: boolean;
+  /** Edit mode only: 'connect' drags exits between rooms (the original behaviour), 'move' drags a room to a new spot. */
+  tool?: MapTool;
+  /** Move tool: a drop goes to the nearest whole cell (true) or stays where it is dropped (false). */
+  snap?: boolean;
   /** 2026-07-26: a room to center the viewport on and highlight, e.g. from a blocked room-delete's "Go fix it on the Map" hand-off. */
   focusVnum?: number | null;
   onOpenRoom?: (ref: ExternalRef) => void;
@@ -94,10 +123,39 @@ function AreaMapSvg({
   resolveExit?: (from: number, door: number) => RoomExit | undefined;
   onUpdateExit?: (from: number, door: number, locks: number, key: number) => void;
   onRemoveExit?: (from: number, door: number, alsoReverse: boolean) => void;
+  /** Move tool: a drop the layout accepted; `at` is already snapped or rounded. */
+  onMoveRoom?: (vnum: number, at: Position) => void;
+  /** Move tool: the words for a drop the layout refused. */
+  onMoveRejected?: (text: string) => void;
+  /** Whether an exit already joins these two rooms (either way): a drop next to a linked room does not offer a second link. */
+  isLinked?: (a: number, b: number) => boolean;
+  /** The room the builder just added or dropped: drawn with a ring. */
+  selectedVnum?: number | null;
+  /** Filled in with a function that returns the cell at the middle of what is on screen (where "+ Add room" puts a new room). */
+  centerCellRef?: React.MutableRefObject<(() => Position) | null>;
+  /** Where the view was when the builder left the map: the pan and zoom (and the cell they are measured from) come back. */
+  initialFrame?: MapFrame | null;
+  /** Reports the pan and zoom whenever they change, so the parent can hand them back after a visit to another tab. */
+  onFrameChange?: (frame: MapFrame) => void;
 }) {
+  // The drawing starts from the cell that was the top-left when this map was framed (the parent remounts it per area and
+  // layout choice). It does not follow the layout's live extent: a room dragged left of the others must not shift every
+  // other room on screen (POINTER-04), so such a room is simply drawn at a negative coordinate.
+  const [origin] = useState(() => initialFrame?.origin ?? { x: layout.minX ?? 0, y: layout.minY ?? 0 });
+  const originX = origin.x;
+  const originY = origin.y;
+  const centerOf = (cell: [number, number]): [number, number] => [
+    PAD + (cell[0] - originX) * CELL_W + NODE_W / 2,
+    PAD + (cell[1] - originY) * CELL_H + NODE_H / 2,
+  ];
   const fullW = PAD * 2 + Math.max(layout.width - 1, 0) * CELL_W + NODE_W;
   const fullH = PAD * 2 + Math.max(layout.height - 1, 0) * CELL_H + NODE_H;
-  const [view, setView] = useState<ViewBox>({ x: 0, y: 0, w: fullW, h: fullH });
+  const [view, setView] = useState<ViewBox>(() => initialFrame?.view ?? { x: 0, y: 0, w: fullW, h: fullH });
+  useEffect(() => {
+    onFrameChange?.({ view, origin });
+  }, [view, origin, onFrameChange]);
+  // Set when a press became a drag, cleared by the next press: a double-click that is really the tail of a drag opens nothing (E19).
+  const justDraggedRef = useRef(false);
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; view: ViewBox } | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
 
@@ -134,36 +192,51 @@ function AreaMapSvg({
     anchor: { left: number; top: number };
   } | null>(null);
 
+  // Move tool (E19-E21): a press on a room only ARMS a move; the pointer is captured and a ghost box follows it once the
+  // pointer is 4 px away, so a plain click never becomes a drag. `moveRef` is the armed press, `moveGhost` the preview.
+  const moveRef = useRef<{ vnum: number; pointerId: number; startClient: [number, number]; startCell: Position; captured: boolean } | null>(null);
+  const [moveGhost, setMoveGhost] = useState<{ x: number; y: number; ok: boolean } | null>(null);
+  const dropMode = snap ? 'snap' : 'free';
+  /** Abandons the armed or running move without dropping anything (Escape, a cancelled pointer). */
+  const cancelMove = useCallback(() => {
+    const move = moveRef.current;
+    moveRef.current = null;
+    setMoveGhost(null);
+    if (move?.captured) svgRef.current?.releasePointerCapture?.(move.pointerId);
+  }, []);
+
   useEffect(() => {
-    setView({ x: 0, y: 0, w: fullW, h: fullH });
-  }, [file, fullW, fullH]);
+    if (!centerCellRef) return;
+    centerCellRef.current = () => ({
+      x: (view.x + view.w / 2 - PAD - NODE_W / 2) / CELL_W + originX,
+      y: (view.y + view.h / 2 - PAD - NODE_H / 2) / CELL_H + originY,
+    });
+  });
 
   // Center the viewport on the focused room, once, whenever it (or the area) changes.
-  // Runs AFTER the reset-view effect above (declaration order) so it isn't clobbered
-  // by that effect running on the same mount/file-change render.
   useEffect(() => {
     if (focusVnum == null) return;
     const room = layout.rooms.find((r) => r.vnum === focusVnum);
     if (!room) return;
-    const cx = PAD + room.x * CELL_W + NODE_W / 2;
-    const cy = PAD + room.y * CELL_H + NODE_H / 2;
+    const [cx, cy] = centerOf([room.x, room.y]);
     setView((v) => ({ x: cx - v.w / 2, y: cy - v.h / 2, w: v.w, h: v.h }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusVnum, file]);
 
   // Escape cancels whichever exit-connect step is in progress.
   useEffect(() => {
-    if (!ghost && !draft && !edgeDraft && armedFrom === null) return;
+    if (!ghost && !draft && !edgeDraft && armedFrom === null && !moveGhost) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       setGhost(null);
       setDraft(null);
       setEdgeDraft(null);
       setArmedFrom(null);
+      cancelMove();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [ghost, draft, edgeDraft, armedFrom]);
+  }, [ghost, draft, edgeDraft, armedFrom, moveGhost, cancelMove]);
 
   const onWheel = useCallback((e: React.WheelEvent<SVGSVGElement>) => {
     const factor = e.deltaY > 0 ? 1.15 : 1 / 1.15;
@@ -215,6 +288,7 @@ function AreaMapSvg({
   const startExitDrag = useCallback(
     (room: PlacedRoom, e: React.PointerEvent) => {
       e.stopPropagation();
+      justDraggedRef.current = false;
       const [x, y] = clientToSvg(e.clientX, e.clientY);
       setGhost({ fromVnum: room.vnum, fromCell: [room.x, room.y], x, y });
     },
@@ -226,6 +300,7 @@ function AreaMapSvg({
       if (!ghost) return;
       e.stopPropagation();
       if (room.vnum !== ghost.fromVnum) {
+        justDraggedRef.current = true;
         openDraftFor(ghost.fromVnum, ghost.fromCell, room.vnum, [room.x, room.y], { left: e.clientX, top: e.clientY });
       }
       setGhost(null);
@@ -233,8 +308,80 @@ function AreaMapSvg({
     [ghost, openDraftFor],
   );
 
+  const startMove = useCallback(
+    (room: PlacedRoom, e: React.PointerEvent) => {
+      e.stopPropagation(); // the press is on a room: it must not start a pan
+      justDraggedRef.current = false;
+      moveRef.current = {
+        vnum: room.vnum,
+        pointerId: e.pointerId,
+        startClient: [e.clientX, e.clientY],
+        startCell: { x: room.x, y: room.y },
+        captured: false,
+      };
+    },
+    [],
+  );
+
+  /** Where the armed room would land at this pointer position. Reads the start from the ref, never from a state updater (POINTER-02). */
+  const moveTarget = useCallback(
+    (m: NonNullable<typeof moveRef.current>, clientX: number, clientY: number): Position => {
+      const [sx, sy] = clientToSvg(clientX, clientY);
+      const [ox, oy] = clientToSvg(m.startClient[0], m.startClient[1]);
+      return { x: m.startCell.x + (sx - ox) / CELL_W, y: m.startCell.y + (sy - oy) / CELL_H };
+    },
+    [clientToSvg],
+  );
+
+  /**
+   * After an accepted move: when another room is within one cell (eight directions) and no exit joins the two yet, opens the
+   * existing exit popover from that neighbour to the moved room, with the direction inferred from where they now sit. Escape
+   * (or Cancel) leaves the room unlinked.
+   */
+  const offerLink = useCallback(
+    (vnum: number, at: Position, anchor: { left: number; top: number }) => {
+      let best: PlacedRoom | null = null;
+      let bestDist = Infinity;
+      for (const other of layout.rooms) {
+        if (other.vnum === vnum) continue;
+        const dx = Math.abs(other.x - at.x);
+        const dy = Math.abs(other.y - at.y);
+        if (dx > 1 || dy > 1) continue;
+        const dist = Math.hypot(dx, dy);
+        // layout.rooms is in room-number order, so on a tie the lowest number keeps the link
+        if (dist < bestDist) {
+          best = other;
+          bestDist = dist;
+        }
+      }
+      if (!best || isLinked?.(best.vnum, vnum)) return;
+      openDraftFor(best.vnum, [best.x, best.y], vnum, [at.x, at.y], anchor);
+    },
+    [layout.rooms, isLinked, openDraftFor],
+  );
+
+  /** Moves the room one cell with the keyboard through the same check as a drop. */
+  const nudgeRoom = useCallback(
+    (room: PlacedRoom, dx: number, dy: number, anchor: { left: number; top: number }) => {
+      const check = dropCheck(layout, room.vnum, { x: room.x + dx, y: room.y + dy }, dropMode);
+      if (check.ok) {
+        onMoveRoom?.(room.vnum, check.position);
+        offerLink(room.vnum, check.position, anchor);
+      } else onMoveRejected?.(dropReasonText(check.reason));
+    },
+    [layout, dropMode, onMoveRoom, onMoveRejected, offerLink],
+  );
+
   const onRoomKeyDown = useCallback(
     (room: PlacedRoom, e: React.KeyboardEvent<SVGGElement>) => {
+      if (editMode && tool === 'move') {
+        const step = ARROW_STEPS[e.key];
+        if (!step) return;
+        e.preventDefault();
+        const box = e.currentTarget.getBoundingClientRect();
+        nudgeRoom(room, step[0], step[1], { left: box.left, top: box.bottom });
+        return;
+      }
       if (e.key !== 'Enter' && e.key !== ' ') return;
       if (!editMode) {
         onOpenRoom?.({ kind: 'room', vnum: room.vnum, where: 'map', file, name: room.name });
@@ -258,7 +405,7 @@ function AreaMapSvg({
         top: anchorRect.bottom,
       });
     },
-    [editMode, armedFrom, layout.rooms, file, onOpenRoom, openDraftFor],
+    [editMode, tool, nudgeRoom, armedFrom, layout.rooms, file, onOpenRoom, openDraftFor],
   );
 
   const confirmDraft = useCallback(() => {
@@ -292,6 +439,19 @@ function AreaMapSvg({
         setGhost((g) => (g ? { ...g, x, y } : g));
         return;
       }
+      const move = moveRef.current;
+      if (move && move.pointerId === e.pointerId) {
+        if (!move.captured) {
+          if (Math.hypot(e.clientX - move.startClient[0], e.clientY - move.startClient[1]) < MOVE_SLOP) return;
+          move.captured = true;
+          svgRef.current?.setPointerCapture?.(e.pointerId);
+        }
+        const at = moveTarget(move, e.clientX, e.clientY);
+        const check = dropCheck(layout, move.vnum, at, dropMode);
+        const shown = check.ok ? check.position : roundPosition(at, dropMode);
+        setMoveGhost({ x: shown.x, y: shown.y, ok: check.ok });
+        return;
+      }
       const drag = dragRef.current;
       if (!drag || drag.pointerId !== e.pointerId) return;
       const clientW = svgRef.current?.clientWidth || 800;
@@ -302,12 +462,38 @@ function AreaMapSvg({
         y: drag.view.y - (e.clientY - drag.startY) * scale,
       });
     },
-    [ghost, clientToSvg],
+    [ghost, clientToSvg, moveTarget, layout, dropMode],
   );
-  const onPointerUp = useCallback(() => {
+  const onPointerUp = useCallback(
+    (e: React.PointerEvent<SVGSVGElement>) => {
+      dragRef.current = null;
+      setGhost(null);
+      const move = moveRef.current;
+      moveRef.current = null;
+      setMoveGhost(null);
+      if (!move || !move.captured) return; // a press that never left the slop was a click, not a move
+      svgRef.current?.releasePointerCapture?.(move.pointerId);
+      justDraggedRef.current = true;
+      const check = dropCheck(layout, move.vnum, moveTarget(move, e.clientX, e.clientY), dropMode);
+      if (check.ok) {
+        onMoveRoom?.(move.vnum, check.position);
+        offerLink(move.vnum, check.position, { left: e.clientX, top: e.clientY });
+      } else if (check.reason !== 'same') onMoveRejected?.(dropReasonText(check.reason));
+    },
+    [layout, moveTarget, dropMode, onMoveRoom, onMoveRejected, offerLink],
+  );
+  /** The pointer left the map: a press that never became a drag is forgotten (a captured pointer never "leaves"). */
+  const onPointerLeave = useCallback(() => {
     dragRef.current = null;
     setGhost(null);
+    if (!moveRef.current?.captured) moveRef.current = null;
   }, []);
+  /** The browser took the pointer away (a touch scroll, say): nothing is dropped. */
+  const onPointerCancel = useCallback(() => {
+    dragRef.current = null;
+    setGhost(null);
+    cancelMove();
+  }, [cancelMove]);
 
   return (
     <div className="mb-map-canvas">
@@ -321,7 +507,8 @@ function AreaMapSvg({
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerLeave={onPointerUp}
+      onPointerCancel={onPointerCancel}
+      onPointerLeave={onPointerLeave}
     >
       <defs>
         <marker
@@ -470,12 +657,17 @@ function AreaMapSvg({
           })()
         : null}
       {layout.rooms.map((room) => {
-        const px = PAD + room.x * CELL_W;
-        const py = PAD + room.y * CELL_H;
+        const px = PAD + (room.x - originX) * CELL_W;
+        const py = PAD + (room.y - originY) * CELL_H;
         const spawnCount = spawnCounts?.get(room.vnum) ?? 0;
         const armed = editMode && armedFrom === room.vnum;
         const focused = focusVnum != null && room.vnum === focusVnum;
-        const roomClass = ['mb-map-room', armed ? 'mb-map-room--armed' : '', focused ? 'mb-map-room--focused' : '']
+        const roomClass = [
+          'mb-map-room',
+          armed ? 'mb-map-room--armed' : '',
+          focused ? 'mb-map-room--focused' : '',
+          room.vnum === selectedVnum ? 'mb-map-room--selected' : '',
+        ]
           .filter(Boolean)
           .join(' ');
         return (
@@ -485,17 +677,25 @@ function AreaMapSvg({
             role="button"
             tabIndex={0}
             aria-label={`room #${room.vnum} ${room.name}`}
-            onPointerDown={editMode ? (e) => startExitDrag(room, e) : undefined}
-            onPointerUp={editMode ? (e) => finishExitDrag(room, e) : undefined}
+            onPointerDown={editMode ? (e) => (tool === 'move' ? startMove(room, e) : startExitDrag(room, e)) : undefined}
+            onPointerUp={editMode && tool === 'connect' ? (e) => finishExitDrag(room, e) : undefined}
             onClick={() => {
               if (editMode) return;
               onOpenRoom?.({ kind: 'room', vnum: room.vnum, where: 'map', file, name: room.name });
             }}
+            onDoubleClick={
+              editMode
+                ? () => {
+                    if (justDraggedRef.current) return;
+                    onOpenRoom?.({ kind: 'room', vnum: room.vnum, where: 'map', file, name: room.name });
+                  }
+                : undefined
+            }
             onKeyDown={(e) => onRoomKeyDown(room, e)}
           >
             <title>
               {editMode
-                ? `#${room.vnum} ${room.name} — drag to another room to connect an exit, or press Enter`
+                ? `#${room.vnum} ${room.name} — drag to another room to connect an exit, or press Enter. Double-click to edit the room`
                 : `#${room.vnum} ${room.name} — click to edit in Areas`}
             </title>
             <rect x={px} y={py} width={NODE_W} height={NODE_H} rx={6} />
@@ -522,9 +722,21 @@ function AreaMapSvg({
           </g>
         );
       })}
+      {moveGhost ? (
+        <rect
+          role="img"
+          aria-label={moveGhost.ok ? 'drop here' : 'cannot drop here'}
+          className={moveGhost.ok ? 'mb-map-move-ghost' : 'mb-map-move-ghost mb-map-move-ghost--bad'}
+          x={PAD + (moveGhost.x - originX) * CELL_W}
+          y={PAD + (moveGhost.y - originY) * CELL_H}
+          width={NODE_W}
+          height={NODE_H}
+          rx={6}
+        />
+      ) : null}
       {layout.portals.map((portal) => {
-        const px = PAD + portal.x * CELL_W + (NODE_W - PORTAL_W) / 2;
-        const py = PAD + portal.y * CELL_H + (NODE_H - PORTAL_H) / 2;
+        const px = PAD + (portal.x - originX) * CELL_W + (NODE_W - PORTAL_W) / 2;
+        const py = PAD + (portal.y - originY) * CELL_H + (NODE_H - PORTAL_H) / 2;
         return (
           <g
             key={portal.id}
@@ -693,16 +905,46 @@ function AreaMapSvg({
 export default function MapPage({
   onOpenRoom,
   initialFocus,
+  loadSession,
+  onSessionChange,
 }: {
   onOpenRoom?: (ref: ExternalRef) => void;
+  /** Where the builder left this tab (area, Layout, view, selection, staged work): the map comes back to it. Ignored when `initialFocus` is set. */
+  loadSession?: () => MapSession | null;
+  /** Called with the latest state of the map whenever it changes, and just before a room is opened for editing. */
+  onSessionChange?: (session: MapSession) => void;
   /** 2026-07-26: opens this area and centers/highlights this room — e.g. a blocked room-delete's "Go fix it on the Map" hand-off. */
   initialFocus?: { file: string; vnum: number } | null;
 } = {}) {
+  const [startSession] = useState<MapSession | null>(() => (initialFocus ? null : (loadSession?.() ?? null)));
+  // The staged work waits here until the area has loaded and can say which rooms still exist; it is used once.
+  const stagedRestore = useRef<MapSession | null>(startSession);
+  const [frameSeed, setFrameSeed] = useState<MapSession | null>(startSession);
+  const frameRef = useRef<{ key: string; frame: MapFrame } | null>(null);
   const [areas, setAreas] = useState<AreaListEntry[]>([]);
   const [mode, setMode] = useState<'area' | 'world'>('area');
-  const [file, setFile] = useState<string | null>(null);
+  const [file, setFile] = useState<string | null>(startSession?.file ?? null);
   const [data, setData] = useState<AreaMapResponse | null>(null);
   const [layout, setLayout] = useState<AreaLayout | null>(null);
+  // The saved layers over the generated seed (`layout`): shared (everyone's core layout) and personal (this builder's own).
+  // `personal === undefined` means the caller has none to read (`personalReason` says why); `null` means none saved yet.
+  const [layers, setLayers] = useState<{
+    file: string;
+    shared: LayerDoc | null;
+    personal: LayerDoc | null | undefined;
+    personalReason: string | null;
+    loadError: string | null;
+  } | null>(null);
+  const [layoutChoice, setLayoutChoice] = useState<LayoutChoice>(startSession?.layoutChoice ?? 'mine');
+  // Move tool: staged room moves (replayed over the personal layer), the tool, snap, and whether the server takes writes at all.
+  const [tool, setTool] = useState<MapTool>(startSession?.tool ?? 'connect');
+  const [snap, setSnap] = useState(startSession?.snap ?? true);
+  const [posOps, setPosOps] = useState<PosOp[]>([]);
+  const [savingLayout, setSavingLayout] = useState(false);
+  const [savingShared, setSavingShared] = useState(false);
+  const [writesOff, setWritesOff] = useState(false);
+  const [selectedVnum, setSelectedVnum] = useState<number | null>(startSession?.selectedVnum ?? null);
+  const centerCellRef = useRef<(() => Position) | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [showSpawns, setShowSpawns] = useState(false);
@@ -716,7 +958,7 @@ export default function MapPage({
   const [liveSpawnAgeMs, setLiveSpawnAgeMs] = useState<number | null>(null);
 
   // Edit mode (Phase 14b).
-  const [editMode, setEditMode] = useState(false);
+  const [editMode, setEditMode] = useState(startSession?.editMode ?? false);
   const [baseArea, setBaseArea] = useState<AreaFile | null>(null);
   const [baseHash, setBaseHash] = useState<string | undefined>(undefined);
   const [areaLoading, setAreaLoading] = useState(false);
@@ -726,6 +968,9 @@ export default function MapPage({
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<ToastState>(null);
   const spawnsActive = showSpawns && !editMode;
+
+  // The remembered pan and zoom belong to one area and Layout choice: once either changes they are not offered again.
+  if (frameSeed && (frameSeed.file !== file || frameSeed.layoutChoice !== layoutChoice)) setFrameSeed(null);
 
   const ok = (text: string) => setToast({ kind: 'ok', text });
   const err = (text: string) => setToast({ kind: 'err', text });
@@ -769,6 +1014,42 @@ export default function MapPage({
     return () => {
       live = false;
     };
+  }, [file, mode]);
+
+  // Whether the server writes at all (MUD_WRITE_ENABLED): with writes off both Saves are disabled with a reason (E12). A failed
+  // probe changes nothing: the save itself still answers 403 if writes are off.
+  useEffect(() => {
+    let live = true;
+    api
+      .capabilities()
+      .then((caps) => live && setWritesOff(!caps.writeEnabled))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  // Saved layouts: fetched beside the map, aborted when the area changes or the tab unmounts. A failure only costs the
+  // saved positions (the generated layout still draws), so it is a note in the layout bar, never the page error.
+  useEffect(() => {
+    if (!file || mode !== 'area') return;
+    const ctl = new AbortController();
+    setLayers(null);
+    Promise.all([api.getLayout(file, ctl.signal), api.getPersonalLayout(file, ctl.signal)])
+      .then(([shared, personal]) => {
+        setLayers({
+          file,
+          shared: shared.shared,
+          personal: personal.status === 'ok' ? personal.doc : undefined,
+          personalReason: personal.status === 'ok' ? null : personal.reason,
+          loadError: null,
+        });
+      })
+      .catch((e) => {
+        if (ctl.signal.aborted) return;
+        setLayers({ file, shared: null, personal: undefined, personalReason: null, loadError: (e as Error).message });
+      });
+    return () => ctl.abort();
   }, [file, mode]);
 
   // Spawn overlay (Phase 13): only fetched while toggled on in area mode, so the
@@ -844,9 +1125,11 @@ export default function MapPage({
   // base no longer apply.
   useEffect(() => {
     if (!file || mode !== 'area' || !editMode) {
+      stagedRestore.current = null;
       setBaseArea(null);
       setBaseHash(undefined);
       setOps([]);
+      setPosOps([]);
       return;
     }
     let live = true;
@@ -857,7 +1140,22 @@ export default function MapPage({
         if (!live) return;
         setBaseArea(res.area);
         setBaseHash(res.baseHash);
-        setOps([]);
+        // Coming back from another tab: the staged work is replayed over the area as it is now (E16).
+        const back = stagedRestore.current;
+        stagedRestore.current = null;
+        if (back && back.file === file) {
+          const vnums = res.area.sections.flatMap((s) => (s.kind === 'rooms' ? s.rooms.map((r) => r.vnum) : []));
+          const kept = restoreStaged(back, vnums);
+          setOps(kept.ops);
+          setPosOps(kept.posOps);
+          if (back.selectedVnum !== null && kept.selectedVnum === null) setSelectedVnum(null);
+          if (kept.dropped > 0) {
+            err(`restored your staged changes; ${kept.dropped} named a room that no longer exists and ${kept.dropped === 1 ? 'was' : 'were'} dropped`);
+          }
+        } else {
+          setOps([]);
+          setPosOps([]);
+        }
       })
       .catch((e) => live && setError((e as Error).message))
       .finally(() => live && setAreaLoading(false));
@@ -865,6 +1163,49 @@ export default function MapPage({
       live = false;
     };
   }, [file, mode, editMode]);
+
+  /** The state of the map as the App should remember it, or null while no area is open. */
+  const currentSession = useCallback(
+    (over: Partial<MapSession> = {}): MapSession | null => {
+      if (!file || mode !== 'area' || stagedRestore.current?.editMode) return null; // not while the staged work is still coming back
+      const f = frameRef.current;
+      return {
+        file,
+        layoutChoice,
+        editMode,
+        tool,
+        snap,
+        selectedVnum,
+        ops,
+        posOps,
+        frame: f && f.key === `${file}|${layoutChoice}` ? f.frame : null,
+        ...over,
+      };
+    },
+    [file, mode, layoutChoice, editMode, tool, snap, selectedVnum, ops, posOps],
+  );
+  useEffect(() => {
+    const s = currentSession();
+    if (s) onSessionChange?.(s);
+  }, [currentSession, onSessionChange]);
+  const onFrameChange = useCallback(
+    (frame: MapFrame) => {
+      frameRef.current = { key: `${file}|${layoutChoice}`, frame };
+      const s = currentSession();
+      if (s) onSessionChange?.(s);
+    },
+    [file, layoutChoice, currentSession, onSessionChange],
+  );
+  /** Opening a room for editing leaves this tab: the state is handed over first, with the room as the selection. */
+  const openRoom = useCallback(
+    (ref: ExternalRef) => {
+      setSelectedVnum(ref.vnum);
+      const s = currentSession({ selectedVnum: ref.vnum });
+      if (s) onSessionChange?.(s);
+      onOpenRoom?.(ref);
+    },
+    [currentSession, onSessionChange, onOpenRoom],
+  );
 
   const { area: editedArea, warnings: opWarnings } = useMemo(() => {
     if (!baseArea) return { area: null as AreaFile | null, warnings: [] as string[] };
@@ -883,12 +1224,67 @@ export default function MapPage({
     [data],
   );
 
-  const editLayout = useMemo(
+  // Which saved positions the Layout choice puts over the generated seed (never the layers of another area).
+  const chosenLayers = useMemo((): { shared: RoomPositions | null; personal: RoomPositions | null } => {
+    if (!layers || layers.file !== file || layers.loadError || layoutChoice === 'seed') return { shared: null, personal: null };
+    return {
+      shared: (layers.shared?.positions as RoomPositions | undefined) ?? null,
+      personal:
+        layoutChoice === 'mine' ? applyPosOps((layers.personal?.positions as RoomPositions | undefined) ?? null, posOps) : null,
+    };
+  }, [layers, file, layoutChoice, posOps]);
+
+  // Moving needs the Mine layout and a personal layer to save into; the radio says why when it is off.
+  const moveBlockedReason =
+    layoutChoice !== 'mine'
+      ? 'Switch the Layout to Mine to move rooms'
+      : layers?.personal === undefined
+        ? `Moving rooms needs a personal layout: ${layers?.personalReason ?? 'it could not be read'}`
+        : null;
+  const activeTool: MapTool = tool === 'move' && moveBlockedReason === null ? 'move' : 'connect';
+  const writesOffReason = writesOff ? 'Disk writes are disabled on this server' : null;
+  // New rooms live only in the staged exit changes until those are saved; the layout save would name rooms the file lacks.
+  const newRoomsStaged = ops.some((o) => o.op === 'addRoom');
+  const layoutSaveBlockedReason =
+    writesOffReason ?? (newRoomsStaged ? 'Save the new rooms first: Save in the staged exit changes also saves their positions' : null);
+
+  const seedEditLayout = useMemo(
     () => (editedArea ? layoutArea(areaToMapRooms(editedArea, resolveExternal)) : null),
     [editedArea, resolveExternal],
   );
+  const editLayout = useMemo(
+    () => (seedEditLayout ? resolveLayout(seedEditLayout, chosenLayers.shared, chosenLayers.personal) : null),
+    [seedEditLayout, chosenLayers],
+  );
+  const viewLayout = useMemo(
+    () => (layout ? resolveLayout(layout, chosenLayers.shared, chosenLayers.personal) : null),
+    [layout, chosenLayers],
+  );
 
-  const activeLayout = editMode ? editLayout : layout;
+  const activeLayout = editMode ? editLayout : viewLayout;
+
+  const noRoomsToShare = !activeLayout || activeLayout.rooms.length === 0;
+  // The shared layout names every room of the area, so each must be on disk: no staged exit changes (they may hold new rooms).
+  const saveSharedBlockedReason =
+    writesOffReason ??
+    (layers?.loadError
+      ? 'Saved layouts could not be read'
+      : ops.length > 0
+        ? 'Save or discard the staged exit changes first: the shared layout names rooms that must be on disk'
+        : noRoomsToShare
+          ? 'There are no rooms to place'
+          : null);
+  const exportBlockedReason = noRoomsToShare ? 'There are no rooms to export' : null;
+
+  /** Whether any exit joins the two rooms, either way: a drop next to a room that is already linked offers no second link. */
+  const isLinked = useCallback(
+    (a: number, b: number) => {
+      const rooms = editedArea?.sections.find((s): s is RoomsSection => s.kind === 'rooms')?.rooms ?? [];
+      const exitsTo = (from: number, to: number) => rooms.find((r) => r.vnum === from)?.exits.some((e) => e.toVnum === to) ?? false;
+      return exitsTo(a, b) || exitsTo(b, a);
+    },
+    [editedArea],
+  );
 
   const resolveExit = useCallback(
     (from: number, door: number): RoomExit | undefined => {
@@ -900,9 +1296,11 @@ export default function MapPage({
 
   /** Staged ops would silently vanish on any area/mode switch — confirm first. */
   const guardDiscard = useCallback(() => {
-    if (ops.length === 0) return true;
-    return window.confirm('Discard unsaved exit changes?');
-  }, [ops]);
+    if (ops.length === 0 && posOps.length === 0) return true;
+    return window.confirm(
+      ops.length === 0 ? 'Discard unsaved room moves?' : posOps.length === 0 ? 'Discard unsaved exit changes?' : 'Discard unsaved exit changes and room moves?',
+    );
+  }, [ops, posOps]);
 
   const toggleEditMode = useCallback(() => {
     if (editMode && !guardDiscard()) return;
@@ -932,9 +1330,171 @@ export default function MapPage({
     setOps((prev) => [...prev, { op: 'removeExit', from, door, alsoReverse }]);
   }, []);
 
-  const undoOp = useCallback((index: number) => {
-    setOps((prev) => prev.filter((_, i) => i !== index));
+  /** A staged move of a room that only exists as a staged addRoom must go with it (it has no room to be saved for). */
+  const dropMovesOfRemovedRooms = useCallback((removed: ExitOp[]) => {
+    const gone = new Set(removed.flatMap((o) => (o.op === 'addRoom' ? [o.vnum] : [])));
+    if (gone.size > 0) setPosOps((prev) => prev.filter((o) => !gone.has(o.vnum)));
   }, []);
+
+  const undoOp = useCallback(
+    (index: number) => {
+      dropMovesOfRemovedRooms(ops.filter((_, i) => i === index));
+      setOps((prev) => prev.filter((_, i) => i !== index));
+    },
+    [ops, dropMovesOfRemovedRooms],
+  );
+
+  const onMoveRoom = useCallback((vnum: number, at: Position) => {
+    setPosOps((prev) => stagePlace(prev, { op: 'place', vnum, x: at.x, y: at.y }));
+    setSelectedVnum(vnum);
+  }, []);
+  const onMoveRejected = useCallback((text: string) => setToast({ kind: 'err', text }), []);
+
+  const undoPosOp = useCallback((index: number) => {
+    setPosOps((prev) => prev.filter((_, i) => i !== index));
+  }, []);
+
+  /** Saves the staged moves into the caller's personal layer, naming the revision that was loaded so a change elsewhere is a 409. */
+  const savePositions = async (areaSaved?: string) => {
+    if (!file || !layers || layers.personal === undefined || posOps.length === 0) return;
+    setSavingLayout(true);
+    try {
+      const merged = applyPosOps((layers.personal?.positions as RoomPositions | undefined) ?? null, posOps);
+      const res = await api.putPersonalLayout(file, layers.personal?.rev ?? null, merged);
+      setLayers((l) => (l && l.file === file ? { ...l, personal: res.personal } : l));
+      setPosOps([]);
+      ok(areaSaved ? `${areaSaved} and your layout` : 'saved your layout');
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        // Your personal layout changed elsewhere (another tab): load it, keep the staged moves over it, and ask for a second Save.
+        const fresh = await api.getPersonalLayout(file).catch(() => null);
+        if (fresh?.status === 'ok') setLayers((l) => (l && l.file === file ? { ...l, personal: fresh.doc } : l));
+        err(
+          `${areaSaved ? `${areaSaved}, but your` : 'your'} personal layout was changed somewhere else: it was reloaded and your staged moves are kept. Save again to apply them`,
+        );
+      } else {
+        err(
+          areaSaved
+            ? `${areaSaved}, but saving your layout failed: ${(e as Error).message}. Your room moves are kept: use Save layout to retry`
+            : `saving your layout failed: ${(e as Error).message}`,
+        );
+      }
+    } finally {
+      setSavingLayout(false);
+    }
+  };
+
+  /** Deletes the personal layer, so the map falls back to the shared layout; staged moves go with it. */
+  const resetMyLayout = async () => {
+    if (!file) return;
+    if (!window.confirm(`Delete your personal layout of ${file} and go back to the shared one?${posOps.length > 0 ? ' Your staged room moves are discarded too.' : ''}`)) return;
+    try {
+      await api.deletePersonalLayout(file);
+      setLayers((l) => (l && l.file === file ? { ...l, personal: null } : l));
+      setPosOps([]);
+      ok('your personal layout was reset');
+    } catch (e) {
+      err(`reset failed: ${(e as Error).message}`);
+    }
+  };
+
+  /** The positions of every room as drawn now (the Layout choice and any staged moves included). */
+  const drawnPositions = (): RoomPositions =>
+    Object.fromEntries((activeLayout?.rooms ?? []).map((r) => [r.vnum, { x: r.x, y: r.y }]));
+
+  /** Saves the layout on screen as the shared one: whole cells, naming the revision that was loaded so a change elsewhere is a 409. */
+  const saveToShared = async () => {
+    if (!file || !layers) return;
+    const { positions, rounded } = toWholeCells(drawnPositions());
+    const asked = window.confirm(
+      `Save the layout you see as the shared layout of ${file}? Everyone who opens this area gets it.${
+        rounded > 0 ? ` ${rounded} free position${rounded === 1 ? '' : 's'} will be rounded to whole cells.` : ''
+      }`,
+    );
+    if (!asked) return;
+    setSavingShared(true);
+    try {
+      const res = await api.putSharedLayout(file, layers.shared?.rev ?? null, positions);
+      setLayers((l) => (l && l.file === file ? { ...l, shared: res.shared } : l));
+      ok(`saved the shared layout of ${file} (v${res.shared?.rev})`);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        const fresh = await api.getLayout(file).catch(() => null);
+        if (fresh) setLayers((l) => (l && l.file === file ? { ...l, shared: fresh.shared } : l));
+        err('the shared layout was changed by someone else: it was reloaded and your work is kept. Save to shared again to replace it');
+      } else {
+        err(`saving the shared layout failed: ${(e as Error).message}`);
+      }
+    } finally {
+      setSavingShared(false);
+    }
+  };
+
+  /** Downloads the layout on screen as a layout file (whole cells), the hand-off to the Mapper. */
+  const exportLayout = () => {
+    const { positions, rounded } = toWholeCells(drawnPositions());
+    const blob = new Blob([makeLayoutFile(file as string, positions)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${(file as string).replace(/\.are$/, '')}.layout.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    const count = Object.keys(positions).length;
+    ok(`exported ${count} room${count === 1 ? '' : 's'}${rounded > 0 ? ` (${rounded} free position${rounded === 1 ? '' : 's'} rounded to whole cells)` : ''}`);
+  };
+
+  /** Reads a layout file and stages what it says as moves in the personal layout: nothing is saved until the builder reviews and saves. */
+  const importLayout = (picked: File) => {
+    const reader = new FileReader();
+    reader.onerror = () => err(`could not read ${picked.name}`);
+    reader.onload = () => {
+      const rooms = activeLayout?.rooms ?? [];
+      const current: RoomPositions = Object.fromEntries(rooms.map((r) => [r.vnum, { x: r.x, y: r.y }]));
+      const plan = planLayoutImport(
+        typeof reader.result === 'string' ? reader.result : '',
+        file as string,
+        rooms.map((r) => r.vnum),
+        current,
+      );
+      if (!plan.ok) {
+        err(`could not import ${picked.name}: ${plan.error}`);
+        return;
+      }
+      setPosOps((prev) => plan.ops.reduce(stagePlace, prev));
+      const listed = plan.skipped.slice(0, 10).join(', ');
+      ok(
+        `imported ${picked.name}: ${plan.matched} room${plan.matched === 1 ? '' : 's'} placed (${plan.ops.length} moved)${
+          plan.moved > 0 ? `, ${plan.moved} shared a cell and moved to a free one` : ''
+        }${plan.skipped.length > 0 ? `; not in this area: ${listed}${plan.skipped.length > 10 ? ` and ${plan.skipped.length - 10} more` : ''}` : ''}. Review it, then Save layout`,
+      );
+    };
+    reader.readAsText(picked);
+  };
+
+  const roomNameOf = (vnum: number): string | undefined =>
+    editedArea?.sections.find((s): s is RoomsSection => s.kind === 'rooms')?.rooms.find((r) => r.vnum === vnum)?.name ??
+    data?.rooms.find((r) => r.vnum === vnum)?.name;
+
+  const addRoomBlockedReason = !editedArea ? 'The area is still loading' : conflict ? 'Resolve the save conflict first' : null;
+
+  /** "+ Add room": stages a room with the next free number and, when moving is possible, a spot near the middle of the screen. */
+  const addRoomOnMap = () => {
+    if (!editedArea || !editLayout) return;
+    const vnum = nextFreeVnum(editedArea);
+    if (vnum === null) {
+      err("This area has no free room number left in its range: widen the range on the Areas tab first");
+      return;
+    }
+    setOps((prev) => [...prev, { op: 'addRoom', vnum }]);
+    setSelectedVnum(vnum);
+    if (moveBlockedReason !== null) {
+      ok(`added room #${vnum}: it stays where the generated layout puts it (${moveBlockedReason})`);
+      return;
+    }
+    const at = nearestFreeCell(editLayout, (centerCellRef.current as () => Position)());
+    setPosOps((prev) => stagePlace(prev, { op: 'place', vnum, x: at.x, y: at.y }));
+    setTool('move');
+  };
 
   /** Pulls the canonical post-save state back in — both the edit-mode base model and the view-mode projection. */
   const refetchAfterSave = async (targetFile: string) => {
@@ -943,6 +1503,7 @@ export default function MapPage({
     setBaseHash(freshArea.baseHash);
     setData(freshMap);
     setLayout(layoutArea(freshMap.rooms));
+    return freshArea.area;
   };
 
   const doPreviewSave = async () => {
@@ -963,7 +1524,10 @@ export default function MapPage({
       setPreview(null);
       setConflict(false);
       await refetchAfterSave(file);
-      ok(`saved ${file}${r.backupPath ? ' (backup written)' : ''}`);
+      const saved = `saved ${file}${r.backupPath ? ' (backup written)' : ''}`;
+      // The area is on disk now; its staged room moves follow into the personal layer (a failure there keeps them for a retry, E7).
+      if (posOps.length > 0 && layers?.personal !== undefined) await savePositions(saved);
+      else ok(saved);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         setConflict(true);
@@ -982,8 +1546,15 @@ export default function MapPage({
     setOps([]);
     setPreview(null);
     setConflict(false);
-    await refetchAfterSave(file);
-    ok(`reloaded ${file} from disk — your staged exit changes were discarded`);
+    const fresh = await refetchAfterSave(file);
+    // Moves of rooms that only existed in the discarded changes have no room to be saved for now (E8).
+    const present = new Set((fresh.sections.find((s): s is RoomsSection => s.kind === 'rooms')?.rooms ?? []).map((r) => r.vnum));
+    const kept = posOps.filter((o) => present.has(o.vnum));
+    setPosOps(kept);
+    const dropped = posOps.length - kept.length;
+    ok(
+      `reloaded ${file} from disk — your staged exit changes were discarded${dropped > 0 ? `, and ${dropped} staged room move${dropped === 1 ? '' : 's'} of rooms that no longer exist` : ''}`,
+    );
   };
 
   const conflictSaveAnyway = async () => {
@@ -996,7 +1567,9 @@ export default function MapPage({
       setPreview(null);
       setConflict(false);
       await refetchAfterSave(file);
-      ok(`saved ${file} over the conflicting version${r.backupPath ? " (their version is in the backup)" : ''}`);
+      const saved = `saved ${file} over the conflicting version${r.backupPath ? ' (their version is in the backup)' : ''}`;
+      if (posOps.length > 0 && layers?.personal !== undefined) await savePositions(saved);
+      else ok(saved);
     } catch (e) {
       err(`save failed: ${(e as Error).message}`);
     }
@@ -1046,6 +1619,38 @@ export default function MapPage({
             </select>
           </label>
         ) : null}
+        {mode === 'area' && layers && layers.file === file ? (
+          <MapLayoutBar
+            choice={layoutChoice}
+            onChoice={setLayoutChoice}
+            layoutLocked={posOps.length > 0}
+            sharedRev={layers.shared?.rev ?? null}
+            personalRev={layers.personal === undefined ? undefined : (layers.personal?.rev ?? null)}
+            personalReason={layers.personalReason}
+            loadError={layers.loadError}
+            exportBlockedReason={exportBlockedReason}
+            onExport={exportLayout}
+            edit={
+              editMode
+                ? {
+                    tool: activeTool,
+                    onTool: setTool,
+                    moveBlockedReason,
+                    snap,
+                    onSnap: setSnap,
+                    resetBlockedReason: writesOffReason,
+                    addRoomBlockedReason,
+                    onAddRoom: addRoomOnMap,
+                    saveSharedBlockedReason: savingShared ? 'Saving…' : saveSharedBlockedReason,
+                    onSaveShared: () => void saveToShared(),
+                    importBlockedReason: moveBlockedReason,
+                    onImport: importLayout,
+                    onReset: () => void resetMyLayout(),
+                  }
+                : undefined
+            }
+          />
+        ) : null}
         {mode === 'area' ? (
           <button
             type="button"
@@ -1092,7 +1697,9 @@ export default function MapPage({
             {editMode && editLayout ? editLayout.rooms.length : data.rooms.length} rooms
             {layout && layout.portals.length > 0 ? ` · ${layout.portals.length} cross-area exits` : ''}
             {editMode
-              ? ' · edit mode: drag a room onto another to add an exit, click an edge to change or remove it'
+              ? activeTool === 'move'
+                ? ' · move tool: drag a room to a new spot (or press an arrow key on a focused room), then Save layout'
+                : ' · edit mode: drag a room onto another to add an exit, click an edge to change or remove it'
               : ' · drag to pan, wheel to zoom, click a room to edit'}
           </span>
         ) : null}
@@ -1142,7 +1749,13 @@ export default function MapPage({
         <div className="mb-map-tray" aria-label="Staged exit changes">
           <div className="mb-map-tray-header">
             <span>{ops.length} staged change{ops.length === 1 ? '' : 's'}</span>
-            <button type="button" onClick={() => setOps([])}>
+            <button
+              type="button"
+              onClick={() => {
+                dropMovesOfRemovedRooms(ops);
+                setOps([]);
+              }}
+            >
               Discard all
             </button>
             <button
@@ -1160,6 +1773,39 @@ export default function MapPage({
               <li key={i}>
                 <span>{describeOp(op, baseArea ?? { sections: [] })}</span>
                 <button type="button" aria-label={`Undo staged change ${i + 1}`} onClick={() => undoOp(i)}>
+                  ✕
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {editMode && posOps.length > 0 ? (
+        <div className="mb-map-tray" aria-label="Staged room moves">
+          <div className="mb-map-tray-header">
+            <span>
+              {posOps.length} staged room move{posOps.length === 1 ? '' : 's'}
+            </span>
+            <button type="button" onClick={() => setPosOps([])}>
+              Discard moves
+            </button>
+            <button
+              type="button"
+              className="mb-map-tray-save"
+              disabled={savingLayout || layoutSaveBlockedReason !== null}
+              title={layoutSaveBlockedReason ?? undefined}
+              aria-label={`Save layout (${posOps.length})`}
+              onClick={() => void savePositions()}
+            >
+              Save layout ({posOps.length})
+            </button>
+          </div>
+          <ul className="mb-map-tray-list">
+            {posOps.map((op, i) => (
+              <li key={op.vnum}>
+                <span>{describePosOp(op, (vnum) => roomNameOf(vnum))}</span>
+                <button type="button" aria-label={`Undo staged move ${i + 1}`} onClick={() => undoPosOp(i)}>
                   ✕
                 </button>
               </li>
@@ -1194,30 +1840,43 @@ export default function MapPage({
             setMode('area');
           }}
         />
-      ) : loading && !layout ? (
+      ) : (loading && !layout) || (layout && layers?.file !== file) ? (
         <p className="mb-map-loading">Loading map…</p>
       ) : editMode && areaLoading && !editLayout ? (
         <p className="mb-map-loading">Loading area for editing…</p>
       ) : activeLayout && file ? (
-        activeLayout.rooms.length === 0 ? (
-          <p className="mb-map-empty">
-            {editMode ? 'This area has no rooms yet — add one from the Areas tab first.' : 'This area has no rooms yet.'}
-          </p>
+        activeLayout.rooms.length === 0 && !editMode ? (
+          <p className="mb-map-empty">This area has no rooms yet.</p>
         ) : (
+          <>
+            {activeLayout.rooms.length === 0 ? (
+              <p className="mb-map-empty">This area has no rooms yet: use + Add room to place the first one.</p>
+            ) : null}
           <AreaMapSvg
+            key={`${file}|${layoutChoice}`}
             file={file}
             layout={activeLayout}
             spawnCounts={spawnsActive ? effectiveSpawnCounts ?? undefined : undefined}
             spawnLive={spawnsActive && spawnSourceActive}
             editMode={editMode}
+            tool={activeTool}
+            snap={snap}
+            onMoveRoom={onMoveRoom}
+            onMoveRejected={onMoveRejected}
+            isLinked={isLinked}
+            selectedVnum={selectedVnum}
+            centerCellRef={centerCellRef}
             focusVnum={initialFocus && initialFocus.file === file ? initialFocus.vnum : null}
-            onOpenRoom={onOpenRoom}
+            onOpenRoom={openRoom}
             onOpenPortal={openPortal}
+            initialFrame={frameSeed?.frame ?? null}
+            onFrameChange={onFrameChange}
             onCreateExit={onCreateExit}
             resolveExit={resolveExit}
             onUpdateExit={onUpdateExit}
             onRemoveExit={onRemoveExit}
           />
+          </>
         )
       ) : null}
     </div>

@@ -162,6 +162,44 @@ const MapRouteSettings: React.FC<MapRouteSettingsProps> = ({ api, settings, onCh
         />
         Go through locked doors
       </label>
+      <label title="Loads the rest of the map in the background, nearest areas first, so a way round a blocked exit is found at once. About 3 MB once per map version.">
+        <input
+          type="checkbox"
+          checked={settings.warmMap}
+          onChange={(event) => onChange({ warmMap: event.target.checked })}
+        />
+        Load the whole map in the background
+      </label>
+      <label title="Off by default: a mobile network or a data saver counts as metered, and the map is not loaded in the background there.">
+        <input
+          type="checkbox"
+          checked={settings.warmMapMetered}
+          disabled={!settings.warmMap}
+          onChange={(event) => onChange({ warmMapMetered: event.target.checked })}
+        />
+        Also on a metered connection
+      </label>
+      {__COPILOT_LOCAL__ && (
+        <fieldset>
+          <legend>Help correct the map</legend>
+          <label title="Off by default. Tells the site, once each, about an exit the game refused or a shut door the map has none for: the room, the direction, the day. Never your name or what you are doing.">
+            <input
+              type="checkbox"
+              checked={settings.shareMapExits}
+              onChange={(event) => onChange({ shareMapExits: event.target.checked })}
+            />
+            Share exits the map gets wrong
+          </label>
+          <label title="Off by default. Tells the site, once each, about a room the map does not know: its title, its exits and the room you came from. Never its description, your name or what you are doing.">
+            <input
+              type="checkbox"
+              checked={settings.shareUnknownRooms}
+              onChange={(event) => onChange({ shareUnknownRooms: event.target.checked })}
+            />
+            Share rooms the map does not know
+          </label>
+        </fieldset>
+      )}
       {gates && (
         <fieldset>
           <legend>Gateposts I have used</legend>
@@ -172,6 +210,43 @@ const MapRouteSettings: React.FC<MapRouteSettingsProps> = ({ api, settings, onCh
               onChange={(event) => onChange({ shortcuts: event.target.checked })}
             />
             Use them as shortcuts
+          </label>
+          <label title="A gate works within one continent">
+            <input
+              type="checkbox"
+              checked={settings.useGate}
+              disabled={!settings.shortcuts}
+              onChange={(event) => onChange({ useGate: event.target.checked })}
+            />
+            Gate (within a continent)
+          </label>
+          <label title="A portal can cross continents and burns a glittering stone">
+            <input
+              type="checkbox"
+              checked={settings.usePortal}
+              disabled={!settings.shortcuts}
+              onChange={(event) => onChange({ usePortal: event.target.checked })}
+            />
+            Portal (needs a glittering stone)
+          </label>
+          <label title="A nexus can cross continents and burns a glittering stone">
+            <input
+              type="checkbox"
+              checked={settings.useNexus}
+              disabled={!settings.shortcuts}
+              onChange={(event) => onChange({ useNexus: event.target.checked })}
+            />
+            Nexus (needs a glittering stone)
+          </label>
+          <label title="A portal or nexus takes a glittering stone out of this container and holds it before the cast. Blank: you hold one yourself.">
+            Glittering stones are kept in
+            <input
+              type="text"
+              value={settings.stoneContainer}
+              placeholder="pouch"
+              aria-label="Glittering stone container"
+              onChange={(event) => onChange({ stoneContainer: event.target.value })}
+            />
           </label>
           {gates.records.length > 0 && (
             <ul className={route.tales} aria-label="Gateposts I have used">

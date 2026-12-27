@@ -83,6 +83,20 @@ describe('classifyView', () => {
     expect(titleIndex(idx).get('old well')?.map((x) => x.room.id)).toEqual(['r3']);
   });
 
+  it('knows a room by an older title, by the link and by the title, and offers it once under that title', () => {
+    const map: MapFile = cloneJson(sampleMap());
+    const well = map.continents[0].areas[0].subzones[0].rooms.find((r) => r.id === 'r3');
+    if (!well) throw new Error('fixture');
+    well.title = 'Deep Well';
+    well.altTitles = ['Old Well'];
+    const idx = buildIndex(map);
+    expect(classifyView({ index: idx, view: view('Old Well', ['D']), arrivedBy: { from: 'r1', dir: 'S' } })).toMatchObject({ kind: 'known', roomId: 'r3', reason: 'link' });
+    expect(classifyView({ index: idx, view: view('old well', ['D']) })).toMatchObject({ kind: 'known', roomId: 'r3', reason: 'title' });
+    expect(classifyView({ index: idx, view: view('Deep Well', ['D']) })).toMatchObject({ kind: 'known', roomId: 'r3' });
+    expect(titleIndex(idx).get('old well')?.map((x) => x.room.id)).toEqual(['r3']);
+    expect(titleIndex(idx).get('deep well')?.map((x) => x.room.id)).toEqual(['r3']);
+  });
+
   it('gives the same answer with a prepared title index', () => {
     const idx = index();
     const input = { index: idx, view: view('Old Well', ['D']) };

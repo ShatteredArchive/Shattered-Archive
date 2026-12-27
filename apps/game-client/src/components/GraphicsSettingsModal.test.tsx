@@ -6,6 +6,7 @@ import { THEME_REGISTRY } from '../features/hudLayout/themeRegistry';
 import { builtInThemeGroup } from '../features/hudLayout/themeGroups';
 import { getTerminalWidth, setTerminalWidth } from '../features/terminal/terminalWidth';
 import { getTerminalFont, setTerminalFont } from '../features/terminal/terminalFont';
+import { getTerminalWrapMode, setTerminalWrapMode } from '../features/terminal/terminalWrapMode';
 
 const picker = () => screen.getByRole('radiogroup', { name: 'Theme' });
 const row = (id: string) => picker().querySelector(`[data-theme-id="${id}"]`) as HTMLElement;
@@ -242,5 +243,55 @@ describe("GraphicsSettingsModal — line width", () => {
     act(() => setTerminalWidth(80));
     render(<GraphicsSettingsModal isOpen onClose={jest.fn()} />);
     expect(lineWidth().value).toBe("80");
+  });
+});
+
+describe("GraphicsSettingsModal — line wrapping", () => {
+  const lineWrapping = () => screen.getByRole("combobox", { name: /Line wrapping/ }) as HTMLSelectElement;
+  const KEY = "shatteredArchive.terminal.wrap.v1";
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    act(() => setTerminalWrapMode("word"));
+  });
+  afterAll(() => act(() => setTerminalWrapMode("word")));
+
+  it("offers word boundaries and anywhere, with word boundaries chosen by default", () => {
+    render(<GraphicsSettingsModal isOpen onClose={jest.fn()} />);
+
+    expect(Array.from(lineWrapping().options).map((o) => [o.value, o.textContent])).toEqual([
+      ["word", "At word boundaries"],
+      ["anywhere", "Anywhere in the line"],
+    ]);
+    expect(lineWrapping().value).toBe("word");
+  });
+
+  it("applies a choice at once without Save, and stores only the one that is not the default", () => {
+    render(<GraphicsSettingsModal isOpen onClose={jest.fn()} />);
+
+    fireEvent.change(lineWrapping(), { target: { value: "anywhere" } });
+
+    expect(getTerminalWrapMode()).toBe("anywhere");
+    expect(window.localStorage.getItem(KEY)).toBe("anywhere");
+    expect(lineWrapping().value).toBe("anywhere");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    fireEvent.change(lineWrapping(), { target: { value: "word" } });
+
+    expect(getTerminalWrapMode()).toBe("word");
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("shows the choice already in use when opened", () => {
+    act(() => setTerminalWrapMode("anywhere"));
+    render(<GraphicsSettingsModal isOpen onClose={jest.fn()} />);
+    expect(lineWrapping().value).toBe("anywhere");
+  });
+
+  it("explains the choice under the select, tied to it for screen readers", () => {
+    render(<GraphicsSettingsModal isOpen onClose={jest.fn()} />);
+
+    expect(lineWrapping()).toHaveAccessibleDescription(/Moves a word that does not fit to the next line/);
+    expect(screen.getByText(/lines already shown stay as they are/)).toBeInTheDocument();
   });
 });

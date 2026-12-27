@@ -24,7 +24,9 @@ jest.mock('../../features/autoleveling/autoleveling-classes', () => ({
   getClassCatalog: jest.fn().mockResolvedValue([]),
   abilitiesForClass: jest.fn(() => []),
   classOffensiveAbilities: jest.fn(() => []),
-  classByName: jest.fn((cs: { name: string }[], n: string) => cs.find((c) => c.name.toLowerCase() === n.trim().toLowerCase())),
+  classByName: jest.fn((cs: { name: string }[], n: string) =>
+    cs.find((c) => c.name.toLowerCase() === n.trim().toLowerCase()),
+  ),
   COMBAT_SKILL_NAMES: ['bash', 'kick'],
 }));
 
@@ -44,16 +46,30 @@ function stepProps(over: Partial<StepProps> = {}): StepProps {
     buffs: [],
     fightCommands: [],
     playerAlignment: 'neutral',
+    characterKey: null,
+    classSource: 'chosen',
+    seenDiffers: null,
+    onClassChosen: jest.fn(),
     onPatch: jest.fn(),
     ...over,
   } as StepProps;
 }
 
-const ability = (name: string, type: 'skill' | 'spell' | 'song', level: number) => ({ name, type, level, groups: [] as string[] });
+const ability = (name: string, type: 'skill' | 'spell' | 'song', level: number) => ({
+  name,
+  type,
+  level,
+  groups: [] as string[],
+});
 const CLERIC = {
   name: 'Cleric',
   isReclass: false,
-  abilities: [ability('Sanctuary', 'spell', 20), ability('Armor', 'spell', 2), ability('Fly', 'spell', 10), ability('Stone Skin', 'spell', 40)],
+  abilities: [
+    ability('Sanctuary', 'spell', 20),
+    ability('Armor', 'spell', 2),
+    ability('Fly', 'spell', 10),
+    ability('Stone Skin', 'spell', 40),
+  ],
 };
 const MAGE = { name: 'Mage', isReclass: false, abilities: [ability('Armor', 'spell', 2)] };
 const SANCTUARY = { label: 'Sanctuary', cmd: "cast 'sanctuary'", affect: 'sanctuary' };
@@ -82,8 +98,10 @@ beforeEach(() => {
   jest.mocked(getBuffOverlayOrNull).mockResolvedValue(null);
   jest.mocked(getFightOverlayOrNull).mockResolvedValue(null);
   jest.mocked(getLearnedCooldown).mockResolvedValue(null);
-  jest.mocked(classOffensiveAbilities).mockImplementation(((_cs: unknown, name: string) =>
-    name === 'Cleric' ? [ability('Harm', 'spell', 23), ability('Bash', 'skill', 1)] : []) as never);
+  jest
+    .mocked(classOffensiveAbilities)
+    .mockImplementation(((_cs: unknown, name: string) =>
+      name === 'Cleric' ? [ability('Harm', 'spell', 23), ability('Bash', 'skill', 1)] : []) as never);
   jest.mocked(setBuffOverlay).mockClear();
   jest.mocked(setFightOverlay).mockClear();
   jest.mocked(setPrefs).mockClear();
@@ -215,7 +233,7 @@ describe('CombatStep choosing a class', () => {
     await settle();
     await settle();
 
-    expect(setPrefs).toHaveBeenCalledWith({ playerClass: 'Cleric' });
+    expect(setPrefs).toHaveBeenCalledWith({ playerClass: 'Cleric' }, { kind: 'user' });
     expect(onPatch).toHaveBeenCalledWith({ playerClass: 'Cleric' });
     const patch = fightPatch(onPatch);
     expect(patch.fightCommands.map((f: { cmd: string }) => f.cmd)).toEqual(["cast 'harm' {name}", 'bash']);
@@ -380,12 +398,20 @@ describe('CombatStep buffs: ability warning and pause', () => {
   });
 
   it('shows no warning once the player has defined another way to apply it (a potion, a wand)', async () => {
-    await mount({ playerClass: 'Cleric', charLevel: 30, buffs: [{ ...STONE_PAUSED, cmd: 'quaff stone-skin-potion' }] as never });
+    await mount({
+      playerClass: 'Cleric',
+      charLevel: 30,
+      buffs: [{ ...STONE_PAUSED, cmd: 'quaff stone-skin-potion' }] as never,
+    });
     expect(noteText()).toBeNull();
   });
 
   it('never warns about a row that is not a catalog buff, or when no class is chosen or the catalog is unavailable', async () => {
-    const custom = await mount({ playerClass: 'Cleric', charLevel: 30, buffs: [{ label: 'My thing', cmd: 'zap wand' }] as never });
+    const custom = await mount({
+      playerClass: 'Cleric',
+      charLevel: 30,
+      buffs: [{ label: 'My thing', cmd: 'zap wand' }] as never,
+    });
     expect(noteText()).toBeNull();
     custom.unmount();
     const noClass = await mount({ playerClass: null, charLevel: 30, buffs: [STONE_PAUSED] as never });
@@ -414,16 +440,22 @@ describe('CombatStep buffs: ability warning and pause', () => {
     expect(onPatch).toHaveBeenCalledWith({ buffs: [SANCTUARY, { ...ARMOR, disabled: true }] });
   });
 
-  it('changing a paused buff\'s recast gate keeps it paused', async () => {
+  it("changing a paused buff's recast gate keeps it paused", async () => {
     const { onPatch } = await mount({ playerClass: 'Cleric', charLevel: 30, buffs: [STONE_PAUSED] as never });
-    fireEvent.click(within(screen.getByRole('group', { name: 'Recast gate for buff 1' })).getByRole('button', { name: 'every N ticks' }));
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Recast gate for buff 1' })).getByRole('button', {
+        name: 'every N ticks',
+      }),
+    );
     expect(onPatch.mock.calls[0][0].buffs[0]).toMatchObject({ label: 'Stone Skin', disabled: true, refreshTicks: 6 });
   });
 });
 
 describe('CombatStep class list and help', () => {
   it('lists every class the catalog has: base classes, then reclasses', async () => {
-    jest.mocked(getClassCatalog).mockResolvedValue([CLERIC, MAGE, { name: 'Avenger', isReclass: true, abilities: [] }] as never);
+    jest
+      .mocked(getClassCatalog)
+      .mockResolvedValue([CLERIC, MAGE, { name: 'Avenger', isReclass: true, abilities: [] }] as never);
     await mount();
     const groups = screen.getByLabelText('Class').querySelectorAll('optgroup');
     expect(Array.from(groups).map((g) => g.label)).toEqual(['Base classes', 'Reclasses']);

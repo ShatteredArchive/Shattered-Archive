@@ -1,0 +1,113 @@
+@use 'neutral-controls' as c;
+
+/* Dark palette, as in ZoomControl.module.scss. */
+$bg-raised: #181818;
+$bg-inset: #101010;
+$border: #2b2b2b;
+$text: #f0f0f0;
+$text-dim: #a8a8a8;
+$accent: #8bc34a;
+$info: #64b5f6;
+
+.find {
+  padding: 8px 12px;
+  background: $bg-raised;
+  border-bottom: 1px solid $border;
+  color: $text;
+  @include c.controls($bg-inset, $bg-raised, $border, $text, $text-dim, $accent, $info);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 280px;
+  color: $text-dim;
+
+  input {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.ringNote {
+  color: $text-dim;
+  font-size: 0.8rem;
+}
+
+.hint {
+  margin: 4px 0 0;
+  min-height: 0;
+  color: $text-dim;
+  font-size: 0.8rem;
+
+  &:empty {
+    display: none;
+  }
+}
+
+/* The results have a height of their own and scroll inside it (OVERLAY-01), on the dark scheme the mixin sets (TH-01). */
+.results {
+  margin-top: 8px;
+  max-height: min(320px, 40vh);
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid $border;
+  border-radius: 6px;
+  background: $bg-inset;
+}
+
+.heading {
+  margin: 8px 0 4px;
+  font-size: 0.75rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: $text-dim;
+
+  &:first-child {
+    margin-top: 0;
+  }
+}
+
+.list,
+.rooms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.area {
+  margin: 0 0 8px;
+}
+
+.areaButton {
+  margin-bottom: 4px;
+  border-color: $border;
+  font-weight: 600;
+}
+
+.dim {
+  color: $text-dim;
+  font-weight: 400;
+  font-size: 0.8rem;
+}
+
+.none,
+.cut {
+  margin: 0;
+  color: $text-dim;
+}
+
+.cut {
+  margin-top: 8px;
+}

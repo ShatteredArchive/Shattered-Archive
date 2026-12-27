@@ -1,1 +1,3 @@
 The 'includes' folder contains configuration files that define how HTTPS routing and proxying work across different project services. The tls-dev.conf file actively configures TLS server blocks for routing traffic to game clients, web clients, and API servers, while tls-off.conf serves as a placeholder indicating when local TLS configurations are not needed. These files work together to manage secure communication between various components of the project.
+
+tls-dev.conf also carries the map-editor.shatteredarchive.dev HTTPS block, the mirror of the one in ../edge-subdomains.conf (see ../.ai-context).

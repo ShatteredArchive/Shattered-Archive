@@ -39,7 +39,8 @@ node services/shattered-maps-core/scripts/publish-audited.mjs --in <new map.json
 
 ## What changes
 
-The newest title and description win; an exit the game showed that the map lacks is added with an unknown target; nothing is removed. A text holding
+The newest title and description win, and the title a room had is kept as an older title of the same room (`altTitles`, see `schema.md`), so the game
+printing the old one again still places the player; an exit the game showed that the map lacks is added with an unknown target; nothing is removed. A text holding
 a name of the test-character matrix (or of a `--names` file) is left alone and counted. **Read the report before publishing**: a newest text can be a
 night, weather or event variant. List such rooms in a `--hold` file (one id per line, `#` for comments) and apply again: they keep their text.
 

@@ -11,7 +11,7 @@
  * away and back shows the same rows, reopening the wizard reloads them.
  */
 
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import styles from '../../styles/AutoLevelingWizard.module.scss';
 import {
@@ -22,8 +22,10 @@ import {
   setFightOverlay,
   setPrefs,
   type BuffRow,
+  type PrefsLayer,
   type FightRow,
 } from '../../features/autoleveling/autoleveling-user-data';
+import { groupedAbilityOptions, levelTag } from '../../features/autoleveling/abilityOptions';
 import { BUFF_CATALOG, isStillUnverified } from '../../features/autoleveling/autoleveling-buff-catalog';
 import { cooldownSecFromLag, refreshTicksFromDuration } from '../../features/autoleveling/autoleveling-lag';
 import { expandCommand, findUnresolvedPlaceholder } from '../../features/autoleveling/autoleveling-command-text';
@@ -34,8 +36,7 @@ import {
   DEFAULT_REFRESH_TICKS,
   buffRowFromCatalog,
   buffRowForGate,
-  defaultBuffRows,
-  defaultFightRows,
+  defaultsFor as classDefaultsFor,
 } from '../../features/autoleveling/autoleveling-class-defaults';
 import {
   abilitiesForClass,
@@ -50,6 +51,7 @@ import type {
   AutoLevelOnceKey,
   AutoLevelRidingState,
 } from '../../features/autoleveling/autoleveling-types';
+import { describeClassSource, getCharacterProfile, type ClassSource } from '../../features/character/characterProfile';
 import HelpInfoButton from '../HelpInfoButton';
 import CombatHelp from './CombatHelp';
 import { DSL_CLASSES_FALLBACK } from './dsl-classes';
@@ -62,7 +64,10 @@ type BuffGate = 'affect' | 'ticks' | 'always';
  * The "delay" box's placeholder for a buff: what the engine uses while the box is empty, in seconds ("3.1"): the larger of the catalog's starting
  * delay (measured from the logs) and the lag the game measured for the ability. "auto" when neither is known (the engine then assumes 1 s).
  */
-function measuredBuffLagText(abilities: readonly AutoPilotAbility[], b: Pick<BuffRow, 'label' | 'cmd' | 'affect'>): string {
+function measuredBuffLagText(
+  abilities: readonly AutoPilotAbility[],
+  b: Pick<BuffRow, 'label' | 'cmd' | 'affect'>,
+): string {
   const names = [b.affect, b.label].map((s) => (s ?? '').trim().toLowerCase()).filter(Boolean);
   const cmd = b.cmd.trim().replace(/\s+/g, ' ').toLowerCase();
   const catalogSec = BUFF_CATALOG.find((c) => c.cmd.toLowerCase() === cmd)?.lagSec;
@@ -156,8 +161,7 @@ const ReorderButtons: React.FC<{
   </span>
 );
 
-const gateOf = (b: BuffRow): BuffGate =>
-  b.refreshTicks != null ? 'ticks' : b.affect != null ? 'affect' : 'always';
+const gateOf = (b: BuffRow): BuffGate => (b.refreshTicks != null ? 'ticks' : b.affect != null ? 'affect' : 'always');
 
 /**
  * Fire-limit toggle (off / once per round / once per fight), shared by buff cards and
@@ -294,6 +298,13 @@ interface Props {
   buffs: BuffRow[];
   fightCommands: FightRow[];
   playerAlignment: AutoLevelAlignment;
+  /** The character in the game on this connection, or null: a class or alignment choice is saved for them, else as the user's default. */
+  characterKey: string | null;
+  /** Where the class in use came from, and the class the game showed when it is not the one chosen. */
+  classSource: ClassSource;
+  seenDiffers: string | null;
+  /** The player chose a class or alignment: the wizard reads where the class comes from again. */
+  onClassChosen: () => void;
   onPatch: (p: Partial<WizardDraft>) => void;
 }
 
@@ -343,6 +354,10 @@ export const CombatStep: React.FC<Props> = ({
   buffs,
   fightCommands,
   playerAlignment,
+  characterKey,
+  classSource,
+  seenDiffers,
+  onClassChosen,
   onPatch,
 }) => {
   const [catalog, setCatalog] = useState<AutoPilotClass[]>([]);
@@ -383,12 +398,17 @@ export const CombatStep: React.FC<Props> = ({
       if (!cls) return { buffs: [] as BuffRow[], fight: [] as FightRow[] };
       const level = latest.current.charLevel;
       const offense = classOffensiveAbilities(catalog, cls.name);
+      const rows = classDefaultsFor(getCharacterProfile(characterKey)?.raceName ?? null, {
+        abilities: cls.abilities,
+        offense,
+        charLevel: level,
+      });
       const fight = await Promise.all(
-        defaultFightRows(offense, level).map(async (r) => ({ ...r, cooldownSec: (await getLearnedCooldown(r.cmd)) ?? r.cooldownSec })),
+        rows.fight.map(async (r) => ({ ...r, cooldownSec: (await getLearnedCooldown(r.cmd)) ?? r.cooldownSec })),
       );
-      return { buffs: defaultBuffRows(cls.abilities, level), fight };
+      return { buffs: rows.buffs, fight };
     },
-    [catalog],
+    [catalog, characterKey],
   );
 
   // Pre-fill for a class the player already has chosen (remembered from last time) once the catalog is here:
@@ -423,11 +443,17 @@ export const CombatStep: React.FC<Props> = ({
 
   const baseClasses =
     catalog.length > 0
-      ? catalog.filter((c) => !c.isReclass).map((c) => c.name).sort((a, b) => a.localeCompare(b))
+      ? catalog
+          .filter((c) => !c.isReclass)
+          .map((c) => c.name)
+          .sort((a, b) => a.localeCompare(b))
       : [...DSL_CLASSES_FALLBACK];
   const reclasses =
     catalog.length > 0
-      ? catalog.filter((c) => c.isReclass).map((c) => c.name).sort((a, b) => a.localeCompare(b))
+      ? catalog
+          .filter((c) => c.isReclass)
+          .map((c) => c.name)
+          .sort((a, b) => a.localeCompare(b))
       : [];
 
   // Every ability the class actually has — no buff/attack guessing here (that heuristic kept
@@ -437,24 +463,14 @@ export const CombatStep: React.FC<Props> = ({
   const classAbilities = playerClass && catalog.length > 0 ? abilitiesForClass(catalog, playerClass) : [];
   const classOffense = playerClass && catalog.length > 0 ? classOffensiveAbilities(catalog, playerClass) : [];
 
-  const levelTag = (a: AutoPilotAbility) =>
-    charLevel != null && a.level > charLevel ? `(L${a.level} — above your level)` : `(L${a.level})`;
-
   const byName = (a: AutoPilotAbility, b: AutoPilotAbility) => a.name.localeCompare(b.name);
 
-  const TYPE_ORDER: AutoPilotAbility['type'][] = ['skill', 'spell', 'song'];
-  const TYPE_LABELS: Record<AutoPilotAbility['type'], string> = { skill: 'Skills', spell: 'Spells', song: 'Songs' };
-
-  const buffOptions: FilterableSelectOption[] = TYPE_ORDER.flatMap((t) =>
-    classAbilities
-      .filter((a) => a.type === t)
-      .sort(byName)
-      .map((a) => ({ value: a.name, label: `${a.name} ${levelTag(a)}`, group: TYPE_LABELS[t] })),
-  );
+  // the same pick list the Quest tool offers for its travel spells (features/autoleveling/abilityOptions.ts)
+  const buffOptions: FilterableSelectOption[] = groupedAbilityOptions(classAbilities, charLevel);
 
   const fightOptions: FilterableSelectOption[] = [...classOffense].sort(byName).map((a) => ({
     value: a.name,
-    label: `${a.name} ${levelTag(a)}`,
+    label: `${a.name} ${levelTag(a, charLevel)}`,
   }));
 
   const saveBuffs = useDebouncedSave((slug: string, rows: BuffRow[]) => {
@@ -465,13 +481,33 @@ export const CombatStep: React.FC<Props> = ({
     void setFightOverlay(slug, cls, rows);
   }, SAVE_DEBOUNCE_MS);
 
-  // Class change: remember the pick globally, then reload that class's fight
+  // A class or alignment the player picks is that character's own (their overlay on the user's default); with no character in the game it is the user's default.
+  const layer = useMemo<PrefsLayer>(
+    () => (characterKey ? { kind: 'character', characterKey } : { kind: 'user' }),
+    [characterKey],
+  );
+  const saveClass = useCallback(
+    async (cls: string) => {
+      await setPrefs({ playerClass: cls }, layer);
+      onClassChosen();
+    },
+    [layer, onClassChosen],
+  );
+  // "Use for all my characters": the class becomes the user's default and this character stops overriding it.
+  const applyClassToAll = async () => {
+    if (!playerClass) return;
+    await setPrefs({ playerClass }, { kind: 'user' });
+    if (characterKey) await setPrefs({ playerClass }, layer);
+    onClassChosen();
+  };
+
+  // Class change: remember the pick for the character, then reload that class's fight
   // overlay for the current area (a newer request wins if the user flips fast).
   const classReq = useRef(0);
   const onChangeClass = useCallback(
     (cls: string) => {
       onPatch({ playerClass: cls || null });
-      if (cls) void setPrefs({ playerClass: cls });
+      if (cls) void saveClass(cls);
       if (!areaSlug || !cls) {
         onPatch({ fightCommands: [] });
         return;
@@ -493,7 +529,7 @@ export const CombatStep: React.FC<Props> = ({
         onPatch(patch);
       })();
     },
-    [areaSlug, onPatch, catalog, defaultsFor],
+    [areaSlug, onPatch, catalog, defaultsFor, saveClass],
   );
 
   /* -------------------------------- buffs -------------------------------- */
@@ -528,7 +564,8 @@ export const CombatStep: React.FC<Props> = ({
     const entry = BUFF_CATALOG.find((c) => c.label.toLowerCase() === b.label.trim().toLowerCase());
     if (!entry || b.cmd.trim() !== entry.cmd) return null;
     const ability = classAbilities.find(
-      (a) => a.name.toLowerCase() === entry.label.toLowerCase() || (entry.affect && a.name.toLowerCase() === entry.affect),
+      (a) =>
+        a.name.toLowerCase() === entry.label.toLowerCase() || (entry.affect && a.name.toLowerCase() === entry.affect),
     );
     if (!ability) {
       return `Your class does not get ${entry.label} as an ability. Change the command to the way you apply it (a potion, wand or staff).`;
@@ -540,14 +577,19 @@ export const CombatStep: React.FC<Props> = ({
   };
 
   // buffRowForGate spreads the row, so every field that is not specific to the old mode survives the switch (SETTINGS-07).
-  const setBuffGate = (i: number, gate: BuffGate) => commitBuffs(buffs.map((b, ix) => (ix === i ? buffRowForGate(b, gate) : b)));
+  const setBuffGate = (i: number, gate: BuffGate) =>
+    commitBuffs(buffs.map((b, ix) => (ix === i ? buffRowForGate(b, gate) : b)));
 
   const addFromCatalog = (label: string) => {
     const entry = BUFF_CATALOG.find((c) => c.label === label);
     if (!entry) return;
     if (buffs.some((b) => b.label.toLowerCase() === entry.label.toLowerCase())) return;
     // a tick-gated entry takes its recast interval from the class's own ability when the feed knows its duration
-    const ability = classAbilities.find((a) => a.name.toLowerCase() === entry.label.toLowerCase() || (entry.affect && a.name.toLowerCase() === entry.affect.toLowerCase()));
+    const ability = classAbilities.find(
+      (a) =>
+        a.name.toLowerCase() === entry.label.toLowerCase() ||
+        (entry.affect && a.name.toLowerCase() === entry.affect.toLowerCase()),
+    );
     commitBuffs([...buffs, buffRowFromCatalog(entry, ability)]);
   };
 
@@ -567,7 +609,15 @@ export const CombatStep: React.FC<Props> = ({
     const lc = name.trim().toLowerCase();
     const ability = classAbilities.find((a) => a.name === name);
     if (ability?.type === 'skill') {
-      commitBuffs([...buffs, { label: name, cmd: lc, refreshTicks: refreshTicksFromDuration(ability.durationTicks, DEFAULT_REFRESH_TICKS), unverified: true }]);
+      commitBuffs([
+        ...buffs,
+        {
+          label: name,
+          cmd: lc,
+          refreshTicks: refreshTicksFromDuration(ability.durationTicks, DEFAULT_REFRESH_TICKS),
+          unverified: true,
+        },
+      ]);
       return;
     }
     commitBuffs([...buffs, { label: name, cmd: `cast '${lc}'`, affect: lc, unverified: true }]);
@@ -682,6 +732,17 @@ export const CombatStep: React.FC<Props> = ({
           Check your connection and reopen the wizard.
         </div>
       )}
+      {playerClass ? (
+        <p className={styles.fieldHint} data-testid="class-source">
+          Class from: {describeClassSource(classSource)}.
+          {seenDiffers ? ` The game shows you as a ${seenDiffers}; your choice of ${playerClass} is kept.` : ''}{' '}
+          {characterKey ? (
+            <button type="button" className={styles.linkButton} onClick={() => void applyClassToAll()}>
+              Use for all my characters
+            </button>
+          ) : null}
+        </p>
+      ) : null}
       <p className={styles.fieldHint}>
         <code>{'{name}'}</code> becomes the target keyword. Blank means <code>kill {'{name}'}</code>.
       </p>
@@ -692,15 +753,15 @@ export const CombatStep: React.FC<Props> = ({
           value={playerAlignment}
           onChange={(v) => {
             onPatch({ playerAlignment: v });
-            void setPrefs({ playerAlignment: v });
+            void setPrefs({ playerAlignment: v }, layer).then(onClassChosen);
           }}
         />
       </div>
       <p className={styles.fieldHint}>
-        Used for the “kills to level” estimate. The mob's alignment is read live from its{' '}
-        <code>(Golden Aura)</code> / <code>(Red Aura)</code> line prefix (needs <code>detect good</code> /{' '}
-        <code>detect evil</code> up) — opposite = 2× XP, same = ½×, either neutral / undetected = 1×. Leave{' '}
-        <strong>Neutral</strong> if you don't know or don't run detects.
+        Used for the “kills to level” estimate. The mob's alignment is read live from its <code>(Golden Aura)</code> /{' '}
+        <code>(Red Aura)</code> line prefix (needs <code>detect good</code> / <code>detect evil</code> up) — opposite =
+        2× XP, same = ½×, either neutral / undetected = 1×. Leave <strong>Neutral</strong> if you don't know or don't
+        run detects.
       </p>
 
       {/* buff checklist */}
@@ -723,9 +784,9 @@ export const CombatStep: React.FC<Props> = ({
         </span>
       </div>
       <p className={styles.fieldHint}>
-        A <strong>round</strong> is one full lap of the area route. Buffs are checked at the top of each lap and after each fight
-        — pick how each one decides it needs a recast. A buff set to <strong>recast at</strong> a number of ticks left is also
-        checked before each step and on each tick.
+        A <strong>round</strong> is one full lap of the area route. Buffs are checked at the top of each lap and after
+        each fight — pick how each one decides it needs a recast. A buff set to <strong>recast at</strong> a number of
+        ticks left is also checked before each step and on each tick.
       </p>
       {buffs.length === 0 && <div className={styles.notice}>No buffs — the run starts fighting straight away.</div>}
       {buffs.map((b, i) => {
@@ -852,7 +913,9 @@ export const CombatStep: React.FC<Props> = ({
                     onChange={(e) => {
                       const text = e.target.value.trim();
                       const n = Math.floor(Number(text));
-                      updateBuff(i, { recastAtTicks: text === '' ? undefined : Math.max(0, Math.min(MAX_RECAST_TICKS, n)) });
+                      updateBuff(i, {
+                        recastAtTicks: text === '' ? undefined : Math.max(0, Math.min(MAX_RECAST_TICKS, n)),
+                      });
                     }}
                     aria-label={`Recast at ticks left for buff ${i + 1}`}
                   />
@@ -895,7 +958,12 @@ export const CombatStep: React.FC<Props> = ({
                   onChange={(e) => {
                     const text = e.target.value.trim();
                     const n = Number(text);
-                    updateBuff(i, { lagSec: text === '' || !Number.isFinite(n) ? undefined : Math.max(0, Math.min(MAX_BUFF_LAG_SEC, Math.round(n * 10) / 10)) });
+                    updateBuff(i, {
+                      lagSec:
+                        text === '' || !Number.isFinite(n)
+                          ? undefined
+                          : Math.max(0, Math.min(MAX_BUFF_LAG_SEC, Math.round(n * 10) / 10)),
+                    });
                   }}
                   aria-label={`Delay in seconds for buff ${i + 1}`}
                 />
@@ -941,11 +1009,14 @@ export const CombatStep: React.FC<Props> = ({
                 </label>
               </div>
             )}
-            {[b.cmd, b.inCombatCmd].map((c) => unresolvedNote(c)).filter(Boolean).map((note, ni) => (
-              <div key={ni} className={styles.fieldHint} role="note">
-                ⚠ {note}
-              </div>
-            ))}
+            {[b.cmd, b.inCombatCmd]
+              .map((c) => unresolvedNote(c))
+              .filter(Boolean)
+              .map((note, ni) => (
+                <div key={ni} className={styles.fieldHint} role="note">
+                  ⚠ {note}
+                </div>
+              ))}
 
             <CombatStateControl
               value={b.combatState}
@@ -982,8 +1053,8 @@ export const CombatStep: React.FC<Props> = ({
         </span>
       </div>
       <p className={styles.fieldHint}>
-        Sent on a loop while fighting. A <strong>cooldown</strong> in seconds throttles a command with an in-game
-        reuse timer (<code>bash</code>, <code>kick</code>, a quaffed potion); 0 sends it every tick.
+        Sent on a loop while fighting. A <strong>cooldown</strong> in seconds throttles a command with an in-game reuse
+        timer (<code>bash</code>, <code>kick</code>, a quaffed potion); 0 sends it every tick.
       </p>
       {!playerClass ? (
         <div className={styles.notice}>Pick your class above — fight commands are saved per class.</div>
@@ -1063,7 +1134,11 @@ export const CombatStep: React.FC<Props> = ({
                 onChange={(v) => updateFight(i, { ridingState: v })}
                 contextLabel={`fight command ${i + 1}`}
               />
-              <ConditionList row={f} onChange={(patch) => updateFight(i, patch)} contextLabel={`fight command ${i + 1}`} />
+              <ConditionList
+                row={f}
+                onChange={(patch) => updateFight(i, patch)}
+                contextLabel={`fight command ${i + 1}`}
+              />
               <OnceGateControl
                 value={f.onceKey}
                 onChange={(v) => updateFight(i, { onceKey: v })}

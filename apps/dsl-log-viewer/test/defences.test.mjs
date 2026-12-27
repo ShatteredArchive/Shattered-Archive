@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   parseDefenceLine, parseDefenceEvent, parseDmgLine, computeDefenceStats,
   buildDefenceLines, buildRoundSummaryLines, buildFightSummaryLines, eventsToActorMap, stripAnsi,
-} from '../src/damageParser.ts';
+} from '../../../services/combat-text/src/damageParser.ts';
 
 // Lines marked [corpus] are copied from the server log corpus (2026-06 .. 2026-11);
 // [owner] lines are the owner's wording for messages newer than the corpus.

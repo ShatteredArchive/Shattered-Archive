@@ -80,3 +80,28 @@ describe('usable shortcuts', () => {
     expect(usableShortcuts(many, context())).toHaveLength(MAX_SHORTCUT_LANDINGS);
   });
 });
+
+describe('the spells a route is allowed to use', () => {
+  const portal = record({ spell: 'portal', command: 'cast portal keeper', areaId: 'far', landingRoomIds: ['p1'] });
+  const gate = record({ command: 'cast gate keeper', landingRoomIds: ['g1'] });
+
+  it('uses every spell when none is ruled out', () => {
+    expect(usableShortcuts([gate, portal], context()).map((s) => s.shortcut.spell)).toEqual(['gate', 'portal']);
+  });
+
+  it('leaves out a spell the player switched off, and only that one', () => {
+    expect(usableShortcuts([gate, portal], context({ allow: { portal: false } })).map((s) => s.shortcut.spell)).toEqual(
+      ['gate'],
+    );
+    expect(usableShortcuts([gate, portal], context({ allow: { gate: false } })).map((s) => s.shortcut.spell)).toEqual([
+      'portal',
+    ]);
+    expect(usableShortcuts([gate, portal], context({ allow: { gate: false, portal: false } }))).toEqual([]);
+  });
+
+  it('crosses continents with a portal, and never with a gate', () => {
+    const farGate = record({ areaId: 'far', landingRoomIds: ['f1'] });
+    expect(usableShortcuts([farGate], context())).toEqual([]);
+    expect(usableShortcuts([portal], context())).toHaveLength(1);
+  });
+});

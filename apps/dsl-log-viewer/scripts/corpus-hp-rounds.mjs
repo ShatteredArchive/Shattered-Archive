@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
-import { parseDmgLine, dmgSource, dmgTarget, stripAnsi, parseDefenceLine } from '../src/damageParser.ts';
+import { parseDmgLine, dmgSource, dmgTarget, stripAnsi, parseDefenceLine } from '../../../services/combat-text/src/damageParser.ts';
 
 const [ROOT, OUT] = process.argv.slice(2);
 if (!ROOT || !OUT) {

@@ -25,10 +25,24 @@ export interface RouteSettings {
   allowLocked: boolean;
   /** Use a gate, portal or nexus the player has used before. */
   shortcuts: boolean;
+  /** Which of them: a gate works within one continent; a portal or a nexus can cross continents but burns a glittering stone. */
+  useGate: boolean;
+  usePortal: boolean;
+  useNexus: boolean;
+  /** Where the glittering stones are kept ("pouch", "pit"); a portal or nexus cast takes one out and holds it first. Blank: the player holds one. */
+  stoneContainer: string;
   /** When a quest master names where a quest item is, show the way there. Nothing walks. */
   guideQuests: boolean;
   /** While a tale is followed, arriving at a step goes on to the next one by itself. Nothing walks. */
   guideTales: boolean;
+  /** Load the rest of the map in the background so a route over any part of it needs no wait (routeSkeleton.ts). */
+  warmMap: boolean;
+  /** The same on a metered connection (data saver on, or a mobile network); off unless the player allows it. */
+  warmMapMetered: boolean;
+  /** Tell the site, once each, about an exit the game refused or a shut door the map lacks (worldmap/report). Only a local build offers it; off by default. */
+  shareMapExits: boolean;
+  /** Tell the site, once each, about a room the map does not know (its title, its exits, where it was entered from; never its description). Same rules. */
+  shareUnknownRooms: boolean;
 }
 
 export const DEFAULT_ROUTE_SETTINGS: Readonly<RouteSettings> = Object.freeze({
@@ -40,8 +54,16 @@ export const DEFAULT_ROUTE_SETTINGS: Readonly<RouteSettings> = Object.freeze({
   avoidKingdoms: [],
   allowLocked: false,
   shortcuts: true,
+  useGate: true,
+  usePortal: true,
+  useNexus: true,
+  stoneContainer: '',
   guideQuests: false,
   guideTales: false,
+  warmMap: true,
+  warmMapMetered: false,
+  shareMapExits: false,
+  shareUnknownRooms: false,
 });
 
 /** The terrain words each option stands for (docs/shattered-maps/terrain.md). */
@@ -57,12 +79,20 @@ export const BOOLEAN_KEYS = [
   'avoidMazes',
   'allowLocked',
   'shortcuts',
+  'useGate',
+  'usePortal',
+  'useNexus',
   'guideQuests',
   'guideTales',
+  'warmMap',
+  'warmMapMetered',
+  'shareMapExits',
+  'shareUnknownRooms',
 ] as const;
 
 const AREA_ID = /^[a-z0-9][a-z0-9._:-]{0,63}$/;
 const MAX_KINGDOMS = 64;
+const MAX_CONTAINER = 60;
 
 const KEY_PREFIX = 'shatteredarchive:worldmap:route:v1';
 
@@ -130,6 +160,7 @@ export function normalizeRouteSettings(raw: unknown): RouteSettings {
   const v = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const settings: RouteSettings = { ...DEFAULT_ROUTE_SETTINGS, avoidKingdoms: kingdomIds(v.avoidKingdoms) };
   for (const key of BOOLEAN_KEYS) if (typeof v[key] === 'boolean') settings[key] = v[key];
+  if (typeof v.stoneContainer === 'string') settings.stoneContainer = v.stoneContainer.slice(0, MAX_CONTAINER);
   return settings;
 }
 
@@ -139,6 +170,7 @@ export function routeSettingsDifferences(settings: RouteSettings): Partial<Route
   for (const key of BOOLEAN_KEYS) if (settings[key] !== DEFAULT_ROUTE_SETTINGS[key]) out[key] = settings[key];
   // the default list is empty: a list differs when it names anything
   if (settings.avoidKingdoms.length > 0) out.avoidKingdoms = settings.avoidKingdoms;
+  if (settings.stoneContainer !== DEFAULT_ROUTE_SETTINGS.stoneContainer) out.stoneContainer = settings.stoneContainer;
   return out;
 }
 
@@ -176,7 +208,7 @@ export function createRouteSettingsStore(worldId: string, storage?: StorageLike 
     }
   }
   if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
-    const known = new Set<string>([...BOOLEAN_KEYS, 'avoidKingdoms']);
+    const known = new Set<string>([...BOOLEAN_KEYS, 'avoidKingdoms', 'stoneContainer']);
     extras = Object.fromEntries(Object.entries(parsed).filter(([k]) => !known.has(k)));
   }
   let current = normalizeRouteSettings(parsed);

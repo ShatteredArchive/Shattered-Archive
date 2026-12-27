@@ -117,8 +117,11 @@ export function containsDamageKey(str: string): boolean {
   return false;
 }
 
+/** A vampiric drain carries no damage word; these two phrases stand in for one. */
+export type DrainKey = 'draws life' | 'drawing your life away';
+
 export type DamageEventPayload = {
-  key: keyof IDamageMap;
+  key: keyof IDamageMap | DrainKey;
   amount: number;
   index: number;
   token: string;
@@ -399,6 +402,31 @@ export function parseDamageLine(line: string): ParsedDamageLine | null {
     // Continue scanning after this token
     from = end + ANSI_RESET.length;
   }
+}
+
+/** What one drain takes: the measured average, as scored by services/combat-text (`VAMPIRIC_DAMAGE`). */
+export const VAMPIRIC_DAMAGE = 4;
+
+const DRAIN_RE = /^(.+) draws life from (.+)\.$/;
+const FELT_DRAIN_RE = /^You feel (.+) drawing your life away\.$/;
+
+/** A vampiric drain as a damage event, or null. The line names the weapon, not who wields it, so the weapon is the source. */
+export function parseDrainLine(line: string): DamageEventPayload | null {
+  const plain = stripAnsi(line).trim();
+  const seen = DRAIN_RE.exec(plain);
+  const felt = seen ? null : FELT_DRAIN_RE.exec(plain);
+  const match = seen ?? felt;
+  if (!match) return null;
+  const key: DrainKey = seen ? 'draws life' : 'drawing your life away';
+  return {
+    key,
+    amount: VAMPIRIC_DAMAGE,
+    index: line.indexOf(key),
+    token: key,
+    line,
+    source: match[1],
+    target: seen ? seen[2] : 'you',
+  };
 }
 
 export function tryParseTarget(line: string): string | null {

@@ -24,9 +24,11 @@ const KIND =
   /^(?:\s*<[^<>]*>)*\s*(Easy|Normal|Hard|Elite) (Find|Hunt|Investigate|Recover|Bounty|Exterminate|Rescue) - /;
 // the action done: the item is on the ground
 const UNCOVER = /^(?:\s*<[^<>]*>)*\s*You uncover (.+)! Pick it up with GET\.\s*$/;
-// the quest's hint in the room text: a flavour sentence, then the command in bright yellow at the end of the line
+// the quest's hint in the room text: a flavour sentence, then the command in bright yellow at the end of the line. Since 2026-12-24 the game prints the
+// question hint twice, "PQ QUESTION tinker or PQ ASK tinker", each in its own yellow span: the first is the command to send, the "or PQ ASK" is only
+// allowed after it, never taken as the hint itself (read from the Docker game-server logs: 38 of the 40 question hints of 12-24 and 12-25).
 const HINT =
-  /\u001b\[(?:[01];)?(?:33|93)m(pq (?:question|move|lift|search|dig|open|free)(?: [a-z][a-z' -]{0,30})?)\u001b\[0m\s*$/i;
+  /\u001b\[(?:[01];)?(?:33|93)m(pq (?:question|move|lift|search|dig|open|free)(?: [a-z][a-z' -]{0,30})?)\u001b\[0m(?: or \u001b\[(?:[01];)?(?:33|93)mpq ask(?: [a-z][a-z' -]{0,30})?\u001b\[0m)?\s*$/i;
 
 const PROMPT = /^(?:\s*<[^<>]*>)*\s*/;
 const STOLEN =
@@ -78,6 +80,18 @@ export function parseQuestKind(line: string): QuestKind | null {
 }
 
 /** An Elite step line ("Question the <npc> at <room> in <area>." / "Look for the cache at ..."), as opposed to the Normal quest's "Look in the general vicinity" line. */
+/**
+ * The area a step line names ("Question the tinker at Second Floor in Jovar." gives "Jovar"), in lower case, or null. A room title may itself hold
+ * " in ", so the area is what follows the last one.
+ */
+export function parseStepArea(line: string): string | null {
+  const match = STEP.exec(plainOf(line));
+  if (!match) return null;
+  const at = match[1].lastIndexOf(STEP_SPLIT);
+  const area = at < 0 ? '' : match[1].slice(at + STEP_SPLIT.length).trim();
+  return area === '' ? null : area.toLowerCase();
+}
+
 export function isQuestStep(line: string): boolean {
   return STEP.test(plainOf(line));
 }
@@ -191,4 +205,65 @@ export function createColourLines(): ColourLines {
       partial = '';
     },
   };
+}
+
+// ── what `pq info` and `pq time` answer about the cooldown and an active quest (read from the Docker game-server logs, 2026-12) ──
+// "You aren't currently on a quest." then either "You may request a quest now." or "Next quest in 12 min 5 sec."; an active quest prints
+// "Time remaining: 40 min 3 sec." (or "Time left for current quest: ..."), the item as "Recover <item>." or "You are on a quest to recover <item>!",
+// its place as the speakerless "Look in the general vicinity of <area> for <room>!", and "You can clear this quest without a wait." /
+// "Clearing now means a N-minute wait for another quest." The end of a wait is "You can now quest again."
+
+const NOT_ON_QUEST = /^(?:\s*<[^<>]*>)*\s*You aren't currently on a quest\.\s*$/;
+const MAY_REQUEST = /^(?:\s*<[^<>]*>)*\s*You may request a quest now\.\s*$/;
+const NEXT_QUEST = /^(?:\s*<[^<>]*>)*\s*Next quest in (.+?)\.\s*$/;
+const QUEST_AGAIN = /^(?:\s*<[^<>]*>)*\s*You can now quest again\.\s*$/;
+const ACTIVE_TIME = /^(?:\s*<[^<>]*>)*\s*(?:Time remaining:|Time left for current quest:)/;
+const CLEAR_HINT =
+  /^(?:\s*<[^<>]*>)*\s*(?:You can clear this quest without a wait\.|Clearing now means a \d+-minute wait)/;
+const RECOVER = /^(?:\s*<[^<>]*>)*\s*(?:Recover (.+?)\.|You are on a quest to recover (.+?)!)\s*$/;
+
+/** "You aren't currently on a quest." */
+export function isNotOnQuest(line: string): boolean {
+  return NOT_ON_QUEST.test(plainOf(line));
+}
+
+/** "You may request a quest now.": no cooldown. */
+export function isMayRequestQuest(line: string): boolean {
+  return MAY_REQUEST.test(plainOf(line));
+}
+
+/** "You can now quest again.": the cooldown has ended. */
+export function isQuestAgain(line: string): boolean {
+  return QUEST_AGAIN.test(plainOf(line));
+}
+
+/** The wait before the next quest, in milliseconds, from "Next quest in 12 min 5 sec." (hours, minutes and seconds each optional); null for any other line. */
+export function parseQuestCooldown(line: string): number | null {
+  const body = NEXT_QUEST.exec(plainOf(line))?.[1];
+  if (body === undefined) return null;
+  const unit = { hour: 3_600_000, min: 60_000, sec: 1_000 } as const;
+  let total = 0;
+  let found = false;
+  let rest = body.trim();
+  while (rest.length > 0) {
+    const m = /^(\d+)\s*(hour|min|sec)[a-z]*\s*/i.exec(rest);
+    if (!m) return null; // a part this reads wrongly is not guessed at
+    total += Number(m[1]) * unit[m[2].toLowerCase() as keyof typeof unit];
+    found = true;
+    rest = rest.slice(m[0].length);
+  }
+  return found ? total : null;
+}
+
+/** A line only an active quest prints: its time left, or the offer to clear it. */
+export function isActiveQuestInfo(line: string): boolean {
+  const plain = plainOf(line);
+  return ACTIVE_TIME.test(plain) || CLEAR_HINT.test(plain);
+}
+
+/** The quest item from "Recover <item>." or "You are on a quest to recover <item>!" (lower case), or null. */
+export function parseRecoverItem(line: string): string | null {
+  const m = RECOVER.exec(plainOf(line));
+  const item = m?.[1] ?? m?.[2];
+  return item === undefined ? null : item.trim().toLowerCase();
 }

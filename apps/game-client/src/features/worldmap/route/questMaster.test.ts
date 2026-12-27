@@ -349,6 +349,90 @@ describe('the recall tracker', () => {
   });
 });
 
+describe('the recall tracker with a kept room', () => {
+  let listeners: ((location: Location) => void)[];
+  let kept: Map<string, string | null>;
+  let tracker: RecallTracker;
+  let release: () => void;
+  let world: string;
+  const located = (roomId: string): Location => ({ status: 'located', roomIds: [roomId], sure: true }) as unknown as Location;
+  const arrive = (location: Location): void => listeners.forEach((listener) => listener(location));
+  const type = (text: string): void => DispatchEvent('shatteredarchive:command-sent', { text });
+
+  const make = (): void => {
+    listeners = [];
+    tracker = createRecallTracker({
+      position: {
+        onPlaced: (listener) => {
+          const own = (location: Location) => listener(location, undefined);
+          listeners.push(own);
+          return () => void (listeners = listeners.filter((l) => l !== own));
+        },
+      },
+      world: () => world,
+      saved: {
+        load: (w) => kept.get(w) ?? null,
+        save: (w, roomId) => void kept.set(w, roomId),
+      },
+    });
+    release = tracker.bind();
+  };
+
+  beforeEach(() => {
+    kept = new Map();
+    world = 'dsl';
+    make();
+  });
+  afterEach(() => release());
+
+  it('keeps the room it learned, and a tracker made after a reload knows it with no recall typed', () => {
+    type('recall');
+    arrive(located('r1'));
+    expect(kept.get('dsl')).toBe('r1');
+    release();
+    make(); // the page was loaded again: nothing learned in this session
+    expect(tracker.recallRoomId()).toBe('r1');
+  });
+
+  it('keeps it when the connection closes (a new login), unlike the room learned in the session', () => {
+    const stopGate = startSessionGate();
+    DispatchEvent('game:remote-server:open', { host: 'test', port: 1 });
+    type('recall');
+    arrive(located('r1'));
+    DispatchEvent('game:remote-server:close', { host: 'test', port: 1 });
+    expect(tracker.recallRoomId()).toBe('r1');
+    stopGate();
+  });
+
+  it('forgets the kept room when a bind is sent, since the recall point may be about to change', () => {
+    type('recall');
+    arrive(located('r1'));
+    type('bind');
+    expect(kept.get('dsl')).toBeNull();
+    expect(tracker.recallRoomId()).toBeNull();
+  });
+
+  it('keeps the room the game says is the new recall point', () => {
+    arrive(located('r5'));
+    DispatchEvent('shatteredarchive:raw-data', { text: 'You will now recall to this room.\r\n' });
+    expect(kept.get('dsl')).toBe('r5');
+  });
+
+  it('does not lend a kept room of one world to another', () => {
+    type('recall');
+    arrive(located('r1'));
+    world = 'other';
+    expect(tracker.recallRoomId()).toBeNull();
+  });
+
+  it('prefers what the session learned over what was kept', () => {
+    kept.set('dsl', 'old');
+    type('recall');
+    arrive(located('r2'));
+    expect(tracker.recallRoomId()).toBe('r2');
+  });
+});
+
 describe('findTaskMasters', () => {
   const PATH = { home: 'Wargar', directions: ['n', 'e'] };
   const signal = new AbortController().signal;

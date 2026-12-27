@@ -7,7 +7,7 @@ import "@xterm/xterm/css/xterm.css";
 import {
   buildFightSummaryLines, buildRoundSummaryLines,
   dmgColor, fmt1, ansiToHtml, buildHtmlPage, stripAnsi,
-  parseDmgLine, parseDefenceEvent, dmgSource, dmgTarget, dmgAnnotation,
+  CombatReader, dmgAnnotation,
   type DmgEvent,
 } from "../damageParser";
 
@@ -340,6 +340,7 @@ const LogPlaybackXterm: FC = () => {
   const fightEventsRef = useRef<DmgEvent[]>([]);
   // round-level tracking for new-format raw entries
   const rawRoundEventsRef  = useRef<DmgEvent[]>([]);
+  const rawReaderRef = useRef(new CombatReader());
   const rawHadRoundDmgRef  = useRef<boolean>(false);
 
   const flushedFinalRef = useRef<boolean>(false);
@@ -348,6 +349,7 @@ const LogPlaybackXterm: FC = () => {
   const renderAllEntries = (t: Terminal, ents: LogEntry[], skipAll = false, skipRounds = false, skipInline = false) => {
     const fightEvents: DmgEvent[] = [];
     let roundEvents: DmgEvent[] = [];
+    const reader = new CombatReader();
     let lastDmgTs: number | null = null;
     let hadRoundDmg = false;
 
@@ -385,19 +387,13 @@ const LogPlaybackXterm: FC = () => {
           const line = rawMsg.slice(pos, lineEnd);
           const content = line.replace(/[\r\n]+$/, '');
           const suffix  = line.slice(content.length);
-          const dmg = parseDmgLine(content);
-          const def = dmg ? null : parseDefenceEvent(content);
+          const { dmg, event } = reader.read(content);
           if (dmg) {
-            const plain = stripAnsi(content);
-            roundEvents.push({
-              source: dmgSource(plain, dmg.plainIndex),
-              target: dmgTarget(plain.slice(dmg.plainIndex + dmg.key.length)),
-              key: dmg.key, value: dmg.value,
-            });
+            roundEvents.push(event!);
             hadRoundDmg = true; lastDmgTs = curTs;
             t.write(content + (!skipAll && !skipInline ? dmgAnnotation(dmg.value) : '') + suffix);
           } else {
-            if (def) { roundEvents.push(def); hadRoundDmg = true; lastDmgTs = curTs; }
+            if (event) { roundEvents.push(event); hadRoundDmg = true; lastDmgTs = curTs; }
             t.write(line);
           }
           pos = lineEnd; if (nl === -1) break;
@@ -440,6 +436,7 @@ const LogPlaybackXterm: FC = () => {
     byActorRef.current.clear();
     fightEventsRef.current = [];
     rawRoundEventsRef.current = [];
+    rawReaderRef.current = new CombatReader();
     rawHadRoundDmgRef.current = false;
     flushedFinalRef.current = false;
   };
@@ -502,6 +499,7 @@ const LogPlaybackXterm: FC = () => {
     const lines: string[] = [];
     const fightEvents: DmgEvent[] = [];
     let roundEvents: DmgEvent[] = [];
+    const reader = new CombatReader();
     let lastDmgTs: number | null = null;
     let hadRoundDmg = false;
 
@@ -532,19 +530,13 @@ const LogPlaybackXterm: FC = () => {
       if (e.type === "raw") {
         const curTs = e.ts.getTime();
         for (const rawLine of recordLines(e.message ?? "")) {
-          const dmg = parseDmgLine(rawLine);
-          const def = dmg ? null : parseDefenceEvent(rawLine);
+          const { dmg, event } = reader.read(rawLine);
           if (dmg) {
-            const plain = stripAnsi(rawLine);
-            roundEvents.push({
-              source: dmgSource(plain, dmg.plainIndex),
-              target: dmgTarget(plain.slice(dmg.plainIndex + dmg.key.length)),
-              key: dmg.key, value: dmg.value,
-            });
+            roundEvents.push(event!);
             hadRoundDmg = true; lastDmgTs = curTs;
             lines.push(rawLine + (!skipAll && !skipInline ? dmgAnnotation(dmg.value) : ''));
           } else {
-            if (def) { roundEvents.push(def); hadRoundDmg = true; lastDmgTs = curTs; }
+            if (event) { roundEvents.push(event); hadRoundDmg = true; lastDmgTs = curTs; }
             lines.push(rawLine);
           }
         }
@@ -770,23 +762,17 @@ const LogPlaybackXterm: FC = () => {
           const line = rawMsg.slice(pos, lineEnd);
           const content = line.replace(/[\r\n]+$/, '');
           const suffix  = line.slice(content.length);
-          const dmg = parseDmgLine(content);
-          const def = dmg ? null : parseDefenceEvent(content);
+          const { dmg, event } = rawReaderRef.current.read(content);
           if (dmg) {
-            const plain = stripAnsi(content);
-            rawRoundEventsRef.current.push({
-              source: dmgSource(plain, dmg.plainIndex),
-              target: dmgTarget(plain.slice(dmg.plainIndex + dmg.key.length)),
-              key: dmg.key, value: dmg.value,
-            });
+            rawRoundEventsRef.current.push(event!);
             rawHadRoundDmgRef.current = true;
             lastDamageTsRef.current = curTs;
             nextFlushDeadlineRef.current = curTs + FIVE_MIN_MS;
             fightFlushedByTimerRef.current = false;
             term.current?.write(content + (!skipAll && !skipInline ? dmgAnnotation(dmg.value) : '') + suffix);
           } else {
-            if (def) {
-              rawRoundEventsRef.current.push(def);
+            if (event) {
+              rawRoundEventsRef.current.push(event);
               rawHadRoundDmgRef.current = true;
               lastDamageTsRef.current = curTs;
               nextFlushDeadlineRef.current = curTs + FIVE_MIN_MS;

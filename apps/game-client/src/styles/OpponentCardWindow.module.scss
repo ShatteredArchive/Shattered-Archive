@@ -1,0 +1,189 @@
+/* apps/game-client/src/styles/OpponentCardWindow.module.scss */
+
+.window {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 420px;
+  max-width: 96vw;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color-scheme: var(--sa-ui-scheme, dark);
+  color: var(--sa-ui-text, #e8e8e8);
+  background: var(--sa-ui-bg, #141414);
+  border: 1px solid var(--sa-ui-border, #333);
+  border-radius: 6px;
+  box-shadow: 0 8px 32px rgb(var(--sa-ui-shade-rgb, 0 0 0) / 0.7);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 8px 14px;
+  background: var(--sa-ui-surface1, #181818);
+  border-bottom: 1px solid var(--sa-ui-border, #2e2e2e);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.close {
+  margin-left: auto;
+  padding: 2px 6px;
+  font-size: 1rem;
+  color: var(--sa-ui-textMuted, #aaa);
+  background: transparent;
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--sa-ui-text, #fff);
+    background: var(--sa-ui-surface2, #2a2a2a);
+  }
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px 16px;
+  font-size: 0.86rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sa-ui-surface3, #3a3a3a) var(--sa-ui-bg, #111);
+}
+
+.form {
+  display: flex;
+  gap: 8px;
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  font: inherit;
+  color: var(--sa-ui-text, #e8e8e8);
+  background: var(--sa-ui-surface1, #1b1b1b);
+  border: 1px solid var(--sa-ui-border, #3a3a3a);
+  border-radius: 4px;
+
+  &::placeholder {
+    color: var(--sa-ui-textMuted, #8a8a8a);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--sa-ui-accent, #6ea8fe);
+    outline-offset: -1px;
+  }
+}
+
+.button {
+  flex-shrink: 0;
+  padding: 5px 12px;
+  font: inherit;
+  color: var(--sa-ui-text, #e8e8e8);
+  background: var(--sa-ui-surface2, #262626);
+  border: 1px solid var(--sa-ui-border, #3a3a3a);
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:hover:not(:disabled),
+  &:focus-visible {
+    background: var(--sa-ui-surface3, #333);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+.card {
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: var(--sa-ui-surface1, #1b1b1b);
+  border: 1px solid var(--sa-ui-border, #2e2e2e);
+  border-radius: 5px;
+
+  p {
+    margin: 4px 0;
+  }
+}
+
+.name {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.range {
+  font-size: 1.05rem;
+}
+
+.note {
+  color: var(--sa-ui-textMuted, #aaa);
+}
+
+.warn {
+  color: var(--sa-ui-accent, #e0b35c);
+}
+
+.error {
+  color: var(--sa-ui-danger, #ff8a80);
+}
+
+.flagged {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.scan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.assessment {
+  margin: 4px 0 8px;
+  padding: 0 0 6px 18px;
+  border-bottom: 1px solid var(--sa-ui-border, #2e2e2e);
+}
+
+.carded {
+  font-weight: 700;
+  color: var(--sa-ui-danger, #ff8a80);
+}
+
+.kit {
+  margin: 8px 0;
+  padding: 6px 0;
+  border-top: 1px solid var(--sa-ui-border, #2e2e2e);
+  border-bottom: 1px solid var(--sa-ui-border, #2e2e2e);
+
+  ul {
+    margin: 4px 0;
+    padding-left: 18px;
+  }
+}
+
+.subhead {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+}

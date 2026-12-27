@@ -1,0 +1,114 @@
+@use 'neutral-controls' as c;
+
+$bg-raised: #181818;
+$bg-inset: #101010;
+$border: #2b2b2b;
+$border-soft: #242424;
+$text: #f0f0f0;
+$text-dim: #a8a8a8;
+$accent: #8bc34a;
+$danger: #ef5350;
+$warn: #ffb74d;
+$info: #64b5f6;
+
+.panel {
+  background: $bg-raised;
+  border: 1px solid $border;
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: $text;
+  @include c.controls($bg-inset, $bg-raised, $border, $text, $text-dim, $accent, $info);
+
+  h3 {
+    margin: 0 0 6px;
+    font-size: 1rem;
+  }
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dim {
+  margin: 0;
+  color: $text-dim;
+}
+
+.problem {
+  margin: 6px 0;
+  color: $danger;
+}
+
+.list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 24rem;
+  overflow-y: auto; /* a long queue scrolls inside the panel (TH-01: the scrollbar is dark with the rest) */
+}
+
+.flag {
+  border: 1px solid $border-soft;
+  border-radius: 6px;
+  padding: 8px;
+  background: $bg-inset;
+
+  &[data-status='open'] .status {
+    color: $warn;
+  }
+
+  &[data-status='resolved'] .status {
+    color: $accent;
+  }
+
+  &[data-status='dismissed'] .status {
+    color: $text-dim;
+  }
+}
+
+.where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin-bottom: 4px;
+}
+
+.status {
+  font-size: 0.8rem;
+}
+
+.meta {
+  color: $text-dim;
+  font-size: 0.8rem;
+}
+
+.text {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+.resolution {
+  margin: 4px 0 0;
+  color: $text-dim;
+  font-size: 0.85rem;
+}
+
+.close {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+
+  input {
+    flex: 1 1 8rem;
+    min-width: 0;
+  }
+}
