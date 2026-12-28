@@ -30,6 +30,9 @@ def level(x, target):
 
 
 spec = json.loads((HERE / "prompts.json").read_text(encoding="utf-8"))
+ROOMS = HERE.parent / "output" / "audio" / "room-prompts.json"
+if ROOMS.exists():
+    spec["sounds"] += json.loads(ROOMS.read_text(encoding="utf-8"))["sounds"]
 rows, sizes = [], {}
 for sound in spec["sounds"]:
     cells = []

@@ -1,6 +1,6 @@
 # Room sound trials
 
-Work item `2026-12-27_room-ambient-sound`, Phase 1. No sound has been generated yet.
+Work item `2026-12-27_room-ambient-sound`, Phase 1. Sounds are made; the picks by ear are not yet made.
 
 ## Candidate models (licences read at source, 2026-12-27)
 
@@ -33,3 +33,32 @@ MiDashengLM-Gen is left out of the listening trial: 16 kHz mono is too low for a
 
 Opening an ordinary door printed no `You open the door.` line in these logs, so an open-door sound has nothing to trigger on.
 Containers do print one (`You open a <thing>.`).
+
+## Running the trial
+
+Scripts are in `apps/room-image-pipeline/trials/audio/`; output goes to the git-ignored `trials/output/audio/`.
+
+1. `docker build -t moss-sound:trial <Shattered-AI>/moss-sound`
+2. `node room-prompts.mjs` (prompts from three forest rooms' own text, for the sharing comparison)
+3. `bash run-audio.sh sa3`, then `bash run-audio.sh moss` (skips sounds already made), then `bash run-audio.sh finish`
+4. Open `trials/output/audio/listen.html`.
+
+## Measured (RTX 4060 Ti, 16 GB)
+
+| | Stable Audio 3 small SFX | MOSS-SoundEffect 2.0 |
+|---|---|---|
+| Time per sound | about 1 s once loaded | 45 to 65 s for 30 s of sound |
+| GPU memory | fits beside other light use | 14.5 GiB peak: needs the card to itself |
+| Output | 44.1 kHz stereo | 48 kHz mono |
+| 30 s loop, Opus / MP3 | 417 / 378 KB | 210 / 278 KB |
+
+With another model already on the card MOSS took 7 minutes for one sound instead of under one.
+
+## Method and findings
+
+- **Looping:** the last 2 s are cross-faded (equal power) into the first 2 s, so a 30 s clip becomes a 28 s loop.
+- **Loudness:** each file is scaled to a target average level by category, limited so it does not clip. A nearly silent
+  source is amplified, noise included.
+- **Format:** Opus (`.ogg`) and MP3 both decode with `decodeAudioData` in Chromium 151. Firefox and WebKit are not tested:
+  Playwright's copies of them are not installed on this PC.
+- **MOSS failures:** its night layer came out completely silent and its forest background almost silent (seed 4207).

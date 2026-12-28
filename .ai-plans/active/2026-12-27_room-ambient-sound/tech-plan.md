@@ -215,16 +215,16 @@ Workflow:    W1
 Work
 - [x] 1.1 Read at source the licences and requirements of Stable Audio 3 Small SFX, MOSS-SoundEffect 2.0 and at least one other
       candidate; check which run in ComfyUI 0.50.0; give the owner the download list, sizes and licences before downloading
-- [ ] 1.2 `trials/audio/` scripts: the same set of beds (city, forest, inside, underground, ocean), one-off sounds, rain, night,
+- [x] 1.2 `trials/audio/` scripts: the same set of beds (city, forest, inside, underground, ocean), one-off sounds, rain, night,
       footstep, door, fight and spell sounds from each model, fixed seeds (owner's go: uses the GPU)
-- [ ] 1.3 Looping: seam crossfade on the raw output, listened to on repeat; loudness levelling
-- [ ] 1.4 Format: Opus and at least one fallback, decoded with `decodeAudioData` in the browsers Playwright ships; sizes recorded
-- [ ] 1.5 Sharing unit: kind-of-place beds against beds made from three room texts of the same sector
+- [ ] 1.3 Looping: seam crossfade on the raw output, listened to on repeat; loudness levelling deferred: seam and levelling are built, the listening is the owner's (1.S)
+- [ ] 1.4 Format: Opus and at least one fallback, decoded with `decodeAudioData` in the browsers Playwright ships; sizes recorded deferred: Chromium decodes both; Firefox and WebKit are not installed, owner to decide
+- [ ] 1.5 Sharing unit: kind-of-place beds against beds made from three room texts of the same sector deferred: the sounds are made, the judgement is the owner's (1.S)
 - [x] 1.6 Game lines: count in the DSL game logs the exact sentences for weather, night and day, doors and common spells.
       Already counted: "The day has begun.", "The night has begun.", "The sun rises in the east.", "The sun slowly disappears in
       the west.", "It starts to rain.", "The rain stopped.", "Lightning flashes in the sky.", "The sky is getting cloudy.",
       "The clouds disappear." (E16)
-- [ ] 1.7 Tests: None - trial scripts, not product code
+- [x] 1.7 Tests: None - trial scripts, not product code
 - [ ] 1.8 Docs: `room-sound-trials.md`: each method, its result, how to run it again, the catalogue of sounds and events
 
 Sign-off

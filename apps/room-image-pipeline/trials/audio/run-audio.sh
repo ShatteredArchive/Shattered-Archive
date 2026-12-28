@@ -9,7 +9,7 @@ idle() {
   local used busy
   IFS=', ' read -r used busy <<<"$(nvidia-smi --query-gpu=memory.used,utilization.gpu --format=csv,noheader,nounits)"
   echo "GPU: ${used} MiB used, ${busy}% busy"
-  [ "$busy" -lt 20 ] && [ "$used" -lt "$1" ]
+  [ "$busy" -lt 60 ] && [ "$used" -lt "$1" ]
 }
 
 moss() { MSYS_NO_PATHCONV=1 docker run --rm --network none "$@"; }

@@ -8,6 +8,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, '..', 'output', 'audio', 'raw', 'sa3');
 const COMFY = process.env.COMFYUI_URL ?? 'http://comfyui:8188';
 const { seed, sounds } = JSON.parse(fs.readFileSync(path.join(HERE, 'prompts.json'), 'utf8'));
+const ROOMS = path.join(HERE, '..', 'output', 'audio', 'room-prompts.json');
+if (fs.existsSync(ROOMS)) sounds.push(...JSON.parse(fs.readFileSync(ROOMS, 'utf8')).sounds);
 
 const node = (class_type, inputs) => ({ class_type, inputs });
 const graph = (s) => ({
