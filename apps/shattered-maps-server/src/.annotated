@@ -107,3 +107,6 @@ Purpose: What a published folder's manifest says about itself (version id and da
 
 /publish-state.ts
 Purpose: The marker of what was last published per world (`published-<world>.json` in the data folder: revision, version id, time; no names, who published is in the audit log). Missing, damaged or foreign reads as "never published", never an error; `write` returns false instead of throwing because the files are already out when it runs. Also `source-<world>.json` (2026-12-26, A3): the version id of the published set the editor's copy was last ALIGNED with (written by the seed, Load, Replace and a successful publish). A missing or damaged file means no alignment, and the publish route refuses on that, so the check never fails open.
+
+/rate-limit.ts
+A backstop for the load, replace and publish routes, well above the edge `maps_write` limit that does the real work; it exists because CodeQL cannot see nginx. Counts per client address, so it needs `trust proxy` to match the hops in front.

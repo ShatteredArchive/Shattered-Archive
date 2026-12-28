@@ -29,7 +29,7 @@ const page = async (route) => {
   return response.text();
 };
 const links = (html, pattern) => [...new Set([...html.matchAll(pattern)].map((match) => match[1].replaceAll('&amp;', '&')))];
-const text = (html) => html.replace(/<span class="roster-badge">.*?<\/span>/g, '').replace(/<[^>]+>/g, '').replace(/&[#\w]+;/g, '').trim();
+const text = (html) => html.replace(/<span class="roster-badge">.*?<\/span>/g, '').replace(/<[^>]*>?/g, '').replace(/&[#\w]+;/g, '').trim();
 
 const orgs = [
   ...links(await page('kingdoms.asp'), /href="?(kingdoms\/\w+\.asp)/g),

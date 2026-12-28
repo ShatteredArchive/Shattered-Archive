@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { draw } from './common.mjs';
-import { FPS, WAN21_FILES, WAN_FILES, checkGraph, frames, missingStills, motionPrompt, pickOutput, runClips, scenePrompt, wan21Graph, wanGraph } from './video.mjs';
+import { FPS, WAN14_FILES, WAN_FILES, checkGraph, frames, missingStills, motionPrompt, pickOutput, runClips, wan14Graph, wanGraph } from './video.mjs';
 
 const graph = () => wanGraph({ image: 'still.png', prompt: 'p', seed: 7 });
 
@@ -130,21 +130,18 @@ test('a job that outlives its time limit leaves no file, and a longer limit keep
   assert.equal(fs.existsSync(file), false);
 });
 
-test('the small model draws from words alone, 5 s at 16 frames a second, and refuses a size it cannot take', () => {
-  const g = wan21Graph({ prompt: 'p', seed: 3 });
+test('the 14B graph runs the high half then the low half from the still, with nothing missing between them', () => {
+  const g = wan14Graph({ image: 'still.png', prompt: 'p', seed: 3 });
   for (const n of Object.values(g)) for (const v of Object.values(n.inputs)) if (Array.isArray(v)) assert.ok(g[v[0]], `missing node ${v[0]}`);
-  assert.equal(g[1].inputs.unet_name, WAN21_FILES.unet);
-  assert.equal(g[3].inputs.vae_name, WAN21_FILES.vae);
+  assert.deepEqual([g[1].inputs.unet_name, g[13].inputs.unet_name, g[3].inputs.vae_name], [WAN14_FILES.high, WAN14_FILES.low, WAN14_FILES.vae]);
   assert.equal(g[8].inputs.length, 81);
-  assert.equal(g[12].inputs.fps, 16);
-  assert.ok(!Object.values(g).some((n) => n.class_type === 'LoadImage'));
-  assert.throws(() => wan21Graph({ prompt: 'p', seed: 1, width: 830 }), /multiples of 16/);
-  assert.throws(() => wan21Graph({ prompt: 'p', seed: 1, height: 470 }), /multiples of 16/);
-});
-
-test('the scene prompt carries the theme when there is one, and the room text', () => {
-  assert.match(scenePrompt({ theme: 'Pale stone.', title: 'Square', description: 'A statue.' }), /Pale stone\. Square\. A statue\./);
-  assert.doesNotMatch(scenePrompt({ title: 'Square', description: 'A statue.' }), /undefined/);
+  assert.deepEqual(g[8].inputs.start_image, ['7', 0]);
+  const [first, second] = [g[10].inputs, g[15].inputs];
+  assert.deepEqual([first.start_at_step, first.end_at_step, second.start_at_step, second.end_at_step], [0, 10, 10, 20]);
+  assert.deepEqual([first.add_noise, first.return_with_leftover_noise, second.add_noise, second.return_with_leftover_noise], ['enable', 'enable', 'disable', 'disable']);
+  assert.deepEqual(second.latent_image, ['10', 0]);
+  assert.throws(() => wan14Graph({ image: 'a', prompt: 'p', seed: 1, width: 830 }), /multiples of 16/);
+  assert.throws(() => wan14Graph({ image: 'a', prompt: 'p', seed: 1, height: 470 }), /multiples of 16/);
 });
 
 test('a run record names the model and method of its job', async () => {

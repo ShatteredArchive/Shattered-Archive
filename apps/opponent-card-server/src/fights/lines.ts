@@ -1,6 +1,6 @@
 // What one log line says about one target, shared by the walk back from a defeat and the forward follow of condition reports.
 
-import { DAMAGE_RANGES, WEAPON_FLAG_DAMAGE, dmgTarget, parseDmgLine } from '@shatteredarchive/combat-text';
+import { DAMAGE_RANGES, WEAPON_FLAG_DAMAGE, dmgTarget, parseDmgLine, trimEndChars } from '@shatteredarchive/combat-text';
 import { VAMPIRIC_DAMAGE } from './limits.js';
 
 export const PROC_RE = /\berupts from\b.*\band hits?\b/i;
@@ -18,7 +18,7 @@ function flagValue(line: string, name: string): number {
 export function hitOn(text: string, name: string): { min: number; max: number } | null {
   const hit = parseDmgLine(text);
   if (!hit) return null;
-  const target = dmgTarget(text.slice(hit.plainIndex + hit.key.length)).replace(/[\s<>*=!.-]+$/, '');
+  const target = trimEndChars(dmgTarget(text.slice(hit.plainIndex + hit.key.length)), /[\s<>*=!.-]/);
   return target === name ? DAMAGE_RANGES[hit.key] : null;
 }
 

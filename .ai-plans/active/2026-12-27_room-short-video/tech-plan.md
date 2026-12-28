@@ -190,6 +190,9 @@ State on exit: decisions made; product code not started
   Square (`wan21Graph`, `--model 1.3b`), with its two files (Apache-2.0, hashes checked). The 5B default size becomes
   1280x704, since 640x352 came out broken.
 
+- **A4 (2026-12-28, Phase 2, asked by user):** the 1.3B model is removed from the trial ("it's awful"); Wan 2.2 I2V 14B fp8
+  is added to try the size up from 5B (`wan14Graph`, `--model 14b`, 832x480, 16 fps). Amends A1 and replaces A3.
+
 ## Progress log
 
 - 2026-12-27: plan written.

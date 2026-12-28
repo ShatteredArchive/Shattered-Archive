@@ -526,8 +526,8 @@ services:
       # only `score` (no GPU), none = no model (only the whoisic offer). Two local models cannot share 16 GB, so one model serves both roles.
       COPILOT_MODEL_BACKEND: "${COPILOT_MODEL_BACKEND:-ollama}"
       COPILOT_OLLAMA_URL: "${COPILOT_OLLAMA_URL:-http://host.docker.internal:41434}"
-      # gemma4:12b (8 GB, fits the card whole) is the default since 2026-12-11 as the worst case to test from (A74, Phase 77 measures it against
-      # gemma4:26b, 18 GB, which does not fit 16 GB and runs partly on the CPU). Set both to gemma4:26b in the shell to go back.
+      # gemma4:12b (8 GB, fits the card whole) is the default since 2026-12-11 as the worst case to test from (A74, gemma4:26b, which did
+      # not fit 16 GB, was removed from the machine on 2026-12-28).
       COPILOT_WATCHER_MODEL: "${COPILOT_WATCHER_MODEL:-gemma4:12b}"
       COPILOT_AGENT_MODEL: "${COPILOT_AGENT_MODEL:-gemma4:12b}"
       # milliseconds a model call may take; the cold load of an 18 GB model on a 16 GB card needs well over the server's 60 s default

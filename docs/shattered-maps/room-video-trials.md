@@ -75,7 +75,9 @@ Wan 2.1 1.3B (text only, `--model 1.3b`, 832x480, 16 fps), same room. **392 s wi
 that shared the card took about 955 s). The first prompt gave a flat cartoon look; asking for a dark oil painting with people
 and rejecting cartoon styles gave a photographic-looking square with people walking, still unlike the still picture. Files:
 `wan2.1_t2v_1.3B_fp16` (SHA-256 `be531024cd9018cb5b48c40cfbb6a6191645b1c792eb8bf4f8c1c6e10f924dc5`) and `wan_2.1_vae`,
-installed, Apache-2.0.
+Apache-2.0.
+
+**Rejected by the owner (2026-12-28)** and removed from the trial script.
 
 ## Fit on a 16 GB card
 

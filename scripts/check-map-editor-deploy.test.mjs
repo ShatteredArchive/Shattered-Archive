@@ -38,8 +38,9 @@ function serverBlocks(text) {
   return blocks;
 }
 
+const escapeRegExp = (s) => s.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
 const editorBlock = (rel) => {
-  const found = serverBlocks(read(rel)).filter((b) => new RegExp(`^\\s*server_name\\s+${HOST.replace(/\./g, '\\.')};`, 'm').test(b));
+  const found = serverBlocks(read(rel)).filter((b) => new RegExp(`^\\s*server_name\\s+${escapeRegExp(HOST)};`, 'm').test(b));
   assert.equal(found.length, 1, `${rel} must hold exactly one server block for ${HOST}`);
   return found[0];
 };
@@ -85,7 +86,7 @@ for (const rel of [DEV_COMPOSE, PROD_COMPOSE]) {
     assert.match(svc, /dockerfile: deploy\/shattered-maps-server\.Dockerfile/);
     assert.match(svc, /shattered-maps-data:\/data/);
     assert.match(svc, /\.\.\/apps\/shattered-maps-server\/secrets:\/secrets:ro/);
-    assert.match(svc, new RegExp(`PUBLIC_URL: "https://${HOST.replace(/\./g, '\\.')}"`));
+    assert.match(svc, new RegExp(`PUBLIC_URL: "https://${escapeRegExp(HOST)}"`));
     assert.match(svc, /PORT: "22000"/);
     assert.match(svc, /SERVICE_PRIVATE_KEY_PATH: "\/secrets\/shattered-service\.key"/);
     assert.match(read(rel), /^volumes:[\s\S]*^ {2}shattered-maps-data:\s*$/m, `${rel} must declare the shattered-maps-data volume`);

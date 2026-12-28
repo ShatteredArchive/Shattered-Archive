@@ -230,6 +230,12 @@ describe('titleTable', () => {
     expect(text).not.toContain('| Ended by |');
   });
 
+  it('escapes a backslash before the bar, so the bar stays escaped', () => {
+    const report = createTitleReport({ titles: ['tower'] });
+    report.see(view('Tower \\| Gate'));
+    expect(titleTable(report.report())).toContain('| Tower \\\\\\| Gate |');
+  });
+
   it('adds the rows that were cut by the caps', () => {
     const report = createTitleReport({ titles: ['tower'] });
     feed(

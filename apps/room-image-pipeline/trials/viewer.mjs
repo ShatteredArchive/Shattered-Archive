@@ -1,5 +1,5 @@
 // Writes output/trial34/viewer.html: a self-contained page (pictures embedded, no libraries) to try the 360 panorama and
-// the 2.5D depth effect of trial34.mjs. Open it in a browser.   node apps/room-image-pipeline/trials/viewer.mjs
+// the 2.5D depth effect. Open it in a browser.   node apps/room-image-pipeline/trials/viewer.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { OUT } from './common.mjs';

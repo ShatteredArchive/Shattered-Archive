@@ -169,7 +169,7 @@ export function createTitleReport(options: { titles: readonly string[] }): Title
   };
 }
 
-const cell = (text: string): string => text.replace(/\|/g, '\\|');
+const cell = (text: string): string => text.replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 
 /** The report as markdown tables: counts and game titles only. */
 export function titleTable(report: TitleReport): string {

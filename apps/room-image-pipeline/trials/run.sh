@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs a trial script in a throwaway Node container on ComfyUI's private network: bash run.sh models.mjs [arguments of the script]
+# Runs a trial script in a throwaway Node container on ComfyUI's private network: bash run.sh flux3-rooms.mjs [arguments of the script]
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd -W 2>/dev/null || pwd)"
 MAP_DIR="${WORLD_MAP_DIR:-$HERE/../../../../DSL/Server/Server.Web.Public/wwwroot/data/world-map}"

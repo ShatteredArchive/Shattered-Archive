@@ -1,4 +1,4 @@
-// The 53 themed rooms of round3.mjs drawn with FLUX.3 klein, same words and seeds. Resumable.
+// The 53 themed rooms of the third trial round drawn with FLUX.3 klein, same words and seeds. Resumable.
 //   bash apps/room-image-pipeline/trials/run.sh flux3-rooms.mjs
 import fs from 'node:fs';
 import path from 'node:path';

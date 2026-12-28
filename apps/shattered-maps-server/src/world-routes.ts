@@ -5,6 +5,7 @@ import type { AuditLog } from './audit-log.js';
 import type { MapsServerConfig } from './config.js';
 import { readJsonBody } from './body.js';
 import { ApiError, badRequest, conflict, forbidden, unavailable, unprocessable } from './errors.js';
+import { worldActionLimiter } from './rate-limit.js';
 import { can, requiredTier, type Action } from './permissions.js';
 import { PublishState } from './publish-state.js';
 import { folderStatus, mayPublishInto, readFolderManifest, type FolderState } from './folder-state.js';
@@ -98,6 +99,7 @@ export function registerWorldRoutes(app: Express, deps: WorldRouteDeps): void {
   // counting walks every room, so it is done once per revision of a world
   const counted = new Map<WorldId, { revision: number; counts: PublicWorld['counts'] }>();
   const published = new PublishState(deps.config.dataDir);
+  const limit = worldActionLimiter();
 
   /** Only the world whose source is the published folder can be published into it. */
   const publishable = (def: { sourceKind: SourceKind }): boolean => def.sourceKind === 'published-folder';
@@ -167,7 +169,7 @@ export function registerWorldRoutes(app: Express, deps: WorldRouteDeps): void {
    * Fills a world's EMPTY copy from its source. Under the world's lock the revision must still be 0 (a second builder who pressed
    * the button at the same time gets 409) and only then is the source touched. The result is stored in one step, or nothing is.
    */
-  app.post('/api/worlds/:world/load', async (req, res) => {
+  app.post('/api/worlds/:world/load', limit, async (req, res) => {
     const { world, account, source } = await authorise(req, 'load');
 
     const outcome = await world.store.withLock(async () => {
@@ -199,7 +201,7 @@ export function registerWorldRoutes(app: Express, deps: WorldRouteDeps): void {
    * What a replace would do, without doing it: reads the source, compares it with the shared copy and answers the numbers. Nothing is
    * stored. The page shows this before its confirm button, and the replace itself works the numbers out again.
    */
-  app.post('/api/worlds/:world/replace/preview', async (req, res) => {
+  app.post('/api/worlds/:world/replace/preview', limit, async (req, res) => {
     const { world, source } = await authorise(req, 'replace');
     const current = world.store.read();
     if (current.revision === 0) throw conflict('empty', 'This world has no map to replace. Load it from its source instead.', { revision: 0 });
@@ -214,7 +216,7 @@ export function registerWorldRoutes(app: Express, deps: WorldRouteDeps): void {
    * arranged layout, the old copy stays as the previous copy, and the open flags whose target is gone are closed as dismissed in
    * the same locked step (flags are locked inside the map lock, never the other way round).
    */
-  app.post('/api/worlds/:world/replace', async (req, res) => {
+  app.post('/api/worlds/:world/replace', limit, async (req, res) => {
     const { world, account, source } = await authorise(req, 'replace');
     const body = await readJsonBody(req, 1024);
     const base = typeof body === 'object' && body !== null ? (body as { baseRevision?: unknown }).baseRevision : undefined;
@@ -273,7 +275,7 @@ export function registerWorldRoutes(app: Express, deps: WorldRouteDeps): void {
    * second press at the same moment gets) and only then the files. The manifest is written last. Who published is in the audit log;
    * the answer carries counts and the version id and never the folder.
    */
-  app.post('/api/worlds/:world/publish', async (req, res) => {
+  app.post('/api/worlds/:world/publish', limit, async (req, res) => {
     const { world, account } = await whoMay(req, 'publish');
     if (!publishable(world.def)) throw badRequest('not-publishable', 'This world has no published folder to write to.');
     const folder = deps.config.dslWorldMapDir;

@@ -3,21 +3,24 @@
 Trials behind the choice of model, style, continuity method and 360 method (plan item `2026-12-27_room-image-pipeline-and-viewer`,
 Phase 2). The scripts are in `apps/room-image-pipeline/trials/`; their pictures are written to `trials/output/`, which git ignores.
 
+Z-Image Turbo and FLUX.2 klein were removed from the machine on 2026-12-28. The scripts that drew with them (`models.mjs`,
+`round2.mjs`, `round3.mjs`, `group*.mjs`, `trial34.mjs`) were deleted and are in git history; where they are named below,
+the text records what was seen then.
+
 ## Running a trial
 
 ComfyUI publishes no port, and the gateway in front of it wants TLS and an API key, so a trial runs in a throwaway Node container on
 ComfyUI's private Docker network. The Shattered-AI stack must be up.
 
 ```bash
-bash apps/room-image-pipeline/trials/run.sh models.mjs
+bash apps/room-image-pipeline/trials/run.sh flux3-rooms.mjs
 ```
 
-It reads the DSL repository's published map (`WORLD_MAP_DIR` overrides the folder) and writes `trials/output/models.html`, a page with
-both models side by side for every room.
+It reads the DSL repository's published map (`WORLD_MAP_DIR` overrides the folder) and writes its pictures under `trials/output/`.
 
 ## 2.2 Model and style
 
-Six connected rooms in each of Althainia, Arkane and Verminasia, one shared style paragraph (`STYLE` in `trials/common.mjs`), the
+Six connected rooms in each of Althainia, Arkane and Verminasia, one shared style paragraph, the
 room's title and description, fixed seeds, 1344x768.
 
 | | Z-Image Turbo (8 steps) | FLUX.2 klein 4B fp8 (4 steps) |

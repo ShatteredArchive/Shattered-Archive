@@ -99,7 +99,7 @@ Decided 2026-12-04 for work item `2026-12-04_four-new-themes-level-9-and-more` (
 
 ## ShatteredArchive `apps/room-image-pipeline/trials` (ES module trial scripts)
 Decided 2026-12-27 for work item `2026-12-27_room-short-video` (owner's choice).
-- **Formatting and lint:** none added; match the existing trial scripts (`common.mjs`, `trial34.mjs`).
+- **Formatting and lint:** none added; match the existing trial scripts (`common.mjs`, `flux3.mjs`).
 - **Naming and layout:** `.mjs` in the trials folder, shared helpers in `common.mjs` or a named sibling module, run with `run.sh`. A long run is resumable: a
   file already on disk is not drawn again, and a half-written file never counts. Outputs go in the git-ignored `output/`.
 - **Testing:** pure helpers (graph building, parsing, measurements) get a sibling `<name>.test.mjs` with `node:test` and `node:assert/strict`, with no GPU,

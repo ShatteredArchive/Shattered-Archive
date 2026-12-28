@@ -193,7 +193,46 @@ export function parseDmgLine(line: string): ParsedDmg | null {
 const TRAILING_MARK_RE = /([.!])[ \t]{2,}[A-Z][ \t]*(?=[\r\n]*$)/;
 
 // Matches "[ Room Name ] " at the start of a line
-const ROOM_PREFIX_RE = /^\s*\[\s*[^\]]*\]\s*/;
+const ROOM_PREFIX_RE = /^\s*\[[^\]]*\]\s*/;
+
+/**
+ * Drops the trailing characters that match the one-character pattern (no /g flag). A loop, not /[...]+$/: that regex retries
+ * from every position of a long run that is not at the end, which takes seconds on a very long line.
+ */
+export function trimEndChars(text: string, oneChar: RegExp): string {
+  let end = text.length;
+  while (end > 0 && oneChar.test(text[end - 1])) end--;
+  return text.slice(0, end);
+}
+
+/**
+ * The attacker named in "You get hit by <name>'s <weapon>", without an article, or null. Searched in steps so it stays linear:
+ * first a name after an article, and only when there is none, whatever follows "by" (so "a 's " still names "a").
+ */
+function hitByName(line: string): string | null {
+  const head = /^You (?:get|got) hit by /i.exec(line);
+  if (!head) return null;
+  const rest = line.slice(head[0].length);
+  // where the next possessive starts, leaving at least one character of name after "from"
+  const possessive = (from: number) => {
+    const at = rest.slice(from).search(/(?<=.)['’]s\s/i);
+    return at === -1 ? -1 : from + at;
+  };
+  const article = /^(?:an?|the)\s+/i.exec(rest);
+  let start = article ? article[0].length : 0;
+  let end = article ? possessive(start) : -1;
+  if (article && end === -1) {
+    end = possessive(article[0].trimEnd().length + 1); // only spaces between the article and the 's: the name reads as empty
+    start = end - 1;
+  }
+  if (end === -1) {
+    end = possessive(0);
+    start = 0;
+  }
+  if (end === -1) return null;
+  const named = rest.slice(start, end);
+  return /[\r\n\u2028\u2029]/.test(named) ? null : named.trim(); // a name never runs over a line break
+}
 
 /** Source name for item-proc damage ("A flash of holy power erupts from <item> and hits X!"). */
 export const WEAPON_EFFECT = 'Weapon effect';
@@ -204,17 +243,16 @@ export const WEAPON_EFFECT = 'Weapon effect';
  */
 export function dmgSource(plain: string, keyIdx: number): string {
   if (keyIdx <= 0) return '?';
-  const left = plain
+  const named = plain
     .slice(0, keyIdx)
     .replace(ROOM_PREFIX_RE, '')    // strip [ Room Name ]
-    .trim()
-    .replace(/[*>=<\-\s]+$/, '')    // strip trailing decoration
-    .replace(/[,:;.\s]+$/, '')      // strip trailing punctuation
     .trim();
+  const undecorated = trimEndChars(named, /[*>=<\-\s]/); // strip trailing decoration
+  const left = trimEndChars(undecorated, /[,:;.\s]/).trim(); // strip trailing punctuation
   if (!left) return '?';
   // "You get hit by Ilvane's concealed dagger!": damage taken, so the source is the one named after "by".
-  const hitBy = /^You (?:get|got) hit by (?:an?\s+|the\s+)?(.+?)['’]s\s/i.exec(plain.replace(ROOM_PREFIX_RE, ''));
-  if (hitBy) return hitBy[1].trim();
+  const hitBy = hitByName(plain.replace(ROOM_PREFIX_RE, ''));
+  if (hitBy !== null) return hitBy;
   if (left.startsWith('Your ') || left.startsWith('You ')) return 'You';
   // "A flash of holy power erupts from a pair of bull elephant leather pit wraps and hits Kessa!":
   // an item proc. The line names the item, not who wears it, so it gets its own row rather than
@@ -235,11 +273,10 @@ export function dmgSource(plain: string, keyIdx: number): string {
  */
 export function dmgTarget(textAfterKey: string): string {
   // Strip leading decoration chars (*, >, <, =, !) and whitespace
-  const text = textAfterKey
+  const unmarked = textAfterKey
     .replace(/^[\s*><!=-]+/, '')
-    .replace(TRAILING_MARK_RE, '$1')
-    .replace(/[!\r\n.]+$/, '')
-    .trim();
+    .replace(TRAILING_MARK_RE, '$1');
+  const text = trimEndChars(unmarked, /[!\r\n.]/).trim();
   if (!text) return '?';
 
   // "You get hit by Ilvane's concealed dagger!": the one hit is you.
@@ -247,11 +284,11 @@ export function dmgTarget(textAfterKey: string): string {
 
   // "a X" / "an X" — target prefixed with article
   const aMatch = text.match(/^an?\s+(\S.*)/i);
-  if (aMatch) return aMatch[1].replace(/[!\r\n.]+$/, '').trim();
+  if (aMatch) return trimEndChars(aMatch[1], /[!\r\n.]/).trim();
 
   // "things to X" — used by HIDEOUS-tier hit messages
   const thingsTo = text.match(/^things to (.+)$/i);
-  if (thingsTo) return thingsTo[1].replace(/[!\r\n.]+$/, '').trim();
+  if (thingsTo) return trimEndChars(thingsTo[1], /[!\r\n.]/).trim();
 
   if (/^you$/i.test(text)) return 'you';
 
@@ -324,7 +361,7 @@ const DEFENCE_RULES: DefenceRule[] = [
 
 /** "You" for the player; a leading article is dropped so "A gnome" and a damage target "gnome" agree. */
 export function canonActor(name: string): string {
-  const n = name.trim().replace(/[.!]+$/, '');
+  const n = trimEndChars(name.trim(), /[.!]/);
   if (/^you$/i.test(n)) return 'You';
   return n.replace(/^(?:an?|the)\s+/i, '');
 }
@@ -403,14 +440,23 @@ export const dmgAnnotation = (val: number): string =>
 export const VAMPIRIC_DAMAGE: number = WEAPON_FLAG_DAMAGE.vampiric;
 export const VAMPIRIC_HEAL = 2;
 
-const DRAIN_RE = /^(.+) draws life from (.+)\.$/;
 const FELT_RE = /^You feel (.+) drawing your life away\.$/;
+
+const DRAWS = ' draws life from ';
+
+/** "<weapon> draws life from <victim>." split at its last DRAWS, without a regex that backtracks over both names. */
+function splitDrain(text: string): { weapon: string; victim: string } | null {
+  if (!text.endsWith('.') || /[\r\n\u2028\u2029]/.test(text)) return null;
+  const body = text.slice(0, -1);
+  const at = body.lastIndexOf(DRAWS, body.length - DRAWS.length - 1); // leaves at least one character of victim
+  return at > 0 ? { weapon: body.slice(0, at), victim: body.slice(at + DRAWS.length) } : null;
+}
 
 /** The weapon and victim of a drain line, or null. A line someone spoke ends in a quote and does not match. */
 export function parseDrainLine(text: string): { weapon: string; victim: string } | null {
-  const seen = DRAIN_RE.exec(text);
+  const seen = splitDrain(text);
   // a hit's target is named without its article ("a purist" -> "purist"), so the victim is read the same way
-  if (seen) return { weapon: seen[1], victim: seen[2].replace(/^an? /i, '') };
+  if (seen) return { weapon: seen.weapon, victim: seen.victim.replace(/^an? /i, '') };
   const felt = FELT_RE.exec(text);
   return felt ? { weapon: felt[1], victim: 'you' } : null;
 }
@@ -442,7 +488,7 @@ export class DrainLedger {
     if (drain) return this.wielder(drain.weapon, drain.victim);
     const hit = parseDmgLine(text);
     if (hit) {
-      const victim = dmgTarget(text.slice(hit.plainIndex + hit.key.length)).replace(/[\s<>*=!.-]+$/, '');
+      const victim = trimEndChars(dmgTarget(text.slice(hit.plainIndex + hit.key.length)), /[\s<>*=!.-]/);
       this.swings.push({ line: this.line, source: dmgSource(text, hit.plainIndex), victim });
     }
     return null;

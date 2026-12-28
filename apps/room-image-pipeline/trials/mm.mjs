@@ -1,5 +1,5 @@
 // The demo redrawn (owner, 2026-12-27): medieval fantasy in the Might and Magic tradition, no oil painting, each
-// township with its own look and people. Same 53 rooms as round3.mjs, plus the 360 takes, the 2.5D rooms and the
+// township with its own look and people. Same 53 rooms as the third trial round, plus the 360 takes, the 2.5D rooms and the
 // group picture. Writes output/mm/. Resumable.
 //   bash apps/room-image-pipeline/trials/run.sh mm.mjs
 import fs from 'node:fs';
