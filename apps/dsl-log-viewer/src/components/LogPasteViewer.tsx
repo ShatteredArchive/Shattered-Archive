@@ -4,6 +4,7 @@ import { btnStyle, optionLabelStyle, optionGroupStyle } from "./toolbarStyles";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
+import { TERMINAL_OPTIONS } from "../terminalOptions";
 import {
   CombatReader, dmgColor, stripAnsi,
   dmgAnnotation, buildRoundSummaryLines, buildFightSummaryLines,
@@ -554,7 +555,7 @@ const LogPasteViewer: FC = () => {
 
   // ── init terminal
   useEffect(() => {
-    const t = new Terminal({ convertEol: true });
+    const t = new Terminal({ convertEol: true, ...TERMINAL_OPTIONS });
     const f = new FitAddon();
     t.loadAddon(f);
     termRef.current = t;
@@ -811,7 +812,7 @@ const LogPasteViewer: FC = () => {
     const el = w.document.createElement("div");
     Object.assign(el.style, { width: "100%", height: "100vh" });
     w.document.body.appendChild(el);
-    const t2 = new Terminal({ convertEol: true });
+    const t2 = new Terminal({ convertEol: true, ...TERMINAL_OPTIONS });
     const f2 = new FitAddon();
     t2.loadAddon(f2);
     t2.open(el);
