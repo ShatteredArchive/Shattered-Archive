@@ -1,4 +1,6 @@
-// Writes one folder per player from a People plugin export, with that player's opponent card where there is one.
+// Writes one folder per player from a People plugin export, with that player's opponent card where there is one. With a
+// rosters.json in the output folder (fetch-rosters.mjs) the players are brought up to date from it, and everyone on a
+// roster gets a folder. Build the package first.
 //
 //   node export-players.mjs <people export .json> <output folder> [<cards.json>]
 //
@@ -6,6 +8,9 @@
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { mergeRosters } from '../dist/assess/roster.js';
+// the plugin's own list of titles, so there is one; Node reads the TypeScript as it is
+import { TITLE_WORDS } from '../../game-client/src/features/plugins/core-plugins/who-name.ts';
 
 const [peopleFile, outDir, cardsFile = 'C:/Projects/DSL/GameLogs/ShatteredArchive/Docker/opponent-card/cards.json'] =
   process.argv.slice(2);
@@ -24,7 +29,13 @@ const readList = async (file) => {
   return value;
 };
 
-const people = await readList(peopleFile);
+const roster = await readList(path.join(outDir, 'rosters.json')).catch((error) => {
+  if (error.code === 'ENOENT') return [];
+  throw error;
+});
+const merged = mergeRosters(await readList(peopleFile), roster);
+// a title the plugin once stored as a name: on no roster, so nothing says it is somebody
+const people = merged.filter((person) => !(person.onRoster === false && TITLE_WORDS.has(person.name)));
 const cards = new Map((await readList(cardsFile)).map((card) => [card.name.toLowerCase(), card]));
 
 const date = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : undefined);
@@ -38,6 +49,7 @@ function summary(person, card) {
     '',
     ...rows([
       ['Level', person.level],
+      ['Sex', person.sex],
       ['Race', person.race],
       ['Class', person.class],
       [person.orgType === 'kingdom' ? 'Kingdom' : person.orgType === 'clan' ? 'Clan' : 'Organisation', person.org],
@@ -45,6 +57,8 @@ function summary(person, card) {
       ['Status', person.status],
       ['Team', person.team],
       ['Last seen', date(person.lastSeen)],
+      ['Last login', person.lastLogin?.split(' ')[0]],
+      ['Roster', person.source === 'roster' ? 'not in the People export' : person.onRoster === false ? 'not on any roster' : undefined],
     ]),
     '',
     '## Opponent card',
@@ -66,7 +80,7 @@ function summary(person, card) {
   ].join('\n');
 }
 
-const counts = { players: 0, withCard: 0, skipped: 0 };
+const counts = { players: 0, withCard: 0, skipped: 0, fromRosterOnly: 0, notOnRoster: 0, titlesLeftOut: merged.length - people.length };
 for (const person of people) {
   const name = typeof person?.name === 'string' ? person.name : '';
   if (!SAFE_NAME.test(name) || RESERVED.test(name)) {
@@ -81,5 +95,7 @@ for (const person of people) {
   await writeFile(path.join(dir, 'card.md'), summary(person, card));
   counts.players++;
   if (card) counts.withCard++;
+  if (person.source === 'roster') counts.fromRosterOnly++;
+  if (person.onRoster === false) counts.notOnRoster++;
 }
 console.log(counts);

@@ -71,6 +71,10 @@ export class CardStore {
     return store;
   }
 
+  names(): string[] {
+    return [...this.cards.values()].map((card) => card.name);
+  }
+
   lookup(name: string): StoredCard | null {
     return this.cards.get(name.toLowerCase()) ?? null;
   }

@@ -41,6 +41,7 @@ export interface Subject {
   level?: number;
   race?: string;
   cls?: string;
+  sex?: 'male' | 'female';
   hp?: Estimate;
   calc?: Calculated;
 }

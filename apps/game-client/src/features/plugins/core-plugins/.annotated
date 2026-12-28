@@ -160,3 +160,8 @@ Purpose: Every core plugin that sends commands must be listed here with how it t
 
 /questbot-routes.ts
 Purpose: Route ids are the override keys saved in the quest bot's routeOverrides setting (home:key, area:<name>:start, area:<name>:room:<room>); area names contain spaces and colons, so parseRouteId and the longest-id match in pq route set must stay in step. Renaming a path key or an area orphans a user's saved edit (it is then ignored, not an error). Tests: questbot-routes.test.ts, questbot.plugin.routes.test.ts.
+
+/who-name.ts
+Purpose: Picks the character name out of a who line's rank and custom titles for people.plugin.ts; import-free.
+Gotchas: Custom titles are unbounded, so names heard on OOC and arena lines (peopleDb) win over the title list; mob-capable lines (says, tells, death lines) are deliberately not sources. auto-group uses whoLineMentionsName instead and needs no name picking. The public rosters (opponent-card-server scripts/audit-rosters.mjs) are the ground truth to check a change here against; the browser cannot fetch them.
+Tests: who-name.test.ts, people.plugin.test.ts.

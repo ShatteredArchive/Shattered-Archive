@@ -21,6 +21,14 @@ describe('names', () => {
     expect(className('Dra')).toBe('Dra');
     expect(className('')).toBeUndefined();
   });
+
+  it('reads the rosters own spellings', () => {
+    expect(raceName('Shalonesti elf')).toBe('Shalonesti Elf');
+    expect(raceName('Half ogre')).toBe('Half Ogre');
+    expect(className('Shadow Knight')).toBe('Shadowknight');
+    expect(className('Dragon Slayer')).toBe('Dragonslayer');
+    expect(className('Wu Jen')).toBe('Wu Jen');
+  });
 });
 
 describe('craftedBonus', () => {

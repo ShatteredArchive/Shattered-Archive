@@ -11,6 +11,7 @@ const running: ScanStatus = { state: 'running', done: 3, total: 10 };
 
 const fakeApi = (over: Partial<Record<keyof OpponentCardApi, jest.Mock>> = {}) => ({
   lookup: jest.fn(async () => card),
+  names: jest.fn(async () => ['Vorn']),
   startScan: jest.fn(async () => running),
   scanStatus: jest.fn(async () => idle),
   ...over,
@@ -94,7 +95,7 @@ describe('OpponentCardWindow', () => {
     await open(fakeApi({ lookup: jest.fn(async () => ({ ...card, base })) }));
     await lookUp('Vorn');
     const shown = screen.getByRole('region', { name: 'Card' });
-    expect(shown).toHaveTextContent(`Likely base HP: ${base.likely}Likely band: ${band}With healing`);
+    expect(shown).toHaveTextContent(`Likely base HP: ${base.likely}Likely band: ${band}Damage to defeat, healing included: about 1800 to 2100With healing`);
     expect(shown).toHaveTextContent(footer);
     expect(shown).not.toHaveTextContent('whole fights');
   });
@@ -353,5 +354,59 @@ describe('decoys', () => {
     await open(fakeApi({ lookup: jest.fn(async () => ({ ...card, base })) }));
     await lookUp('Vorn');
     expect(screen.queryByText('20 tiny readings left out: likely images or decoys.') !== null).toBe(said);
+  });
+});
+
+describe("the offered names", () => {
+  it("looks up the one that is picked", async () => {
+    const api = fakeApi();
+    await open(api);
+    const field = screen.getByRole("combobox", { name: "Character name" });
+    fireEvent.change(field, { target: { value: "Vo" } });
+    await settle();
+    fireEvent.mouseDown(screen.getByRole("option", { name: "Vorn" }));
+    await settle();
+    expect(api.lookup).toHaveBeenCalledWith("Vorn", expect.anything());
+    expect((field as HTMLInputElement).value).toBe("Vorn");
+  });
+});
+
+describe("who the player is", () => {
+  it.each([
+    [{ level: 51, race: "Sea Elf", class: "Illusionist", org: "VR" }, "Level 51 Sea Elf Illusionist, VR"],
+    [{ class: "Monk" }, "Monk"],
+  ])("is listed under the name", async (player, line) => {
+    await open(fakeApi({ lookup: jest.fn(async () => ({ ...card, player })) }));
+    const field = screen.getByRole("combobox", { name: "Character name" });
+    fireEvent.change(field, { target: { value: "Vorn" } });
+    fireEvent.submit(field.closest("form")!);
+    await settle();
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+});
+
+describe("everything card.md lists", () => {
+  const show = async (over: object) => {
+    await open(fakeApi({ lookup: jest.fn(async () => ({ ...card, ...over })) }));
+    const field = screen.getByRole("combobox", { name: "Character name" });
+    fireEvent.change(field, { target: { value: "Vorn" } });
+    fireEvent.submit(field.closest("form")!);
+    await settle();
+    return screen.getByRole("region", { name: "Card" }).textContent!;
+  };
+  const base = { low: 1500, likely: 1600, high: 1700, readings: 6 };
+
+  it("is in the window", async () => {
+    const player = { sex: "female", craft: "Brewing", craftRank: "Master", status: "ally", team: "red", lastSeen: Date.UTC(2026, 0, 2), lastLogin: "1/3/2026 4:05:06 PM", source: "roster", onRoster: false };
+    const text = await show({ player, base, updatedAt: "2026-01-04T00:00:00Z" });
+    for (const fact of ["Sex: female", "Craft: Brewing, Master", "Status: ally", "Team: red", "Last seen: 2026-01-02", "Last login: 1/3/2026", "Not in the People export", "Not on any roster", "Damage to defeat, healing included: ", "Card built 2026-01-04"]) {
+      expect(text).toContain(fact);
+    }
+  });
+
+  it("leaves out what is not known", async () => {
+    const text = await show({ player: { craftRank: "Master" }, low: null, high: null, base, updatedAt: "" });
+    expect(text).toContain("Craft: Master");
+    for (const label of ["Sex:", "Status:", "Last seen:", "Damage to defeat", "Card built"]) expect(text).not.toContain(label);
   });
 });

@@ -30,6 +30,8 @@ discovery.md is the rule for telling a known room from the edge of an unmapped a
 
 legend.md (2026-12-18) is how the three legends (the C# page, the game window, the Mapper) list only the keys for the marks on the drawn floor or continent: the renderer's `data-marks` list, the game window's own overlays, the empty-legend rule and the checklist for adding a mark; its W1 and W2 After diagrams are the true Before for the next change.
 
+room-sound-trials.md (2026-12-27) holds the audio model licences and the game sentences room sound can trigger on, counted in DSL logs rather than taken from any mud source. room-images-trials.md and room-video-trials.md (2026-12-27) hold what was tried for room pictures and clips, and why each pick was made, so a choice can be revisited; the video file also holds the model licences and the file hashes to check a download against.
+
 builder-layout.md (2026-12-24) is how a layout drawn on the MUD Builder's Map tab reaches the world map: the `shattered-room-layout` file, its two readers and the shared golden fixture, `applyBuilderLayout` (rooms matched on room number, z kept, nothing added) and `apply-builder-layout.mjs` (Simulacrum only, never wwwroot, between import-merc and publish-audited).
 
 map-layout.md (2026-12-24) is the arrangement overlay: the `shattered-map-layout` file keyed by the map's own ids (continents and areas on their grids, a subzone's block of rooms, rooms), its one reader in the core (`mapLayout.ts`), how it is applied on top of the pregenerated seed without editing the seed (MAPID-16: applying twice changes nothing, an id the map lost refuses the whole file), and how the Mapper's edits become a file again (`layoutFromMaps`).

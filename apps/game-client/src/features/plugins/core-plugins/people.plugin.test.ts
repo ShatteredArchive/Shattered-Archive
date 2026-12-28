@@ -406,3 +406,51 @@ describe('people plugin — who-list lines that used to be missed', () => {
     expect(scan('[51 Mob] a menacing felbeast  97% hp 100% mana 100% mv', 'a')).toBeNull();
   });
 });
+
+describe('people plugin — titles in front of names', () => {
+  let current: ReturnType<typeof setup> | null = null;
+  beforeEach(() => {
+    jest.useFakeTimers();
+    window.localStorage.clear();
+  });
+  afterEach(() => {
+    current?.dispose();
+    current = null;
+    jest.useRealTimers();
+  });
+  const line = (text: string) => `[51  Sea-E Ill] (VR) ${text}\r\n`;
+
+  it('learns a name from a channel line without being armed, then drops the entry stored under a custom title', () => {
+    current = setup(true);
+    current.arm('who');
+    raw(line('Zorbmaster Testvorn Asfur.'));
+    expect(current.getPerson('Zorbmaster')).toMatchObject({ class: 'Ill', org: 'VR' });
+    jest.advanceTimersByTime(6000);
+
+    raw("Testvorn OOC: 'hello'\n");
+    current.arm('who');
+    raw(line('Zorbmaster Testvorn Asfur.'));
+    expect(current.getPerson('Testvorn')).toMatchObject({ level: 51, org: 'VR' });
+    expect(current.getPerson('Zorbmaster')).toBeNull();
+  });
+
+  it('keeps a different character who happens to share the word', () => {
+    current = setup();
+    current.arm('who');
+    raw('[40  Human War] (VR) Zorbmaster Ashe\r\n');
+    raw("Testvorn OOC: 'hello'\n");
+    raw(line('Zorbmaster Testvorn'));
+    expect(current.getPerson('Zorbmaster')).toMatchObject({ level: 40 });
+    expect(current.getPerson('Testvorn')).not.toBeNull();
+  });
+
+  it('removes an entry on request, and says when there is none', () => {
+    current = setup();
+    current.arm('who');
+    raw(line('Testvorn'));
+    expect(current.arm('delete person Testvorn')).toBe(true);
+    expect(current.getPerson('Testvorn')).toBeNull();
+    expect(current.arm('delete person Testvorn')).toBe(true);
+    expect(current.writeTerminal).toHaveBeenLastCalledWith(expect.stringContaining('not found'));
+  });
+});

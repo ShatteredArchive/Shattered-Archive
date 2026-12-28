@@ -1,0 +1,5 @@
+Throwaway trial scripts for room pictures and clips; results and picks are in docs/shattered-maps/room-images-trials.md and room-video-trials.md. They draw through ComfyUI from inside a container (run.sh), because ComfyUI publishes no port.
+
+video-trial.mjs draws from the stills and room list flux3.mjs wrote (output/flux3). video.mjs holds its pure parts and is imported by common.mjs (draw picks the saved file with pickOutput), so a change there reaches the still-picture trials too.
+
+Tests: node --test "apps/room-image-pipeline/trials/*.test.mjs" (no GPU or network).

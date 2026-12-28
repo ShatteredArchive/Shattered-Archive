@@ -1,0 +1,19 @@
+{
+  "seed": 4207,
+  "sounds": [
+    { "id": "bed-city", "category": "bed", "seconds": 30, "prompt": "Ambient sound of a medieval fantasy city street by day, distant crowd murmur, cart wheels on cobblestones, a far blacksmith hammer, no music, no clear words" },
+    { "id": "bed-forest", "category": "bed", "seconds": 30, "prompt": "Quiet temperate forest ambience, light wind in leaves, several distant songbirds, no music" },
+    { "id": "bed-inside", "category": "bed", "seconds": 30, "prompt": "Room tone inside an old stone and timber hall, soft crackling hearth fire, faint creaks, no music, no voices" },
+    { "id": "bed-underground", "category": "bed", "seconds": 30, "prompt": "Deep cave ambience, slow water drips with echo, low distant rumble of air, no music" },
+    { "id": "bed-ocean", "category": "bed", "seconds": 30, "prompt": "Open sea from the deck of a wooden sailing ship, rolling waves against the hull, creaking timber and rope, steady wind, no music" },
+    { "id": "layer-rain", "category": "layer", "seconds": 30, "prompt": "Steady moderate rain falling outdoors on stone and leaves, no thunder, no music" },
+    { "id": "layer-night", "category": "layer", "seconds": 30, "prompt": "Calm night ambience outdoors, crickets and a distant owl, no music" },
+    { "id": "shot-bell", "category": "shot", "seconds": 6, "prompt": "A single distant church bell tolling once" },
+    { "id": "shot-bird", "category": "shot", "seconds": 4, "prompt": "One bird call in a forest, clear and short" },
+    { "id": "shot-thunder", "category": "shot", "seconds": 6, "prompt": "A single rolling thunder clap far away" },
+    { "id": "event-step", "category": "event", "seconds": 2, "prompt": "Two soft footsteps of leather boots on a stone floor" },
+    { "id": "event-door", "category": "event", "seconds": 2, "prompt": "A hand bumps and rattles a heavy closed wooden door with an iron latch" },
+    { "id": "event-fight", "category": "event", "seconds": 3, "prompt": "Sharp clash of two steel swords, short" },
+    { "id": "event-spell", "category": "event", "seconds": 3, "prompt": "Short magical spell casting whoosh with a shimmering chime, fantasy game" }
+  ]
+}

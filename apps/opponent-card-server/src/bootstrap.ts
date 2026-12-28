@@ -1,12 +1,13 @@
 // Puts the server together and starts it.
 
 import type { AddressInfo } from 'node:net';
-import { loadAssessment } from './assess/load.js';
+import { loadAssessment, loadPlayer } from './assess/load.js';
 import { loadKit } from './kit/load.js';
 import { createApp, type RequestLogEntry } from './app.js';
 import { loadConfig } from './config.js';
 import { ScanJob } from './scan-job.js';
 import { CardStore } from './store.js';
+import { suggestNames } from './suggest.js';
 
 export interface Running {
   port: number;
@@ -23,10 +24,12 @@ export async function startServer(
   const app = createApp({
     allowedOrigins: config.allowedOrigins,
     lookup: (name) => store.lookup(name),
+    names: (prefix) => suggestNames(prefix, store.names(), config.playerDir),
     scan,
     log,
     assess: (name) => loadAssessment(config.playerDir, name),
     kit: (name) => loadKit(config.playerDir, name),
+    player: (name) => loadPlayer(config.playerDir, name),
   });
   const server = await new Promise<ReturnType<typeof app.listen>>((resolve, reject) => {
     const listening = app.listen(config.port, config.listenHost, (error?: Error) =>

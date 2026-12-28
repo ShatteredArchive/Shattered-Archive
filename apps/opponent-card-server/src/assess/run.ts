@@ -7,7 +7,8 @@ import { className, raceName } from './names.js';
 import { fileName, groupFile, indexFile, outOfRangeFile, withAssessment, withBaseLine, type Ranged } from './report.js';
 
 /** The calculator's figures for some of one race's classes at a level, by class name. What it does not know is left out. */
-export type Calculator = (race: string, classes: ReadonlySet<string>, level: number) => Promise<Map<string, Calculated>>;
+export type Sex = 'male' | 'female';
+export type Calculator = (race: string, classes: ReadonlySet<string>, level: number, sex?: Sex) => Promise<Map<string, Calculated>>;
 
 /** The levels players reclass at: as soon as it is allowed, or at the top. They pick whichever ends with more HP. */
 const RECLASS_LEVELS = [11, 51];
@@ -48,16 +49,17 @@ export function httpCalculator(base: string, fetcher: typeof fetch = fetch): Cal
    * The most HP each end can reach through one base class. The calculator is asked for level ${LEVEL}, and the levels not yet
    * gained are taken off: it cannot describe someone who reclassed at 51 and is still climbing back.
    */
-  const through = async (cls: string, race: string, from: string, at: number): Promise<Range | null> => {
-    const path = await get<Estimated>('class-estimate', { class: cls, race, baseClass: from });
+  const through = async (cls: string, race: string, from: string, at: number, sex: Sex): Promise<Range | null> => {
+    const path = await get<Estimated>('class-estimate', { class: cls, race, baseClass: from, sex });
     if (!path || path.spread) return null;
     // the levels before the reclass get the base class's own Constitution bonus, which only the base class's estimate says
-    const lived = await get<Estimated>('class-estimate', { class: from, race });
+    const lived = await get<Estimated>('class-estimate', { class: from, race, sex });
     const totals: Range[] = [];
     for (const level of RECLASS_LEVELS) {
       if (at < Math.floor(level / 2)) continue; // a reclass drops to half its level, so they cannot be lower than that
       const answer = await get<{ total: Range; per_level: Range }>('character-creation-simulator-hp', {
         class: cls,
+        sex,
         baseClass: from,
         reclassLevel: String(level),
         toLevel: String(LEVEL),
@@ -74,7 +76,8 @@ export function httpCalculator(base: string, fetcher: typeof fetch = fetch): Cal
     return { min: Math.max(...totals.map((t) => t.min)), max: Math.max(...totals.map((t) => t.max)) };
   };
 
-  return async (race, classes, level) => {
+  // the calculator takes an unsent sex as male
+  return async (race, classes, level, sex = 'male') => {
     const trained = (figures: Calculated, reclassed: boolean): Calculated => {
       const hp = trainedHp(level, reclassed);
       return { min: figures.min + hp, max: figures.max + hp, average: figures.average + hp };
@@ -84,7 +87,7 @@ export function httpCalculator(base: string, fetcher: typeof fetch = fetch): Cal
     const names = listed.map((entry) => entry.class);
     const figures = new Map<string, Calculated>();
     for (const cls of names.filter((name) => classes.has(name))) {
-      const own = await get<Estimated>('class-estimate', { class: cls, race, toLevel });
+      const own = await get<Estimated>('class-estimate', { class: cls, race, toLevel, sex });
       if (!own) continue;
       if (own.reclass_level == null) {
         if (own.hp) figures.set(cls, trained(widest([own.hp]), false));
@@ -92,7 +95,7 @@ export function httpCalculator(base: string, fetcher: typeof fetch = fetch): Cal
       }
       const paths: Range[] = [];
       for (const from of names) {
-        const path = await through(cls, race, from, level);
+        const path = await through(cls, race, from, level, sex);
         if (path) paths.push(path);
       }
       if (paths.length > 0) figures.set(cls, trained(widest(paths), true));
@@ -120,7 +123,7 @@ async function readPlayers(playerDir: string): Promise<Player[]> {
   for (const entry of await readdir(playerDir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
     const dir = path.join(playerDir, entry.name);
-    const player = await readJson<{ name: string; level?: number; race?: string; class?: string }>(path.join(dir, 'player.json'));
+    const player = await readJson<{ name: string; level?: number; race?: string; class?: string; sex?: Sex }>(path.join(dir, 'player.json'));
     if (!player) continue;
     const card = await readJson<{ base: Estimate | null }>(path.join(dir, 'opponent-card.json'));
     players.push({
@@ -128,6 +131,7 @@ async function readPlayers(playerDir: string): Promise<Player[]> {
       subject: {
         name: player.name,
         level: player.level,
+        sex: player.sex,
         race: raceName(player.race),
         cls: className(player.class),
         hp: card?.base ?? undefined,
@@ -150,17 +154,17 @@ export interface Counts {
 /** `outDir` receives Race-Data and Class-Data; both are made again from nothing. */
 export async function run(playerDir: string, outDir: string, calculator: Calculator): Promise<Counts> {
   const players = await readPlayers(playerDir);
-  // by race and level: a level outside the calculator's (no level, or above the top) gets no figures
-  const wanted = new Map<string, { race: string; level: number; classes: Set<string> }>();
-  const keyOf = ({ race, level }: Subject): string => `${race} ${level}`;
+  // by race, level and sex: a level outside the calculator's (no level, or above the top) gets no figures
+  const wanted = new Map<string, { race: string; level: number; sex?: Sex; classes: Set<string> }>();
+  const keyOf = ({ race, level, sex }: Subject): string => `${race} ${level} ${sex ?? 'male'}`;
   for (const { subject } of players) {
-    const { hp, race, cls, level } = subject;
+    const { hp, race, cls, level, sex } = subject;
     if (!hp || !race || !cls || level === undefined || level > LEVEL) continue;
-    if (!wanted.has(keyOf(subject))) wanted.set(keyOf(subject), { race, level, classes: new Set() });
+    if (!wanted.has(keyOf(subject))) wanted.set(keyOf(subject), { race, level, sex, classes: new Set() });
     wanted.get(keyOf(subject))!.classes.add(cls);
   }
   const figures = new Map<string, Map<string, Calculated>>();
-  for (const [key, { race, level, classes }] of wanted) figures.set(key, await calculator(race, classes, level));
+  for (const [key, { race, level, sex, classes }] of wanted) figures.set(key, await calculator(race, classes, level, sex));
   for (const { subject } of players) {
     if (subject.cls) subject.calc = figures.get(keyOf(subject))?.get(subject.cls);
   }

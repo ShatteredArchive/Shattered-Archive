@@ -1,4 +1,4 @@
-import { createOpponentCardApi } from './api';
+import { isPlayer, createOpponentCardApi } from './api';
 import { API_BASE_STORAGE_KEY, DEV_API_BASE, resolveApiBase } from './config';
 
 const card = { name: 'Vorn', low: 900, high: 1100, fights: 1, used: 1, flagged: [{ lo: 1, hi: null, reason: 'low' }], fewFights: true, base: { low: 1, likely: 2, high: 3, readings: 4 }, absorbed: { typical: 5, most: 6 }, updatedAt: 'now' };
@@ -12,7 +12,7 @@ const apiWith = (status: number, body: unknown) => {
 describe('opponent card api', () => {
   it('sends the name in the body, never in the address', async () => {
     const { api, fetcher } = apiWith(200, card);
-    await expect(api.lookup('Vorn', signal)).resolves.toEqual({ ...card, assessment: null, kit: null });
+    await expect(api.lookup('Vorn', signal)).resolves.toEqual({ ...card, assessment: null, kit: null, player: null });
     expect(fetcher).toHaveBeenCalledWith('https://x.shatteredarchive.dev/cards/lookup', expect.objectContaining({ method: 'POST', body: '{"name":"Vorn"}', signal }));
   });
 
@@ -89,7 +89,7 @@ describe('the assessment in a card', () => {
 
   it('is dropped, and the card kept, otherwise', async () => {
     for (const bad of [undefined, null, {}, { ...good, peers: null }, { ...good, flag: 'odd' }, { ...good, why: 1 }, { ...good, theoretical: { hp: 1 } }]) {
-      expect(await lookUp(bad)).toEqual({ ...card, assessment: null, kit: null });
+      expect(await lookUp(bad)).toEqual({ ...card, assessment: null, kit: null, player: null });
     }
   });
 });
@@ -110,5 +110,33 @@ describe('the kit in a card', () => {
     for (const bad of [null, {}, { ...good, skins: [1] }, { ...good, types: [{ group: 1, words: [] }] }, { ...good, others: [1] }, { ...good, weapons: null }]) {
       expect((await lookUp(bad))!.kit).toBeNull();
     }
+  });
+});
+
+describe("names", () => {
+  const signal = new AbortController().signal;
+  const answering = (body: unknown) => jest.fn(async (_input: unknown, _init?: RequestInit) => ({ ok: true, status: 200, json: async () => body }) as Response);
+
+  it("asks with the prefix in the body, and not at all for text the service would refuse", async () => {
+    const fetcher = answering({ names: ["Vorn"] });
+    const api = createOpponentCardApi("http://cards.test", fetcher);
+    expect(await api.names("Vo", signal)).toEqual(["Vorn"]);
+    expect(fetcher.mock.calls[0][0]).toBe("http://cards.test/cards/names");
+    expect(fetcher.mock.calls[0][1]?.body).toBe("{\"prefix\":\"Vo\"}");
+    expect(await api.names("Vo rn", signal)).toEqual([]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects an answer that is not a list of names", async () => {
+    await expect(createOpponentCardApi("http://cards.test", answering({ names: [1] })).names("Vo", signal)).rejects.toThrow("unexpected");
+  });
+});
+
+describe("player details", () => {
+  it("keeps well shaped details and drops the rest", () => {
+    expect(isPlayer({ level: 51, race: "Sea Elf" })).toBe(true);
+    expect(isPlayer({ level: "51" })).toBe(false);
+    expect(isPlayer({ org: 5 })).toBe(false);
+    expect(isPlayer(null)).toBe(false);
   });
 });

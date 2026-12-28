@@ -20,7 +20,9 @@ $entries = @(
   "127.0.0.1 simulacrum-admin.shatteredarchive.dev",
   "127.0.0.1 copilot.shatteredarchive.dev",
   "127.0.0.1 maps.shatteredarchive.dev",
-  "127.0.0.1 map-editor.shatteredarchive.dev"
+  "127.0.0.1 map-editor.shatteredarchive.dev",
+  "127.0.0.1 opponent-card.shatteredarchive.dev",
+  "127.0.0.1 dsl-log-viewer.shatteredarchive.com"
 )
 
 $begin = "# BEGIN ShatteredArchive"

@@ -246,6 +246,9 @@ Purpose: the long checklists (areas, abilities) sit behind a button so the Quest
 /OpponentCardWindow.tsx
 Purpose: Local-only (__OPPONENT_CARD_LOCAL__), reached only through the lazy import in pages/MainContainer.tsx. No backdrop, so the game stays usable (centered by CSS until dragged by the header, and only then is the resize grip not doubled); a submitted lookup and a close put focus back on #game-command-input. Names go to the service in request bodies only. MainContainer opens one instance per menu click; `slot` only offsets the start position, and all share the one saved size. Tests: OpponentCardWindow.test.tsx; the service is apps/opponent-card-server.
 
+/OpponentNameField.tsx
+Purpose: The window's name box. A custom list, not a datalist: a datalist popup cannot be themed or photographed, and its Escape may reach the window. Gotchas: nothing is highlighted until an arrow key, so Enter sends the typed text; the list is portalled to the page: inside the window it grew the centred window and moved Look up mid-click (a lost click), and the scrolling body would clip it. Tests: OpponentNameField.test.tsx.
+
 /OpponentKit.tsx
 Purpose: Drawn inside OpponentCardWindow when the service sent kit data; shown even when the player has no HP card. Weapon effects are inferred from the logs, not certain. Tests: OpponentCardWindow.test.tsx.
 

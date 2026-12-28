@@ -157,3 +157,10 @@ applies-when: "world map, room identity, room graph, fixtures, transient content
 - Required behaviour: the proposal for a new area lists the walked path from the nearest published room into the area and back, room by room, and marks each title as on the map, added, or a named gap with the owner's decision; a title on that path that is none of these is a finding, never a silent omission.
 - Verify: a replay or title report over the days the area was walked, for the titles of that path, asserting 0 arrivals off the map (or only the named gaps) before the area is published.
 - Origin: 2026-12-23_map-breaks-at-the-base-of-the-eclipse-tower
+
+### MAPID-23 Data attached to a room id is orphaned by a merge, or goes stale when the room's text changes
+- Applies when: anything is stored against a map room id outside the map file (images, notes, marks, learned facts).
+- Edge case: two rooms are merged and the absorbed id's data is never found again, or the room's title, description or exits change and old data is shown as current.
+- Required behaviour: a lookup or release follows `aliasOf` to the surviving room; data made from the room's text records a hash of that text and is marked stale when it differs, never silently deleted.
+- Verify: a test that attaches data to a room, merges it into another and finds it under the survivor (including a chain of merges); one that edits the description and asserts the stale mark.
+- Origin: 2026-12-27_room-image-pipeline-and-viewer

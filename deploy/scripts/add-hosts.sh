@@ -31,6 +31,8 @@ BLOCK=$(cat <<'EOF'
 127.0.0.1 copilot.shatteredarchive.dev
 127.0.0.1 maps.shatteredarchive.dev
 127.0.0.1 map-editor.shatteredarchive.dev
+127.0.0.1 opponent-card.shatteredarchive.dev
+127.0.0.1 dsl-log-viewer.shatteredarchive.com
 # END ShatteredArchive
 EOF
 )

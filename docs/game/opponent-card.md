@@ -177,6 +177,20 @@ it. Names travel only in request bodies, the service logs method, route and stat
 
 `pnpm --filter @shatteredarchive/opponent-card-server test`. All names in them are invented.
 
+## Who the player is
+
+Under the name the window shows level, race, class and clan or kingdom from the player export (`player` on the lookup response). Someone
+known only from the export (a roster stub) gets a card with that line and "No fight data" instead of "No record".
+
+The window shows everything `card.md` lists. A new line in `card.md` (`export-players.mjs`, the assessment or the gear section) needs
+its place in `OpponentCardWindow.tsx` too, and in `PlayerInfo` when it comes from `player.json`.
+
+## Name suggestions
+
+From the second letter the window offers up to ten names that start with what is typed (`POST /cards/names` with `{"prefix": ...}`:
+everyone with a card or a player folder). Arrow keys and Enter, or a press, take one and look it up. Any other text can still be sent,
+and Escape closes the list without closing the window.
+
 ## Exporting player cards
 
 `apps/opponent-card-server/scripts/export-players.mjs` writes a folder per player in the People plugin's list, holding `player.json` (what
@@ -195,6 +209,30 @@ node apps/opponent-card-server/scripts/export-players.mjs <Downloads>/people-exp
 ```
 
 The output names real players: keep it out of public repositories. Each client and address (dev, production, phone) has its own list.
+
+## Auditing against the rosters
+
+The game site publishes a roster for each kingdom and most clans (name, race, class, sex, level, last login).
+
+```
+node apps/opponent-card-server/scripts/fetch-rosters.mjs <Player-Data>    # one request a second, writes rosters.json
+node apps/opponent-card-server/scripts/audit-rosters.mjs <Player-Data> <people-export.json>    # build first; writes Roster-Audit.md
+```
+
+With `rosters.json` in the output folder, the export takes each player's level, race, class, sex, clan or kingdom and last login from
+the roster, and makes a folder for every roster member who is not in the export (`src/assess/roster.ts`). An exported player whose
+clan or kingdom has a roster they are not on is marked "not on any roster"; nothing is deleted. The sex goes to the calculator,
+which counts women about 100 HP lower at 51.
+
+The download is kept for a week (`--refresh` forces it). An exported name on no roster that is a known title is left out of the export.
+`Server.Jobs --rosters` in the DSL repository runs the whole update (download, export, assessment, gear); its full run includes it.
+
+`Roster-Audit.md` lists exported names that are on no roster (often a title stored as a name, or someone who left), players whose
+affiliation, race, class or level differs, and level 51 players seen in the last 30 days who are missing from the export. Loners,
+renegades and clans without a roster cannot be checked. Both files name real players.
+
+The People plugin picks the name out of a who line in `core-plugins/who-name.ts`: titles are skipped, and a name heard on an
+out-of-character channel or an arena result wins. `delete person <name>` in the game client removes a wrong entry.
 
 ## Assessing exported players
 

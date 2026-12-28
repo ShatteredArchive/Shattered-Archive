@@ -90,6 +90,7 @@ Skills read this table to choose files; keep it current whenever a file is added
 | [layout-hand-off-files.md](layout-hand-off-files.md) | HANDOFF | a JSON file handed from one package or app to another, each with its own hand-written reader: layout files between the Builder and the Mapper, export and import formats, a format defined in a doc and read in two places |
 | [terminal-write-path.md](terminal-write-path.md) | TERMW | text rewritten between the game's output and xterm (wrapping, filtering): `shatteredarchive:write-terminal`, `xterm.write`, cursor column counted from text, escape sequences split across chunks |
 | [service-permission-gates.md](service-permission-gates.md) | GATE | a server that lets anyone read and only some accounts write: role or tier checks on write routes, whole-document saves, cookie-authenticated browser clients, a map or layout edited by several people |
+| [continuous-audio.md](continuous-audio.md) | AUDIO | sound that keeps playing: ambient loops, music, scheduled one-off sounds, Web Audio sources that stay alive, sound beside text to speech or dictation |
 | [retiring-features.md](retiring-features.md) | RETIRE | removing or replacing an editor, page or route; deleting code that read a browser storage key users filled with their own work |
 
 ## How the skills use it

@@ -1,6 +1,6 @@
 /** Calls to the opponent card service. Names travel in request bodies only. A rejected promise means the service gave no usable answer. */
 import { resolveApiBase } from './config';
-import type { Assessment, FlaggedFight, Kit, OpponentCard, ScanStatus } from './types';
+import type { Assessment, FlaggedFight, Kit, OpponentCard, PlayerInfo, ScanStatus } from './types';
 
 /** One capitalised word, as the service accepts it. */
 export const NAME_RE = /^[A-Za-z][A-Za-z']{1,20}$/;
@@ -8,6 +8,8 @@ export const NAME_RE = /^[A-Za-z][A-Za-z']{1,20}$/;
 export interface OpponentCardApi {
   /** null: there is no record of this name. */
   lookup(name: string, signal: AbortSignal): Promise<OpponentCard | null>;
+  /** Names on record that start with `prefix`. */
+  names(prefix: string, signal: AbortSignal): Promise<string[]>;
   startScan(signal: AbortSignal): Promise<ScanStatus>;
   scanStatus(signal: AbortSignal): Promise<ScanStatus>;
 }
@@ -47,6 +49,13 @@ const isWords = (value: unknown): boolean => Array.isArray(value) && value.every
 const isList = (value: unknown, is: (entry: Json) => boolean): boolean =>
   Array.isArray(value) && value.every((entry) => isObject(entry) && is(entry));
 
+const isText = (value: unknown): boolean => value === undefined || typeof value === 'string';
+export const isPlayer = (value: unknown): value is PlayerInfo =>
+  isObject(value) &&
+  [value.level, value.lastSeen].every((n) => n === undefined || isCount(n)) &&
+  [value.race, value.class, value.org, value.sex, value.craft, value.craftRank, value.status, value.team, value.lastLogin, value.source].every(isText) &&
+  (value.onRoster === undefined || typeof value.onRoster === 'boolean');
+
 export function isKit(value: unknown): value is Kit {
   return (
     isObject(value) &&
@@ -74,6 +83,8 @@ export function isCard(value: unknown): value is OpponentCard {
     typeof value.updatedAt === 'string'
   );
 }
+
+const isNames = (value: unknown): value is { names: string[] } => isObject(value) && isWords(value.names);
 
 export function isScanStatus(value: unknown): value is ScanStatus {
   return (
@@ -108,7 +119,12 @@ export function createOpponentCardApi(
         ...card,
         assessment: isAssessment(card.assessment) ? card.assessment : null,
         kit: isKit(card.kit) ? card.kit : null,
+        player: isPlayer(card.player) ? card.player : null,
       };
+    },
+    async names(prefix, signal) {
+      if (!NAME_RE.test(prefix)) return []; // nothing the service would take
+      return (await read(await post('/cards/names', { prefix }, signal), isNames)).names;
     },
     async startScan(signal) {
       return read(await post('/scan', {}, signal), isScanStatus);

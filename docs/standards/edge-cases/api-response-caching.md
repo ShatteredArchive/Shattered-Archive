@@ -17,3 +17,10 @@ applies-when: "response caching, UseResponseCaching, fragment cache, IndexedDB c
 - Required behaviour: the version includes a layout number that the change raises, so the first load after deploy fetches the new fragment.
 - Verify: a test asserts that two layout numbers give different versions for the same data, and that the shipped layout number differs from the one before the change; a browser check that opens the page with a fragment cached under the old version and shows the new column.
 - Origin: 2026-11-18_csharp-items-simulator-and-comparison
+
+### APICACHE-03 A replaced file served under the same URL stays cached
+- Applies when: a server, proxy or browser caches a file (image, audio, export) that can later be replaced or withdrawn.
+- Edge case: the new file is stored under the old URL, so caches keep serving the old one until they expire, differently for different visitors.
+- Required behaviour: a file is named by its content (a hash), so a change gets a new URL and the file can be cached for ever; the short-lived answer that lists the URLs carries an ETag.
+- Verify: replace a file and request the listing twice: the URL differs, the listing's ETag changed, and the old URL still returns the old bytes while a cached listing may name it.
+- Origin: 2026-12-27_room-image-pipeline-and-viewer

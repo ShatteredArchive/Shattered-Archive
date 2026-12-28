@@ -6,10 +6,11 @@ import React from 'react';
 import { createOpponentCardApi, NAME_RE, type OpponentCardApi } from '../features/opponentCard/api';
 import { lifeRange } from '../features/opponentCard/format';
 import { OPPONENT_CARD_BUNDLE_MARKER } from '../features/opponentCard/marker';
-import type { OpponentCard, ScanStatus } from '../features/opponentCard/types';
+import type { OpponentCard, PlayerInfo, ScanStatus } from '../features/opponentCard/types';
 import { useResizableModal } from '../hooks/useResizableModal';
 import { useWindowLayer } from '../hooks/useWindowLayer';
 import OpponentKit from './OpponentKit';
+import OpponentNameField from './OpponentNameField';
 import OpponentAssessment from './OpponentAssessment';
 import { ResizeGrip } from './ResizeGrip';
 import styles from '../styles/OpponentCardWindow.module.scss';
@@ -52,9 +53,28 @@ const WholeFights: React.FC<{ card: OpponentCard }> = ({ card }) => (
 const theoreticalLine = ({ hp, set }: { hp: number; set: number }): string =>
   `Theoretical max: ${hp} (+${set} set), ${hp + 400} with other hp gear`;
 
+/** "Level 51 Sea Elf Illusionist, VR", with whatever of it is known. */
+const who = ({ level, race, class: cls, org }: PlayerInfo): string =>
+  [[level !== undefined && `Level ${level}`, race, cls].filter(Boolean).join(' '), org].filter(Boolean).join(', ');
+
+/** The rest of what card.md lists about them, each only when known. */
+const facts = ({ sex, craft, craftRank, status, team, lastSeen, lastLogin, source, onRoster }: PlayerInfo): string[] =>
+  [
+    sex && `Sex: ${sex}`,
+    (craft || craftRank) && `Craft: ${[craft, craftRank].filter(Boolean).join(', ')}`,
+    status && `Status: ${status}`,
+    team && `Team: ${team}`,
+    lastSeen !== undefined && `Last seen: ${new Date(lastSeen).toISOString().slice(0, 10)}`,
+    lastLogin && `Last login: ${lastLogin.split(' ')[0]}`,
+    source === 'roster' && 'Not in the People export',
+    onRoster === false && 'Not on any roster',
+  ].filter((fact): fact is string => Boolean(fact));
+
 const Card: React.FC<{ card: OpponentCard }> = ({ card }) => (
   <section className={styles.card} aria-label="Card">
     <h3 className={styles.name}>{card.name}</h3>
+    {card.player && <p className={styles.note}>{who(card.player)}</p>}
+    {card.player && facts(card.player).length > 0 && <p className={styles.note}>{facts(card.player).join(' · ')}</p>}
     {card.assessment && <OpponentAssessment assessment={card.assessment} />}
     {!card.base && card.fights === 0 ? (
       <p className={styles.note}>No fight data on their HP.</p>
@@ -72,6 +92,7 @@ const Card: React.FC<{ card: OpponentCard }> = ({ card }) => (
     ) : (
       <WholeFights card={card} />
     )}
+    {card.base && card.low !== null && <p>Damage to defeat, healing included: {lifeRange(card.low, card.high)}</p>}
     {card.absorbed.typical !== null && <p>With healing: 9 in 10 fights under {card.absorbed.typical}</p>}
     {card.kit && <OpponentKit kit={card.kit} />}
     <p>Most ever absorbed: {card.absorbed.most}</p>
@@ -79,6 +100,7 @@ const Card: React.FC<{ card: OpponentCard }> = ({ card }) => (
       {card.fights === 0 ? 'Never seen defeated' : `${card.fights} ${card.fights === 1 ? 'defeat' : 'defeats'}`}
       {card.base && `, ${card.base.readings} condition ${card.base.readings === 1 ? 'reading' : 'readings'}`}.
     </p>
+    {/^\d{4}-/.test(card.updatedAt) && <p className={styles.note}>Card built {card.updatedAt.slice(0, 10)}</p>}
   </section>
 );
 
@@ -169,9 +191,7 @@ const OpponentCardWindow: React.FC<{ isOpen: boolean; onClose: () => void; slot?
 
   if (!isOpen) return null;
 
-  const lookUp = (event: React.FormEvent): void => {
-    event.preventDefault();
-    const wanted = name.trim();
+  const find = (wanted: string): void => {
     const ticket = ++latestLookup.current;
     if (!NAME_RE.test(wanted)) {
       setLookup({ state: 'error', message: 'Type one character name (letters and apostrophes).' });
@@ -187,6 +207,11 @@ const OpponentCardWindow: React.FC<{ isOpen: boolean; onClose: () => void; slot?
       (card) => show(card ? { state: 'card', card } : { state: 'none', name: wanted }),
       () => show({ state: 'error', message: UNREACHABLE }),
     );
+  };
+
+  const lookUp = (event: React.FormEvent): void => {
+    event.preventDefault();
+    find(name.trim());
   };
 
   const rescan = (): void => {
@@ -221,16 +246,15 @@ const OpponentCardWindow: React.FC<{ isOpen: boolean; onClose: () => void; slot?
       </header>
       <div className={styles.body}>
         <form className={styles.form} onSubmit={lookUp}>
-          <input
-            ref={field}
-            className={styles.input}
+          <OpponentNameField
+            inputRef={field}
             value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Character name"
-            aria-label="Character name"
-            maxLength={21}
-            autoComplete="off"
-            spellCheck={false}
+            onChange={setName}
+            onPick={(picked) => {
+              setName(picked);
+              find(picked);
+            }}
+            suggest={client.names}
           />
           <button type="submit" className={styles.button} disabled={name.trim() === '' || lookup.state === 'loading'}>
             Look up

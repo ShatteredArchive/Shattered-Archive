@@ -97,6 +97,14 @@ Decided 2026-12-04 for work item `2026-12-04_four-new-themes-level-9-and-more` (
 - **Naming and layout:** `scripts/<name>.mjs` exporting its pure functions, with a command-line `main` that runs only when executed directly (the `check-locator-parity.mjs` shape). No formatter or linter is added.
 - **Testing:** a sibling `scripts/<name>.test.mjs` with `node:test` and `node:assert/strict`, registered in the `test:guards` script of the root `package.json`. File system access goes through a temp folder or an injected function; a test never reads another repository's real files.
 
+## ShatteredArchive `apps/room-image-pipeline/trials` (ES module trial scripts)
+Decided 2026-12-27 for work item `2026-12-27_room-short-video` (owner's choice).
+- **Formatting and lint:** none added; match the existing trial scripts (`common.mjs`, `trial34.mjs`).
+- **Naming and layout:** `.mjs` in the trials folder, shared helpers in `common.mjs` or a named sibling module, run with `run.sh`. A long run is resumable: a
+  file already on disk is not drawn again, and a half-written file never counts. Outputs go in the git-ignored `output/`.
+- **Testing:** pure helpers (graph building, parsing, measurements) get a sibling `<name>.test.mjs` with `node:test` and `node:assert/strict`, with no GPU,
+  network or real ComfyUI. What draws is checked by running it.
+
 ## Shattered-AI `tools/model-bench` (ES modules)
 Decided 2026-12-19 for work item `2026-12-19_leaner-archive-expert-answers` (owner's choices).
 - **Formatting and lint:** prettier, with double quotes, semicolons, trailing commas and width 200 (the existing style), applied whole in one formatting-only step.

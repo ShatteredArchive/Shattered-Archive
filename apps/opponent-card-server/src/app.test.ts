@@ -1,9 +1,10 @@
+import { loadPlayer } from './assess/load.js';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { startServer, type Running } from './bootstrap.js';
 import { loadConfig } from './config.js';
-import type { RequestLogEntry } from './app.js';
+import { createApp, type RequestLogEntry } from './app.js';
 import { ScanJob } from './scan-job.js';
 
 // Every name here is invented.
@@ -80,6 +81,13 @@ it('admits the configured origin and refuses another', async () => {
   expect((await call('/health', { headers: { Origin: ORIGIN } })).status).toBe(200);
   const other = await call('/health', { headers: { Origin: 'https://other.example.test' } });
   expect([other.status, other.headers.get('access-control-allow-origin')]).toEqual([403, null]);
+});
+
+it('offers names that start with what was typed, and refuses anything else', async () => {
+  const names = (body: object) => post('/cards/names', JSON.stringify(body));
+  const found = await names({ prefix: 'Zz' });
+  expect([found.status, await found.json()]).toEqual([200, { names: [] }]);
+  for (const body of [{ prefix: 'V' }, { prefix: '../x' }, { name: 'Vorn' }]) expect((await names(body)).status).toBe(400);
 });
 
 it('logs the route pattern and never a name (LOCAL-06)', async () => {
@@ -160,4 +168,24 @@ describe('gear and damage', () => {
     expect(await (await lookup('unfought')).json()).toMatchObject({ name: 'Unfought', fights: 0, base: null, kit: { skins: [] } });
     expect((await lookup('Nobody')).status).toBe(404);
   });
+});
+
+it('says who a player is, also when nothing but the export knows them', async () => {
+  const players = path.join(root, 'players');
+  await mkdir(path.join(players, 'Kessa'), { recursive: true });
+  await writeFile(path.join(players, 'Kessa', 'player.json'), JSON.stringify({ name: 'Kessa', level: 51, race: 'S-Elf', class: 'Wu Jen', org: 'NT' }));
+  expect(await loadPlayer(players, 'Kessa')).toEqual({ name: 'Kessa', level: 51, race: 'Shalonesti Elf', class: 'Wu Jen', org: 'NT' });
+  await writeFile(path.join(players, 'Kessa', 'player.json'), JSON.stringify({ name: 'Kessa', craft: 'Brewing', lastSeen: 5 }));
+  expect(await loadPlayer(players, 'Kessa')).toMatchObject({ craft: 'Brewing', lastSeen: 5 });
+  await writeFile(path.join(players, 'Kessa', 'player.json'), JSON.stringify({ name: 'Kessa', level: 51, race: 'S-Elf', class: 'Wu Jen', org: 'NT' }));
+  expect(await loadPlayer(players, 'Nobody')).toBeNull();
+  expect(await loadPlayer(undefined, 'Kessa')).toBeNull();
+
+  const app = createApp({ allowedOrigins: [], lookup: () => null, scan: { start: jest.fn(), status: jest.fn() }, log: () => undefined, names: async () => [], player: (name) => loadPlayer(players, name) });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((done) => server.once('listening', done));
+  const ask = (name: string) => fetch(`http://127.0.0.1:${(server.address() as { port: number }).port}/cards/lookup`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) });
+  expect(await (await ask('Kessa')).json()).toMatchObject({ name: 'Kessa', fights: 0, player: { race: 'Shalonesti Elf' } });
+  expect((await ask('Nobody')).status).toBe(404);
+  await new Promise((done) => server.close(done));
 });

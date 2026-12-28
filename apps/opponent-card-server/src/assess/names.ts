@@ -34,5 +34,11 @@ export const likelySet = (cls: string): 25 | 40 => (CASTERS.has(cls) ? 40 : 25);
 /** The HP a full set of crafted armor is likely to add for this class. */
 export const craftedBonus = (cls: string): number => CRAFTED_SLOTS * likelySet(cls);
 
-export const raceName = (code: string | undefined): string | undefined => (code ? (RACES[code] ?? code) : undefined);
-export const className = (code: string | undefined): string | undefined => (code ? (CLASSES[code] ?? code) : undefined);
+// The rosters spell some of these their own way.
+const ROSTER_CLASSES: Record<string, string> = { 'Shadow Knight': 'Shadowknight', 'Dragon Slayer': 'Dragonslayer' };
+const capitals = (name: string): string => name.replace(/(^| )([a-z])/g, (_, space: string, letter: string) => space + letter.toUpperCase());
+
+/** From a who list code or a roster's spelling ("Sea elf"). */
+export const raceName = (code: string | undefined): string | undefined => (code ? capitals(RACES[code] ?? code) : undefined);
+export const className = (code: string | undefined): string | undefined =>
+  code ? (CLASSES[code] ?? ROSTER_CLASSES[code] ?? code) : undefined;

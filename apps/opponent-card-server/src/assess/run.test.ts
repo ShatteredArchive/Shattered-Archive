@@ -132,6 +132,16 @@ describe('httpCalculator', () => {
     expect(figures).toEqual(new Map([['Mage', range(700 + 15 * 50, 900 + 15 * 50)]]));
   });
 
+  it('asks for the sex of the player on every figure, male when it is not known', async () => {
+    for (const [sex, asked] of [['female', 'female'], [undefined, 'male']] as const) {
+      const fetcher = fake();
+      await httpCalculator('http://calc.test', fetcher)('Human', new Set(['Blade']), 51, sex);
+      const figures = fetcher.mock.calls.map(([address]) => new URL(address)).filter((url) => !url.pathname.endsWith('race-class-estimates'));
+      expect(figures.map((url) => url.searchParams.get('sex'))).toEqual(figures.map(() => asked));
+      expect(figures.some((url) => url.pathname.endsWith('simulator-hp'))).toBe(true);
+    }
+  });
+
   it('leaves out a class whose reclass the calculator refuses', async () => {
     const fetcher = jest.fn(async (address: string) => {
       const url = new URL(address);

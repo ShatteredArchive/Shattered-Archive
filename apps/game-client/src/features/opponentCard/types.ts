@@ -32,7 +32,27 @@ export interface Kit {
   weapons: { name: string; damage: string[]; risks: string[] }[];
 }
 
+export interface PlayerInfo {
+  level?: number;
+  race?: string;
+  class?: string;
+  org?: string;
+  sex?: string;
+  craft?: string;
+  craftRank?: string;
+  status?: string;
+  team?: string;
+  /** When the People plugin last saw them, in milliseconds. */
+  lastSeen?: number;
+  /** As the roster prints it. */
+  lastLogin?: string;
+  /** "roster": not in the People export. */
+  source?: string;
+  onRoster?: boolean;
+}
+
 export interface OpponentCard {
+  player?: PlayerInfo | null;
   name: string;
   /** null: never seen defeated; `base` is then present. */
   low: number | null;

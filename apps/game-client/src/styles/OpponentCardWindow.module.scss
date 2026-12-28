@@ -73,8 +73,47 @@
   gap: 8px;
 }
 
-.input {
+.field {
   flex: 1;
+  min-width: 0;
+}
+
+// drawn on the page, over every window (they start at 5000): the window's body would cut it off
+.suggestions {
+  position: fixed;
+  z-index: 6000;
+  box-sizing: border-box;
+  max-height: 40vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 2px 0;
+  list-style: none;
+  font-size: 0.86rem;
+  color-scheme: var(--sa-ui-scheme, dark);
+  color: var(--sa-ui-text, #e8e8e8);
+  box-shadow: 0 8px 24px rgb(var(--sa-ui-shade-rgb, 0 0 0) / 0.6);
+  background: var(--sa-ui-surface1, #1b1b1b);
+  border: 1px solid var(--sa-ui-border, #3a3a3a);
+  border-radius: 4px;
+
+  li {
+    padding: 3px 8px;
+    cursor: pointer;
+  }
+
+  li:hover,
+  li[aria-selected='true'] {
+    background: var(--sa-ui-surface3, #333);
+  }
+}
+
+.form > .button {
+  align-self: flex-start;
+}
+
+.input {
+  box-sizing: border-box;
+  width: 100%;
   min-width: 0;
   padding: 5px 8px;
   font: inherit;
