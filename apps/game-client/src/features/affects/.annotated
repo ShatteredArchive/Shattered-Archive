@@ -1,4 +1,7 @@
 File Index
 
 /affectsStore.ts
-Purpose: Caches the most recent active-affects list so useAffectsBlock (and useSanctuaryActive, which reuses this same cache) can seed itself on a fresh mount instead of starting empty.
+Purpose: the only listener for the effect events; useAffectsBlock and the panels read it, so never add a second accumulator (useRightPaneHud keeps its own older one). d < 0 is permanent and skips the tick, as autoleveling-affect-ticks treats it; d = 0 stays until remove_affect. The server holds an affect at d = 0 for its last tick, then sends remove_affect (cut eyes 2026-11-01: d 2 -> 0, wear-off line + remove_affect ~30 s later). So an affect is NEVER dropped for its duration: only game:affect-removed (or a trueup snapshot that omits it) removes one, and the local tick floors d at 0. AffectsBlock.tsx renders d <= 0 red and useSanctuaryActive likewise ignores d, so a duration filter here makes the list disagree with the glow. Events arrive through DispatchEvent, which spreads the payload into a plain object, so the Array.isArray(payload) branch and the sort's final `t` tie-break are unreachable; tests cannot cover them. Tests: affectsStore.test.ts, hooks/useAffectsBlock.test.ts.
+
+/harmfulAffects.ts
+Purpose: the lists and directions are rules of ours, not game data; the names and `lc` values were taken from the game-server jsonl GMCP logs ("we come, we come" has a comma; saves also arrive as "save vs spell"). The player list in docs/game/custom-panels.md changes with them.

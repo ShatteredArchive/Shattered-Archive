@@ -40,7 +40,7 @@ Never call the match or `engageEmergencyStop` from a path that scripts, macros o
 | Sender | On the stop | While held |
 |---|---|---|
 | Autopilot (`autopilot` stopper, `AutoLevelingEngine.emergencyStop`) | run or preparing start ends | starts only by hand |
-| questbot, crafting-helper, enchant, gourd scan | job ends | starts only by hand |
+| Quest tool (`questing` stopper in `hooks/useQuesting.ts`, `features/questing/questEngine.ts`), crafting-helper, enchant, gourd scan | job ends, a pending `worth` sentinel and a wait for the gate included (the quest tool's stopper names `Quest` and sends nothing) | starts only by hand |
 | Route Guide walk (`route walk`, `features/worldmap/route/routeWalker.ts`, a feature of the map, not a plugin) | the walk ends (the stopper names `route walk`) and sends nothing | starts only by the Walk button, never by itself |
 | Copilot auto-run (local builds) | counts as running while its window is open, the focus is the AI agent and a rule is on | suggestions wait; the owner's Approve still sends |
 | roller, level-progress auto `worth` | nothing to cancel | not sent |

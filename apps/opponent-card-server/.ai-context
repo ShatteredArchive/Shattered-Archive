@@ -1,0 +1,13 @@
+Local-only opponent card server: it must never appear in a production compose file, image or client bundle (scripts/check-local-only.mjs). Design and rules: docs/game/opponent-card.md.
+
+Everything it reads and writes names players. Nothing may be logged but method, route pattern and status, and names travel in request bodies only (edge case LOCAL-06).
+
+src/fights/limits.ts: raise RULES_VERSION whenever the way a fight is read changes, or cached fights from the old rules are kept.
+
+fights/bands.ts: band names and percentages mirror apps/game-client/src/features/combat/opponent-buckets.ts; change both together. The card shape
+is mirrored in the client's features/opponentCard/types.ts and api.ts. Any change to what a fight records must raise RULES_VERSION.
+
+fights/arena.ts needs the raw colour codes, so arena files skip cleanLine; its damage rules (flags, drains, procs) must stay as in extract.ts and stretches.ts.
+
+src/assess: compares the exported Player-Data folder (scripts/export-players.mjs rewrites card.md, so run scripts/assess-players.mjs after it). The library calculator counts level-ups only; run.ts adds training HP (trainedHp). It is still hundreds off for some race/class pairs, and the owner does not want a hand-kept file of real figures. The flag is for the owner's own threat list: visibility over proof. Response field `assessment` is mirrored in the client types.ts/api.ts; OPPONENT_CARD_PLAYER_DIR is optional.
+src/kit: gear and damage from the logs for exported players (scripts/kit-players.mjs, after assess since export rewrites card.md). Weapon effects are tied by line adjacency, a heuristic. The `kit` response field is mirrored in the client types.ts/api.ts.

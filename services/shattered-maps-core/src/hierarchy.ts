@@ -7,6 +7,7 @@
  * the exit that reaches them (and says so with `derivedCoords`).
  */
 
+import { roundPosition } from './positions.js';
 import { DIRECTIONS, type Area, type Coords, type Direction, type Link, type MapFile, type Room, type SubzoneKind } from './schema.js';
 
 export interface RoomLocation {
@@ -151,10 +152,11 @@ export interface SliceRoom extends Room {
 }
 
 export interface MapSlice {
-  level: SliceLevel;
+  /** `world` is not a `SliceLevel`: `sliceMap` never makes it, `worldSlice` does, and its `areas` are the continents as boxes. */
+  level: SliceLevel | 'world';
   id: string;
   title: string;
-  /** Continent level: the areas, with their explicit placements. The other levels: empty. */
+  /** Continent level: the areas, with their explicit placements. World level: the continents, with theirs. The other levels: empty. */
   areas: AreaBox[];
   rooms: SliceRoom[];
   /** Links with both ends in `rooms` have `offPage: false`; a link that leaves the slice has `offPage: true`. */
@@ -263,7 +265,7 @@ export function sliceMap(map: MapFile, level: SliceLevel, id: string): MapSlice 
     const target = index.rooms.get(link.to);
     if (!target || target.room.aliasOf !== undefined || placed.has(target.room.id)) continue;
     const off = DIRECTION_OFFSET[dir];
-    const coords: Coords = { x: origin.x + off.dx, y: origin.y + off.dy, z: (origin.z ?? 0) + off.dz };
+    const coords: Coords = { x: roundPosition(origin.x + off.dx), y: roundPosition(origin.y + off.dy), z: (origin.z ?? 0) + off.dz };
     placed.set(target.room.id, coords);
     derived = true;
     rooms.push({
@@ -274,4 +276,26 @@ export function sliceMap(map: MapFile, level: SliceLevel, id: string): MapSlice 
   }
   rooms[0] = { ...rooms[0], coords: origin };
   return build(level, id, focus.room.title, rooms, index, derived);
+}
+
+/**
+ * The world level: every continent as a box on the world grid (its `placement`; `null` when nobody placed it), sized by its live rooms. The same
+ * shape as a continent slice, so the renderer draws it the same way; `areas` holds continents here.
+ */
+export function worldSlice(map: MapFile, title = 'World'): MapSlice {
+  return {
+    level: 'world',
+    id: 'world',
+    title,
+    areas: map.continents.map((continent) => ({
+      id: continent.id,
+      name: continent.name,
+      placement: continent.placement ?? null,
+      rooms: continent.areas.reduce((sum, area) => sum + area.subzones.reduce((s, sub) => s + liveRooms(sub.rooms).length, 0), 0),
+    })),
+    rooms: [],
+    links: [],
+    unplaced: [],
+    derivedCoords: false,
+  };
 }

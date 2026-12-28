@@ -2,3 +2,6 @@ File Index
 
 /damage-map.ts
 Purpose: Maps damage keywords to numerical values for text-based game logging.
+
+/damage-map.drain.test.ts
+Purpose: Drain lines carry no coloured damage word, so they are read separately; the 4 must match services/combat-text VAMPIRIC_DAMAGE.

@@ -15,7 +15,7 @@ For players, what to click: [user-guide.md](user-guide.md). Record shapes for ag
 | `apps/dsl-log-viewer/src/components/LogPlayback.tsx` | The jsonl reader (`parseLog`), the xterm terminal, timed playback, the URL loader, the exports (`collectAnsiLines`, `recordLines`, `ansiToBBCode`). |
 | `apps/dsl-log-viewer/src/components/LogPasteViewer.tsx` | The text reader: format detection, the on-screen render, "Show Whole Log" popup, the exports including "Copy as Image". |
 | `apps/dsl-log-viewer/src/components/toolbarStyles.ts` | The one look of the toolbar buttons and options (`btnStyle`, `optionLabelStyle`, `optionGroupStyle`), used by both tabs. The corner radius and font come from the template defaults in `src/index.css`; a new toolbar button takes `btnStyle` so the two tabs stay alike. |
-| `apps/dsl-log-viewer/src/damageParser.ts` | The shared parser: damage verbs and bands, defence rules, per-round and per-fight summaries, ANSI to HTML. Pure functions, no DOM. Both tabs use it. |
+| `services/combat-text/src/damageParser.ts` | The shared parser (package `@shatteredarchive/combat-text`, re-exported by `apps/dsl-log-viewer/src/damageParser.ts`): damage verbs and bands, defence rules, per-round and per-fight summaries, ANSI to HTML. Pure functions, no DOM. Both tabs use it. |
 | `apps/dsl-log-viewer/scripts/build-clean-jsonl.mjs` | `clean-jsonl`: builds a small jsonl from a raw log plus a hand-cleaned text copy of it. |
 | `apps/dsl-log-viewer/scripts/corpus-hp-rounds.mjs`, `corpus-hp-analyse.mjs` | Reproduce the damage-band measurements (below). They need the private game-server log corpus. |
 | `apps/dsl-log-viewer/test/*.test.mjs`, `test/fixtures/*.txt` | The tests and their invented logs (below). |
@@ -71,7 +71,7 @@ Defences · rate = defended ÷ (defended + hit); misses shown apart
 The web client's `combat-compression` plugin and the phone app's copy of it squelch the same defence lines (one toggle per defence, Avoidance group). The
 three places hold one wording and change as one set:
 
-- `apps/dsl-log-viewer/src/damageParser.ts` (`DEFENCE_RULES`);
+- `services/combat-text/src/damageParser.ts` (`DEFENCE_RULES`);
 - `apps/game-client/src/features/plugins/core-plugins/combat-compression.plugin.ts`;
 - the phone app copy, `dsl-client/features/scripts/plugins/combat-compression.plugin.ts` in the sibling repository `shatteredarchive-mobile`.
 
@@ -79,7 +79,7 @@ The viewer and the web plugin are now in one repository, so one change set cover
 
 ```mermaid
 flowchart TD
-  A["Change a defence wording in the web plugin"] --> B["Change apps/dsl-log-viewer/src/damageParser.ts in the same change set"]
+  A["Change a defence wording in the web plugin"] --> B["Change services/combat-text/src/damageParser.ts in the same change set"]
   A --> C["Change the phone app plugin in the sibling repository"]
   B --> D["Notes in both plugins and the viewer docs point at apps/dsl-log-viewer"]
 ```
@@ -109,13 +109,19 @@ loss for the low tiers.
 So `dmg` totals are "damage the messages imply", and a fight of mostly low tiers reads about twice the HP it really cost.
 
 Weapon flags: only the "A flash of holy/unholy power erupts from <item> and hits X!" lines carry a damage word, so they were being scored as a 10.5 "hit".
-They are now a flat `WEAPON_EFFECT_DAMAGE` (5, the owner's figure) under one `Weapon effect` actor. The other flag echoes ("freezes", "is burned by", "You
-are shocked by", "draws life from" …) have no damage word and are not counted at all. HP lost by You per flag line, from the same rounds (least squares, a
+They are now a flat `WEAPON_EFFECT_DAMAGE` (5, the owner's figure) under one `Weapon effect` actor. Vampiric drains are counted too (below); the
+other flag echoes ("freezes", "is burned by", "You are shocked by" …) have no damage word and are not counted. HP lost by You per flag line, from the same rounds (least squares, a
 tier hit plus the flag line): shocked 3.3, burned 4.2, frost 3.8, vampiric ("drawing your life away") 3.2, holy wrath 4.4, unholy wrath about 1, mana drain
 about 1 (it drains mana; HP is noise). Damage in the game is a whole number, so the working values in `WEAPON_FLAG_DAMAGE` are whole: **shocked 3, burned 4,
-frost 4, vampiric 3, holy and unholy 5 (the flash) and 4 (the wrath)**, and mana drain 1 (it drains mana, so the HP figure is noise; the old project notes said 0, the code says 1 and is left as it is). Holy and unholy do the same damage by design; the corpus reading of
+frost 4, vampiric 4, holy and unholy 5 (the flash) and 4 (the wrath)**, and mana drain 1 (it drains mana, so the HP figure is noise; the old project notes said 0, the code says 1 and is left as it is). Holy and unholy do the same damage by design; the corpus reading of
 about 1 for unholy wrath is treated as misleading and is not used. The measured numbers are HP after any reduction, so the nominal value is probably a
 little higher, which fits "about 5". The flash lines never land on You in the corpus, so their 5 is the owner's figure, not a measurement.
+
+**Vampiric drains** (`CombatReader`, shared with the opponent card). "(weapon) draws life from X." and "You feel (weapon) drawing your life away." take
+4 from the victim and give the wielder 2 (`VAMPIRIC_DAMAGE`, `VAMPIRIC_HEAL`; both averages, see [the opponent card](../game/opponent-card.md)). A drain
+adds to damage totals but is not a hit or an attack, so hit, miss and defence counts do not move. The line does not name the wielder: it is whoever just
+swung at the victim, or the weapon's usual owner in that log (`DrainLedger`). When neither fits, the damage is listed under `?` and nobody is credited with
+the healing. Round and fight summaries list each pair under "Vampiric" with the damage and healing. Tests: `apps/dsl-log-viewer/test/drains.test.mjs`.
 
 Reproduce, with the private corpus folder at hand: `node apps/dsl-log-viewer/scripts/corpus-hp-rounds.mjs "<corpus folder>" out.tsv` (a long run), then
 `node apps/dsl-log-viewer/scripts/corpus-hp-analyse.mjs out.tsv by-verb.json`. Without arguments the first script prints its usage and exits with 2.
@@ -142,7 +148,7 @@ goes by container name on `sa-shared`), so a machine that runs either compose st
 
 ## Tests
 
-`pnpm --filter @shatteredarchive/dsl-log-viewer test` runs Node's built-in runner over `test/*.test.mjs`. The files import `src/damageParser.ts` directly (Node
+`pnpm --filter @shatteredarchive/dsl-log-viewer test` runs Node's built-in runner over `test/*.test.mjs`. The files import `services/combat-text/src/damageParser.ts` directly (Node
 strips the types; the Node floor in `CLAUDE.md` is enough). `test:coverage` adds Node's coverage report.
 
 | Test file | What it checks |
@@ -182,6 +188,12 @@ The record shape is described in the header of `apps/dsl-log-viewer/scripts/buil
 The live site, https://dsl-log-viewer.shatteredarchive.com/, is a static single-page app served by nginx inside a container named `dsl-log-viewer`
 (port 5900, network `sa-shared`). The edge proxies that host name to `dsl-log-viewer:5900` (`deploy/nginx/edge-subdomains.conf`); that route did not change
 with the move. The container is still the one built from the old DslLogViewer repository until the owner switches it.
+
+**Local stack and HSTS.** Production answers `shatteredarchive.com` and its subdomains with `Strict-Transport-Security: ...; includeSubDomains`, so a browser that has
+visited production will not use plain `http://` for `dsl-log-viewer.shatteredarchive.com`, even when the hosts file points it at `127.0.0.1`. The local edge therefore
+serves the host over HTTPS too: a block in `deploy/nginx/includes/tls-dev.conf` with its own mkcert certificate, `deploy/nginx/certs/dsl-log-viewer.shatteredarchive.com.pem`
+(issued by `deploy/scripts/setup-certs.ps1` / `.sh`; the `.dev` certificate does not cover a `.com` name). Without it the browser shows an HSTS error with no way to proceed.
+After issuing or replacing the certificate: `docker exec shatteredarchive-nginx nginx -t`, then `docker exec shatteredarchive-nginx nginx -s reload`.
 
 - **Image:** `deploy/dsl-log-viewer.Dockerfile` builds from the repository root with the shared lockfile (`pnpm install --frozen-lockfile`, then
   `pnpm --filter @shatteredarchive/dsl-log-viewer... build`) and serves `dist/` with `deploy/nginx/dsl-log-viewer.conf` (listen 5900, unknown paths answer

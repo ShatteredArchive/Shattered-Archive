@@ -171,6 +171,16 @@ describe('walking the route', () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
+  it('sends nothing when a destination is chosen, a continent included, until Walk is pressed (RUNLOOP-14)', () => {
+    expect(destination.set({ roomIds: [], continentId: 'c2', label: 'Far Land', source: 'area' })).toBe(true);
+    publish(onRoute(0));
+    jest.advanceTimersByTime(SETTLE_MS * 4);
+    expect(sent).toEqual([]);
+    expect(walker.get().walking).toBe(false);
+    expect(walker.start()).toBe(true);
+    expect(sent).toEqual(['n']);
+  });
+
   it('waits while the room is still the one it left, and while the map is searching', () => {
     walker.start();
     arriveAt(0);
@@ -203,6 +213,89 @@ describe('walking the route', () => {
   });
 });
 
+describe('an exit the map has and the game does not', () => {
+  let blocked: [string, string][];
+  /** A walker whose route service can leave an exit out. */
+  function walkerThatCanBlock(): void {
+    release();
+    blocked = [];
+    walker = make({ route: { ...route, blockExit: (room: string, dir: string) => void blocked.push([room, dir]) } });
+    release = walker.bind();
+  }
+  const refused = (cmd: string, reasonLine = 'Alas, you cannot go that way.'): void =>
+    void DispatchEvent('shatteredarchive:movement-failed', { cmd, reasonLine });
+
+  it('sends the step whatever exits the game lists, because a shut door the map does not flag is missing from that list too', () => {
+    walkerThatCanBlock();
+    walker.start();
+    expect(sent).toEqual(['n']);
+    expect(blocked).toEqual([]);
+    expect(echoed).toEqual([]);
+  });
+
+  it('searches again when the game answers that there is no such exit, and carries on from the same room by the new route', () => {
+    walkerThatCanBlock();
+    walker.start();
+    refused('n');
+    expect(blocked).toEqual([['a', 'n']]);
+    expect(echoed).toEqual(['The map is wrong here (the game refused the move). Looking for another way.']);
+    expect(walker.get().walking).toBe(true);
+    publish(onRoute(0, summary([step('a', 'q', 's'), step('q', 'd', 'e')])));
+    expect(sent).toEqual(['n']);
+    settle();
+    expect(sent).toEqual(['n', 's']);
+    expect(walker.get().walking).toBe(true);
+  });
+
+  it('opens a shut way instead of calling it a map error', () => {
+    walkerThatCanBlock();
+    walker.start();
+    refused('n', 'The gate is closed.');
+    expect(sent).toEqual(['n', 'open n', 'n']);
+    expect(blocked).toEqual([]);
+  });
+
+  it('ends the walk when no other way turns up in time', () => {
+    walkerThatCanBlock();
+    walker.start();
+    refused('n');
+    jest.advanceTimersByTime(STEP_TIMEOUT_MS);
+    expect(walker.get().walking).toBe(false);
+    expect(walker.get().notice).toBe('Walk stopped: no other way was found. Type look, then press Walk.');
+  });
+
+  it('ends the walk after the third search, with a line saying the map is wrong along the way', () => {
+    walkerThatCanBlock();
+    walker.start();
+    refused('n');
+    for (const next of ['w', 'u', 'd']) {
+      publish(onRoute(0, summary([step('a', 'x', next), step('x', 'd', 'e')])));
+      settle();
+      refused(next);
+    }
+    expect(blocked).toHaveLength(3);
+    expect(walker.get().walking).toBe(false);
+    expect(walker.get().notice).toBe(
+      'Walk stopped: the map has too many exits the game does not show on this way (the game refused the move).',
+    );
+  });
+
+  it('still ends the walk on a refusal that is not "no exit", and when the service cannot leave an exit out', () => {
+    walkerThatCanBlock();
+    walker.start();
+    refused('n', 'You are too exhausted.');
+    expect(walker.get().notice).toBe('Walk stopped: the move failed. You are too exhausted.');
+    expect(blocked).toEqual([]);
+
+    release();
+    walker = make();
+    release = walker.bind();
+    walker.start();
+    refused('n');
+    expect(walker.get().notice).toBe('Walk stopped: the move failed. Alas, you cannot go that way.');
+  });
+});
+
 describe('doors and shortcuts', () => {
   const closed = (cmd: string, reasonLine = 'The gate is closed.'): void =>
     void DispatchEvent('shatteredarchive:movement-failed', { cmd, reasonLine });
@@ -231,6 +324,48 @@ describe('doors and shortcuts', () => {
     arriveAt(1);
     settle();
     expect(sent).toEqual(['n', 'open n', 'n', 'e']);
+  });
+
+  describe('a shut way the map shows no door on', () => {
+    let shut: [string, string][];
+    function walkerThatReports(steps = summary()): void {
+      release();
+      shut = [];
+      state = onRoute(0, steps);
+      walker = make({ route: { ...route, reportShut: (room: string, dir: string) => void shut.push([room, dir]) } });
+      release = walker.bind();
+    }
+
+    it('lets the route service know once the game says it is shut, and still opens it', () => {
+      walkerThatReports();
+      walker.start();
+      closed('n');
+      expect(shut).toEqual([['a', 'n']]);
+      expect(sent).toEqual(['n', 'open n', 'n']);
+    });
+
+    it('says nothing about a way the map already shows a door on', () => {
+      walkerThatReports(summary([step('a', 'b', 'n', { door: 'door' }), step('b', 'c', 'e')]));
+      walker.start();
+      closed('n');
+      expect(shut).toEqual([]);
+      expect(sent).toEqual(['n', 'open n', 'n']);
+    });
+
+    it('keeps the door it knew of when it opens the way, so a way that stays shut is not taken for one without a door', () => {
+      walkerThatReports(summary([step('a', 'b', 'n', { door: 'door' }), step('b', 'c', 'e')]));
+      walker.start();
+      closed('n');
+      closed('n');
+      expect(shut).toEqual([]);
+    });
+
+    it('says nothing for a typed command, which has no door to open, or a cast', () => {
+      walkerThatReports(summary([step('a', 'b', 'enter portal', { dir: null }), step('b', 'c', 'e')]));
+      walker.start();
+      closed('enter portal');
+      expect(shut).toEqual([]);
+    });
   });
 
   it('ends the walk when the way is still shut after opening it, and does not loop', () => {
@@ -321,6 +456,42 @@ describe('doors and shortcuts', () => {
     expect(walker.get().walking).toBe(true);
   });
 
+  const spellJump = (spell: 'gate' | 'portal' | 'nexus', command: string, then?: string): RouteStep =>
+    step('a', 'c', command, {
+      dir: null,
+      shortcut: { spell, label: command, command, ...(then ? { then } : {}) },
+    });
+
+  it('takes a glittering stone out of its container and holds it before a portal, then casts and enters', () => {
+    walker = make({ stoneContainer: () => ' pouch ' });
+    publish(onRoute(0, summary([spellJump('portal', 'cast portal bob', 'enter portal')])));
+    walker.start();
+    expect(sent).toEqual(['get glittering pouch', 'hold glittering', 'cast portal bob', 'enter portal']);
+    for (const line of sent) echoOwn(line);
+    expect(walker.get().walking).toBe(true); // the stone lines are its own: another move did not end the walk
+  });
+
+  it('does the same for a nexus, and for a gate sends no stone at all', () => {
+    walker = make({ stoneContainer: () => 'pouch' });
+    publish(onRoute(0, summary([spellJump('nexus', 'cast nexus bob', 'enter portal')])));
+    walker.start();
+    expect(sent.slice(0, 2)).toEqual(['get glittering pouch', 'hold glittering']);
+    walker.stop();
+
+    sent.length = 0;
+    walker = make({ stoneContainer: () => 'pouch' });
+    publish(onRoute(0, summary([spellJump('gate', 'cast gate bob')])));
+    walker.start();
+    expect(sent).toEqual(['cast gate bob']);
+  });
+
+  it('sends no stone line for a portal when no container is named: the player holds the stone', () => {
+    walker = make({ stoneContainer: () => '  ' });
+    publish(onRoute(0, summary([spellJump('portal', 'cast portal bob', 'enter portal')])));
+    walker.start();
+    expect(sent).toEqual(['cast portal bob', 'enter portal']);
+  });
+
   it('gives up on a shortcut that moved nobody, and tells the route to leave it out', () => {
     publish(onRoute(0, summary([jump('cast gate bob')])));
     walker.start();
@@ -357,6 +528,34 @@ describe('doors and shortcuts', () => {
     publish(onRoute(0, summary([jump('cast portal bob', 'enter portal')])));
     walker.start();
     expect(sent).toEqual(['cast portal bob']);
+  });
+});
+
+describe('a typed exit', () => {
+  // a n b, then "enter tempest" (no compass direction), then s
+  const typedSteps = [step('a', 'b', 'n'), step('b', 'c', 'enter tempest', { dir: null }), step('c', 'd', 's')];
+
+  it('sends the typed command as the step, waits while the room is still the one it left, and walks on once another is placed (MAPID-12)', () => {
+    publish(onRoute(1, summary(typedSteps)));
+    walker.start();
+    expect(sent).toEqual(['enter tempest']);
+    // the game prints the room it stands in again before the arrival: the same room placed again does not end the wait
+    arriveAt(1);
+    jest.advanceTimersByTime(SETTLE_MS * 4);
+    expect(sent).toEqual(['enter tempest']);
+    expect(walker.get().walking).toBe(true);
+    arriveAt(2);
+    settle();
+    expect(sent).toEqual(['enter tempest', 's']);
+  });
+
+  it('does not answer a refusal of a typed command by opening it (only a compass exit has a door to open)', () => {
+    publish(onRoute(1, summary(typedSteps)));
+    walker.start();
+    DispatchEvent('shatteredarchive:movement-failed', { cmd: 'enter tempest', reasonLine: 'The gate is closed.' });
+    expect(sent).toEqual(['enter tempest']);
+    expect(walker.get().walking).toBe(false);
+    expect(walker.get().notice).toBe('Walk stopped: the move failed. The gate is closed.');
   });
 });
 
@@ -551,6 +750,36 @@ describe('stopping', () => {
     nothingMoreIsSent();
   });
 
+  it('keeps walking when only the label of the destination changes (the quest guide adds the hint to it), and still ends for other rooms', () => {
+    destination.set({ roomIds: ['d'], label: 'The Old Inn (Town)', source: 'quest', areaId: 'town' });
+    walker.start();
+    destination.set({
+      roomIds: ['d'],
+      label: 'The Old Inn (Town) - pq question beggar',
+      source: 'quest',
+      areaId: 'town',
+    });
+    expect(walker.get().walking).toBe(true);
+    expect(walker.get().notice).toBeNull();
+    arriveAt(1);
+    settle();
+    expect(sent).toEqual(['n', 'e']); // the walk went on to the route's next move
+    // the same label but another room, another kind of destination or another area is a change
+    destination.set({ roomIds: ['e'], label: 'The Old Inn (Town) - pq question beggar', source: 'quest', areaId: 'town' });
+    expect(walker.get().notice).toBe('Walk stopped: the destination changed.');
+  });
+
+  it.each<[string, Destination]>([
+    ['another kind', { roomIds: ['d'], label: 'The Old Inn', source: 'map', areaId: 'town' }],
+    ['another area', { roomIds: ['d'], label: 'The Old Inn', source: 'quest', areaId: 'castle' }],
+    ['more rooms', { roomIds: ['d', 'e'], label: 'The Old Inn', source: 'quest', areaId: 'town' }],
+  ])('ends when the destination differs in %s, whatever the label', (_what, other) => {
+    destination.set({ roomIds: ['d'], label: 'The Old Inn', source: 'quest', areaId: 'town' });
+    walker.start();
+    destination.set(other);
+    expect(walker.get().notice).toBe('Walk stopped: the destination changed.');
+  });
+
   it('ends when the route is cleared', () => {
     walker.start();
     destination.clear();
@@ -565,7 +794,19 @@ describe('stopping', () => {
       'the map is not sure which room you are in.',
     ],
     [
-      { phase: 'no-route', destination: GOAL, blockedBy: null, skips: SKIPS, ignored: [] },
+      {
+        phase: 'no-route',
+        destination: GOAL,
+        blockedBy: null,
+        blockedByMany: [],
+        nothingHelps: true,
+        via: [],
+        approaches: [],
+        moreApproaches: 0,
+        gateRules: {},
+        skips: SKIPS,
+        ignored: [],
+      },
       'there is no route from here.',
     ],
     [{ phase: 'limit', destination: GOAL, expanded: 9 }, 'the destination is too far to search.'],
@@ -670,5 +911,114 @@ describe('what the page gives it', () => {
     stopGate();
     offSend();
     offWrite();
+  });
+});
+
+describe('while the game is busy with casts sent before the move (E21, E22)', () => {
+  /** A walker that reads the lag the game still has queued, from a number the test moves. */
+  let lag: number;
+  let blocked: [string, string][];
+  function laggedWalker(): void {
+    release();
+    lag = 0;
+    blocked = [];
+    walker = make({
+      lagMs: () => lag,
+      route: { ...route, blockExit: (room: string, dir: string) => void blocked.push([room, dir]) },
+    });
+    release = walker.bind();
+  }
+
+  it('keeps walking when the arrival comes after the usual time but inside the queued lag', () => {
+    laggedWalker();
+    lag = 12_000;
+    walker.start();
+    jest.advanceTimersByTime(STEP_TIMEOUT_MS + 4_000);
+    expect(walker.get().walking).toBe(true);
+    arriveAt(1);
+    settle();
+    expect(sent).toEqual(['n', 'e']);
+  });
+
+  it('ends the walk at the usual time plus the lag, and not later', () => {
+    laggedWalker();
+    lag = 12_000;
+    walker.start();
+    jest.advanceTimersByTime(STEP_TIMEOUT_MS + 12_000 - 1);
+    expect(walker.get().walking).toBe(true);
+    jest.advanceTimersByTime(1);
+    expect(walker.get().walking).toBe(false);
+    expect(walker.get().notice).toBe('Walk stopped: the move was not confirmed. Type look, then press Walk.');
+    expect(sent).toEqual(['n']);
+  });
+
+  it('reads the lag when the move is sent: lag that arrives later does not stretch the wait', () => {
+    laggedWalker();
+    walker.start();
+    lag = 12_000; // casts sent after the move are queued behind it
+    jest.advanceTimersByTime(STEP_TIMEOUT_MS);
+    expect(walker.get().walking).toBe(false);
+  });
+
+  it('is not delayed by lag when the game refuses the move: the walk ends at once', () => {
+    laggedWalker();
+    lag = 12_000;
+    walker.start();
+    DispatchEvent('shatteredarchive:movement-failed', { cmd: 'n', reasonLine: 'You are too tired.' });
+    expect(walker.get().walking).toBe(false);
+    expect(walker.get().notice).toBe('Walk stopped: the move failed. You are too tired.');
+  });
+
+  it('searches again at once when the game says there is no exit that way, whatever the lag', () => {
+    laggedWalker();
+    lag = 12_000;
+    walker.start();
+    DispatchEvent('shatteredarchive:movement-failed', { cmd: 'n', reasonLine: 'Alas, you cannot go that way.' });
+    expect(blocked).toEqual([['a', 'n']]);
+    expect(walker.get().walking).toBe(true);
+  });
+
+  it('gives the retry after opening a shut way the same extra time', () => {
+    laggedWalker();
+    lag = 10_000;
+    walker.start();
+    DispatchEvent('shatteredarchive:movement-failed', { cmd: 'n', reasonLine: 'The gate is closed.' });
+    expect(sent).toEqual(['n', 'open n', 'n']);
+    jest.advanceTimersByTime(STEP_TIMEOUT_MS + 10_000 - 1);
+    expect(walker.get().walking).toBe(true);
+    jest.advanceTimersByTime(1);
+    expect(walker.get().walking).toBe(false);
+  });
+
+  it('gives a shortcut the same extra time before it is called a failure and left out', () => {
+    laggedWalker();
+    lag = 9_000;
+    publish(
+      onRoute(
+        0,
+        summary([step('a', 'c', 'cast gate bob', { dir: null, shortcut: { spell: 'gate', label: 'gate', command: 'cast gate bob' } })]),
+      ),
+    );
+    walker.start();
+    jest.advanceTimersByTime(SHORTCUT_TIMEOUT_MS + 9_000 - 1);
+    expect(walker.get().walking).toBe(true);
+    expect(failedCasts).toEqual([]);
+    jest.advanceTimersByTime(1);
+    expect(walker.get().walking).toBe(false);
+    expect(failedCasts).toEqual(['cast gate bob']);
+  });
+
+  it.each([
+    ['nothing queued', 0],
+    ['a lag that is not a number', Number.NaN],
+    ['a negative lag', -5_000],
+  ])('keeps the usual times for %s', (_why, value) => {
+    laggedWalker();
+    lag = value;
+    walker.start();
+    jest.advanceTimersByTime(STEP_TIMEOUT_MS - 1);
+    expect(walker.get().walking).toBe(true);
+    jest.advanceTimersByTime(1);
+    expect(walker.get().walking).toBe(false);
   });
 });

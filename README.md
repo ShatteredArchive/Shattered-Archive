@@ -48,13 +48,7 @@ execution of multiple applications and services during development.
 ## Repository Structure
 
 ```text
-apps/       – End-user applications (game client, game server,
-              web client, web server, the
-              MUD builder pair — see docs/mud-builder/README.md — the
-              auth-client/auth-server pair, the centralized login
-              service — see docs/auth-client.md and docs/auth-server.md —
-              and the scrum-poker pair, planning poker for the dev
-              team — see docs/scrum-poker.md)
+apps/       – End-user applications and their servers (see Projects below)
 sdks/       – SDKs for integration and extension
 services/   – Backend and service-layer components
 types/      – Shared type definitions and contracts
@@ -65,6 +59,55 @@ scripts/    – Build and development scripts
 
 Additional configuration, tooling, and workspace files live at the
 repository root.
+
+---
+
+## Projects
+
+Hosts are the local Docker addresses (see [Quick Start](#quick-start-docker)). Ports for every listener are in
+[docs/ports.md](./docs/ports.md).
+
+### Apps and services
+
+| Project | What it is | Local host | Docs |
+|---------|------------|------------|------|
+| [game-client](./apps/game-client), [game-server](./apps/game-server) | Browser MUD client and its game proxy | `game-client.`, `game-server.` | [client](./docs/game-client.md), [server](./docs/game-server.md), [feature pages](./docs/game), [scripting](./docs/scripting/scripting-summary.md), [plugins](./docs/scripting/plugins.md), [themes](./docs/themes/README.md), [command shortcuts](./docs/command-shortcuts.md) |
+| [web-client](./apps/web-client), [web-server](./apps/web-server) | Website and its API | `web-client.`, `web-server.` | [client](./docs/web-client.md), [server](./docs/web-server.md) |
+| [auth-client](./apps/auth-client), [auth-server](./apps/auth-server) | Central sign-in for all services | `auth.` | [client](./docs/auth-client.md), [server](./docs/auth-server.md), [run instructions](./apps/auth-server/README.md), [wiring a service](./docs/agent/auth-service.md) |
+| [mud-builder-client](./apps/mud-builder-client), [mud-builder-server](./apps/mud-builder-server) | World builder for a Merc 2.4 MUD | `build.` | [MUD Builder](./docs/mud-builder/README.md), [commands](./docs/mud-builder/commands.md) |
+| [shattered-maps-client](./apps/shattered-maps-client), [shattered-maps-server](./apps/shattered-maps-server) | Map viewer and editor | `maps.`¹, `map-editor.` | [app](./docs/shattered-maps/app.md), [user guide](./docs/shattered-maps/user-guide.md), [editor server](./docs/shattered-maps/map-editor-server.md), [all map docs](./docs/shattered-maps) |
+| [scrum-poker-client](./apps/scrum-poker-client), [scrum-poker-server](./apps/scrum-poker-server) | Planning poker | `scrum-poker.` | [developer notes](./docs/scrum-poker.md), [user guide](./docs/scrum-poker-user-guide.md) |
+| [soulsteel-client](./apps/soulsteel-client), [soulsteel-server](./apps/soulsteel-server) | Herald's dashboard for a social-deduction game | `soulsteel.` | None yet |
+| [simulacrum-server](./apps/simulacrum-server) | Sign-in gate and relay in front of the Simulacrum MUD | `simulacrum.`, `simulacrum-server.` | [notes](./apps/simulacrum-server/.ai-context), [admin panel](./docs/game/simulacrum-admin.md)¹ (`simulacrum-admin.`) |
+| [copilot-server](./apps/copilot-server) | Training companion for Autopilot (local only) | `copilot.`¹ | [Copilot](./docs/copilot/README.md) |
+| [opponent-card-server](./apps/opponent-card-server) | Opponent life estimates from game logs (local only) | `opponent-card.`¹ | [opponent card](./docs/game/opponent-card.md) |
+| [dsl-log-viewer](./apps/dsl-log-viewer) | Game log playback and damage tallies | `dsl-log-viewer.shatteredarchive.com`² | [README](./apps/dsl-log-viewer/README.md), [app](./docs/dsl-log-viewer/app.md), [user guide](./docs/dsl-log-viewer/user-guide.md) |
+| [dsl-color-preview](./apps/dsl-color-preview) | VS Code extension: DSL color code preview | — | [README](./apps/dsl-color-preview/README.md) |
+| [dsl-log-preview](./apps/dsl-log-preview) | VS Code extension: colorized `.jsonl` log preview | — | [README](./apps/dsl-log-preview/README.md) |
+| [psd-viewer-client](./apps/psd-viewer-client), [psd-viewer-server](./apps/psd-viewer-server) | View `.psd` files and save them as PNG | — | [client](./apps/psd-viewer-client/README.md), [server](./apps/psd-viewer-server/README.md) |
+
+Every host ends in `shatteredarchive.dev` unless written in full.
+
+¹ Served only by `deploy/docker-compose.shattered-archive-experimental.yml`. `copilot-server` and
+`opponent-card-server` also need their compose profile (`--profile copilot`, `--profile opponent-card`), and the opponent
+card mounts log folders that you must have or repoint.
+
+² Behind the compose profile `dsl-log-viewer`. `setup:hosts` points this `.com` name at your machine on purpose, so the
+public viewer is not reachable from it until you remove the entries (`pnpm remove:hosts:win` or `remove:hosts:nix`).
+
+### Libraries
+
+| Project | What it holds |
+|---------|---------------|
+| [services/combat-text](./services/combat-text) | Damage and defence line parser |
+| [services/copilot-core](./services/copilot-core) | Shared Copilot logic ([docs](./docs/copilot/README.md)) |
+| [services/merc-area](./services/merc-area) | Parser and writer for Merc 2.4 area files ([docs](./docs/mud-builder/README.md)) |
+| [services/scrum-poker-core](./services/scrum-poker-core) | Scrum Poker rules and protocol ([docs](./docs/scrum-poker.md)) |
+| [services/shattered-maps-core](./services/shattered-maps-core) | Map model, layout and rendering ([docs](./docs/shattered-maps/schema.md)) |
+| [services/services-client](./services/services-client), [services/services-server](./services/services-server) | Shared client and server services (logging, Express setup, auth) |
+| [sdks/sdks-client](./sdks/sdks-client), [sdks/sdks-server](./sdks/sdks-server) | Client and server SDKs |
+| [types/types-client](./types/types-client), [types/types-global](./types/types-global), [types/types-server](./types/types-server) | Shared type definitions |
+| [utils/utils-client](./utils/utils-client), [utils/utils-global](./utils/utils-global), [utils/utils-server](./utils/utils-server) | Shared utilities |
 
 ---
 
@@ -115,9 +158,10 @@ pnpm build
 pnpm dev
 ```
 
-This command starts **all clients and servers** defined under the
-`/apps` directory, allowing local development of the full ecosystem
-in parallel.
+This command starts the game client, game server, web client and web
+server in parallel. Other apps have their own scripts, for example
+`pnpm dev:scrum-poker`, `pnpm dev:soulsteel` or `pnpm dev:psd-viewer`, or run
+`pnpm --filter @shatteredarchive/<app> dev`.
 
 ---
 
@@ -141,13 +185,8 @@ This setup is intended for:
 It is **not required** for day-to-day development, but is recommended for integration testing and environment validation.
 
 ### What Docker Provides
-- Separate containers for each app:
-  - `game-client` (static Vite build)
-  - `web-client` (static Vite build)
-  - `game-server` (Node / Express)
-  - `web-server` (Node / Express)
-  - `nginx` (single HTTPS entrypoint)
-
+- A separate container for each app and server (see [Projects](#projects))
+- One `nginx` as the single HTTPS entrypoint
 - Local `.dev` domains via Docker DNS
 - HTTPS via local development certificates
 - Realistic networking and proxy behavior
@@ -186,7 +225,7 @@ For details, see [docs/deploy.md](./docs/deploy.md) → Certificates & HTTPS.
 Must be run as administrator, may be applied manually
 
 ```bash
-pnpm setup:hosts
+pnpm setup:hosts:win   # macOS / Linux: sudo pnpm setup:hosts:nix
 pnpm setup:certs
 ```
 
@@ -195,9 +234,11 @@ Start the stack:
 docker compose -f deploy/docker-compose.yml up --build
 ```
 
-Access points:
-- https://game-client.shatteredarchive.dev
-- https://web-client.shatteredarchive.dev
+For the apps marked ¹ under [Projects](#projects), use
+`deploy/docker-compose.shattered-archive-experimental.yml` instead.
+
+Access points are the hosts under [Projects](#projects), for example
+https://game-client.shatteredarchive.dev
 
 ### Deployment Architecture (Summary)
 
@@ -215,14 +256,12 @@ Additional documentation can be found in the `docs/` directory and on
 the ShatteredArchive website:
 
 - Project site: https://shatteredarchive.com/
-- Game Client docs: `docs/game-client.md`
-- Game Server docs: `docs/game-server.md`
-- Web Client docs: `docs/web-client.md`
-- Web Server docs: `docs/web-server.md`
-- Auth Server docs: `docs/auth-server.md` (run instructions: `apps/auth-server/README.md`)
-- Auth Client docs: `docs/auth-client.md`
-- Scrum Poker docs: `docs/scrum-poker.md` (user guide: `docs/scrum-poker-user-guide.md`)
-- GitHub & workflow docs: `docs/github/`
+- Per-project docs: the [Projects](#projects) tables
+- Deployment and Docker: [docs/deploy.md](./docs/deploy.md), [docs/docker.md](./docs/docker.md)
+- Ports: [docs/ports.md](./docs/ports.md)
+- Coding standards: [docs/standards/](./docs/standards/README.md)
+- Agent-oriented pages: [docs/agent/](./docs/agent/README.md)
+- GitHub & workflow docs: [docs/github/](./docs/github)
 
 ---
 
@@ -251,7 +290,7 @@ For commercial licensing inquiries, contact:
 Contributions are welcome.
 
 If you would like to contribute code, documentation, or corrections,
-please see [CONTRIBUTING.md](./CONRIBUTING.md).
+please see [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 If you have information, references, or research related to Dark and
 Shattered Lands that you believe may be useful, you may also contact:

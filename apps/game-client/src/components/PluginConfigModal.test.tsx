@@ -6,6 +6,21 @@ import { PluginConfigModal } from './PluginConfigModal';
 import { pluginHost } from '../features/plugins/pluginHost';
 import { corePluginDefaults } from '../features/plugins/pluginConfigOverrides';
 
+// The quest bot plugin is retired, but its settings form is still the one fixture that has every field type (text, switch,
+// list, text area, the Routes editor) and a route catalog, so the form tests below keep it under its old id.
+jest.mock('../features/plugins/registry', () => {
+  const actual = jest.requireActual('../features/plugins/registry');
+  const { QUEST_DEFAULTS } = jest.requireActual('../features/questing/questConfig');
+  const { QUEST_SETTINGS_FIELDS } = jest.requireActual('../features/questing/questSettingsSchema');
+  const manifest = { id: 'questbot', name: 'Quest form fixture', version: '0.0.0', description: '', tags: [] };
+  const fixture = {
+    id: 'questbot',
+    manifest,
+    create: () => ({ manifest, configSchema: { defaults: { ...QUEST_DEFAULTS }, fields: QUEST_SETTINGS_FIELDS } }),
+  };
+  return { ...actual, findCorePlugin: (id: string) => (id === 'questbot' ? fixture : actual.findCorePlugin(id)) };
+});
+
 describe('PluginConfigModal — Escape and the window stack', () => {
   const renderIt = (onClose = jest.fn()) =>
     render(<PluginConfigModal isOpen onClose={onClose} connectionId="test-conn" pluginId="level-progress" initialUserConfig={{}} onSave={jest.fn()} isEnabled />);
@@ -263,7 +278,7 @@ describe('PluginConfigModal — what Save stores', () => {
   });
 });
 
-describe('PluginConfigModal — the quest bot Routes field', () => {
+describe('PluginConfigModal — a form with every field type, and a Routes field', () => {
   const renderQuestBot = (initialUserConfig: Record<string, unknown> = { homeLocation: 'shadow' }) => {
     const onSave = jest.fn();
     render(<PluginConfigModal isOpen onClose={jest.fn()} connectionId="test-conn" pluginId="questbot" initialUserConfig={initialUserConfig} onSave={onSave} isEnabled />);
@@ -275,7 +290,8 @@ describe('PluginConfigModal — the quest bot Routes field', () => {
   it('opens on the routes of the selected home location', () => {
     renderQuestBot();
     expect((screen.getByLabelText('Route group') as HTMLSelectElement).value).toBe('shadow');
-    expect(commands().value).toContain('open south');
+    // the East Gate walk to the quest master ends in the room's northwest exit, with no door to open on the way
+    expect(commands().value.split('\n').at(-1)).toBe('nw');
   });
 
   it('Save stores only the edited route next to the other settings, and nothing for a route reset to its default', () => {
@@ -338,10 +354,10 @@ describe('PluginConfigModal — field types and the backdrop', () => {
     fireEvent.change(screen.getByPlaceholderText('gem pouch'), { target: { value: 'sack' } });
     fireEvent.click(screen.getByRole('checkbox', { name: 'Auto-restart' }));
     fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'shadow' } });
-    fireEvent.change(screen.getByPlaceholderText(/example area/), { target: { value: '[{}]' } });
+    fireEvent.change(screen.getByPlaceholderText('[]'), { target: { value: '[{}]' } });
     press('Save');
 
-    expect(onSave).toHaveBeenCalledWith('questbot', { gemPouch: 'sack', autoRestart: false, homeLocation: 'shadow', customAreas: '[{}]' });
+    expect(onSave).toHaveBeenCalledWith('questbot', { gemPouch: 'sack', autoRestart: false, homeLocation: 'shadow', afterPickupRules: '[{}]' });
   });
 
   it('keys typed into a field, switch, list or text area stay in the dialog (no game hotkey fires)', () => {
@@ -351,7 +367,7 @@ describe('PluginConfigModal — field types and the backdrop', () => {
     document.addEventListener('keydown', behind);
     try {
       const home = screen.getAllByRole('combobox')[0];
-      for (const el of [screen.getByPlaceholderText('gem pouch'), screen.getByRole('checkbox', { name: 'Auto-restart' }), home, screen.getByPlaceholderText(/example area/)]) {
+      for (const el of [screen.getByPlaceholderText('gem pouch'), screen.getByRole('checkbox', { name: 'Auto-restart' }), home, screen.getByPlaceholderText('[]')]) {
         fireEvent.keyDown(el, { key: 'a' });
         fireEvent.keyUp(el, { key: 'a' });
       }

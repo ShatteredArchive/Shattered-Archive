@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseDmgLine, parseDefenceEvent, dmgSource, dmgTarget, stripAnsi, eventsToActorMap } from '../src/damageParser.ts';
+import { parseDmgLine, parseDefenceEvent, dmgSource, dmgTarget, stripAnsi, eventsToActorMap } from '../../../services/combat-text/src/damageParser.ts';
 
 function tally(file) {
   const lines = fs.readFileSync(new URL(`./fixtures/${file}`, import.meta.url), 'utf8').split(/\r?\n/);

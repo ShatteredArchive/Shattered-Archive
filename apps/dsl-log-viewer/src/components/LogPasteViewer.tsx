@@ -5,7 +5,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
 import {
-  parseDmgLine, parseDefenceEvent, dmgSource, dmgTarget, dmgColor, stripAnsi,
+  CombatReader, dmgColor, stripAnsi,
   dmgAnnotation, buildRoundSummaryLines, buildFightSummaryLines,
   ansiToHtml, buildHtmlPage,
   type DmgEvent,
@@ -403,6 +403,7 @@ interface DmgTracker {
   fight: DmgEvent[];
   lastDmgTs: number | null;
   hadRoundDmg: boolean;
+  reader: CombatReader;
 }
 
 interface RenderOpts {
@@ -415,7 +416,7 @@ interface RenderOpts {
 const DEFAULT_OPTS: RenderOpts = { skipAll: false, skipRounds: false, skipInline: false, dslColors: false };
 
 function newTracker(): DmgTracker {
-  return { round: [], fight: [], lastDmgTs: null, hadRoundDmg: false };
+  return { round: [], fight: [], lastDmgTs: null, hadRoundDmg: false, reader: new CombatReader() };
 }
 
 function flushRound(t: Terminal, tracker: DmgTracker, emit: boolean) {
@@ -467,18 +468,15 @@ function renderEntryTracked(
     }
   }
 
-  const dmg = parseDmgLine(text);
-  const def = dmg ? null : parseDefenceEvent(text);
-  if (def) {
-    tracker.round.push(def);
+  const { dmg, event } = tracker.reader.read(text);
+  if (!dmg && event) {
+    tracker.round.push(event);
     tracker.hadRoundDmg = true;
     if (ts !== undefined) tracker.lastDmgTs = ts;
   }
 
   if (dmg) {
-    const src = dmgSource(plain, dmg.plainIndex);
-    const tgt = dmgTarget(plain.slice(dmg.plainIndex + dmg.key.length));
-    tracker.round.push({ source: src, target: tgt, key: dmg.key, value: dmg.value });
+    tracker.round.push(event!);
     tracker.hadRoundDmg = true;
     if (ts !== undefined) tracker.lastDmgTs = ts;
 

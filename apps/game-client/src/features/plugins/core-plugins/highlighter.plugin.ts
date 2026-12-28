@@ -180,8 +180,9 @@ export function createHighlighterPlugin(): IPluginModule {
       { pattern: GOSSIP_OMIT_PATTERN },
       ...currentRules.filter((r) => r.kind === 'line').map((r) => ({ pattern: r.source })),
     ];
-    if (!nextModeActive) return lineOmits;
-    return [...lineOmits, WHO_LINE_OMIT, ...SCAN_OMIT_RULES];
+    const rules = nextModeActive ? [...lineOmits, WHO_LINE_OMIT, ...SCAN_OMIT_RULES] : lineOmits;
+    // every one of them hides a line this plugin then prints in colour
+    return rules.map((rule) => ({ ...rule, replaces: true }));
   }
 
   function applyRules(api: PluginRuntimeApi, newRules: HighlightRule[]) {
@@ -227,7 +228,10 @@ export function createHighlighterPlugin(): IPluginModule {
 
       const plain = stripAnsi(rawText).replace(/\r/g, '');
 
+      const rawLines = rawText.split('\n'); // with their colour codes, line for line with the plain ones
+      let at = -1;
       for (const line of plain.split('\n')) {
+        at++;
         const t = line.trimEnd();
 
         // Empty line ends next-mode
@@ -256,7 +260,7 @@ export function createHighlighterPlugin(): IPluginModule {
           const { result, changed } = colorizeText(t);
           if (debug) api.log(`line rule matched: "${t}"`);
           // Always write — original is suppressed by the omit rule
-          api.writeTerminal((changed ? result + '{x' : t) + '\n');
+          api.writeTerminal((changed ? result + '{x' : t) + (api.damageSuffix?.(rawLines[at]) ?? '') + '\n');
           continue;
         }
 

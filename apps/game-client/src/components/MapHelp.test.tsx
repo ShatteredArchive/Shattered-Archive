@@ -72,7 +72,7 @@ describe('MapHelp', () => {
     render(<MapHelp onBack={() => undefined} />);
     expect(screen.getByRole('heading', { name: 'Going somewhere (Route)' })).toBeInTheDocument();
     const text = document.body.textContent ?? '';
-    for (const words of ['then press Route in the route window', 'beside a match in the room search', 'beside an area in the area list', 'Clear forgets the destination', 'a room you have not seen is not named', 'It moves nothing unless you press Walk']) {
+    for (const words of ['then press Route in the route window', 'beside a match in the room search', 'beside a name under Places', 'in the area list beside a continent, an area or a part of one', 'the nearest of its rooms that your route options allow', 'Clear forgets the destination', 'a room you have not seen is not named', 'It moves nothing unless you press Walk']) {
       expect(text).toContain(words);
     }
     expect(text).not.toContain('Go here');

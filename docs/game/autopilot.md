@@ -105,6 +105,7 @@ the override rules in `autoleveling-target-overrides.test.ts`.
 - One decision per area and class (`seededFor` ref): on mount for the remembered class, and in `onChangeClass` for a new
   pick (the newest pick wins; buffs follow the new class while none are saved). Unmounting or a newer pick discards a seed
   that is still loading.
+- The ability picker's grouping and level tags (Skills, Spells, Songs, A to Z, `[L<n>]`) are built by `groupedAbilityOptions` in `features/autoleveling/abilityOptions.ts`; the Quest tool's travel-spell list (`components/quest/AbilityChecklist.tsx`) uses the same function, so the two always offer the same abilities.
 - Known limit: about a quarter of the catalog's abilities carry no semantic group, so fighter skill picks lean on the
   known-skill list. The pre-fill is a starting point the player edits.
 - **Buffs the class only gets later** are listed too, PAUSED (`BuffRow.disabled`) and with a warning in the buff card: the
@@ -362,6 +363,8 @@ the run state to `error` and ended the run ("timeouts during levelling are annoy
   Resume automation.
 - `pause(reason)` is `'user'` (the button) or `'flee'`; the paused state no longer claims a round, step or action index it did not have.
 
+The quest bot does not use this handling: it waits for the game's answer to a sentinel and adds the queued lag to its reply waits (`autoleveling-queue.ts`, described in `quest-tool.md`). The Autopilot keeps the model above.
+
 Tests: `autoleveling-engine.pause.test.ts`, `autoleveling-lag.test.ts`, `autopilot-signals.test.ts`, `autopilotLink.test.ts`, `AutoLevelingWizard.status.test.ts`, `components/wizard/CombatHelp.test.tsx`.
 
 ## Remembered values and the wait between laps
@@ -387,6 +390,25 @@ creatures had returned.
   left and Resume carries on, and the terminal says "waiting 3:00 before the next lap, so the creatures can return". Configured `reset.wait` actions still replace it.
 - Two devices that change `pref:global` independently (the class on one, the rest commands on the other): the newer `updatedAt` wins as a WHOLE record, as for
   every record kind; Save to cloud merges first, so the loser's edit is not merged field by field.
+
+### The class and alignment per character (quest-tool item, Phase 4B)
+
+- **Layers.** `pref:global` stays the user's default and is never rewritten by a character write or removed by the move. Over it, `pref:char:<characterKey>` (kind `pref`,
+  key `<connectionId>::<lowercased name>`) holds only what that character chose that differs from the default (strict equality; deleted when nothing differs). Only
+  `playerClass` and `playerAlignment` can be overridden; the Rest, Weight and lap-wait values stay the user's. `getPrefs(characterKey?)` reads the layers merged,
+  `getCharacterPrefs(key)` the overlay alone, `setPrefs(patch, layer)` writes `{ kind: 'user' }` (default) or `{ kind: 'character', characterKey }`.
+  `normalizeRecord` keeps only those two texts of a `pref:char:` record from the cloud or a file, and drops one with neither. The record is a `pref`, so Save to cloud
+  needs no server change; it does carry the character name in its id.
+- **What the wizard preselects** (`autolevelingClass.ts` `readWizardClass`, using `resolveClass` of `features/character/characterProfile.ts`): the character's own choice;
+  else the class the game showed this session ("seen at login"); else the last known class (the profile, or the class the preferences held before they were per
+  character); else the default class (Warrior), labelled "default, none known yet". `characterKeyOn(connectionId)` gives only a character of this connection.
+- **The Combat step** shows "Class from: <source>." next to the select. When the character chose a class and the game shows another, one line says so and nothing changes.
+  A pick (and an alignment) is saved for the character; with nobody in the game it is the user's default. "Use for all my characters" writes the default and drops
+  the character's own value.
+- **The defaults seam.** `defaultsFor(race, { abilities, offense, charLevel })` in `autoleveling-class-defaults.ts` is the one call the wizard makes for a class's default buffs
+  and fight rows. The race (from the character profile) is accepted and unused today, so a race and class table can answer there later (a separate item).
+
+Tests: `autoleveling-user-data.test.ts` (the layers), `autolevelingClass.test.ts`, `CombatStep.classSource.test.tsx`, `AutoLevelingWizard.classSource.test.tsx`.
 
 Tests: `autoleveling-step-prefs.test.ts`, `AutoLevelingWizard.remembered.test.tsx`, `autoleveling-engine.lapwait.test.ts`, `autoleveling-wizard-config.test.ts`.
 

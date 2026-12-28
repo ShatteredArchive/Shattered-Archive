@@ -2,7 +2,7 @@
 // (a selected room is only offered to the route window; Go on a search match or an area row sets the destination at once).
 import '@testing-library/jest-dom';
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { RouteStep } from '@shatteredarchive/shattered-maps-core';
 import type { LoadedArea, SearchHit, WorldMapApi } from '../features/worldmap/api';
 import type { Location, WorldMapSession } from '../features/worldmap/session';
@@ -16,13 +16,14 @@ import type { RouteState, RouteSummary } from '../features/worldmap/route/routeS
 import type { WorldMapRoute } from '../features/worldmap/useWorldMap';
 import { createCandidateStore, type CandidateStore } from '../features/worldmap/route/candidate';
 import { createRouteWindowStore, type RouteWindowStore } from '../features/worldmap/route/routeWindow';
+import type { Destination } from '../features/worldmap/route/destination';
 import { SEARCH_WAIT_MS } from './MapRoomSearch';
 import WorldMapWindow from './WorldMapWindow';
 
 jest.mock('../features/auth/siteApi', () => ({ siteApiBase: () => 'https://site.test' }));
 
 type Spec = { id: string; title: string; x: number; z: number };
-const area = (id: string, name: string, specs: Spec[]): LoadedArea => ({
+const area = (id: string, name: string, specs: Spec[], part = 'Main'): LoadedArea => ({
   id,
   name,
   continentId: 'c1',
@@ -42,7 +43,7 @@ const area = (id: string, name: string, specs: Spec[]): LoadedArea => ({
             subzones: [
               {
                 id: `${id}-main`,
-                name: 'Main',
+                name: part,
                 kind: 'consistent',
                 rooms: specs.map((r) => ({
                   id: r.id,
@@ -69,10 +70,15 @@ const town = () =>
     { id: 'r4', title: 'Attic', x: 4, z: 1 },
   ]);
 const wood = () =>
-  area('wood', 'Dark Wood', [
-    { id: 'w1', title: 'Wood Road', x: 0, z: 0 },
-    { id: 'w2', title: 'Glade', x: 2, z: 0 },
-  ]);
+  area(
+    'wood',
+    'Dark Wood',
+    [
+      { id: 'w1', title: 'Wood Road', x: 0, z: 0 },
+      { id: 'w2', title: 'Glade', x: 2, z: 0 },
+    ],
+    'Deep Grove',
+  );
 const hall = () => area('hall', 'Empty Hall', []);
 // an area whose east exit leaves it, into a room the site lists past the edge with a chain of its own
 const edge = (): LoadedArea => {
@@ -116,7 +122,7 @@ const makeApi = () =>
         continents: [{ id: 'c1', name: 'Algoron', areas: 3, rooms: 6 }],
         areas: [
           { id: 'town', name: 'Old Town', continentId: 'c1', rooms: 4 },
-          { id: 'wood', name: 'Dark Wood', continentId: 'c1', rooms: 2 },
+          { id: 'wood', name: 'Dark Wood', continentId: 'c1', rooms: 2, subzones: [{ id: 'wood-main', name: 'Deep Grove', rooms: 2 }] },
           { id: 'hall', name: 'Empty Hall', continentId: 'c1', rooms: 0 },
         ],
       },
@@ -385,6 +391,42 @@ describe('the map window: the route stands out', () => {
   });
 });
 
+describe('the map window: the legend follows the route', () => {
+  const routeKeys = () =>
+    within(screen.getByRole('group', { name: 'Map legend' }))
+      .queryAllByRole('definition')
+      .map((el) => el.textContent)
+      .filter((text) => ['The way to your destination', 'Your destination, ringed', 'A room off the route is dimmed while a route is shown'].includes(text ?? ''));
+
+  it('lists the route’s keys only while a route is on the picture, and takes them away with it (E11)', async () => {
+    const { show } = await open();
+    await click('Legend');
+    expect(routeKeys()).toEqual([]);
+    show(fakeRoute(onRoute(['r1', 'r2', 'r3'])));
+    expect(routeKeys()).toEqual([
+      'The way to your destination',
+      'Your destination, ringed',
+      'A room off the route is dimmed while a route is shown',
+    ]);
+    show(fakeRoute({ phase: 'idle' }));
+    expect(routeKeys()).toEqual([]);
+    expect(screen.getByRole('group', { name: 'Map legend' })).toBeInTheDocument();
+  });
+
+  it('lists no line key when the route has no line left to draw, only the ring and the dimming (E11)', async () => {
+    await open(fakeRoute(onRoute(['r1', 'r2', 'r3'], 2)));
+    await click('Legend');
+    expect(routeKeys()).toEqual(['Your destination, ringed', 'A room off the route is dimmed while a route is shown']);
+  });
+
+  it('lists no route key for a route on another floor (E11)', async () => {
+    await open(fakeRoute(onRoute(['r4', 'r5'])));
+    await click('Legend');
+    expect(routeKeys()).not.toContain('The way to your destination');
+    expect(routeKeys()).not.toContain('A room off the route is dimmed while a route is shown');
+  });
+});
+
 describe('the map window: the route window button', () => {
   it('opens and shuts the route window, and marks the button while a destination is set', async () => {
     const { show } = await open();
@@ -455,7 +497,7 @@ describe('the map window: choosing a destination', () => {
     const { route } = await open();
     await click('Find a room');
     jest.useFakeTimers();
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Find a room by name' }), { target: { value: 'road' } });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find a room, area or continent' }), { target: { value: 'road' } });
     await act(async () => void jest.advanceTimersByTime(SEARCH_WAIT_MS));
     jest.useRealTimers();
     await click('Go to the 2 matches in Dark Wood');
@@ -480,6 +522,48 @@ describe('the map window: choosing a destination', () => {
       source: 'area',
     });
     expect(routeWin.get()).toBe(true);
+  });
+
+  it('goes to a continent from the area list, naming no room, and records no visit', async () => {
+    const { route } = await open();
+    await click('Browse areas');
+    await click('Go to Algoron');
+    expect(route.setDestination).toHaveBeenCalledWith({ roomIds: [], continentId: 'c1', label: 'Algoron', source: 'area' });
+    expect(routeWin.get()).toBe(true);
+    expect(screen.queryByRole('group', { name: 'Areas' })).not.toBeInTheDocument();
+    expect(visits.byCharacter({ world: 'dsl', account: 'local', character: 'Aldric-M' })).toEqual({});
+  });
+
+  it('goes to a part of an area from the area list, its rooms the goals, labelled with the area', async () => {
+    const { route } = await open();
+    await click('Browse areas');
+    await click('Go to Deep Grove (Dark Wood)');
+    expect(route.setDestination).toHaveBeenCalledWith({
+      roomIds: ['w1', 'w2'],
+      areaId: 'wood',
+      label: 'Deep Grove (Dark Wood)',
+      source: 'area',
+    });
+    expect(routeWin.get()).toBe(true);
+    expect(visits.byCharacter({ world: 'dsl', account: 'local', character: 'Aldric-M' })).toEqual({});
+  });
+
+  it('goes to a continent found by name in the search', async () => {
+    const { route } = await open();
+    await click('Find a room');
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find a room, area or continent' }), { target: { value: 'algor' } });
+    await click('Go to Algoron');
+    expect(route.setDestination).toHaveBeenCalledWith({ roomIds: [], continentId: 'c1', label: 'Algoron', source: 'area' });
+    expect(routeWin.get()).toBe(true);
+    expect(screen.queryByRole('group', { name: 'Rooms' })).not.toBeInTheDocument();
+  });
+
+  it('rings nothing for a continent with no way yet, and the room the way ends in once there is one', async () => {
+    const whole: Destination = { roomIds: [], continentId: 'c1', label: 'Algoron', source: 'area' };
+    const { show } = await open(fakeRoute({ phase: 'searching', destination: whole }));
+    expect(tiles('data-destination')).toEqual([]);
+    show(fakeRoute({ phase: 'route', destination: whole, route: summary(['r1', 'r2', 'r3']), at: 0, ignored: [] }));
+    expect(tiles('data-destination')).toEqual(['r3']);
   });
 
   it('says so, and sets nothing or opens nothing, for an area with no room to go to', async () => {

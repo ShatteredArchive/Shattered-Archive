@@ -1,0 +1,1261 @@
+{
+  "note": "The way into the Eclipse Tower from the published map (titles, exits, links; no descriptions, no log lines). Used by session.eclipseTower.test.ts.",
+  "towerRooms": ["az17898", "az17899"],
+  "areas": [
+    {
+      "id": "az-a182",
+      "name": "Verminasia Forest",
+      "rooms": [
+        {
+          "id": "az11086",
+          "title": "A Trail in the Forest",
+          "exits": {
+            "N": "azl40518",
+            "NE": "azl40519",
+            "S": "azl40517",
+            "W": "azl61070"
+          },
+          "coords": {
+            "x": 46,
+            "y": 33,
+            "z": 1
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "azl40518",
+          "from": "az11086",
+          "dir": "N",
+          "to": "az11147",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": true,
+          "traversals": 5,
+          "reverse": true
+        },
+        {
+          "id": "azl40519",
+          "from": "az11086",
+          "dir": "NE",
+          "to": "az11087",
+          "state": "candidate",
+          "confidence": 0.4,
+          "offPage": false,
+          "traversals": 0,
+          "reverse": false
+        },
+        {
+          "id": "azl40517",
+          "from": "az11086",
+          "dir": "S",
+          "to": "az11085",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 23,
+          "reverse": true
+        },
+        {
+          "id": "azl61070",
+          "from": "az11086",
+          "dir": "W",
+          "to": "az17899",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": true,
+          "traversals": 14,
+          "reverse": true,
+          "door": "door"
+        }
+      ],
+      "typedLinks": []
+    },
+    {
+      "id": "az-a276",
+      "name": "Storm Keep",
+      "rooms": [
+        {
+          "id": "az17875",
+          "title": "The Gatehouse of Storm Keep",
+          "exits": {
+            "SE": "azl61007",
+            "W": "azl61006"
+          },
+          "coords": {
+            "x": 9,
+            "y": 38,
+            "z": 1
+          }
+        },
+        {
+          "id": "az17876",
+          "title": "The Courtyard",
+          "exits": {
+            "N": "azl61009",
+            "E": "azl61010",
+            "NW": "azl61008"
+          },
+          "coords": {
+            "x": 10,
+            "y": 39,
+            "z": 1
+          }
+        },
+        {
+          "id": "az17877",
+          "title": "A Fenced Oasis North of the Keep",
+          "exits": {
+            "S": "azl61011"
+          },
+          "coords": {
+            "x": 10,
+            "y": 38,
+            "z": 1
+          }
+        },
+        {
+          "id": "az17878",
+          "title": "Entryway of the Keep",
+          "exits": {
+            "E": "azl61013",
+            "S": "azl61014",
+            "W": "azl61012"
+          },
+          "coords": {
+            "x": 11,
+            "y": 39,
+            "z": 1
+          }
+        },
+        {
+          "id": "az17879",
+          "title": "Wares and Supplies",
+          "exits": {
+            "N": "azl61015"
+          },
+          "coords": {
+            "x": 11,
+            "y": 40,
+            "z": 1
+          }
+        },
+        {
+          "id": "az17880",
+          "title": "A Darkened Hallway",
+          "exits": {
+            "N": "azl61017",
+            "E": "azl61018",
+            "S": "azl61019",
+            "W": "azl61016",
+            "D": "azl61020"
+          },
+          "coords": {
+            "x": 12,
+            "y": 39,
+            "z": 1
+          }
+        },
+        {
+          "id": "az17881",
+          "title": "Chamber of the High Council",
+          "exits": {
+            "N": "azl61021"
+          },
+          "coords": {
+            "x": 12,
+            "y": 40,
+            "z": 1
+          }
+        },
+        {
+          "id": "az17882",
+          "title": "A Darkened Hallway",
+          "exits": {
+            "N": "azl61023",
+            "E": "azl61024",
+            "S": "azl61025",
+            "W": "azl61022"
+          },
+          "coords": {
+            "x": 13,
+            "y": 39,
+            "z": 1
+          }
+        },
+        {
+          "id": "az17883",
+          "title": "The Library of Storm Keep",
+          "exits": {
+            "N": "azl61026",
+            "SE": "azl61030",
+            "S": "azl61027",
+            "SW": "azl61028"
+          },
+          "coords": {
+            "x": 13,
+            "y": 40,
+            "z": 1
+          }
+        },
+        {
+          "id": "az17884",
+          "title": "The Chamber of Mysticism",
+          "exits": {
+            "NE": "azl61029"
+          },
+          "coords": {
+            "x": 12,
+            "y": 41,
+            "z": 1
+          }
+        },
+        {
+          "id": "az17885",
+          "title": "The Chamber of Theology",
+          "exits": {
+            "NW": "azl61031"
+          },
+          "coords": {
+            "x": 14,
+            "y": 41,
+            "z": 1
+          }
+        },
+        {
+          "id": "az17886",
+          "title": "A Darkened Hallway",
+          "exits": {
+            "N": "azl61033",
+            "NE": "azl61044",
+            "S": "azl61032",
+            "NW": "azl61042"
+          },
+          "coords": {
+            "x": 13,
+            "y": 38,
+            "z": 1
+          }
+        },
+        {
+          "id": "az17887",
+          "title": "Chamber of Rest",
+          "exits": {
+            "S": "azl61034",
+            "W": "azl61035",
+            "D": "azl61036"
+          },
+          "coords": {
+            "x": 12,
+            "y": 38,
+            "z": 1
+          }
+        },
+        {
+          "id": "az17888",
+          "title": "The Treasury of Storm Keep",
+          "exits": {
+            "N": "azl61038",
+            "E": "azl61037"
+          },
+          "coords": {
+            "x": 11,
+            "y": 38,
+            "z": 1
+          }
+        },
+        {
+          "id": "az17889",
+          "title": "The Crafting Chambers",
+          "exits": {
+            "S": "azl61039"
+          },
+          "coords": {
+            "x": 11,
+            "y": 37,
+            "z": 1
+          }
+        },
+        {
+          "id": "az17890",
+          "title": "The Hall of Statuary",
+          "exits": {
+            "N": "azl61041",
+            "S": "azl61040"
+          },
+          "coords": {
+            "x": 13,
+            "y": 37,
+            "z": 1
+          }
+        },
+        {
+          "id": "az17891",
+          "title": "The Chamber of Strategy",
+          "exits": {
+            "SE": "azl61043"
+          },
+          "coords": {
+            "x": 12,
+            "y": 37,
+            "z": 1
+          }
+        },
+        {
+          "id": "az17892",
+          "title": "The Office of Intelligence and Security",
+          "exits": {
+            "SW": "azl61045"
+          },
+          "coords": {
+            "x": 14,
+            "y": 37,
+            "z": 1
+          }
+        },
+        {
+          "id": "az17893",
+          "title": "A Darkened Hallway",
+          "exits": {
+            "E": "azl61047",
+            "S": "azl61048",
+            "W": "azl61046"
+          },
+          "coords": {
+            "x": 14,
+            "y": 39,
+            "z": 1
+          }
+        },
+        {
+          "id": "az17894",
+          "title": "Hall of Ceremony",
+          "exits": {
+            "W": "azl61049"
+          },
+          "coords": {
+            "x": 15,
+            "y": 39,
+            "z": 1
+          }
+        },
+        {
+          "id": "az17895",
+          "title": "Altar of Necrucifer",
+          "exits": {
+            "N": "azl61050"
+          },
+          "coords": {
+            "x": 14,
+            "y": 40,
+            "z": 1
+          }
+        },
+        {
+          "id": "az17896",
+          "title": "At the Base of a Black, Marble Staircase",
+          "exits": {
+            "U": "azl61051"
+          },
+          "coords": {
+            "x": 12,
+            "y": 39,
+            "z": 0
+          }
+        },
+        {
+          "id": "az17897",
+          "title": "Shadow Cove",
+          "exits": {
+            "SE": "azl61063"
+          },
+          "coords": {
+            "x": 12,
+            "y": 42,
+            "z": 0
+          }
+        },
+        {
+          "id": "az17898",
+          "title": "Eclipse Tower",
+          "altTitles": ["Common Room of Eclipse Tower"],
+          "exits": {
+            "D": "azl61067",
+            "U": "umbrus-caelum-l54"
+          },
+          "coords": {
+            "x": 24,
+            "y": 38,
+            "z": 2
+          }
+        },
+        {
+          "id": "az17899",
+          "title": "Eclipse Tower Gateway",
+          "altTitles": ["Tower Gateway"],
+          "exits": {
+            "E": "azl61069",
+            "U": "azl61068"
+          },
+          "coords": {
+            "x": 24,
+            "y": 38,
+            "z": 1
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "azl61007",
+          "from": "az17875",
+          "dir": "SE",
+          "to": "az17876",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 11,
+          "reverse": true
+        },
+        {
+          "id": "azl61006",
+          "from": "az17875",
+          "dir": "W",
+          "to": "az4661",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": true,
+          "traversals": 19,
+          "reverse": true
+        },
+        {
+          "id": "azl61009",
+          "from": "az17876",
+          "dir": "N",
+          "to": "az17877",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 11,
+          "reverse": true
+        },
+        {
+          "id": "azl61010",
+          "from": "az17876",
+          "dir": "E",
+          "to": "az17878",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 16,
+          "reverse": true
+        },
+        {
+          "id": "azl61008",
+          "from": "az17876",
+          "dir": "NW",
+          "to": "az17875",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 6,
+          "reverse": true
+        },
+        {
+          "id": "azl61011",
+          "from": "az17877",
+          "dir": "S",
+          "to": "az17876",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 10,
+          "reverse": true
+        },
+        {
+          "id": "azl61013",
+          "from": "az17878",
+          "dir": "E",
+          "to": "az17880",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 9,
+          "reverse": true
+        },
+        {
+          "id": "azl61014",
+          "from": "az17878",
+          "dir": "S",
+          "to": "az17879",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 11,
+          "reverse": true
+        },
+        {
+          "id": "azl61012",
+          "from": "az17878",
+          "dir": "W",
+          "to": "az17876",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 29,
+          "reverse": true
+        },
+        {
+          "id": "azl61015",
+          "from": "az17879",
+          "dir": "N",
+          "to": "az17878",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 14,
+          "reverse": true
+        },
+        {
+          "id": "azl61017",
+          "from": "az17880",
+          "dir": "N",
+          "to": "az17887",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 50,
+          "reverse": true
+        },
+        {
+          "id": "azl61018",
+          "from": "az17880",
+          "dir": "E",
+          "to": "az17882",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 51,
+          "reverse": true
+        },
+        {
+          "id": "azl61019",
+          "from": "az17880",
+          "dir": "S",
+          "to": "az17881",
+          "state": "conflict",
+          "confidence": 0,
+          "offPage": false,
+          "traversals": 3,
+          "reverse": false
+        },
+        {
+          "id": "azl61016",
+          "from": "az17880",
+          "dir": "W",
+          "to": "az17878",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 13,
+          "reverse": true
+        },
+        {
+          "id": "azl61020",
+          "from": "az17880",
+          "dir": "D",
+          "to": "az17896",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 40,
+          "reverse": true
+        },
+        {
+          "id": "azl61021",
+          "from": "az17881",
+          "dir": "N",
+          "to": "az17880",
+          "state": "candidate",
+          "confidence": 0.6,
+          "offPage": false,
+          "traversals": 1,
+          "reverse": false
+        },
+        {
+          "id": "azl61023",
+          "from": "az17882",
+          "dir": "N",
+          "to": "az17886",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 6,
+          "reverse": true
+        },
+        {
+          "id": "azl61024",
+          "from": "az17882",
+          "dir": "E",
+          "to": "az17893",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 15,
+          "reverse": true
+        },
+        {
+          "id": "azl61025",
+          "from": "az17882",
+          "dir": "S",
+          "to": "az17883",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 121,
+          "reverse": true,
+          "door": "door"
+        },
+        {
+          "id": "azl61022",
+          "from": "az17882",
+          "dir": "W",
+          "to": "az17880",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 41,
+          "reverse": true
+        },
+        {
+          "id": "azl61026",
+          "from": "az17883",
+          "dir": "N",
+          "to": "az17882",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 122,
+          "reverse": true,
+          "door": "door"
+        },
+        {
+          "id": "azl61030",
+          "from": "az17883",
+          "dir": "SE",
+          "to": "az17885",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 2,
+          "reverse": true,
+          "door": "door"
+        },
+        {
+          "id": "azl61027",
+          "from": "az17883",
+          "dir": "S",
+          "to": null,
+          "state": "unknown-target",
+          "confidence": 0,
+          "offPage": false,
+          "traversals": 0,
+          "reverse": false
+        },
+        {
+          "id": "azl61028",
+          "from": "az17883",
+          "dir": "SW",
+          "to": "az17884",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 2,
+          "reverse": true,
+          "door": "door"
+        },
+        {
+          "id": "azl61029",
+          "from": "az17884",
+          "dir": "NE",
+          "to": "az17883",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 2,
+          "reverse": true,
+          "door": "door"
+        },
+        {
+          "id": "azl61031",
+          "from": "az17885",
+          "dir": "NW",
+          "to": "az17883",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 2,
+          "reverse": true,
+          "door": "door"
+        },
+        {
+          "id": "azl61033",
+          "from": "az17886",
+          "dir": "N",
+          "to": "az17890",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 1,
+          "reverse": true
+        },
+        {
+          "id": "azl61044",
+          "from": "az17886",
+          "dir": "NE",
+          "to": "az17892",
+          "state": "candidate",
+          "confidence": 0.4,
+          "offPage": false,
+          "traversals": 0,
+          "reverse": false,
+          "door": "door"
+        },
+        {
+          "id": "azl61032",
+          "from": "az17886",
+          "dir": "S",
+          "to": "az17882",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 6,
+          "reverse": true
+        },
+        {
+          "id": "azl61042",
+          "from": "az17886",
+          "dir": "NW",
+          "to": "az17891",
+          "state": "candidate",
+          "confidence": 0.4,
+          "offPage": false,
+          "traversals": 0,
+          "reverse": false,
+          "door": "door"
+        },
+        {
+          "id": "azl61034",
+          "from": "az17887",
+          "dir": "S",
+          "to": "az17880",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 97,
+          "reverse": true
+        },
+        {
+          "id": "azl61035",
+          "from": "az17887",
+          "dir": "W",
+          "to": "az17888",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 59,
+          "reverse": true
+        },
+        {
+          "id": "azl61036",
+          "from": "az17887",
+          "dir": "D",
+          "to": null,
+          "state": "unknown-target",
+          "confidence": 0,
+          "offPage": false,
+          "traversals": 0,
+          "reverse": false
+        },
+        {
+          "id": "azl61038",
+          "from": "az17888",
+          "dir": "N",
+          "to": "az17889",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 23,
+          "reverse": true
+        },
+        {
+          "id": "azl61037",
+          "from": "az17888",
+          "dir": "E",
+          "to": "az17887",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 62,
+          "reverse": true
+        },
+        {
+          "id": "azl61039",
+          "from": "az17889",
+          "dir": "S",
+          "to": "az17888",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 21,
+          "reverse": true
+        },
+        {
+          "id": "azl61041",
+          "from": "az17890",
+          "dir": "N",
+          "to": null,
+          "state": "unknown-target",
+          "confidence": 0,
+          "offPage": false,
+          "traversals": 0,
+          "reverse": false
+        },
+        {
+          "id": "azl61040",
+          "from": "az17890",
+          "dir": "S",
+          "to": "az17886",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 3,
+          "reverse": true
+        },
+        {
+          "id": "azl61043",
+          "from": "az17891",
+          "dir": "SE",
+          "to": "az17886",
+          "state": "candidate",
+          "confidence": 0.4,
+          "offPage": false,
+          "traversals": 0,
+          "reverse": false,
+          "door": "door"
+        },
+        {
+          "id": "azl61045",
+          "from": "az17892",
+          "dir": "SW",
+          "to": "az17886",
+          "state": "candidate",
+          "confidence": 0.4,
+          "offPage": false,
+          "traversals": 0,
+          "reverse": false,
+          "door": "door"
+        },
+        {
+          "id": "azl61047",
+          "from": "az17893",
+          "dir": "E",
+          "to": "az17894",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 9,
+          "reverse": true
+        },
+        {
+          "id": "azl61048",
+          "from": "az17893",
+          "dir": "S",
+          "to": "az17895",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 11,
+          "reverse": true
+        },
+        {
+          "id": "azl61046",
+          "from": "az17893",
+          "dir": "W",
+          "to": "az17882",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 18,
+          "reverse": true
+        },
+        {
+          "id": "azl61049",
+          "from": "az17894",
+          "dir": "W",
+          "to": "az17893",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 7,
+          "reverse": true
+        },
+        {
+          "id": "azl61050",
+          "from": "az17895",
+          "dir": "N",
+          "to": "az17893",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 11,
+          "reverse": true
+        },
+        {
+          "id": "azl61051",
+          "from": "az17896",
+          "dir": "U",
+          "to": "az17880",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 8,
+          "reverse": true
+        },
+        {
+          "id": "azl61063",
+          "from": "az17897",
+          "dir": "SE",
+          "to": "az17869",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": true,
+          "traversals": 14,
+          "reverse": true
+        },
+        {
+          "id": "azl61067",
+          "from": "az17898",
+          "dir": "D",
+          "to": "az17899",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 13,
+          "reverse": true
+        },
+        {
+          "id": "azl61069",
+          "from": "az17899",
+          "dir": "E",
+          "to": "az11086",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": true,
+          "traversals": 5,
+          "reverse": true,
+          "door": "door"
+        },
+        {
+          "id": "azl61068",
+          "from": "az17899",
+          "dir": "U",
+          "to": "az17898",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 19,
+          "reverse": true
+        },
+        {
+          "id": "umbrus-caelum-l54",
+          "from": "az17898",
+          "dir": "U",
+          "to": "umbrus-caelum-r6",
+          "state": "confirmed",
+          "confidence": 1,
+          "offPage": true,
+          "traversals": 19,
+          "reverse": true
+        }
+      ],
+      "typedLinks": [
+        {
+          "id": "eclipse-tower-t4",
+          "from": "az17898",
+          "command": "enter orb",
+          "to": "az17887",
+          "state": "candidate"
+        },
+        {
+          "id": "eclipse-tower-t5",
+          "from": "az17898",
+          "command": "enter mirror",
+          "to": "umbrus-caelum-r12",
+          "state": "candidate"
+        },
+        {
+          "id": "eclipse-tower-t6",
+          "from": "az17887",
+          "command": "enter orb",
+          "to": "az17898",
+          "state": "candidate"
+        }
+      ]
+    },
+    {
+      "id": "umbrus-caelum",
+      "name": "Umbrus Caelum",
+      "rooms": [
+        {
+          "id": "umbrus-caelum-r3",
+          "title": "The Dusk Firmament",
+          "exits": {
+            "U": "umbrus-caelum-l6",
+            "D": "umbrus-caelum-l7"
+          },
+          "coords": {
+            "x": 2,
+            "y": 0,
+            "z": -1
+          }
+        },
+        {
+          "id": "umbrus-caelum-r6",
+          "title": "Darkmoor Ascent",
+          "exits": {
+            "U": "umbrus-caelum-l13",
+            "D": "umbrus-caelum-l14"
+          },
+          "coords": {
+            "x": 2,
+            "y": 0,
+            "z": -2
+          }
+        },
+        {
+          "id": "umbrus-caelum-r12",
+          "title": "Chamber of Repose",
+          "exits": {
+            "N": "umbrus-caelum-l23",
+            "E": "umbrus-caelum-l24",
+            "S": "umbrus-caelum-l25",
+            "W": "umbrus-caelum-l26",
+            "U": "umbrus-caelum-l27",
+            "D": "umbrus-caelum-l28"
+          },
+          "coords": {
+            "x": 2,
+            "y": -5,
+            "z": 0
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "umbrus-caelum-l6",
+          "from": "umbrus-caelum-r3",
+          "dir": "U",
+          "to": "umbrus-caelum-r1",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 20,
+          "reverse": true
+        },
+        {
+          "id": "umbrus-caelum-l7",
+          "from": "umbrus-caelum-r3",
+          "dir": "D",
+          "to": "umbrus-caelum-r6",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 20,
+          "reverse": true
+        },
+        {
+          "id": "umbrus-caelum-l13",
+          "from": "umbrus-caelum-r6",
+          "dir": "U",
+          "to": "umbrus-caelum-r3",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 28,
+          "reverse": true
+        },
+        {
+          "id": "umbrus-caelum-l14",
+          "from": "umbrus-caelum-r6",
+          "dir": "D",
+          "to": "az17898",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": true,
+          "traversals": 11,
+          "reverse": true
+        },
+        {
+          "id": "umbrus-caelum-l23",
+          "from": "umbrus-caelum-r12",
+          "dir": "N",
+          "to": "umbrus-caelum-r16",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 7,
+          "reverse": true
+        },
+        {
+          "id": "umbrus-caelum-l24",
+          "from": "umbrus-caelum-r12",
+          "dir": "E",
+          "to": "umbrus-caelum-r13",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 4,
+          "reverse": true
+        },
+        {
+          "id": "umbrus-caelum-l25",
+          "from": "umbrus-caelum-r12",
+          "dir": "S",
+          "to": "umbrus-caelum-r10",
+          "state": "candidate",
+          "confidence": 0.6,
+          "offPage": false,
+          "traversals": 8,
+          "reverse": true
+        },
+        {
+          "id": "umbrus-caelum-l26",
+          "from": "umbrus-caelum-r12",
+          "dir": "W",
+          "to": "umbrus-caelum-r17",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 5,
+          "reverse": true
+        },
+        {
+          "id": "umbrus-caelum-l27",
+          "from": "umbrus-caelum-r12",
+          "dir": "U",
+          "to": "umbrus-caelum-r14",
+          "state": "candidate",
+          "confidence": 0.6,
+          "offPage": false,
+          "traversals": 6,
+          "reverse": true
+        },
+        {
+          "id": "umbrus-caelum-l28",
+          "from": "umbrus-caelum-r12",
+          "dir": "D",
+          "to": "umbrus-caelum-r15",
+          "state": "confirmed",
+          "confidence": 0.95,
+          "offPage": false,
+          "traversals": 5,
+          "reverse": true
+        }
+      ],
+      "typedLinks": []
+    }
+  ],
+  "walks": {
+    "in": [
+      {
+        "command": "",
+        "move": null,
+        "title": "A Trail in the Forest",
+        "exits": ["N", "NE", "S", "W"],
+        "expect": "az11086"
+      },
+      {
+        "command": "open west",
+        "move": null,
+        "changed": false,
+        "title": "A Trail in the Forest",
+        "exits": ["N", "NE", "S", "W"],
+        "expect": "az11086"
+      },
+      {
+        "command": "w",
+        "move": "W",
+        "title": "Eclipse Tower Gateway",
+        "exits": ["E", "U"],
+        "expect": "az17899"
+      },
+      {
+        "command": "u",
+        "move": "U",
+        "title": "Eclipse Tower",
+        "exits": ["D", "U"],
+        "expect": "az17898"
+      },
+      {
+        "command": "enter mirror",
+        "move": null,
+        "title": "Chamber of Repose",
+        "exits": ["N", "E", "S", "W", "U", "D"],
+        "expect": "umbrus-caelum-r12"
+      }
+    ],
+    "orb": [
+      {
+        "command": "",
+        "move": null,
+        "title": "Eclipse Tower",
+        "exits": ["D", "U"],
+        "expect": "az17898"
+      },
+      {
+        "command": "enter orb",
+        "move": null,
+        "title": "Chamber of Rest",
+        "exits": ["S", "W", "D"],
+        "expect": "az17887"
+      },
+      {
+        "command": "enter orb",
+        "move": null,
+        "title": "Eclipse Tower",
+        "exits": ["D", "U"],
+        "expect": "az17898"
+      },
+      {
+        "command": "d",
+        "move": "D",
+        "title": "Eclipse Tower Gateway",
+        "exits": ["E", "U"],
+        "expect": "az17899"
+      },
+      {
+        "command": "e",
+        "move": "E",
+        "title": "A Trail in the Forest",
+        "exits": ["N", "NE", "S", "W"],
+        "expect": "az11086"
+      }
+    ],
+    "oldTitles": [
+      {
+        "command": "u",
+        "move": "U",
+        "title": "Common Room of Eclipse Tower",
+        "exits": ["D", "U"],
+        "expect": "az17898"
+      },
+      {
+        "command": "d",
+        "move": "D",
+        "title": "Tower Gateway",
+        "exits": ["E", "U"],
+        "expect": "az17899"
+      }
+    ]
+  }
+}

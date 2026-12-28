@@ -25,6 +25,7 @@ export default function RoomsPage({
   onGoToMap,
   onGoToMobs,
   onGoToScripts,
+  onBack,
 }: {
   /** Cross-tab hand-off (Map room click, Areas' "Edit this room" link, Simulate's reverse link). */
   initialTarget?: ExternalRef | null;
@@ -36,6 +37,8 @@ export default function RoomsPage({
   onGoToMap?: (vnum: number, file: string) => void;
   onGoToMobs?: () => void;
   onGoToScripts?: () => void;
+  /** Set when this room was opened from the Map: shows "Back to map", which returns to the same spot there. */
+  onBack?: () => void;
 } = {}) {
   const wb = useAreaWorkbench();
   const [roomKey, setRoomKey] = useState<string | null>(null);
@@ -108,6 +111,18 @@ export default function RoomsPage({
       <AreaSidebar wb={wb} onBeforeOpen={() => wb.confirmDiscard('switch areas')} />
 
       <main className="mb-area-main">
+        {onBack ? (
+          <p>
+            <button
+              type="button"
+              onClick={() => {
+                if (wb.confirmDiscard('go back to the map')) onBack();
+              }}
+            >
+              ← Back to map
+            </button>
+          </p>
+        ) : null}
         {!wb.area && <p className="mb-muted">Select an area to edit its rooms.</p>}
 
         {wb.area && (

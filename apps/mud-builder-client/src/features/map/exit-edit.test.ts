@@ -187,7 +187,12 @@ describe('areaToMapRooms', () => {
     const resolveExternal = (from: number, door: number, to: number) =>
       from === 100 && door === 1 && to === 9999 ? { file: 'neighbor.are', name: 'Neighbor Landing' } : undefined;
     const [projected] = areaToMapRooms(base, resolveExternal);
-    expect(projected.exits[0]).toEqual({ door: 1, toVnum: 9999, locks: 0, external: { file: 'neighbor.are', name: 'Neighbor Landing' } });
+    expect(projected.exits[0]).toEqual({
+      door: 1,
+      toVnum: 9999,
+      locks: 0,
+      external: { file: 'neighbor.are', name: 'Neighbor Landing' },
+    });
     expect(projected.exits[1]).toEqual({ door: 2, toVnum: 8888, locks: 0 });
     expect('external' in projected.exits[1]).toBe(false);
   });
@@ -214,5 +219,58 @@ describe('describeOp', () => {
     expect(describeOp({ op: 'removeExit', from: 100, door: 2, alsoReverse: true }, base)).toBe(
       'Remove south exit on Town Square (#100) (and its reverse)',
     );
+  });
+});
+
+describe('applyOps — addRoom', () => {
+  it('appends a new empty room from the template, leaving the base area untouched', () => {
+    const base = area([room(100, [exit(1, 101)]), room(101, [])]);
+    const { area: next, warnings } = applyOps(base, [{ op: 'addRoom', vnum: 102 }]);
+    expect(warnings).toEqual([]);
+    expect(roomsOf(next).map((r) => r.vnum)).toEqual([100, 101, 102]);
+    expect(roomOf(next, 102)).toEqual(
+      expect.objectContaining({ vnum: 102, name: 'A New Room', exits: [], roomFlags: 0, sectorType: 0 }),
+    );
+    expect(roomsOf(base).map((r) => r.vnum)).toEqual([100, 101]);
+  });
+
+  it('creates the rooms section when the area has none', () => {
+    const { area: next } = applyOps({ sections: [] }, [{ op: 'addRoom', vnum: 100 }]);
+    expect(roomsOf(next).map((r) => r.vnum)).toEqual([100]);
+  });
+
+  it('skips a room number that is already in use, with a warning', () => {
+    const base = area([room(100, [], 'Town Square')]);
+    const { area: next, warnings } = applyOps(base, [{ op: 'addRoom', vnum: 100 }]);
+    expect(warnings).toEqual(['room #100 already exists — addRoom skipped']);
+    expect(roomsOf(next)).toHaveLength(1);
+    expect(roomOf(next, 100).name).toBe('Town Square');
+  });
+
+  it('lets a later op use the new room: an exit from an existing room to it, two-way', () => {
+    const base = area([room(100, [])]);
+    const ops: ExitOp[] = [
+      { op: 'addRoom', vnum: 101 },
+      { op: 'addExit', from: 100, door: 1, to: 101, twoWay: true, locks: 0, key: 0 },
+    ];
+    const { area: next, warnings } = applyOps(base, ops);
+    expect(warnings).toEqual([]);
+    expect(roomOf(next, 100).exits.map((e) => [e.door, e.toVnum])).toEqual([[1, 101]]);
+    expect(roomOf(next, 101).exits.map((e) => [e.door, e.toVnum])).toEqual([[3, 100]]);
+  });
+
+  it('dropping the addRoom op leaves its exit op skipped with a warning (per-item undo replays cleanly)', () => {
+    const base = area([room(100, [])]);
+    const { area: next, warnings } = applyOps(base, [
+      { op: 'addExit', from: 100, door: 1, to: 101, twoWay: true, locks: 0, key: 0 },
+    ]);
+    expect(warnings).toEqual(['target room #101 is not in this area — created one-way only']);
+    expect(roomOf(next, 100).exits).toHaveLength(1);
+  });
+});
+
+describe('describeOp — addRoom', () => {
+  it('reads "Add room #vnum"', () => {
+    expect(describeOp({ op: 'addRoom', vnum: 102 }, area([]))).toBe('Add room #102');
   });
 });

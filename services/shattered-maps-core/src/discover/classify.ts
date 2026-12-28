@@ -15,7 +15,7 @@
 
 import { DIRECTIONS, type Direction, type Link, type Room } from '../schema.js';
 import { type MapIndex, type RoomLocation, resolveAlias } from '../hierarchy.js';
-import { normalizeTitle } from '../identity.js';
+import { normalizeTitle, roomTitleKeys } from '../identity.js';
 
 export interface DiscoverView {
   /** The room's title as the player reads it; empty when it could not be read (dark, brief mode collapsed). */
@@ -67,10 +67,11 @@ export function titleIndex(index: MapIndex): Map<string, RoomLocation[]> {
   const out = new Map<string, RoomLocation[]>();
   for (const loc of index.rooms.values()) {
     if (loc.room.aliasOf !== undefined) continue;
-    const key = normalizeTitle(loc.room.title);
-    const list = out.get(key);
-    if (list) list.push(loc);
-    else out.set(key, [loc]);
+    for (const key of roomTitleKeys(loc.room)) {
+      const list = out.get(key);
+      if (list) list.push(loc);
+      else out.set(key, [loc]);
+    }
   }
   return out;
 }
@@ -105,7 +106,7 @@ export function classifyView(input: DiscoverInput, titles: Map<string, RoomLocat
   const targetLoc = target === null ? undefined : index.rooms.get(target);
 
   if (targetLoc) {
-    if (normalizeTitle(targetLoc.room.title) === title) return known(index, targetLoc, view, 'link');
+    if (roomTitleKeys(targetLoc.room).includes(title)) return known(index, targetLoc, view, 'link');
     // The map says the exit leads to a room with another title. If the shown title is a room the map has elsewhere, it is a changed link; if nothing has
     // it, it is a new place beyond a wrong link. Either way the link is not trusted.
     return { kind: 'mismatch', roomId: targetLoc.room.id, shownTitle: view.title.trim(), expectedTitle: targetLoc.room.title, confidence: CONFIDENCE.link };

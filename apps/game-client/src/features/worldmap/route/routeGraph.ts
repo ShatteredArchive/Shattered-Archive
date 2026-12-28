@@ -4,20 +4,15 @@
 // room's area is loaded whole the first time one of its rooms is asked for, and kept for the search. Two limits keep a search from loading
 // the world: a corridor (the areas on the shortest area-level paths between start and goal, plus a margin, read from the exits between
 // areas the index lists) and `maxAreasLoaded`. A room in an area outside the corridor is not crossed; past the cap the search ends with
-// `limit`, never with a partial path (see findRoute).
+// `limit`, never with a partial path (see findRoute). Both bound only the pages still to be loaded: an area the route skeleton holds is
+// searched at once, whatever the corridor, and every page that is loaded is handed to the skeleton for the next search.
 //
 // The graph is built for one search and one AbortSignal: a new map version means a new graph.
 
-import {
-  buildIndex,
-  type AreaLink,
-  type MapIndex,
-  type RouteEdge,
-  type RouteExpansion,
-  type RouteGraph,
-  type RouteNode,
-} from '@shatteredarchive/shattered-maps-core';
-import type { ApiError, LoadedArea, WorldMapApi, WorldMapIndex } from '../api';
+import type { AreaLink, RouteExpansion, RouteGraph } from '@shatteredarchive/shattered-maps-core';
+import type { ApiError, WorldMapApi, WorldMapIndex } from '../api';
+import { indexArea, nodeOf, withoutBlocked, type IndexedArea } from './routeNodes';
+import type { RouteSkeleton } from './routeSkeleton';
 
 export const DEFAULT_MAX_AREAS_LOADED = 60;
 /** Extra area hops past the shortest area-level path that still count as the corridor. */
@@ -30,6 +25,13 @@ export interface RouteGraphOptions {
   /** Map area ids the search may load; `null` or absent means any (the cap still applies). */
   corridor?: ReadonlySet<string> | null;
   maxAreasLoaded?: number;
+  /**
+   * An exit the game has shown not to exist (the map lists a way the room does not have): true leaves that exit out of the room's edges, so
+   * the search goes another way. `dir` is the exit's direction as the map has it.
+   */
+  blocked?: (roomId: string, dir: string) => boolean;
+  /** The areas already held for good; their rooms are searched with no page load, outside the corridor and past the cap. */
+  skeleton?: RouteSkeleton;
 }
 
 export interface RouteGraphStats {
@@ -48,12 +50,14 @@ export interface ClientRouteGraph extends RouteGraph {
   areaOf(roomId: string): string | undefined;
   /** The title of a room the graph has loaded, if it has a title. */
   titleOf(roomId: string): string | undefined;
+  /**
+   * Loads the pages of the areas these rooms are in that the graph has not got (a room the skeleton served has no title yet), so `titleOf`
+   * answers for them. Outside the corridor and the cap: the rooms are those of a route already found. A page that cannot be loaded is skipped.
+   */
+  loadTitles(roomIds: readonly string[], signal?: AbortSignal): Promise<void>;
 }
 
-interface Loaded {
-  area: LoadedArea;
-  index: MapIndex;
-}
+type Loaded = IndexedArea;
 
 function addTo(map: Map<string, string[]>, key: string, value: string): void {
   const list = map.get(key);
@@ -110,6 +114,7 @@ export function createRouteGraph(options: RouteGraphOptions): ClientRouteGraph {
   const corridor = options.corridor ?? null;
   const maxAreas = options.maxAreasLoaded ?? DEFAULT_MAX_AREAS_LOADED;
   const areaIdByName = new Map(siteIndex.areas.map((a) => [a.name, a.id] as const));
+  const { skeleton } = options;
   const roomArea = new Map<string, string>();
   const loadedAreas = new Map<string, Loaded>();
   const loads = new Map<string, Promise<Loaded | 'error' | 'outside' | 'limit'>>();
@@ -117,6 +122,8 @@ export function createRouteGraph(options: RouteGraphOptions): ClientRouteGraph {
   let outsideCorridor = 0;
   let capReached = false;
   let failure: ApiError | null = null;
+
+  const areaIdOfName = (name: string): string | undefined => areaIdByName.get(name);
 
   function remember(loaded: Loaded): void {
     loadedAreas.set(loaded.area.id, loaded);
@@ -147,8 +154,9 @@ export function createRouteGraph(options: RouteGraphOptions): ClientRouteGraph {
         areasLoaded -= 1;
         return 'error';
       }
-      const loaded: Loaded = { area: result.value, index: buildIndex(result.value.map) };
+      const loaded = indexArea(result.value);
       remember(loaded);
+      skeleton?.absorb(loaded, areaIdOfName);
       return loaded;
     })();
     loads.set(areaId, job);
@@ -156,7 +164,13 @@ export function createRouteGraph(options: RouteGraphOptions): ClientRouteGraph {
   }
 
   async function expand(roomId: string): Promise<RouteExpansion> {
-    let areaId = roomArea.get(roomId);
+    // a room of an area the skeleton holds needs no page, so neither the corridor nor the cap applies to it
+    const held = skeleton?.node(roomId);
+    if (held) {
+      roomArea.set(roomId, held.areaId);
+      return { ok: true, node: withoutBlocked(held, options.blocked) };
+    }
+    let areaId = roomArea.get(roomId) ?? skeleton?.areaOf(roomId);
     if (areaId === undefined) {
       const found = await api.getRoomArea(roomId, signal);
       if (!found.ok) {
@@ -167,40 +181,35 @@ export function createRouteGraph(options: RouteGraphOptions): ClientRouteGraph {
       areaId = found.value.areaId;
       roomArea.set(roomId, areaId);
     }
+    // the area is held and the room is not in it: no page would say more
+    if (skeleton?.has(areaId)) return { ok: false, reason: 'unmapped' };
     const loaded = await load(areaId);
     if (loaded === 'error') return { ok: false, reason: 'error' };
     if (loaded === 'limit') return { ok: false, reason: 'limit' };
     if (loaded === 'outside') return { ok: false, reason: 'unmapped' };
-    const at = loaded.index.rooms.get(roomId);
-    if (!at) return { ok: false, reason: 'unmapped' };
+    const node = nodeOf(loaded, roomId);
+    if (!node) return { ok: false, reason: 'unmapped' };
+    return { ok: true, node: withoutBlocked(node, options.blocked) };
+  }
 
-    const edges: RouteEdge[] = [];
-    for (const link of loaded.index.linksFrom.get(roomId) ?? []) {
-      // a link with no target cannot be walked; the others keep their state so the search can refuse the ones the map is unsure of
-      if (link.to === null) continue;
-      edges.push({
-        to: link.to,
-        dir: link.dir,
-        kind: 'exit',
-        state: link.state,
-        ...(link.door ? { door: link.door } : {}),
-      });
+  async function loadTitles(roomIds: readonly string[], titleSignal: AbortSignal = signal): Promise<void> {
+    const wanted = new Set<string>();
+    for (const id of roomIds) {
+      const areaId = roomArea.get(id) ?? skeleton?.areaOf(id);
+      if (areaId !== undefined && !loadedAreas.has(areaId)) wanted.add(areaId);
     }
-    const z = at.room.coords?.z;
-    const node: RouteNode = {
-      id: roomId,
-      areaId,
-      edges,
-      ...(at.room.sector ? { sector: at.room.sector } : {}),
-      // buildIndex records the kind of every subzone it indexes a room under, so a found room always has one
-      subzoneKind: loaded.index.subzoneKinds.get(at.subzoneId),
-      ...(z !== undefined ? { z } : {}),
-    };
-    return { ok: true, node };
+    for (const areaId of wanted) {
+      const result = await api.getArea(areaId, titleSignal);
+      if (!result.ok) continue;
+      const loaded = indexArea(result.value);
+      remember(loaded);
+      skeleton?.absorb(loaded, areaIdOfName);
+    }
   }
 
   return {
     expand,
+    loadTitles,
     stats: () => ({ areasLoaded, outsideCorridor, capReached }),
     lastError: () => failure,
     areaOf: (roomId) => roomArea.get(roomId),

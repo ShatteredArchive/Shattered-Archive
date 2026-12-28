@@ -10,10 +10,14 @@ import type {
   HotbarDockMode,
   EqSlot,
 } from './equipment-types';
+import { patchWorn, withoutItem, wornItems } from './worn';
 
 const LS_KEY_STATE = 'shatteredArchive.equipment.state.v1';
 const LS_KEY_PREFS = 'shatteredArchive.equipment.prefs.v1';
 const LS_KEY_PROFILE = 'shatteredArchive.equipment.profile.v1';
+
+/** `<prefix>:<connectionId>` is set once a character has taken over that server's record. */
+const LS_KEY_ADOPTED = 'shatteredArchive.equipment.adopted.v1';
 
 const DB_NAME = 'shatteredArchive.equipment';
 const DB_VERSION = 2;
@@ -55,11 +59,12 @@ function readAllStateFromLS(): Record<string, EquipmentState> {
   return parsed && isRecord(parsed) ? (parsed as Record<string, EquipmentState>) : {};
 }
 
-function writeAllStateToLS(all: Record<string, EquipmentState>) {
+function writeAllStateToLS(all: Record<string, EquipmentState>): boolean {
   try {
     window.localStorage.setItem(LS_KEY_STATE, JSON.stringify(all));
+    return true;
   } catch {
-    // ignore
+    return false;
   }
 }
 
@@ -68,11 +73,12 @@ function readAllPrefsFromLS(): Record<string, EquipmentPreferences> {
   return parsed && isRecord(parsed) ? (parsed as Record<string, EquipmentPreferences>) : {};
 }
 
-function writeAllPrefsToLS(all: Record<string, EquipmentPreferences>) {
+function writeAllPrefsToLS(all: Record<string, EquipmentPreferences>): boolean {
   try {
     window.localStorage.setItem(LS_KEY_PREFS, JSON.stringify(all));
+    return true;
   } catch {
-    // ignore
+    return false;
   }
 }
 
@@ -81,11 +87,12 @@ function readAllProfilesFromLS(): Record<string, EquipmentProfile> {
   return parsed && isRecord(parsed) ? (parsed as Record<string, EquipmentProfile>) : {};
 }
 
-function writeAllProfilesToLS(all: Record<string, EquipmentProfile>) {
+function writeAllProfilesToLS(all: Record<string, EquipmentProfile>): boolean {
   try {
     window.localStorage.setItem(LS_KEY_PROFILE, JSON.stringify(all));
+    return true;
   } catch {
-    // ignore
+    return false;
   }
 }
 
@@ -243,6 +250,85 @@ export async function hydrateEquipment(connectionId: string): Promise<void> {
     }
   } catch {
     // ignore
+  }
+}
+
+/* ---------------- Adoption of the per-server record ---------------- */
+
+const adopting = new Set<string>();
+
+async function saveRow(storeName: string, row: object): Promise<void> {
+  try {
+    await idbPut(storeName, row);
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Equipment used to be kept per server. The first character to log in on a server takes a COPY of that record; the old
+ * record stays, so an earlier build still reads it. Anything the character already has is left alone.
+ */
+export async function adoptEquipmentRecord(connectionId: string, characterKey: string): Promise<void> {
+  const marker = `${LS_KEY_ADOPTED}:${connectionId}`;
+  if (adopting.has(connectionId)) return;
+  try {
+    if (window.localStorage.getItem(marker) !== null) return;
+  } catch {
+    return; // without the marker "once" cannot be promised
+  }
+
+  adopting.add(connectionId);
+  try {
+    await hydrateEquipment(connectionId);
+    await hydrateEquipment(characterKey);
+
+    const copy = <T extends object>(row: T): T => ({
+      ...(JSON.parse(JSON.stringify(row)) as T),
+      connectionId: characterKey,
+    });
+    const writes: Array<Promise<void>> = [];
+    let stored = true;
+
+    // A getter may already have created an empty record for the character; only real content is kept.
+    const state = mem.stateByConn[connectionId];
+    const ownState = mem.stateByConn[characterKey];
+    if (state && !(ownState && (ownState.lastEqAt !== undefined || Object.values(ownState.slots).some(Boolean)))) {
+      const next = copy(state);
+      mem.stateByConn[characterKey] = next;
+      stored = writeAllStateToLS(mem.stateByConn) && stored;
+      writes.push(saveRow(STORE_STATE, next));
+    }
+
+    const profile = mem.profileByConn[connectionId];
+    const own = mem.profileByConn[characterKey];
+    if (profile && !(own && (own.snapshot || own.sets.length > 0 || Object.keys(own.aliases).length > 0))) {
+      const next = copy(profile);
+      mem.profileByConn[characterKey] = next;
+      stored = writeAllProfilesToLS(mem.profileByConn) && stored;
+      writes.push(saveRow(STORE_PROFILES, next));
+    }
+
+    const prefs = mem.prefsByConn[connectionId];
+    if (prefs && mem.prefsByConn[characterKey]?.hotbarDockMode !== 'floating') {
+      const next = copy(prefs);
+      mem.prefsByConn[characterKey] = next;
+      stored = writeAllPrefsToLS(mem.prefsByConn) && stored;
+      writes.push(saveRow(STORE_PREFS, next));
+    }
+
+    emit();
+    await Promise.all(writes);
+
+    if (stored) {
+      try {
+        window.localStorage.setItem(marker, characterKey);
+      } catch {
+        console.warn('[equipment-store] could not record the adoption');
+      }
+    }
+  } finally {
+    adopting.delete(connectionId);
   }
 }
 
@@ -467,13 +553,23 @@ export async function patchEqSnapshot(
   }
   nextSnapshot.allLines = rebuiltLines;
 
-  const nextProfile: EquipmentProfile = {
-    ...prev,
-    connectionId,
-    snapshot: nextSnapshot,
-  };
+  nextSnapshot.worn = patchWorn(existing ? wornItems(existing) : [], patch, ts);
 
-  mem.profileByConn[connectionId] = nextProfile;
+  await saveProfile({ ...prev, connectionId, snapshot: nextSnapshot });
+}
+
+/** A "You stop using" message names the item, which is the only way to tell two rings apart. */
+export async function removeWornItem(connectionId: string, item: string): Promise<void> {
+  const prev = getEquipmentProfile(connectionId);
+  if (!prev.snapshot) return;
+
+  const worn = wornItems(prev.snapshot);
+  const next = withoutItem(worn, item);
+  if (next !== worn) await saveProfile({ ...prev, connectionId, snapshot: { ...prev.snapshot, updatedAt: now(), worn: next } });
+}
+
+async function saveProfile(nextProfile: EquipmentProfile): Promise<void> {
+  mem.profileByConn[nextProfile.connectionId] = nextProfile;
   writeAllProfilesToLS(mem.profileByConn);
   emit();
 

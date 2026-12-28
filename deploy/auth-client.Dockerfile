@@ -20,11 +20,13 @@ COPY apps/game-client/package.json ./apps/game-client/package.json
 COPY apps/game-server/package.json ./apps/game-server/package.json
 COPY apps/mud-builder-client/package.json ./apps/mud-builder-client/package.json
 COPY apps/mud-builder-server/package.json ./apps/mud-builder-server/package.json
+COPY apps/opponent-card-server/package.json ./apps/opponent-card-server/package.json
 COPY apps/psd-viewer-client/package.json ./apps/psd-viewer-client/package.json
 COPY apps/psd-viewer-server/package.json ./apps/psd-viewer-server/package.json
 COPY apps/scrum-poker-client/package.json ./apps/scrum-poker-client/package.json
 COPY apps/scrum-poker-server/package.json ./apps/scrum-poker-server/package.json
 COPY apps/shattered-maps-client/package.json ./apps/shattered-maps-client/package.json
+COPY apps/shattered-maps-server/package.json ./apps/shattered-maps-server/package.json
 COPY apps/simulacrum-server/package.json ./apps/simulacrum-server/package.json
 COPY apps/soulsteel-client/package.json ./apps/soulsteel-client/package.json
 COPY apps/soulsteel-server/package.json ./apps/soulsteel-server/package.json
@@ -32,6 +34,7 @@ COPY apps/web-client/package.json ./apps/web-client/package.json
 COPY apps/web-server/package.json ./apps/web-server/package.json
 COPY sdks/sdks-client/package.json ./sdks/sdks-client/package.json
 COPY sdks/sdks-server/package.json ./sdks/sdks-server/package.json
+COPY services/combat-text/package.json ./services/combat-text/package.json
 COPY services/copilot-core/package.json ./services/copilot-core/package.json
 COPY services/merc-area/package.json ./services/merc-area/package.json
 COPY services/scrum-poker-core/package.json ./services/scrum-poker-core/package.json

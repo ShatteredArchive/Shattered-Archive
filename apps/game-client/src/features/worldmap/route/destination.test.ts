@@ -57,6 +57,28 @@ describe('createDestinationStore', () => {
     expect(store.get()).toEqual(dest());
   });
 
+  it('takes a continent with no room, and tells one continent from another', () => {
+    const store = createDestinationStore();
+    const listener = jest.fn();
+    store.subscribe(listener);
+    expect(store.set(dest({ roomIds: [], continentId: 'c1', source: 'area' }))).toBe(true);
+    expect(store.get()).toEqual({ roomIds: [], continentId: 'c1', label: 'The Inn', source: 'area' });
+    store.set(dest({ roomIds: [], continentId: 'c1', source: 'area' }));
+    store.set(dest({ roomIds: [], continentId: 'c2', source: 'area' }));
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['a continent that also names rooms', { continentId: 'c1' }],
+    ['an empty continent id and no room', { roomIds: [], continentId: '' }],
+    ['a continent id that is not a string and no room', { roomIds: [], continentId: 4 as unknown as string }],
+  ])('refuses %s', (_what, patch) => {
+    const store = createDestinationStore();
+    store.set(dest());
+    expect(store.set(dest(patch))).toBe(false);
+    expect(store.get()).toEqual(dest());
+  });
+
   it('lists a room once, caps the rooms, trims and caps the label, and names a nameless one', () => {
     const store = createDestinationStore();
     const many = Array.from({ length: MAX_DESTINATION_ROOMS + 10 }, (_v, i) => `r${i}`);
@@ -94,5 +116,15 @@ describe('sharedDestination', () => {
     expect(sharedDestination('dsl')).toBe(dsl);
     dsl.set(dest());
     expect(sharedDestination('sandbox').get()).toBeNull();
+  });
+});
+
+describe('the quest master source', () => {
+  it('is accepted for the way back to a task master, and kept apart from the way to the quest', () => {
+    const store = createDestinationStore();
+    expect(store.set(dest({ label: 'Quest master', roomIds: ['m1', 'm2'], source: 'quest-master' }))).toBe(true);
+    expect(store.get()?.source).toBe('quest-master');
+    expect(store.set(dest({ source: 'quest' }))).toBe(true);
+    expect(store.get()?.source).toBe('quest');
   });
 });

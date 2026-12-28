@@ -1,0 +1,13 @@
+File Index
+
+/abilityListing.ts
+Purpose: the listing has no header, so a row is recognised only when every part of it parses; "mana," is the only cost unit seen in the game-server jsonl logs, and unlearned entries read n/a. Tests: abilityListing.test.ts.
+
+/abilityStore.ts
+Purpose: `costed` (spells) and `uncosted` (skills) are replaced separately, so a level-range listing replaces its whole kind. Tests: abilityStore.test.ts, abilityCapture.test.ts.
+
+/abilityGroups.ts
+Purpose: the client does not know the playing class, so types and groups come from every class's catalog entries by name; the catalog lists all of an ability's groups, and the broadest wins so a general group beats one class's utility list. Group keys are the catalog ids (saved in layouts), labels are spaced words. Tests: abilityGroups.test.ts.
+
+/classResources.ts
+Purpose: placeholders only; no resource is read from the game yet. Tests: AbilityPanel.test.tsx.

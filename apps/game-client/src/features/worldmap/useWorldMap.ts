@@ -5,6 +5,10 @@
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { siteApiBase } from '../auth/siteApi';
+import { questMasterPath } from '../questMasterPath';
+import { createQuestWalk, setQuestWalkProvider, type QuestWalk } from '../questWalk';
+import { hasIndexedDb, indexedDbKvStore } from '../autoleveling/autoleveling-idb';
+import { sharedCommandLog } from '../autoleveling/autoleveling-queue';
 import { createWorldMapApi, type LoadedArea, type WorldMapApi } from './api';
 import { currentScope } from './fog/identity';
 import { withLayer } from './mine/layeredApi';
@@ -19,11 +23,24 @@ import {
 } from './position/positionService';
 import { sharedDestination, type Destination } from './route/destination';
 import { createQuestGuide, type QuestGuide } from './route/questGuide';
+import {
+  createQuestGiverLearner,
+  createQuestGiverStore,
+  type QuestGiverLearner,
+  type QuestGiverStore,
+} from './route/questGivers';
+import { currentCharacterKey } from '../character/characterStore';
+import { createRecallStore } from './route/recallStore';
+import { createRecallTracker, type RecallTracker } from './route/questMaster';
+import { createRouteGraph, type ClientRouteGraph } from './route/routeGraph';
 import { createTaleGuide, type TaleGuide } from './route/taleGuide';
 import { getLevelProgress } from '../charData/levelProgressStore';
 import { loadAreaMeta } from './route/areaMeta';
 import { createGateDetector, type GateDetector } from './route/gateDetect';
 import { createGateStore, type GateStore } from './route/gateRecords';
+import { isMeteredConnection } from './route/connection';
+import { createLearnedExits } from './route/learnedExits';
+import { bindUnknownRoomFindings, exitFindingSink } from './report';
 import { createRouteService, type RouteService, type RouteState } from './route/routeService';
 import { sharedRouteSettings, type RouteSettings } from './route/routeSettings';
 import { createRouteWalker, type RouteWalker } from './route/routeWalker';
@@ -82,7 +99,11 @@ function serviceFor(session: () => WorldMapSession): PositionService {
 
 /** The one position service of the page. The app binds it for its whole life, so the walk is followed with the map closed. */
 export function sharedPositionService(): PositionService {
-  positions ??= serviceFor(() => sharedWorldMapSession());
+  if (positions === undefined) {
+    positions = serviceFor(() => sharedWorldMapSession());
+    // a room the map does not know is reported when the player allows it (a local build only; a no-op in a production one)
+    bindUnknownRoomFindings(positions);
+  }
   return positions;
 }
 
@@ -90,6 +111,7 @@ export function sharedPositionService(): PositionService {
 export function sharedRouteService(world: MapWorld = activeMapWorld()): RouteService {
   let service = routes.get(world.id);
   if (service === undefined) {
+    const findings = exitFindingSink();
     service = createRouteService({
       world: world.id,
       position: sharedPositionService(),
@@ -103,6 +125,12 @@ export function sharedRouteService(world: MapWorld = activeMapWorld()): RouteSer
         subscribe: (listener) => sharedGateStore().subscribe(listener),
       },
       level: () => getLevelProgress().level,
+      // the route skeleton is kept between sessions and the rest of the map is loaded behind the player (routeSkeleton.ts)
+      skeleton: { ...(hasIndexedDb() ? { store: indexedDbKvStore('shatteredarchive-route', 'skeleton') } : {}), warm: true },
+      metered: isMeteredConnection,
+      // the exits the game refused are kept between sessions, and reported when the player allows it (a local build only)
+      learned: createLearnedExits(sharedMineKv(), world.id),
+      ...(findings === null ? {} : { findings }),
     });
     routes.set(world.id, service);
   }
@@ -113,15 +141,43 @@ export function sharedRouteService(world: MapWorld = activeMapWorld()): RouteSer
 export function sharedRouteWalker(world: MapWorld = activeMapWorld()): RouteWalker {
   let walker = walkers.get(world.id);
   if (walker === undefined) {
+    sharedCommandLog(); // listening from here on, so no cast sent before the first walk is missed
     walker = createRouteWalker({
       world: world.id,
       route: sharedRouteService(world),
       destination: sharedDestination(world.id),
+      stoneContainer: () => sharedRouteSettings(world.id).get().stoneContainer,
       watchWorld: subscribeMapWorld,
+      // a cast sent just before a move holds the game's queue, and the move is placed late: the walk is not ended for that
+      lagMs: () => sharedCommandLog().allowanceMs(),
     });
     walkers.set(world.id, walker);
   }
   return walker;
+}
+
+const questWalks = new Map<string, QuestWalk>();
+
+/** Lets the quest bot ask for a walk to the destination shown, in the world shown. The app binds it for its whole life; it starts nothing by itself: only the bot's own start, after the player typed pq start, calls it (RUNLOOP-14). */
+export function bindQuestWalk(): () => void {
+  setQuestWalkProvider(() => {
+    const world = activeMapWorld();
+    let walk = questWalks.get(world.id);
+    if (walk === undefined) {
+      walk = createQuestWalk({
+        walker: sharedRouteWalker(world),
+        route: sharedRouteService(world),
+        settings: sharedRouteSettings(world.id),
+        destination: sharedDestination(world.id),
+        position: sharedPositionService(),
+        settled: () => sharedQuestGuide().whenSettled(),
+        place: (area, room) => sharedQuestGuide().routeToPlace(area, room),
+      });
+      questWalks.set(world.id, walk);
+    }
+    return walk;
+  });
+  return () => setQuestWalkProvider(null);
 }
 
 let quests: QuestGuide | undefined;
@@ -133,8 +189,31 @@ export function sharedQuestGuide(): QuestGuide {
     settings: () => sharedRouteSettings(activeMapWorld().id),
     destination: () => sharedDestination(activeMapWorld().id),
     show: () => sharedRouteWindow().open(),
+    rememberTaskMaster: (roomIds) => {
+      const world = activeMapWorld().id;
+      roomIds.forEach(
+        (roomId) =>
+          void sharedQuestGivers()
+            .learn(world, roomId, Date.now())
+            .catch(() => undefined),
+      );
+    },
+    taskMasters: () => ({
+      path: questMasterPath,
+      recallRoomId: () => sharedRecallTracker().recallRoomId(),
+      givers: async () => (await sharedQuestGivers().usable(activeMapWorld().id)).map((g) => g.roomId),
+      graph: (signal) => openRouteGraph(signal),
+    }),
   });
   return quests;
+}
+
+/** The route graph over the published map (reads the area pages as the search asks), or null when the map index cannot be read. */
+export async function openRouteGraph(signal: AbortSignal): Promise<ClientRouteGraph | null> {
+  const api = sharedWorldMapApi();
+  await api.checkFresh(signal);
+  const index = await api.getIndex(signal);
+  return index.ok ? createRouteGraph({ api, index: index.value, signal }) : null;
 }
 
 let tales: TaleGuide | undefined;
@@ -173,6 +252,37 @@ export function sharedGateDetector(): GateDetector {
   return detector;
 }
 
+let recall: RecallTracker | undefined;
+
+/** Where the character's last recall left them, for finding the task master from the quest bot's walk. The app binds it for its whole life: a recall can be made with no map or route window open. */
+export function sharedRecallTracker(): RecallTracker {
+  recall ??= createRecallTracker({
+    position: sharedPositionService(),
+    world: () => activeMapWorld().id,
+    saved: createRecallStore(currentCharacterKey),
+  });
+  return recall;
+}
+
+let givers: QuestGiverStore | undefined;
+let giverLearner: QuestGiverLearner | undefined;
+
+/** The rooms where quest masters have given quests, per world, in this browser. */
+export function sharedQuestGivers(): QuestGiverStore {
+  givers ??= createQuestGiverStore(sharedMineKv());
+  return givers;
+}
+
+/** The one listener that fills the list. The app binds it for its whole life: a quest can be asked for with no map or route window open, and with "guide me" off. */
+export function sharedQuestGiverLearner(): QuestGiverLearner {
+  giverLearner ??= createQuestGiverLearner({
+    store: sharedQuestGivers(),
+    position: sharedPositionService(),
+    world: () => activeMapWorld().id,
+  });
+  return giverLearner;
+}
+
 /** Test-only: forget the shared clients, sessions and services so one test cannot see another's areas. */
 export function __resetWorldMapSessionForTests(): void {
   apis.clear();
@@ -180,8 +290,12 @@ export function __resetWorldMapSessionForTests(): void {
   positions = undefined;
   routes.clear();
   walkers.clear();
+  questWalks.clear();
   quests = undefined;
   tales = undefined;
+  recall = undefined;
+  givers = undefined;
+  giverLearner = undefined;
   gates = undefined;
   detector = undefined;
 }

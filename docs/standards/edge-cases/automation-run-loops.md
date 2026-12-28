@@ -103,3 +103,24 @@ applies-when: "autopilot, auto-leveling engine, run loop, round loop, backstop t
 - Required behaviour: the setting or the line may set up guidance (a destination, a highlight); starting to send needs the player's own click or typed command, and goes through the job's start path that asks `mayStartAutomation()`.
 - Verify: a test that turns the setting on, feeds the trigger line, and asserts nothing was handed to the send event; a second test that the explicit start sends.
 - Origin: 2026-12-05_goal-route-navigation-on-the-map
+
+### RUNLOOP-15 A next destination set inside the arrival notice keeps a walk going that was started for one place
+- Applies when: something sets the next destination automatically when the current one is reached, and a walker or other sender follows the destination.
+- Edge case: the next destination is set while listeners are still being told of the arrival, so the walker sees a new route instead of "arrived" and either gives a wrong reason or walks on without a press.
+- Required behaviour: the next destination is set after every listener has seen the arrival, and no walk starts without the player's press.
+- Verify: a test with a walker walking to the first place: it ends with "Arrived", the second route is shown, and no further command is sent.
+- Origin: 2026-12-19_router-explore-the-unknown-modes
+
+### RUNLOOP-16 Completion is judged by counting prompts or by a quiet clock, not by the game's answer to the last command
+- Applies when: automation waits for a script, alias or burst of commands to finish before its next step.
+- Edge case: a prompt also follows ticks, channel and immortal lines and other players' actions, and a quiet window shorter than one ability lag is true between every two casts. A start alias sent 17 casts; 17 prompts had arrived while 4 casts were still queued, so the next steps were sent behind them and every later reply came late.
+- Required behaviour: the burst is finished when the game has answered a sentinel command sent after its last line (the game's input queue is in order); a count of prompts or a quiet time may only decide when to send the sentinel, never that the burst is done.
+- Verify: a simulated first-in-first-out game replays a burst with unrelated prompts mixed in, at 1x and at 4x lag, and asserts that nothing is sent before the sentinel's answer.
+- Origin: 2026-12-25_quest-bot-sequencing-under-game-input-lag
+
+### RUNLOOP-17 A reply line is credited to the wait that is open, not to the command that caused it
+- Applies when: a wait is answered by a pattern ("You lost your concentration.", "You failed.") and other commands, such as the player's own alias, may be queued ahead of the one waited for.
+- Edge case: a queued cast's failure line was taken as the gate cast's answer, so the gate was cast a second time and the fallback ran while the first gate was still in the queue.
+- Required behaviour: the command waited for is sent only into an empty queue (after a drain), or its wait accepts only a reply that arrives after every earlier command has been answered; a wait that was open when the command was not yet running answers nothing.
+- Verify: a simulated queue holding a failing cast ahead of the command asserts that the command is sent once and that its wait is not answered by the earlier cast's line.
+- Origin: 2026-12-25_quest-bot-sequencing-under-game-input-lag

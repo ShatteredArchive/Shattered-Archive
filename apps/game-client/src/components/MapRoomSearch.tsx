@@ -1,7 +1,8 @@
 // apps/game-client/src/components/MapRoomSearch.tsx
 //
-// The room search over the map picture: part of a room's name, the matches by continent and area. Choosing an area hands the window the loaded
-// area with every match to mark; choosing a room hands it that room too. With fog of war on only visited rooms are listed.
+// The search over the map picture: part of a name. Continents, areas and parts of areas that match come first, each with Go; then the room matches
+// by continent and area. Choosing an area hands the window the loaded area with every match to mark; choosing a room hands it that room too. With
+// fog of war on only visited rooms are listed (place names are not rooms, and are always listed).
 
 import React from 'react';
 import type { LoadedArea, WorldMapApi, WorldMapIndex } from '../features/worldmap/api';
@@ -9,14 +10,16 @@ import {
   MAX_QUERY,
   findRooms,
   groupMatches,
+  matchPlaces,
   queryProblem,
   searchProblem,
   type MatchArea,
   type MatchGroup,
+  type Place,
   type RoomMatches,
 } from '../features/worldmap/search';
 import type { Destination } from '../features/worldmap/route/destination';
-import { matchDestination } from '../features/worldmap/route/destinations';
+import { areaDestination, continentDestination, matchDestination, subzoneDestination } from '../features/worldmap/route/destinations';
 import styles from '../styles/WorldMapWindow.module.scss';
 
 export interface PickedMatches {
@@ -41,6 +44,8 @@ export interface MapRoomSearchProps {
 export const SEARCH_WAIT_MS = 300;
 
 type Answer = { q: string; fogged: boolean } & ({ ok: true; matches: RoomMatches } | { ok: false; message: string });
+
+const PLACE_KINDS: Record<Place['kind'], string> = { continent: 'continent', area: 'area', subzone: 'part of an area' };
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -103,6 +108,7 @@ const MapRoomSearch: React.FC<MapRoomSearchProps> = ({ api, visible, onPick, onG
     };
   }, [api, q, invalid, fogged]);
 
+  const named = invalid === null && onGo && index !== null && index !== 'failed' ? matchPlaces(index, q) : null;
   const current = invalid === null && answer !== null && answer.q === q && answer.fogged === fogged ? answer : null;
   const groups =
     current?.ok && index !== null && index !== 'failed' ? groupMatches(current.matches.hits, index) : [];
@@ -114,16 +120,36 @@ const MapRoomSearch: React.FC<MapRoomSearchProps> = ({ api, visible, onPick, onG
     return current.ok ? summary(groups, current.matches.cut, fogged) : current.message;
   };
 
-  const choose = async (area: MatchArea, roomId: string): Promise<void> => {
+  /** Load an area and use it; the latest choice wins. */
+  const withArea = async (areaId: string, then: (area: LoadedArea) => void): Promise<void> => {
     picking.current?.abort();
     const mine = new AbortController();
     picking.current = mine;
     setProblem('');
-    const loaded = await api.getArea(area.id, mine.signal);
+    const loaded = await api.getArea(areaId, mine.signal);
     if (mine.signal.aborted) return;
-    if (loaded.ok) onPick({ area: loaded.value, ids: area.rooms.map((r) => r.roomId), roomId, q });
+    if (loaded.ok) then(loaded.value);
     else setProblem('That area could not be loaded.');
   };
+
+  const choose = (area: MatchArea, roomId: string): Promise<void> =>
+    withArea(area.id, (loaded) => onPick({ area: loaded, ids: area.rooms.map((r) => r.roomId), roomId, q }));
+
+  const goPlace = (place: Place, go: (destination: Destination) => void): void => {
+    if (place.kind === 'continent') {
+      picking.current?.abort(); // an area still on its way must not replace it
+      setProblem('');
+      go(continentDestination(place));
+      return;
+    }
+    void withArea(place.kind === 'area' ? place.id : place.areaId, (loaded) => {
+      const destination = place.kind === 'area' ? areaDestination(loaded) : subzoneDestination(loaded, place.id);
+      if (destination) go(destination);
+      else setProblem('That area has no room to go to.');
+    });
+  };
+
+  const placeName = (place: Place): string => (place.kind === 'subzone' ? `${place.name} (${place.areaName})` : place.name);
 
   return (
     <div className={styles.panel} data-ui role="group" aria-label="Rooms">
@@ -131,8 +157,8 @@ const MapRoomSearch: React.FC<MapRoomSearchProps> = ({ api, visible, onPick, onG
         <input
           type="search"
           className={styles.panelSearch}
-          aria-label="Find a room by name"
-          placeholder="Find a room by name…"
+          aria-label="Find a room, area or continent"
+          placeholder="Find a room, area or continent…"
           maxLength={MAX_QUERY}
           value={text}
           autoFocus
@@ -147,6 +173,25 @@ const MapRoomSearch: React.FC<MapRoomSearchProps> = ({ api, visible, onPick, onG
       </p>
       {problem !== '' && <p className={styles.panelNote}>{problem}</p>}
       <div className={styles.panelList}>
+        {named && named.places.length > 0 && onGo && (
+          <section aria-label="Places">
+            <h4>Places</h4>
+            <ul>
+              {named.places.map((place) => (
+                <li key={`${place.kind}:${place.id}`} className={styles.foundRow}>
+                  <span>
+                    {placeName(place)}
+                    <small>{PLACE_KINDS[place.kind]}</small>
+                  </span>
+                  <button type="button" className={styles.goButton} aria-label={`Go to ${placeName(place)}`} onClick={() => goPlace(place, onGo)}>
+                    Go
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {named.more > 0 && <p className={styles.panelNote}>{named.more} more: type more of the name.</p>}
+          </section>
+        )}
         {groups.map((group) => (
           <section key={group.id} aria-label={group.name}>
             <h4>{group.name}</h4>

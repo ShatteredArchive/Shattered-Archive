@@ -22,7 +22,7 @@ Port 5900 is also the port the container listens on and the port the edge contai
 
 ## Tests and test data
 
-Tests are Node's built-in runner (`node --test`). They import `src/damageParser.ts` directly. The log fixtures in `test/fixtures/` are invented: codenames and made-up fights, never real log text. Add a new fixture the same way, and check the folder with `node scripts/check-private-names.mjs` from the repository root before committing.
+Tests are Node's built-in runner (`node --test`). They import the parser, `services/combat-text/src/damageParser.ts`, directly. The log fixtures in `test/fixtures/` are invented: codenames and made-up fights, never real log text. Add a new fixture the same way, and check the folder with `node scripts/check-private-names.mjs` from the repository root before committing.
 
 ## Corpus scripts
 

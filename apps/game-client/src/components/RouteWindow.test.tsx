@@ -203,6 +203,29 @@ describe('RouteWindow: what it shows', () => {
     expect(within(screen.getByRole('list', { name: 'Steps' })).getAllByRole('listitem')).toHaveLength(3);
   });
 
+  it('offers Allow for the options a no-route answer names, and writes exactly the settings that lift them', async () => {
+    const route = fakeRoute({
+      phase: 'no-route',
+      destination,
+      blockedBy: null,
+      blockedByMany: ['water', 'oceans'],
+      nothingHelps: false,
+      via: ['Old Town'],
+      approaches: [],
+      moreApproaches: 0,
+      gateRules: {},
+      skips: { sector: 0, area: 0, subzone: 0, locked: 0, unreliable: 0 },
+      ignored: [],
+    });
+    opened(route);
+    expect(screen.getByTestId('route-headline')).toHaveTextContent(
+      'No way was found while avoiding water and oceans together. Allowing them together gives a way through Old Town.',
+    );
+    await press('Allow water and oceans');
+    expect(route.setSettings).toHaveBeenCalledTimes(1);
+    expect(route.setSettings).toHaveBeenCalledWith({ avoidWater: false, avoidOceans: false });
+  });
+
   it('names a room ahead only when fog of war lets the player see it (C2)', async () => {
     settings.set({ fog: 'user' });
     const visits = createVisitStore(memoryKvStore());

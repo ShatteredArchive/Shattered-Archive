@@ -6,7 +6,7 @@
 // 1200ms head timeout and the deep-burst pacing case both need precise, fast-forwardable
 // time control, unlike autoleveling-engine.test.ts's real-timer style.
 
-import { movementTracker } from './movementTracker';
+import { BUSY_MARGIN_MS, movementTracker } from './movementTracker';
 
 const emit = (name: string, detail: unknown) => window.dispatchEvent(new CustomEvent(name, { detail }));
 const sendCommand = (text: string) => emit('shatteredarchive:command-sent', { text });
@@ -147,6 +147,64 @@ describe('movementTracker', () => {
     expect(failed.events).toHaveLength(1);
     expect(failed.events[0].reasonLine).toBe('(timeout)');
     failed.off();
+  });
+
+  describe('a cast holding the game queue (a timer macro sent mid-walk)', () => {
+    afterEach(() => movementTracker.setBusyAllowance(null));
+
+    it('does not call a move stalled while the game is still busy with the cast, and still resolves it when its room arrives', () => {
+      const failed = captureEvents('shatteredarchive:movement-failed');
+      const succeeded = captureEvents('shatteredarchive:movement-succeeded');
+      let busyMs = 3100;
+      movementTracker.setBusyAllowance(() => busyMs);
+
+      roomData('Start Room', 'inside', ['n']);
+      sendCommand('n');
+      for (let t = 0; t < 4500; t += 100) {
+        jest.advanceTimersByTime(100);
+        busyMs = Math.max(0, busyMs - 100);
+      }
+      // 4.5 s on: far past the plain 1200 ms, and the cast estimate ended at 3.1 s
+      expect(failed.events).toHaveLength(0);
+
+      roomData('Next Room', 'inside', ['s']);
+      expect(succeeded.events.map((e) => e.cmd)).toEqual(['n']);
+      expect(movementTracker.pendingCount()).toBe(0);
+      failed.off();
+      succeeded.off();
+    });
+
+    it('still gives up when the move is never answered: 1200 ms after the expected end of the cast plus the margin', () => {
+      const failed = captureEvents('shatteredarchive:movement-failed');
+      let busyMs = 3000;
+      movementTracker.setBusyAllowance(() => busyMs);
+
+      sendCommand('n');
+      let elapsed = 0;
+      const step = (ms: number) => {
+        for (let t = 0; t < ms; t += 100) {
+          jest.advanceTimersByTime(100);
+          busyMs = Math.max(0, busyMs - 100);
+        }
+        elapsed += ms;
+      };
+      step(3000 + BUSY_MARGIN_MS + 1100);
+      expect(failed.events).toHaveLength(0);
+      step(300);
+      expect(elapsed).toBeGreaterThan(3000 + BUSY_MARGIN_MS + 1200);
+      expect(failed.events).toHaveLength(1);
+      expect(failed.events[0].reasonLine).toBe('(timeout)');
+      failed.off();
+    });
+
+    it('with no lag source (or one that says 0 or garbage) the plain 1200 ms applies', () => {
+      const failed = captureEvents('shatteredarchive:movement-failed');
+      movementTracker.setBusyAllowance(() => Number.NaN);
+      sendCommand('n');
+      jest.advanceTimersByTime(1300);
+      expect(failed.events).toHaveLength(1);
+      failed.off();
+    });
   });
 
   it('a deep burst (10 moves enqueued in the same tick) does not time out entries past the 2nd/3rd slot when the server paces them ~500ms apart', () => {

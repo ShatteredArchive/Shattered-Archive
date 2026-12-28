@@ -10,6 +10,9 @@ const DB_STORAGE_KEY = 'shatteredarchive.plugins.people.db';
 // Evicts by oldest lastSeen first.
 const MAX_PEOPLE = 3000;
 const TRIM_TO = 2500;
+// Names heard speaking or fighting: how a custom title on a who line is told from the name after it.
+const HEARD_STORAGE_KEY = 'shatteredarchive.plugins.people.heard';
+const MAX_HEARD = 6000;
 
 export interface PersonInfo {
   name: string; // Properly capitalised (as seen on who list)
@@ -100,6 +103,42 @@ export function setPerson(name: string, update: Partial<PersonInfo>) {
   trimIfNeeded();
   persist();
 }
+
+export function removePerson(name: string): boolean {
+  ensureLoaded();
+  const removed = db.delete(name.toLowerCase());
+  if (removed) persist();
+  return removed;
+}
+
+let heard: Set<string> | null = null;
+
+function heardSet(): Set<string> {
+  if (heard) return heard;
+  heard = new Set();
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(HEARD_STORAGE_KEY) ?? '[]') as unknown;
+    if (Array.isArray(saved)) heard = new Set(saved.filter((name): name is string => typeof name === 'string'));
+  } catch {
+    // ignore corrupt storage
+  }
+  return heard;
+}
+
+/** Writes only for a name not heard before, so busy channels cost nothing. */
+export function noteHeard(name: string): void {
+  const names = heardSet();
+  if (names.has(name)) return;
+  names.add(name);
+  if (names.size > MAX_HEARD) names.delete(names.values().next().value as string);
+  try {
+    window.localStorage.setItem(HEARD_STORAGE_KEY, JSON.stringify([...names]));
+  } catch {
+    // ignore
+  }
+}
+
+export const wasHeard = (name: string): boolean => heardSet().has(name);
 
 export function getAllPeople(): PersonInfo[] {
   ensureLoaded();

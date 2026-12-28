@@ -4,11 +4,13 @@
 // send the player somewhere they no longer mean). Setting one writes nothing to the visit store or its backup: a route may name rooms the
 // player has not seen, and choosing them must not count as having been there (MAPID-04).
 
-export type DestinationSource = 'map' | 'search' | 'area' | 'quest' | 'tale';
+export type DestinationSource = 'map' | 'search' | 'area' | 'quest' | 'quest-master' | 'tale';
 
 export interface Destination {
-  /** The rooms that count as arriving: one room, or every room of an area. */
+  /** The rooms that count as arriving: one room, or every room of an area. Empty for a continent. */
   roomIds: string[];
+  /** A whole continent: any room of it counts. It is a rule and not a list, since a continent can hold more rooms than a destination may. */
+  continentId?: string;
   /** The area when the player chose an area, or when every room is in one. */
   areaId?: string;
   /** What the panel calls it. */
@@ -18,11 +20,11 @@ export interface Destination {
 
 export const MAX_DESTINATION_ROOMS = 5000;
 const MAX_LABEL = 120;
-const SOURCES: readonly DestinationSource[] = ['map', 'search', 'area', 'quest', 'tale'];
+const SOURCES: readonly DestinationSource[] = ['map', 'search', 'area', 'quest', 'quest-master', 'tale'];
 
 export interface DestinationStore {
   get(): Destination | null;
-  /** False, and nothing changes, when the destination has no room, a room that is not a string, or an unknown source. */
+  /** False, and nothing changes, when the destination names neither rooms nor a continent (or both), a room that is not a string, or an unknown source. */
   set(destination: Destination): boolean;
   clear(): void;
   subscribe(listener: () => void): () => void;
@@ -30,12 +32,15 @@ export interface DestinationStore {
 
 function normalize(d: Destination): Destination | null {
   if (!SOURCES.includes(d.source)) return null;
-  if (!Array.isArray(d.roomIds) || d.roomIds.length === 0) return null;
+  if (!Array.isArray(d.roomIds)) return null;
   if (!d.roomIds.every((id) => typeof id === 'string' && id !== '')) return null;
+  const continentId = typeof d.continentId === 'string' && d.continentId !== '' ? d.continentId : undefined;
+  if ((d.roomIds.length === 0) !== (continentId !== undefined)) return null;
   const label = (typeof d.label === 'string' ? d.label : '').trim().slice(0, MAX_LABEL);
   return {
     roomIds: [...new Set(d.roomIds)].slice(0, MAX_DESTINATION_ROOMS),
     ...(typeof d.areaId === 'string' && d.areaId !== '' ? { areaId: d.areaId } : {}),
+    ...(continentId !== undefined ? { continentId } : {}),
     label: label === '' ? 'Destination' : label,
     source: d.source,
   };
@@ -46,6 +51,7 @@ function same(a: Destination, b: Destination): boolean {
     a.source === b.source &&
     a.label === b.label &&
     a.areaId === b.areaId &&
+    a.continentId === b.continentId &&
     a.roomIds.length === b.roomIds.length &&
     a.roomIds.every((id, i) => id === b.roomIds[i])
   );

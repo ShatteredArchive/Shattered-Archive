@@ -31,6 +31,7 @@ jest.mock('../hooks/useVisualViewportHeight', () => ({
 // Mutable per test so the connection-id derivation can be driven from here.
 export const mockConn = { host: '', port: 0 };
 export const mockPluginConnectionIds: unknown[] = [];
+export const mockEquipmentKeys = { capture: [] as string[], deltas: [] as string[] };
 
 // Handles to the spies and flags of the hooks replaced below (RTEST-02). A factory that builds `jest.fn()` inside itself makes new spies on every
 // render, so a test could only check that a menu item's text exists. These are created once, returned by the factories as they stand at render
@@ -77,6 +78,8 @@ export function resetMainContainerHarness() {
   mockConn.host = '';
   mockConn.port = 0;
   mockPluginConnectionIds.length = 0;
+  mockEquipmentKeys.capture.length = 0;
+  mockEquipmentKeys.deltas.length = 0;
 }
 
 jest.mock('../hooks/useGameConnection', () => ({
@@ -113,11 +116,15 @@ jest.mock('../hooks/usePlugins', () => ({
 }));
 
 jest.mock('../hooks/useEquipmentCapture', () => ({
-  useEquipmentCapture: () => {},
+  useEquipmentCapture: (key: string) => {
+    mockEquipmentKeys.capture.push(key);
+  },
 }));
 
 jest.mock('../hooks/useEquipmentDeltas', () => ({
-  useEquipmentDeltas: () => {},
+  useEquipmentDeltas: (key: string) => {
+    mockEquipmentKeys.deltas.push(key);
+  },
 }));
 
 jest.mock('../hooks/useAutoLeveling', () => ({

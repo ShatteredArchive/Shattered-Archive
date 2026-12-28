@@ -5,6 +5,7 @@ import { scheduleDroppable } from '../connection/sessionGate';
 import { runAsScript } from '../emergencyStop/emergencyStop';
 import { runUserScript } from './runtime';
 import { DispatchEvent, ListenEvent } from '../event-emitter/event-dispatcher';
+import { USER_TIMER_FIRED_EVENT } from './userTimerEvent';
 import { canonicalConnectionId } from '../connection/connectionId';
 import { SendCommandFn } from '../../types/userscript-types/send-command-function';
 import { ScriptErrorInfo } from '../../types/userscript-types/script-error-info';
@@ -13,7 +14,7 @@ import { ProbeOpponentConditionLine } from '../combat/probe-opponent-condition';
 import { probeChatRange } from '../chat/chat-probe';
 import { stripAnsi } from '../autoleveling/autoleveling-text';
 import { dslToAnsi } from '../chat/dsl-to-ansi';
-import { DamageEventPayload, parseDamageLine, parseDamageSource, tryParseTarget } from '../combat/damage/damage-map';
+import { DamageEventPayload, parseDamageLine, parseDamageSource, parseDrainLine, tryParseTarget } from '../combat/damage/damage-map';
 import { ProbeLevelUpLine } from '../level/probe-level-up';
 
 // Global vars + global runtime
@@ -25,8 +26,14 @@ import {
   getGlobalVarsSnapshot,
 } from './globalScriptsStore';
 import { invokeGlobalById, invokeGlobalSync } from './globalRuntime';
-import { OmitRule, setOmitRules, shouldOmitLine } from './triggerOmitStore';
+import { OmitRule, setOmitRules, shouldOmitLine, isReplacedByPlugin } from './triggerOmitStore';
 import { safeTrim } from './safeTrim';
+import {
+  GROUP_OVERRIDES_UPDATED_EVENT,
+  GroupOverrides,
+  isScriptEnabled,
+  loadGroupOverrides,
+} from './groupOverridesStore';
 import { expandMatchTextWithGlobals } from './expand-global-vars';
 
 export const STORAGE_KEY_PREFIX_USERSCRIPTS = 'shatteredArchive.userScripts.';
@@ -351,6 +358,8 @@ export class UserScriptRuntime {
   private aliasTemplateCache: Map<string, { re: RegExp; vars: string[]; command?: string } | null> = new Map();
 
   private activeConnectionId: string = 'default';
+  // cached: read for every trigger on every received line
+  private groupOverrides: GroupOverrides = {};
   private timerNextFireAt: Map<string, number> = new Map();
   private timerIntervalById: Map<string, number> = new Map();
   private aliasFallback?: (input: string) => boolean;
@@ -403,6 +412,22 @@ export class UserScriptRuntime {
 
       this.rebuildOmitRules();
     });
+
+    ListenEvent<{ connectionId?: string }>(GROUP_OVERRIDES_UPDATED_EVENT, (payload) => {
+      if (safeConnectionId(payload?.connectionId) !== this.activeConnectionId) return;
+      this.reloadGroupOverrides();
+    });
+  }
+
+  /** Re-read the group overrides and apply them: an override can turn a listener on as well as off. */
+  public reloadGroupOverrides(): void {
+    this.groupOverrides = loadGroupOverrides(this.activeConnectionId);
+    this.rebuildTriggerListeners();
+  }
+
+  /** The script's own `enabled`, unless its group is switched on or off. */
+  private isEnabled(script: AnyUserScript): boolean {
+    return isScriptEnabled(script, this.groupOverrides);
   }
 
   public setActiveConnectionId(connectionId: string | null | undefined): void {
@@ -410,6 +435,7 @@ export class UserScriptRuntime {
     this.activeConnectionId = next;
 
     getGlobalVarsSnapshot(next);
+    this.groupOverrides = loadGroupOverrides(next);
     this.rebuildOmitRules();
   }
 
@@ -417,7 +443,7 @@ export class UserScriptRuntime {
     const rules: OmitRule[] = [];
 
     for (const s of this.scripts.values()) {
-      if (s.kind !== 'trigger' || !s.enabled) continue;
+      if (s.kind !== 'trigger' || !this.isEnabled(s)) continue;
 
       const trig = s as typeof s & TriggerLike;
       if (trig.omitFromOutput !== true) continue;
@@ -536,7 +562,7 @@ export class UserScriptRuntime {
 
     for (const script of this.scripts.values()) {
       if (script.kind !== 'trigger') continue;
-      if (!script.enabled) continue;
+      if (!this.isEnabled(script)) continue;
 
       const trig = script as typeof script & TriggerLike;
       const eventName = safeTrim(trig.eventName);
@@ -560,7 +586,7 @@ export class UserScriptRuntime {
         (payload) => {
           for (const s of scripts) {
             const current = this.scripts.get(s.id);
-            if (!current || current.kind !== 'trigger' || !current.enabled) continue;
+            if (!current || current.kind !== 'trigger' || !this.isEnabled(current)) continue;
 
             const curTrig = current as typeof current & TriggerLike;
             if (!this.triggerPassesMatch(curTrig, payload)) continue;
@@ -614,6 +640,7 @@ export class UserScriptRuntime {
     try {
       this.activeConnectionId = safeConnectionId(connectionId);
       getGlobalVarsSnapshot(this.activeConnectionId);
+      this.groupOverrides = loadGroupOverrides(this.activeConnectionId);
 
       const raw = window.localStorage.getItem(this.getStorageKey(connectionId));
       if (!raw) return [];
@@ -733,6 +760,10 @@ export class UserScriptRuntime {
       DispatchEvent(eventName, {
         rawText: line,
         ...damage,
+        // the trigger still runs, so it can keep count, but what it writes is dropped (see executeScript)
+        squelched: shouldOmitLine('shatteredarchive:raw-data', stripAnsi(line), true),
+        // a plugin prints its own copy: a trigger that rewrites the line stays quiet and the plugin adds the number
+        replaced: isReplacedByPlugin(stripAnsi(line)),
       });
       return eventName;
     }
@@ -751,7 +782,7 @@ export class UserScriptRuntime {
 
   processForDamageLine(line: string): DamageEventPayload | null {
     const parsed = parseDamageLine(line);
-    if (!parsed) return null;
+    if (!parsed) return parseDrainLine(line);
 
     const tokenStartIndex = line.indexOf(parsed.token);
     const source = tokenStartIndex !== -1 ? parseDamageSource(line, tokenStartIndex) : null;
@@ -892,7 +923,7 @@ export class UserScriptRuntime {
       let matched = false;
 
       for (const script of this.scripts.values()) {
-        if (script.kind !== 'alias' || !script.enabled) continue;
+        if (script.kind !== 'alias' || !this.isEnabled(script)) continue;
 
         const aliasRaw = String(script.alias ?? '');
         const aliasTrim = aliasRaw.trim();
@@ -995,7 +1026,7 @@ export class UserScriptRuntime {
     const active = new Set<string>();
 
     for (const script of this.scripts.values()) {
-      if (script.kind !== 'timer' || !script.enabled) continue;
+      if (script.kind !== 'timer' || !this.isEnabled(script)) continue;
 
       const interval = Number(script.intervalMs ?? 0);
       if (!Number.isFinite(interval) || interval <= 0) continue;
@@ -1013,6 +1044,9 @@ export class UserScriptRuntime {
 
       if (now >= nextAt) {
         this.timerNextFireAt.set(script.id, now + interval);
+        // told before the script runs: whatever it sends (a cast holds the game's queue for seconds) comes right after, and automation that walks
+        // can then tell a stall caused by a timer from one caused by the map
+        DispatchEvent(USER_TIMER_FIRED_EVENT, { id: script.id, name: script.name, group: script.group, intervalMs: interval, at: now });
         this.executeScript(script);
       } else {
         this.timerNextFireAt.set(script.id, nextAt);
@@ -1030,7 +1064,7 @@ export class UserScriptRuntime {
   /* ------------------------------- execution ------------------------------ */
 
   private executeScript(script: AnyUserScript, extraContext?: { event?: TriggerContextEvent }): void {
-    if (!script.enabled) return;
+    if (!this.isEnabled(script)) return;
 
     const payloadVars =
       extraContext?.event && typeof extraContext.event.payload === 'object'
@@ -1040,6 +1074,10 @@ export class UserScriptRuntime {
     const vars: Record<string, unknown> = payloadVars && typeof payloadVars === 'object' ? payloadVars : {};
 
     const apiRef = {} as ScriptSandboxApi;
+    // a trigger on a squelched line must not put that line back on the screen
+    const flags = extraContext?.event?.payload as { squelched?: unknown; replaced?: unknown } | null | undefined;
+    const muted =
+      flags?.squelched === true || (flags?.replaced === true && (script as { omitFromOutput?: unknown }).omitFromOutput === true);
 
     Object.assign(apiRef, {
       sendCommand: (cmd: string) => {
@@ -1076,7 +1114,7 @@ export class UserScriptRuntime {
         invokeGlobalSync(this.activeConnectionId, globalId, apiRef, args),
 
       writeTerminal: (dsl: string) => {
-        if (!dsl) return;
+        if (!dsl || muted) return;
 
         try {
           const ansi = dslToAnsi(dsl);
@@ -1090,7 +1128,10 @@ export class UserScriptRuntime {
       },
     } satisfies ScriptSandboxApi);
 
-    void runUserScript(script, apiRef, this.activeConnectionId).catch((err) => {
+    // runUserScript refuses a script whose own flag is off, so one switched on by its group goes in as an enabled copy
+    const runnable = script.enabled ? script : { ...script, enabled: true };
+
+    void runUserScript(runnable, apiRef, this.activeConnectionId).catch((err) => {
       const message = err instanceof Error ? err.message : String(err ?? 'Unknown error');
       const stack = err instanceof Error && err.stack ? err.stack.toString() : undefined;
 

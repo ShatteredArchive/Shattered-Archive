@@ -1,0 +1,28 @@
+{
+  "note": "The world picture's boxes: the continents of a map, each with its live-room count and its placement (null when it has none). The core builds them from a map file (hierarchy.ts worldSlice); the game client and the phone build them from the published index (features/worldmap/continent.ts, the phone's copy). All three read this file, so a change of rule shows up in all of them: change a case only together with the rule it states. A continent entry is { id, name, rooms (live rooms), placement? }.",
+  "cases": [
+    {
+      "name": "continents become boxes in the file's order, placed or not",
+      "continents": [
+        { "id": "c2", "name": "Two", "rooms": 0 },
+        { "id": "c1", "name": "One", "rooms": 5, "placement": { "x": 1, "y": 2, "w": 3, "h": 4 } },
+        { "id": "c3", "name": "Three", "rooms": 1, "placement": null }
+      ],
+      "expect": [
+        { "id": "c2", "name": "Two", "placement": null, "rooms": 0 },
+        { "id": "c1", "name": "One", "placement": { "x": 1, "y": 2, "w": 3, "h": 4 }, "rooms": 5 },
+        { "id": "c3", "name": "Three", "placement": null, "rooms": 1 }
+      ]
+    },
+    {
+      "name": "a placement with no size keeps no size, and a negative corner is kept",
+      "continents": [{ "id": "c1", "name": "One", "rooms": 2, "placement": { "x": -4, "y": 0 } }],
+      "expect": [{ "id": "c1", "name": "One", "placement": { "x": -4, "y": 0 }, "rooms": 2 }]
+    },
+    {
+      "name": "a map with no continent has no box",
+      "continents": [],
+      "expect": []
+    }
+  ]
+}

@@ -17,7 +17,7 @@
  * step panels are filled in by later plan steps.
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import styles from '../styles/AutoLevelingWizard.module.scss';
 import { useWindowLayer } from '../hooks/useWindowLayer';
@@ -64,6 +64,8 @@ import { CombatStep } from './wizard/CombatStep';
 import { RestStep } from './wizard/RestStep';
 import { ReviewStep } from './wizard/ReviewStep';
 import { TargetsStep } from './wizard/TargetsStep';
+import { subscribeCharacter } from '../features/character/characterStore';
+import { characterKeyOn, readWizardClass, type WizardClass } from '../features/autoleveling/autolevelingClass';
 import { useCharacterLogin } from './wizard/useCharacterLevel';
 import { targetRowId, useWizardDraft, type DraftTarget } from './wizard/useWizardDraft';
 import { WeightStep } from './wizard/WeightStep';
@@ -159,7 +161,10 @@ export function toRunStateText(runState: AutoLevelRunState): string {
   }
 }
 
-const fmtInt = (n: number) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+const fmtInt = (n: number) =>
+  Math.round(n)
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
 // Mirrors the terminal's "[auto-level]" line (autoleveling-engine.ts emitXpProgress) as
 // plain text, so the wizard keeps showing the last kill's numbers between rounds instead
@@ -179,6 +184,7 @@ function formatXpProgress(p: AutoLevelXpProgress): string {
 export const AutoLevelingWizard: React.FC<AutoLevelingWizardProps> = ({
   isOpen,
   onClose,
+  connectionId,
   config: _config,
   setConfig,
   runState,
@@ -196,6 +202,21 @@ export const AutoLevelingWizard: React.FC<AutoLevelingWizardProps> = ({
   const [stepIx, setStepIx] = useState(0);
 
   const { level: charLevel, name: charName } = useCharacterLogin();
+  // the character in the game on this connection: their class and alignment choices are their own (a null key = the user's defaults)
+  const characterKey = useSyncExternalStore(
+    subscribeCharacter,
+    () => characterKeyOn(connectionId),
+    () => null,
+  );
+  const [classInfo, setClassInfo] = useState<Pick<WizardClass, 'source' | 'seenDiffers'>>({
+    source: 'default',
+    seenDiffers: null,
+  });
+  const rereadClass = useCallback(() => {
+    void readWizardClass(characterKeyOn(connectionId)).then((c) =>
+      setClassInfo({ source: c.source, seenDiffers: c.seenDiffers }),
+    );
+  }, [connectionId]);
   const {
     draft,
     patch,
@@ -256,7 +277,14 @@ export const AutoLevelingWizard: React.FC<AutoLevelingWizardProps> = ({
       weightCommands: draft.weightCommands,
       lapWaitMin: draft.lapWaitMin,
     }),
-    [draft.restStartOfRound, draft.restEndOfRound, draft.restDuringRound, draft.weightAtOrAbovePct, draft.weightCommands, draft.lapWaitMin],
+    [
+      draft.restStartOfRound,
+      draft.restEndOfRound,
+      draft.restDuringRound,
+      draft.weightAtOrAbovePct,
+      draft.weightCommands,
+      draft.lapWaitMin,
+    ],
   );
   const pendingSteps = useRef<typeof stepValues | null>(null);
   const flushSteps = useCallback(() => {
@@ -323,8 +351,8 @@ export const AutoLevelingWizard: React.FC<AutoLevelingWizardProps> = ({
   // for the whole run and only pick up edits via pause->resume (below), so the message is
   // step-specific: Combat and Rest each mix a hot-swappable part with a frozen one.
   const LIVE_APPLY_HINT: Partial<Record<StepId, string>> = {
-    combat: "Fight commands apply live below. Buffs need Pause → edit → Resume instead.",
-    rest: "During-round rules apply live below. Start/end-of-round commands need Pause → edit → Resume instead.",
+    combat: 'Fight commands apply live below. Buffs need Pause → edit → Resume instead.',
+    rest: 'During-round rules apply live below. Start/end-of-round commands need Pause → edit → Resume instead.',
     weight: 'Changes here apply live.',
   };
   const showLiveApply = isRunning && !!LIVE_APPLY_HINT[step.id];
@@ -365,8 +393,11 @@ export const AutoLevelingWizard: React.FC<AutoLevelingWizardProps> = ({
       setTargetsLoading(true);
       if (!opts.force) setArea(slug, null, []);
       try {
-        const prefs = await getPrefs();
-        const cls = prefs.playerClass ?? null;
+        const key = characterKeyOn(connectionId);
+        const prefs = await getPrefs(key);
+        const wc = await readWizardClass(key);
+        const cls: string = wc.className;
+        setClassInfo({ source: wc.source, seenDiffers: wc.seenDiffers });
         const playerAlignment = (prefs.playerAlignment as 'good' | 'neutral' | 'evil' | undefined) ?? 'neutral';
         const [served, saved, overrides, routeRec, buffs, fightCommands, unticked] = await Promise.all([
           getAreaDetail(slug, opts),
@@ -419,7 +450,10 @@ export const AutoLevelingWizard: React.FC<AutoLevelingWizardProps> = ({
         // What was loaded is also what is "written" now: nothing is stored until the player changes a box.
         const presentIds = new Set(seed.map(targetRowId));
         const stored = unticked.filter((id) => !presentIds.has(id));
-        const initial = [...stored, ...seed.filter((t) => !t.enabled && !(t.origin === 'area' && t.hidden)).map(targetRowId)];
+        const initial = [
+          ...stored,
+          ...seed.filter((t) => !t.enabled && !(t.origin === 'area' && t.hidden)).map(targetRowId),
+        ];
         selectionSeed.current = { slug, stored, written: JSON.stringify(initial) };
         setArea(slug, detail, seed, unmatched);
         patch({
@@ -437,7 +471,7 @@ export const AutoLevelingWizard: React.FC<AutoLevelingWizardProps> = ({
         setTargetsLoading(false);
       }
     },
-    [setArea, patch],
+    [setArea, patch, connectionId],
   );
 
   const refreshSelectedArea = useCallback(() => {
@@ -466,7 +500,10 @@ export const AutoLevelingWizard: React.FC<AutoLevelingWizardProps> = ({
   // The player's edit of a pre-loaded target is stored as an override (only what differs from the shared
   // list); an edit of their own target updates it in place. Resolves with a message when it was not saved.
   const onEditTarget = useCallback(
-    async (rid: string, next: TargetOverridePatch & { lookName: string; engageName: string }): Promise<string | null> => {
+    async (
+      rid: string,
+      next: TargetOverridePatch & { lookName: string; engageName: string },
+    ): Promise<string | null> => {
       const row = draft.targets.find((t) => targetRowId(t) === rid);
       if (!row) return 'That target is no longer in the list.';
       if (row.origin === 'area') {
@@ -577,15 +614,21 @@ export const AutoLevelingWizard: React.FC<AutoLevelingWizardProps> = ({
   );
 
   const layer = useWindowLayer({ open: isOpen, onEscape: () => onClose() });
-  const { attach: resizeAttach, style: resizeStyle, gripProps: resizeGrip } = useResizableModal({ storageKey: 'shatteredarchive:modal-size:AutoLevelingWizard:v1', centered: false, limits: { minWidth: 480, minHeight: 360 } });
+  const {
+    attach: resizeAttach,
+    style: resizeStyle,
+    gripProps: resizeGrip,
+  } = useResizableModal({
+    storageKey: 'shatteredarchive:modal-size:AutoLevelingWizard:v1',
+    centered: false,
+    limits: { minWidth: 480, minHeight: 360 },
+  });
 
   if (!isOpen) return null;
 
   const canGoBack = stepIx > 0;
   const areaChosen = !!draft.areaSlug || customChosen;
-  const nextDisabled =
-    (step.id === 'area' && !areaChosen) ||
-    (step.id === 'targets' && !draft.area && !customChosen);
+  const nextDisabled = (step.id === 'area' && !areaChosen) || (step.id === 'targets' && !draft.area && !customChosen);
   const canAdvance = stepIx < STEPS.length - 1;
 
   return (
@@ -712,6 +755,10 @@ export const AutoLevelingWizard: React.FC<AutoLevelingWizardProps> = ({
                 buffs={draft.buffs}
                 fightCommands={draft.fightCommands}
                 playerAlignment={draft.playerAlignment}
+                characterKey={characterKey}
+                classSource={classInfo.source}
+                seenDiffers={classInfo.seenDiffers}
+                onClassChosen={rereadClass}
                 onPatch={patch}
               />
             ))}
@@ -781,7 +828,11 @@ export const AutoLevelingWizard: React.FC<AutoLevelingWizardProps> = ({
                       ['auto_level', 'Auto-level', 'Walk the route and fight for XP.'],
                       ['dry_run', 'Dry run', 'Walk the route, announce mobs, never engage.'],
                       ['sightsee', 'Sightsee', 'Stop at each encounter and wait for you.'],
-                      ['auto_assist', 'Auto assist', 'Ride along in a group: keep buffs up and fight when the group fights.'],
+                      [
+                        'auto_assist',
+                        'Auto assist',
+                        'Ride along in a group: keep buffs up and fight when the group fights.',
+                      ],
                     ] as const
                   ).map(([m, label, hint]) => (
                     <button
@@ -801,8 +852,9 @@ export const AutoLevelingWizard: React.FC<AutoLevelingWizardProps> = ({
 
               {draft.mode === 'auto_assist' && (
                 <p className={styles.modeNote}>
-                  Follow your group leader: nothing walks. Your start buffs are cast once and kept up, your fight rows run when the game says you are fighting, and a selected
-                  target you see is engaged. Rest rules and the lap wait are not used. Turn on the game&apos;s autoassist so you join the group&apos;s fights.
+                  Follow your group leader: nothing walks. Your start buffs are cast once and kept up, your fight rows
+                  run when the game says you are fighting, and a selected target you see is engaged. Rest rules and the
+                  lap wait are not used. Turn on the game&apos;s autoassist so you join the group&apos;s fights.
                 </p>
               )}
 
@@ -815,10 +867,20 @@ export const AutoLevelingWizard: React.FC<AutoLevelingWizardProps> = ({
                 >
                   Start
                 </button>
-                <button type="button" className={styles.button} disabled={runState.status !== 'running'} onClick={pause}>
+                <button
+                  type="button"
+                  className={styles.button}
+                  disabled={runState.status !== 'running'}
+                  onClick={pause}
+                >
                   Pause
                 </button>
-                <button type="button" className={styles.button} disabled={runState.status !== 'paused'} onClick={resume}>
+                <button
+                  type="button"
+                  className={styles.button}
+                  disabled={runState.status !== 'paused'}
+                  onClick={resume}
+                >
                   Resume
                 </button>
                 <button type="button" className={styles.button} disabled={!isRunning} onClick={stop}>

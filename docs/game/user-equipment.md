@@ -24,6 +24,20 @@ The key idea:
 
 ## What’s stored
 
+### One record per character
+
+Equipment is stored under the character, `<connectionId>::<lowercased name>`, taken from the game's login data (or from a
+`score` reply when login data was missed). The character comes from
+`apps/game-client/src/features/character/characterStore.ts`.
+
+- While no character is in the game (GMCP off, a custom server without login data, or after quitting to the menu), `eq` and
+  wear messages are recorded under the server's own record (`<connectionId>`), as before.
+- The Equipment window keeps showing the last character of the server after they leave the game.
+- **Adoption:** the first character to log in on a server takes a copy of the old per-server record (gear, full snapshot,
+  dock preference), once. The old record is kept, so an earlier build still reads it. The marker is
+  `shatteredArchive.equipment.adopted.v1:<connectionId>`; the code is `adoptEquipmentRecord` in
+  `features/equipment/equipment-store.ts`, tested by `equipment-store.adopt.test.ts`.
+
 ### Current Gear (Hotbar)
 Hotbar includes only:
 
@@ -43,6 +57,19 @@ Snapshot is the latest “full gear” record. It is updated by:
 **Important:** Deltas must never “invent” state. They only patch snapshot slots when the game output clearly indicates which slot is involved.
 
 ---
+
+### Worn list
+
+A finger, neck and wrist each hold two items, which the snapshot's `slots` (one item per slot) cannot show. The snapshot
+therefore also has `worn`: every item in the game's order, each with `dirty` set when a message rather than `eq` put it there.
+Read it through `wornItems` (`features/equipment/worn.ts`), which falls back to `slots` for records saved before it existed.
+
+- `eq` replaces the list and clears every mark.
+- A wear or wield message sets an entry; a paired slot keeps at most two.
+- "You stop using X." removes the first entry named X (`removeWornItem`). An emptied paired slot removes nothing by itself,
+  since either item could have come off.
+
+The Inventory panel shows this list; see [custom-panels.md](custom-panels.md).
 
 ## How the system learns equipment
 
@@ -215,7 +242,7 @@ This is intentionally a heuristic (not a perfect parser), but it matches the gam
 
 ### Hooks
 - `apps/game-client/src/hooks/useEquipmentCapture.ts`
-  - Should listen to `shatteredarchive:raw-data` (**TODO:** currently has commented-out listener — see note below)
+  - Listens to `shatteredarchive:raw-data`
   - Detects `eq` output blocks and produces full snapshots
 
 - `apps/game-client/src/hooks/useEquipmentDeltas.ts`
@@ -275,7 +302,7 @@ This section is written for an AI assistant helping maintain the system.
 ## Non-negotiable constraints
 - Do **not** guess missing file contents. Ask for the file or sample logs first.
 - `shatteredarchive:raw-data` is the correct browser event name for raw terminal output. The old name `game:terminal-data` is **no longer used**.
-- `useEquipmentCapture` currently has its event listener commented out (marked `TMB TODO`). Until that is wired, full `eq` capture is non-functional. `useEquipmentDeltas` does listen to `shatteredarchive:raw-data` correctly.
+- `useEquipmentCapture` and `useEquipmentDeltas` both listen to `shatteredarchive:raw-data`.
 - Deltas may patch snapshot, but must remain conservative and slot-specific.
 - Parenthesized status tags like `(Glowing)` / `(Invis)` are **formatting noise** and must be stripped before comparisons.
 

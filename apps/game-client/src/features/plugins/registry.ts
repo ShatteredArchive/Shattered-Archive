@@ -12,11 +12,11 @@ import { createStunHighlightPlugin } from './core-plugins/stun-highlight.plugin'
 import { createEnchantPlugin } from './core-plugins/enchant.plugin';
 import { createGourdPlugin } from './core-plugins/gourd.plugin';
 import { createAutoGroupPlugin } from './core-plugins/auto-group.plugin';
+import { createAutoRescuePlugin } from './core-plugins/auto-rescue.plugin';
 import { createPeoplePlugin } from './core-plugins/people.plugin';
 import { createHighlighterPlugin } from './core-plugins/highlighter.plugin';
 import { createAffectEchoPlugin } from './core-plugins/affect-echo.plugin';
 import { createWarlockAlphabetPlugin } from './core-plugins/warlock-alphabet.plugin';
-import { createQuestBotPlugin } from './core-plugins/questbot.plugin';
 import { createVoiceDictationPlugin } from './core-plugins/voice-dictation.plugin';
 import { createTextToSpeechPlugin } from './core-plugins/text-to-speech.plugin';
 import { createTickWarningPlugin } from './core-plugins/tick-warning.plugin';
@@ -97,6 +97,11 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
     create: createAutoGroupPlugin,
   },
   {
+    id: 'auto-rescue',
+    manifest: createAutoRescuePlugin().manifest,
+    create: createAutoRescuePlugin,
+  },
+  {
     id: 'highlighter',
     manifest: createHighlighterPlugin().manifest,
     create: createHighlighterPlugin,
@@ -110,11 +115,6 @@ export const CORE_PLUGINS: CorePluginDefinition[] = [
     id: 'warlock-alphabet',
     manifest: createWarlockAlphabetPlugin().manifest,
     create: createWarlockAlphabetPlugin,
-  },
-  {
-    id: 'questbot',
-    manifest: createQuestBotPlugin().manifest,
-    create: createQuestBotPlugin,
   },
   {
     id: 'voice-dictation',

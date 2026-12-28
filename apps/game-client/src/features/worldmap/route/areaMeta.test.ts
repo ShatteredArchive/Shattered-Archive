@@ -69,6 +69,21 @@ describe('joinAreaMeta', () => {
     expect([...meta.gatepostAreas]).toEqual(['a-map']);
   });
 
+  it('keeps the gate sightings of an area by its map area, the first copy winning, and answers none for the rest', () => {
+    const seen = { attempts: 3, successes: 2, castSectors: { ocean: 2 }, lastSeenMonth: '2026-11' };
+    const meta = joinAreaMeta(
+      [link('a', 'a-map'), link('a-again', 'a-map'), link('b', 'b-map')],
+      [
+        { ...area('a'), gateRules: seen },
+        { ...area('a-again'), gateRules: { attempts: 9, successes: 9, castSectors: {} } },
+        area('b'),
+      ],
+    );
+    expect(meta.gateRulesOf('a-map')).toEqual(seen);
+    expect(meta.gateRulesOf('b-map')).toBeUndefined();
+    expect(meta.gateRulesOf('nowhere')).toBeUndefined();
+  });
+
   it('lets the first row of an area id decide which map area it is', () => {
     const meta = joinAreaMeta([link('a', 'first-map'), link('a', 'second-map')], [area('a', ['IsDangerous'])]);
     expect([...meta.dangerous]).toEqual(['first-map']);

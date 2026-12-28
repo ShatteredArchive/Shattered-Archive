@@ -10,7 +10,7 @@ Purpose: Verifies Azah against a WALK by keeping the SET of Azah rooms the playe
 Purpose: The weaker check: compares a layer of WALKED rooms (Copilot world memory) with Azah, narrowing ambiguous rooms by neighbours. Keep it for what the world memory itself holds; judge Azah with trace.ts. `walked-conflict` can only arise here (a layer records that one exit led to several places); the tracer never raises it.
 
 /slices.ts
-Purpose: Joins per-area slices (the layout the importer and the publisher write) into one map; the first copy of an area or link wins.
+Purpose: Joins per-area slices (the layout the importer and the publisher write) into one map; the first copy of an area, link or typed link wins (typed links by id; the field exists only when some slice has one).
 
 /roomAudit.ts
 Purpose: (invariant) only the replay's sure rooms, unchanged-text single-title rooms and whole-description renames are believed; a long text that is another room's is ignored. It reuses ../locate/replay.ts (onView), so the movement rules stay in one place.

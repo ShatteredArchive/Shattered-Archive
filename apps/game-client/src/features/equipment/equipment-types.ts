@@ -44,8 +44,16 @@ export type EquipmentSlotSnapshot = {
   updatedAt: number;
 };
 
+export type WornEntry = EquipmentSlotSnapshot & {
+  /** true if a game message set it since the last `eq` */
+  dirty: boolean;
+};
+
 export type EquipmentSnapshot = {
   updatedAt: number;
+  // every worn item in the game's order: a finger, neck or wrist appears twice, which `slots` cannot hold.
+  // Absent in snapshots saved before it existed: read them through `wornItems`.
+  worn?: WornEntry[];
   // MUST be partial because not every tag always appears
   slots: Partial<Record<EqSlot, EquipmentSlotSnapshot>>;
   allLines: string[];

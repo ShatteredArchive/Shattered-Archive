@@ -35,6 +35,15 @@ export type WorldMapView =
   | { phase: 'loading'; title: string }
   | { phase: 'done'; title: string; location: Location };
 
+/** What the game showed for the arrival an answer belongs to (absent for "I am here", which is no arrival). */
+export interface ObservedRoom {
+  title: string;
+  exits: string[];
+  move: Direction | null;
+  /** Whether the view differs from the one before it. False with a `move` means the game printed the same room again: the move has not happened (yet). */
+  changed?: boolean;
+}
+
 export type SetHereResult = { ok: true } | { ok: false; message: string };
 
 export interface PositionServiceDeps {
@@ -52,7 +61,7 @@ export interface PositionService {
   get(): WorldMapView;
   subscribe(listener: () => void): () => void;
   /** Called with every answer the session gave, with the scope of the arrival it answers. */
-  onPlaced(listener: (location: Location, scope: Scope | undefined) => void): () => void;
+  onPlaced(listener: (location: Location, scope: Scope | undefined, observed?: ObservedRoom) => void): () => void;
   /** The player says which room they are in. Takes its turn behind the arrivals already waiting. */
   setHere(area: LoadedArea, roomId: string): Promise<SetHereResult>;
   /** Starts listening (counted: the last release stops). Returns the release. */
@@ -68,7 +77,7 @@ export function createPositionService(deps: PositionServiceDeps): PositionServic
   const id = (services += 1);
   const buffer = createRoomTextBuffer();
   const listeners = new Set<() => void>();
-  const placed = new Set<(location: Location, scope: Scope | undefined) => void>();
+  const placed = new Set<(location: Location, scope: Scope | undefined, observed?: ObservedRoom) => void>();
 
   let view: WorldMapView = IDLE;
   let queue: Job[] = [];
@@ -126,10 +135,14 @@ export function createPositionService(deps: PositionServiceDeps): PositionServic
     void pump(generation);
   }
 
-  function place(location: Location, scope: Scope | undefined): void {
+  function place(location: Location, scope: Scope | undefined, observed?: ObservedRoom): void {
     publish({ phase: 'done', title: currentTitle, location });
     settled = location.status !== 'unavailable';
-    for (const listener of [...placed]) listener(location, scope);
+    for (const listener of [...placed]) {
+      // a listener of "I am here" is given no third argument at all
+      if (observed === undefined) listener(location, scope);
+      else listener(location, scope, observed);
+    }
   }
 
   function arrive(arrival: RoomArrival): void {
@@ -167,7 +180,7 @@ export function createPositionService(deps: PositionServiceDeps): PositionServic
         );
         if (mine !== generation) return;
         if (location === null) settled = false;
-        else place(location, scope);
+        else place(location, scope, { title, exits: arrival.room.exits ?? [], move: arrival.move, changed });
       } catch {
         if (mine !== generation) return;
         settled = false;

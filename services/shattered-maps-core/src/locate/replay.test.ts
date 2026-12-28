@@ -1,6 +1,12 @@
 import type { Direction, Link, MapFile, Room } from '../schema.js';
 import { DEFAULT_RULES } from './locator.js';
-import { createLocatorReplay, isReplayLogFile, locatorRules, type LocatorReplay } from './replay.js';
+import {
+  createLocatorReplay,
+  isReplayLogFile,
+  locatorRules,
+  type LocatorReplay,
+  type ReplayView,
+} from './replay.js';
 
 const TARGET = 'game.example:4000';
 
@@ -13,6 +19,7 @@ interface Spec {
   area?: string;
   aliasOf?: string;
   description?: string;
+  altTitles?: string[];
 }
 
 function mapOf(specs: Spec[]): MapFile {
@@ -38,6 +45,7 @@ function mapOf(specs: Spec[]): MapFile {
     const room: Room = { id: spec.id, title: spec.title, exits, sources: [] };
     if (spec.aliasOf !== undefined) room.aliasOf = spec.aliasOf;
     if (spec.description !== undefined) room.description = spec.description;
+    if (spec.altTitles !== undefined) room.altTitles = spec.altTitles;
     const area = spec.area ?? 'area1';
     areas.set(area, [...(areas.get(area) ?? []), room]);
   }
@@ -111,6 +119,67 @@ describe('isReplayLogFile', () => {
   });
 });
 
+describe('locator replay: the views it hands out', () => {
+  it('says a view is an arrival for a move or changed room data, and not for the repeat before a prompt', () => {
+    const views: ReplayView[] = [];
+    const run = createLocatorReplay(MAP, { targets: [TARGET], onView: (v) => views.push(v) });
+    const lines = [
+      connect(),
+      roomData('The Gate', ['east']), // new room data: an arrival
+      roomData('The Gate', ['east']), // the same again, nothing sent: a repeat
+      type('e'),
+      corridor(), // a move: an arrival
+      corridor(), // a repeat
+      roomData('A Corridor', ['east', 'west', 'south']), // changed room data with no move: an arrival
+      roomData('Nowhere Known', ['east']), // off the map, changed: an arrival
+    ];
+    for (const line of lines) run.line(line);
+    expect(views.map((v) => [v.title, v.arrival, v.titled.length > 0])).toEqual([
+      ['The Gate', true, true],
+      ['The Gate', false, true],
+      ['A Corridor', true, true],
+      ['A Corridor', false, true],
+      ['A Corridor', true, true],
+      ['Nowhere Known', true, false],
+    ]);
+    // the report counts exactly the views that said arrival
+    expect(run.report().arrivals).toBe(views.filter((v) => v.arrival).length);
+  });
+});
+
+describe('locator replay: the moves it matched', () => {
+  it('hands out the move that led to each view and the refused moves with their kind', () => {
+    const views: ReplayView[] = [];
+    const refused: { move: string | null; kind: string }[] = [];
+    const run = createLocatorReplay(MAP, {
+      targets: [TARGET],
+      onView: (v) => views.push(v),
+      onFailure: (f) => refused.push({ move: f.move, kind: f.kind }),
+    });
+    const lines = [
+      connect(),
+      roomData('The Gate', ['east']),
+      type('e'),
+      corridor(),
+      type('n'),
+      raw('Alas, you cannot go that way.\r\n'),
+      corridor(), // the repeat of the room data after a refusal
+      type('e'),
+      raw('The door is closed.\r\n'),
+      type('w'),
+      raw('You are too exhausted.\r\n'),
+      raw('Alas, you cannot go that way.\r\n'), // nothing typed is waiting: no move to name
+    ];
+    for (const line of lines) run.line(line);
+    expect(views.filter((v) => v.arrival).map((v) => v.move ?? null)).toEqual([null, 'E']);
+    expect(refused).toEqual([
+      { move: 'N', kind: 'no-exit' },
+      { move: 'E', kind: 'shut' },
+      { move: 'W', kind: 'other' },
+    ]);
+  });
+});
+
 describe('locator replay', () => {
   it('follows a walk through rooms of the same title and confirms its sure claims backwards', () => {
     const report = replay([
@@ -127,6 +196,26 @@ describe('locator replay', () => {
     expect(report.titleRule).toEqual({ one: 5, few: 0, several: 0, many: 0 });
     expect(report.sureChecked).toBe(4);
     expect(report.sureContradicted).toBe(0);
+  });
+
+  it('places a view under an older title of a room as that room, and the same view is off the map without it', () => {
+    const rooms: Spec[] = [
+      { id: 'gate', title: 'The Gate', to: { E: 'tower' } },
+      { id: 'tower', title: 'Eclipse Tower', altTitles: ['Common Room'], to: { W: 'gate' } },
+    ];
+    const walk = [
+      connect(),
+      roomData('The Gate', ['east']),
+      type('e'),
+      roomData('Common Room', ['west']),
+      type('w'),
+      roomData('The Gate', ['east']),
+      type('e'),
+      roomData('Eclipse Tower', ['west']),
+    ];
+    expect(replay(walk, mapOf(rooms))).toMatchObject({ arrivals: 4, onMap: 4, offMap: 0, sure: 4, contradictions: 0 });
+    const plain = replay(walk, mapOf([rooms[0], { id: 'tower', title: 'Eclipse Tower', to: { W: 'gate' } }]));
+    expect(plain).toMatchObject({ arrivals: 4, onMap: 3, offMap: 1 });
   });
 
   it('counts a sure claim a later one-title room cannot have come from', () => {

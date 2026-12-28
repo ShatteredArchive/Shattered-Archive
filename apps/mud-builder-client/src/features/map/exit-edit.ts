@@ -1,12 +1,14 @@
 import type { AreaFile, Room, RoomExit, RoomsSection } from '@shatteredarchive/merc-area';
 
 import type { AreaMapRoom } from '../../api/client.js';
+import { addRoom, newRoomTemplate } from '../areas/model-ops.js';
 import { DOOR_NAMES, REV_DIR } from './layout.js';
 
 /**
  * AI-ANNOTATION
  * @ai-summary Pure staged-edit engine for the Phase 14b map exit editor.
- *   Edits are OPS (addExit/updateExit/removeExit), never in-place mutation:
+ *   Edits are OPS (addExit/updateExit/removeExit, and addRoom for the map's
+ *   "+ Add room"), never in-place mutation:
  *   applyOps replays an ordered op list over an immutable AreaFile snapshot,
  *   so per-item undo is "drop the op and re-replay" with no separate undo
  *   logic to keep in sync. areaToMapRooms projects the edited AreaFile back
@@ -23,7 +25,9 @@ import { DOOR_NAMES, REV_DIR } from './layout.js';
 export type ExitOp =
   | { op: 'addExit'; from: number; door: number; to: number; twoWay: boolean; locks: number; key: number }
   | { op: 'updateExit'; from: number; door: number; locks: number; key: number }
-  | { op: 'removeExit'; from: number; door: number; alsoReverse: boolean };
+  | { op: 'removeExit'; from: number; door: number; alsoReverse: boolean }
+  /** A new room from `newRoomTemplate` with no exits: the "+ Add room" button of the map (its position is a separate staged move). */
+  | { op: 'addRoom'; vnum: number };
 
 export interface ApplyOpsResult {
   area: AreaFile;
@@ -116,8 +120,17 @@ function applyRemoveExit(area: AreaFile, op: Extract<ExitOp, { op: 'removeExit' 
   return { area: withRooms(area, section, rooms), warnings };
 }
 
+function applyAddRoom(area: AreaFile, op: Extract<ExitOp, { op: 'addRoom' }>): ApplyOpsResult {
+  if (roomsSectionOf(area)?.rooms.some((r) => r.vnum === op.vnum)) {
+    return { area, warnings: [`room #${op.vnum} already exists — addRoom skipped`] };
+  }
+  return { area: addRoom(area, newRoomTemplate(op.vnum)), warnings: [] };
+}
+
 function applyOp(area: AreaFile, op: ExitOp): ApplyOpsResult {
   switch (op.op) {
+    case 'addRoom':
+      return applyAddRoom(area, op);
     case 'addExit':
       return applyAddExit(area, op);
     case 'updateExit':
@@ -182,6 +195,8 @@ export function describeOp(op: ExitOp, area: AreaFile): string {
     return room ? `${room.name} (#${vnum})` : `#${vnum}`;
   };
   switch (op.op) {
+    case 'addRoom':
+      return `Add room #${op.vnum}`;
     case 'addExit':
       return `Add ${DOOR_NAMES[op.door]} exit: ${nameOf(op.from)} → ${nameOf(op.to)}${op.twoWay ? ' (two-way)' : ' (one-way)'}`;
     case 'updateExit':

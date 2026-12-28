@@ -108,7 +108,7 @@ describe('buildRouteCatalog', () => {
     expect(byId('shadow:quest_master')).toEqual({
       id: 'shadow:quest_master',
       group: 'shadow',
-      label: 'Recall to the quest master',
+      label: 'Recall to the task master',
       default: ['s'],
     });
     expect(byId('shadow:weird_key')?.label).toBe('weird_key');

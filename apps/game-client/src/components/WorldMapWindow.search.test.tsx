@@ -127,7 +127,7 @@ const click = async (name: string) => {
 async function search(text: string) {
   await click('Find a room');
   jest.useFakeTimers();
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Find a room by name' }), { target: { value: text } });
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Find a room, area or continent' }), { target: { value: text } });
   await act(async () => void jest.advanceTimersByTime(SEARCH_WAIT_MS));
   jest.useRealTimers();
 }

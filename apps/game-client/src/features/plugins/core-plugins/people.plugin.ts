@@ -10,6 +10,7 @@
 //   show craft <name>                      — filter by craft
 //   set status <name> [enemy|neutral|ally] — tag a player for annotation
 //   set team <name> <tag>                  — assign a team label (use 'none' to clear)
+//   delete person <name>                   — remove a wrong entry
 //
 // The passive scan is armed by the player's OWN input, not run on every
 // line forever — same shape as world-time-and-identity.plugin.ts's
@@ -24,8 +25,9 @@
 
 import type { IPluginModule, PluginRuntimeApi } from '@shatteredarchive/types-client';
 import { stripAnsi } from '../../autoleveling/autoleveling-text';
-import { getPerson, setPerson, findPeople, findByOrg, findByCraft, dbSize } from './peopleDb';
+import { getPerson, setPerson, removePerson, noteHeard, wasHeard, findPeople, findByOrg, findByCraft, dbSize } from './peopleDb';
 import { parseWhoLine } from './who-line';
+import { heardNames, whoName } from './who-name';
 
 // ── Known organizations ────────────────────────────────────────────────
 
@@ -98,74 +100,6 @@ const RE_CRAFT = new RegExp(
   `^([\\w']+)\\s+-\\s+([\\w\\s]+)\\s+(${[...CRAFT_NAMES].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`,
 );
 
-// ── Name parsing ───────────────────────────────────────────────────────
-
-// Common rank words that prefix names on who lists
-const RANK_PREFIXES = new Set([
-  'Abbott',
-  'Admiral',
-  'Ambassador',
-  'Apprentice',
-  'Archmage',
-  'Baron',
-  'Bishop',
-  'Captain',
-  'Cardinal',
-  'Champion',
-  'Chancellor',
-  'Commander',
-  'Count',
-  'Dame',
-  'Duchess',
-  'Duke',
-  'Earl',
-  'Elder',
-  'Emperor',
-  'General',
-  'Grand',
-  'Guardian',
-  'High',
-  'Inquisitor',
-  'King',
-  'Knight',
-  'Lady',
-  'Legend',
-  'Lieutenant',
-  'Lord',
-  'Magistrate',
-  'Marshal',
-  'Master',
-  'Minister',
-  'Noble',
-  'Overlord',
-  'Prince',
-  'Princess',
-  'Private',
-  'Queen',
-  'Regent',
-  'Sage',
-  'Sergeant',
-  'Sir',
-  'Sister',
-  'Slave',
-  'Soldier',
-  'Sultan',
-  'Supreme',
-  'Templar',
-  'Veteran',
-  'Warden',
-  'Warlord',
-]);
-
-function parseName(raw: string): string {
-  let words = raw.trim().split(/\s+/);
-  // Skip leading rank words
-  while (words.length > 1 && RANK_PREFIXES.has(words[0])) {
-    words = words.slice(1);
-  }
-  return words[0] ?? '';
-}
-
 function normalizeKingdom(org: string): string {
   return KINGDOM_MAP[org] ?? org;
 }
@@ -190,8 +124,9 @@ function gatherPerson(
   if (orgType === 'clan' && !CLAN_LIST.has(normalizedOrg)) return;
   if (orgType === 'kingdom' && !KINGDOM_LIST.has(normalizedOrg)) return;
 
-  const name = parseName(rawName);
+  const { name, before } = whoName(rawName, wasHeard);
   if (!name || name.length < 2) return;
+  dropTitleEntries(before, { level: lvl, race, class: cls }, debug, api);
 
   const existing = getPerson(name);
   const update = {
@@ -207,8 +142,23 @@ function gatherPerson(
   setPerson(name, update);
 }
 
+/** An entry stored under a title before the name was known: same level, race and class, never heard itself. */
+function dropTitleEntries(
+  titles: string[],
+  who: { level: number; race: string; class: string },
+  debug: boolean,
+  api: PluginRuntimeApi,
+) {
+  for (const title of titles) {
+    const entry = getPerson(title);
+    if (!entry || wasHeard(entry.name) || entry.level !== who.level || entry.race !== who.race || entry.class !== who.class) continue;
+    removePerson(title);
+    if (debug) api.log(`people: dropped ${title}, a title`);
+  }
+}
+
 function gatherCraft(name: string, rank: string, craft: string, debug: boolean, api: PluginRuntimeApi) {
-  const parsedName = parseName(name);
+  const parsedName = whoName(name, wasHeard).name;
   if (!parsedName) return;
   if (debug) api.log(`people craft: ${parsedName} — ${rank} ${craft}`);
   setPerson(parsedName, {
@@ -229,9 +179,7 @@ function tryParseLine(line: string, debug: boolean, api: PluginRuntimeApi) {
   // Clan, kingdom and roster lines. A line with no clan or kingdom is not recorded.
   const who = parseWhoLine(line);
   if (who && who.orgType) {
-    // The name text runs up to the first comma/bracket: "Tiberius Caine, Acolyte..." -> "Tiberius Caine".
-    const rawName = /^[\w\s'-]+/.exec(who.rest)?.[0] ?? '';
-    gatherPerson(who.orgType, who.level, who.race, who.class, who.org, rawName, debug, api);
+    gatherPerson(who.orgType, who.level, who.race, who.class, who.org, who.rest, debug, api);
   }
 }
 
@@ -264,17 +212,18 @@ export function createPeoplePlugin(): IPluginModule {
     api.log(`People DB ready — ${dbSize()} people known.`);
 
     const off = api.onEvent('shatteredarchive:raw-data', (payload: any) => {
-      if (!peopleArmed) return;
-
       const rawText = String(payload?.rawText ?? payload?.text ?? '');
-      if (!rawText) return;
+      // names are learned all the time (a cheap check first); the who list only while armed
+      if (!rawText || (!peopleArmed && !/OOC|Bloodbath|\(Arena\)/.test(rawText))) return;
 
       const plain = stripAnsi(rawText).replace(/\r/g, '');
       const debug = cfg.debug === true;
 
       for (const line of plain.split('\n')) {
         const t = line.trim();
-        if (t) tryParseLine(t, debug, api);
+        if (!t) continue;
+        heardNames(t).forEach(noteHeard);
+        if (peopleArmed) tryParseLine(t, debug, api);
       }
     });
 
@@ -329,6 +278,16 @@ export function createPeoplePlugin(): IPluginModule {
       return true;
     }
 
+    const forget = t.match(/^delete\s+person\s+([\w'-]+)$/i);
+    if (forget) {
+      api.writeTerminal(
+        removePerson(forget[1])
+          ? `{W${forget[1]}{x removed from People.\n`
+          : `{R"${forget[1]}" not found in People database.{x\n`,
+      );
+      return true;
+    }
+
     const m = t.match(/^show\s+(info|kinfo|cinfo|craft)\s+([\w'\s]+)$/i);
     if (!m) return false;
 
@@ -369,7 +328,7 @@ export function createPeoplePlugin(): IPluginModule {
       name: 'People',
       version: '0.1.0',
       description:
-        'Tracks player info (level, race, class, org) from who-list output. Powers the Highlighter plugin. Only scans in the few seconds after you run a who/whoc/whok/whocraft/whois command — not a perpetual per-line scan.',
+        'Tracks player info (level, race, class, org) from who-list output. Powers the Highlighter plugin. Reads the who list only in the few seconds after you run a who/whoc/whok/whocraft/whois command; it also learns real character names from OOC and arena lines, to tell custom titles from names.',
     },
 
     configSchema: {

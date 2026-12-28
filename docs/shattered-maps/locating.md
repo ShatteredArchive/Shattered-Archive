@@ -36,14 +36,17 @@ candidate), to the fog recorder (a visit when sure) and to the route service. "I
 | `services/shattered-maps-core/src/locate/locator.ts` | the rules (pure) |
 | `services/shattered-maps-core/src/locate/fingerprint.ts`, `variants.ts`, `trail.ts` | the small numbers that stand for a view (`normalizeDescription`, `hashText`, `exitMask`), the variant counting and fade, and the trail and its re-anchoring (all pure) |
 | `services/shattered-maps-core/src/locate/roomText.ts` | title, description and exits line out of the printed text; shared with the Copilot log reader |
-| `services/shattered-maps-core/src/locate/replay.ts`, `scripts/replay-locator.mjs` | measures the rules on the game-server logs |
+| `services/shattered-maps-core/src/locate/replay.ts`, `scripts/replay-locator.mjs` | measures the rules on the game-server logs; `replay.ts` also hands out the move behind each view and each refused move, which the walk replay uses ([walk-replay.md](walk-replay.md)) |
 | `apps/game-client/src/features/movement/movementTracker.ts` | `shatteredarchive:room-arrival {room, move, changed}` |
 | `apps/game-client/src/features/worldmap/position/` | the position service, the text buffer, the learned links (`learnedLinks.ts`) and the room variants (`roomVariants.ts`) |
 | `apps/game-client/src/features/worldmap/session.ts` | rooms of the arriving title, the locator, what is learned from a sure position, `forget()`, the area to show |
-| `scripts/check-locator-parity.mjs` | keeps the phone's generated copies of `fingerprint.ts`, `locator.ts`, `roomText.ts`, `trail.ts` and `cases.json` equal to the core's |
-| `apps/game-client/src/features/worldmap/viewport.ts` (`polygonDot`) | the dot's size, opacity and place |
+| `scripts/check-locator-parity.mjs` | keeps the phone's generated copies equal to the core's: `locate/` (`fingerprint.ts`, `locator.ts`, `roomText.ts`, `trail.ts`, `cases.json`) and `route/` (`findRoute.ts`, `graph.ts`, `steps.ts`, `cases.json`, landing in the phone's `route/shared/`) |
+| `apps/game-client/src/features/worldmap/roomDots.ts` (`polygonDot`) | the dot's size, opacity and place |
 
 ## The rules
+
+**Which rooms have the title.** A room is found by its `title` and by each of its older titles (`altTitles`, `schema.md`): the replay, `matchRoom` and the discovery classifier
+index every title a room answers to (`roomTitleKeys`). The game client's session does the same once its reader knows the field (the site's search answers it).
 
 Input per arrival: the previous candidates (with weights) and a trust figure; the title, exits and printed description of the room; the move, if one
 is known; whether the room data differs from the previous one; and, optionally, the trail (below). All numbers are `DEFAULT_RULES` in `locator.ts`; the
@@ -96,12 +99,15 @@ well as by the sure share, odd and even log days apart:
 ```
 pnpm --filter @shatteredarchive/shattered-maps-core build
 node services/shattered-maps-core/scripts/replay-locator.mjs --logs <game-server log folder> --map <published map folder> [--from YYYY-MM-DD] \
-  [--per-area --areas az-a228,az-a185,az-a383,az-a401] [--variants] [--description-changes] [--trail] [--rules <file.json>]
+  [--per-area --areas az-a228,az-a185,az-a383,az-a401] [--variants] [--description-changes] [--trail] [--rules <file.json>] \
+  [--titles "eclipse,repose"]
 node services/shattered-maps-core/scripts/measure-sameness.mjs --map <published map folder>
 ```
 
 `--variants` counts the exit lists and descriptions rooms show as the client does, `--description-changes` treats a different printed description as a
-changed view, `--trail` follows the trail. The replay prints counts only. Measured on the owner's 83,728 arrivals on the map (the share of sure
+changed view, `--trail` follows the trail. `--titles` takes words and prints, for each room title that contains one, the arrivals off the map, sure and on
+the map but not sure, the exit lists shown, and the runs of arrivals off the map that held such a title with the title of the room that ended each (a
+stretch of rooms the map lacks, and where the position came back); it prints the connection and file count first. The replay prints counts only. Measured on the owner's 83,728 arrivals on the map (the share of sure
 arrivals / the share of checkable sure claims a later one-title room proved wrong): before 64.1% / 0.43%; with the exit and description rules 73.1% /
 0.36%; with the weight-based sure 74.6% / 0.38%; with the trail 76.9% / 0.40%; with self-healing 77.2% / 0.39%. The areas used to judge it:
 Gahboom Hill 50.3% sure (from 28%), Verminasia 94.9%, Algoron Threadworks 75.9%, the Spirit World 24.0% (262 arrivals only).
@@ -113,12 +119,58 @@ Gahboom Hill 50.3% sure (from 28%), Verminasia 94.9%, Algoron Threadworks 75.9%,
 | sure | You are here | small, solid; below the middle of a tile with stairs |
 | one room, not sure | You are probably here | wider, fainter |
 | several | One of N rooms (the biggest chance is the tightest dot) | one per room; tighter means likelier |
+| no room of that title on the map | Not on the map yet · last seen in the area (or `"<title>" is not on the map yet.` with no area) | stays on the last room found |
 
 Dot radius is `tile x (0.12 + 0.30 x (1 - c))`, opacity `0.35 + 0.65 x c`, for confidence `c`. Rooms under 0.02 get no dot, and at most 200 dots are
 drawn. Dots lie under the labels layer so stair arrows stay on top. When the likeliest room changes floor the view follows, whatever floor had been
 picked.
 
 **I am here:** select a room, press the button. It is accepted when the room has the title of the room the player is in; the walk continues from it.
+
+## A walk through rooms the map lacks
+
+A title the map does not have is `unmapped`: the session forgets the walk, the window says "Not on the map yet", the red dot stays on the last room found, and a route or
+quest walk from there ends. Nothing is guessed from the room before. The position comes back at the first room the map has (a title the map knows is placed by title and exits alone,
+and sure when it is the only one of that title). A room is found by its title **and by its older titles** (`altTitles`, `schema.md`): when the game renames a place the map keeps one
+room under both names, so neither name loses the player. The site's `/search` answers a room by either title and names the older one in `matchedTitle`; the client keeps a hit whose
+`title` or `matchedTitle` is the printed one (a site from before the field sends none, and an older title then stays "not on the map", as before).
+
+```mermaid
+flowchart TD
+  A["The player steps into a room: room-arrival raised"] --> B["session.observe: a room with this title or an older title in the last area?"]
+  B -->|"none"| D["Ask the site: search by the printed title"]
+  D -->|"a hit whose title or matchedTitle is the printed one"| E["Placed in that area: sure where the title is unique, so the window shows the room and the dot moves"]
+  D -->|"no such room"| U["unmapped: Not on the map yet, the red dot stays, a route from here ends"]
+  U --> N["The next arrival is matched by its own title and exits, not by the room before the gap"]
+  N --> E
+  E --> T["A typed arrival (enter mirror, enter orb) has no move: placed by title and exits, in the area the site names"]
+```
+
+`positionService.ts` calls its `onPlaced` listeners with a third argument, `observed` (`{ title, exits, move }`), only for an arrival the game reported (never for `setHere`): the route service reads the title for what it reports, and `report/unknownRooms.ts` notices the single step off the map from a sure room (local builds only, off by default; see [route-guide.md](route-guide.md)).
+
+Tests: `session.eclipseTower.test.ts` with the fixture `__fixtures__/eclipseTowerWalk.json` (the real titles, exits and links of the way into the Eclipse Tower: placed with the rooms on the
+map, the older titles, and unmapped for exactly those titles when the rooms are removed).
+
+## Following a route through rooms that look alike
+
+A route walk used to end the first time the position was not sure ("the map is not sure which room you are in"): a forest of rooms that print one title (Deep Within The Forest, on the
+way to a quest in Icewall) never gives the locator a sure answer, although the walker knows exactly which room it means to be in. The route service now follows its own route there
+(`routeService.ts` `onArrival`): an arrival that is **not sure**, that came with the **move the route's next step sent** (`observed.move`, so never a typed step, a shortcut or a view with no
+move), and whose rooms that fit the view **include the route's next room**, moves the marker to that room instead of searching again; at the last room of the route it arrives (sure).
+The count is kept in `reckoned` and is at most `MAX_RECKONED` (24) in a row: a sure arrival or a new search resets it, and the 25th unsure arrival is searched again, so a walk that
+has drifted is found out. An unsure arrival that does not fit (another move, the next room not among the rooms that fit) searches again as before, and a search from an unsure room is still
+`tentative`. The arrival says which room it reached (`arrived.room`, so `QuestWalk.here()` can answer while the locator is unsure), and `reckonedRoom` keeps that room while the view
+still fits it and the locator is not sure: the next search (the quest bot narrowing a step's rooms to the ones it has not looked in, the three Ice Crystal Caverns of 2026-12-26) starts there and
+shows a route, not a `tentative` guess. The arrival at a goal clears the destination, so `QuestWalk` keeps the destination of the walk (`goal()`, `narrow()`) for as long as the route says it arrived
+there. Tests: `route/routeService.test.ts` ("in rooms that look alike"), `questWalk.test.ts`.
+
+## An arrival by a typed command
+
+`enter tempest` is not a compass move, so the movement tracker raises the arrival with no move (`move: null`, `changed: true`) and the locator matches the new room by its
+title, exits and text alone, in the area it asks the site for when the last area has no room of that title. The position service does not read typed links:
+a room of look-alikes (the same title and the same exit set) is never called sure on that match, so inside a maze the position stays a guess (the route
+shown from it is `tentative` and the walker ends with "the map is not sure which room you are in") until a walk or a text tells the rooms apart. Tests: `session.test.ts`
+("an arrival by a typed command into look-alike rooms"), `position/burst.test.ts` (the burst in a 350-room look-alike area).
 
 ## On the phone
 
@@ -134,7 +186,7 @@ flowchart TD
 
 The phone app places the player the same way (`shatteredarchive-mobile/dsl-client/features/world-map/position/`, ports of this client's `session.ts` and `positionService.ts`). Its
 `locate/` folder holds generated copies of the core locator: after changing `services/shattered-maps-core/src/locate/`, run `node scripts/check-locator-parity.mjs --write`. The
-shared `cases.json` is run by the core, the game client (dot sizes) and the phone. The phone has one world (the DSL's) and no hand-added rooms.
+shared `cases.json` is run by the core, the game client (dot sizes) and the phone. The route search is copied the same way (`route/` group of the same script, into `features/world-map/route/shared/`), with its own `route/cases.json` run by the core and the phone. The phone has one world (the DSL's) and no hand-added rooms.
 
 ## Gotchas
 

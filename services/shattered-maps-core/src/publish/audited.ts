@@ -14,12 +14,15 @@
  * published, because its slice would hold an alias that ends nowhere.
  */
 
-import { DATE_PATTERN, type Area, type Link, type MapFile, type MapSource, type Room } from '../schema.js';
+import { DATE_PATTERN, type Area, type AreaPlacement, type Link, type MapFile, type MapSource, type Room, type TypedLink } from '../schema.js';
 import { validateMapFile } from '../validate.js';
 import { areaLinksOf, type AreaLink } from '../hierarchy.js';
 
 /** A file name the site will serve: lower-case letters and digits in groups joined by single hyphens, at most 64 characters. */
 export const PUBLISH_SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** The subzone that holds the rest of an area. One with any other name is a part of the area a reader can choose. */
+export const MAIN_SUBZONE = 'Main';
 
 export interface PublishOptions {
   /** The day the slices were made (`YYYY-MM-DD`). The caller supplies it: this package has no clock. */
@@ -40,7 +43,8 @@ export interface PublishManifest {
   /** The distinct credits found in the sources of the published records, sorted. */
   credits: string[];
   counts: { continents: number; areas: number; subzones: number; rooms: number; links: number; offPageLinks: number };
-  continents: { id: string; name: string; areas: number; rooms: number }[];
+  /** `placement` is the continent's box on the world grid; left out when the continent has none, so a map without placements publishes as before. */
+  continents: { id: string; name: string; areas: number; rooms: number; placement?: AreaPlacement }[];
   areas: {
     id: string;
     name: string;
@@ -50,6 +54,8 @@ export interface PublishManifest {
     links: number;
     offPageLinks: number;
     placement: Area['placement'];
+    /** The named parts of the area that have rooms, absent when there is none. `rooms` counts live rooms. */
+    subzones?: { id: string; name: string; rooms: number }[];
   }[];
   /** The exits between areas (per pair and direction), so a continent can draw the lines between its boxes without loading every area. */
   areaLinks: AreaLink[];
@@ -124,7 +130,13 @@ export function publishAudited(map: MapFile, options: PublishOptions): PublishRe
   const areaSummary: PublishManifest['areas'] = [];
 
   for (const continent of map.continents) {
-    const summary = { id: continent.id, name: continent.name, areas: 0, rooms: 0 };
+    const summary: PublishManifest['continents'][number] = {
+      id: continent.id,
+      name: continent.name,
+      areas: 0,
+      rooms: 0,
+      ...(continent.placement ? { placement: continent.placement } : {}),
+    };
     for (const area of continent.areas) {
       const subzones = area.subzones.map((s) => ({ ...s, rooms: s.rooms.map((r) => stripRoom(r, report)) }));
       const links: Link[] = [];
@@ -132,6 +144,13 @@ export function publishAudited(map: MapFile, options: PublishOptions): PublishRe
         if (roomArea.get(link.from) !== area.id) continue;
         const offPage = link.to !== null && roomArea.get(link.to) !== area.id;
         links.push({ ...link, offPage });
+        creditsOf(link.sources, credits);
+      }
+      // typed exits (`enter tempest`) travel in the slice of the area they start in, like links; none: the slice has no such field
+      const typedLinks: TypedLink[] = [];
+      for (const link of map.typedLinks ?? []) {
+        if (roomArea.get(link.from) !== area.id) continue;
+        typedLinks.push({ ...link, offPage: link.to !== null && roomArea.get(link.to) !== area.id });
         creditsOf(link.sources, credits);
       }
       creditsOf(area.sources, credits);
@@ -145,6 +164,7 @@ export function publishAudited(map: MapFile, options: PublishOptions): PublishRe
         ...(map.generatedAt !== undefined ? { generatedAt: map.generatedAt } : {}),
         continents: [{ id: continent.id, name: continent.name, areas: [{ ...area, subzones }] }],
         links,
+        ...(typedLinks.length > 0 ? { typedLinks } : {}),
       };
       const sliceCheck = validateMapFile(slice);
       if (!sliceCheck.ok) {
@@ -153,6 +173,10 @@ export function publishAudited(map: MapFile, options: PublishOptions): PublishRe
       }
       const off = links.filter((l) => l.offPage).length;
       areas.push({ areaId: area.id, continentId: continent.id, fileName: publishFileName(area.id), map: slice });
+      const named = subzones
+        .filter((s) => s.name !== MAIN_SUBZONE)
+        .map((s) => ({ id: s.id, name: s.name, rooms: s.rooms.filter((r) => r.aliasOf === undefined).length }))
+        .filter((s) => s.rooms > 0);
       areaSummary.push({
         id: area.id,
         name: area.name,
@@ -162,6 +186,7 @@ export function publishAudited(map: MapFile, options: PublishOptions): PublishRe
         links: links.length,
         offPageLinks: off,
         placement: area.placement,
+        ...(named.length > 0 ? { subzones: named } : {}),
       });
       summary.areas += 1;
       summary.rooms += roomCount;

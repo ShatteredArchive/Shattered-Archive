@@ -176,6 +176,22 @@
   }
 }
 
+/* a group header: the expand button and, beside it, the override checkbox */
+.groupRow {
+  display: flex;
+  align-items: center;
+
+  .scriptItem {
+    flex: 1;
+    min-width: 0;
+  }
+
+  /* line up with the checkboxes inside the script rows */
+  .enabledCheckbox {
+    margin-right: 9px;
+  }
+}
+
 .scriptItemActive {
   background: #304060;
   color: #f0f4ff;

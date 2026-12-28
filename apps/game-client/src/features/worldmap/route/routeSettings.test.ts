@@ -1,6 +1,7 @@
 // The route options: defaults, field-by-field validation, only differences written, keys of a later build kept.
 import {
   __resetSharedRouteSettingsForTests,
+  allowPatch,
   avoidedSectors,
   avoidedSubzoneKinds,
   createRouteSettingsStore,
@@ -193,10 +194,110 @@ describe('what the options stand for', () => {
     expect(avoidedSubzoneKinds({ ...DEFAULT_ROUTE_SETTINGS, avoidMazes: false })).toEqual([]);
   });
 
+  it('turns the options a no-route answer names into the settings that lift them, and nothing else (SETTINGS-04)', () => {
+    expect(allowPatch([])).toEqual({});
+    expect(allowPatch(['water'])).toEqual({ avoidWater: false });
+    expect(allowPatch(['dangerous', 'kingdoms', 'water', 'oceans', 'air', 'mazes', 'locked'])).toEqual({
+      avoidDangerous: false,
+      avoidKingdoms: [],
+      avoidWater: false,
+      avoidOceans: false,
+      avoidAir: false,
+      avoidMazes: false,
+      allowLocked: true,
+    });
+  });
+
+  it('writes an allowed option as a difference and leaves the others as the player set them', () => {
+    const storage = memory();
+    const store = createRouteSettingsStore('dsl', storage);
+    store.set({ avoidWater: true, avoidOceans: true, avoidKingdoms: ['kingdom-a'], shortcuts: false });
+    store.set(allowPatch(['oceans', 'kingdoms']));
+    expect(store.get()).toMatchObject({
+      avoidWater: true,
+      avoidOceans: false,
+      avoidKingdoms: [],
+      shortcuts: false,
+      avoidMazes: true,
+    });
+    expect(JSON.parse(storage.data.get(KEY) ?? '{}')).toEqual({ avoidWater: true, shortcuts: false });
+  });
+
   it('compares the lists in order when it decides what differs', () => {
     expect(routeSettingsDifferences({ ...DEFAULT_ROUTE_SETTINGS, avoidKingdoms: ['a'] })).toEqual({
       avoidKingdoms: ['a'],
     });
     expect(routeSettingsDifferences({ ...DEFAULT_ROUTE_SETTINGS })).toEqual({});
+  });
+});
+
+describe('the background map warm-up', () => {
+  it('is on by default and off on a metered connection by default', () => {
+    expect(DEFAULT_ROUTE_SETTINGS).toMatchObject({ warmMap: true, warmMapMetered: false });
+  });
+
+  it('writes a choice as a difference and reads it back', () => {
+    const storage = memory();
+    const store = createRouteSettingsStore('dsl', storage);
+    store.set({ warmMap: false, warmMapMetered: true });
+    expect(JSON.parse(storage.data.get(KEY)!)).toEqual({ warmMap: false, warmMapMetered: true });
+    expect(createRouteSettingsStore('dsl', storage).get()).toMatchObject({ warmMap: false, warmMapMetered: true });
+    store.set({ warmMap: true, warmMapMetered: false });
+    expect(JSON.parse(storage.data.get(KEY)!)).toEqual({});
+  });
+
+  it('reads a value that is not a switch as the default', () => {
+    expect(normalizeRouteSettings({ warmMap: 'no', warmMapMetered: 1 })).toMatchObject({ warmMap: true, warmMapMetered: false });
+  });
+});
+
+describe('sharing what the map gets wrong', () => {
+  it('is off by default, for both kinds of finding', () => {
+    expect(DEFAULT_ROUTE_SETTINGS).toMatchObject({ shareMapExits: false, shareUnknownRooms: false });
+  });
+
+  it('writes a choice as a difference and reads it back, and a value that is not a switch is the default', () => {
+    const storage = memory();
+    const store = createRouteSettingsStore('dsl', storage);
+    store.set({ shareMapExits: true, shareUnknownRooms: true });
+    expect(JSON.parse(storage.data.get(KEY)!)).toEqual({ shareMapExits: true, shareUnknownRooms: true });
+    expect(createRouteSettingsStore('dsl', storage).get()).toMatchObject({ shareMapExits: true, shareUnknownRooms: true });
+    store.set({ shareMapExits: false, shareUnknownRooms: false });
+    expect(JSON.parse(storage.data.get(KEY)!)).toEqual({});
+    expect(normalizeRouteSettings({ shareMapExits: 'yes', shareUnknownRooms: 1 })).toMatchObject({ shareMapExits: false, shareUnknownRooms: false });
+  });
+});
+
+describe('the spells and the glittering stone', () => {
+  it('uses all three spells and names no container by default', () => {
+    expect(DEFAULT_ROUTE_SETTINGS).toMatchObject({
+      useGate: true,
+      usePortal: true,
+      useNexus: true,
+      stoneContainer: '',
+    });
+  });
+
+  it('writes a switched off spell and a container as differences, and nothing when they are the defaults', () => {
+    const storage = memory();
+    const store = createRouteSettingsStore('dsl', storage);
+    store.set({ usePortal: false, stoneContainer: 'gem pouch' });
+    expect(JSON.parse(storage.data.get(KEY)!)).toEqual({ usePortal: false, stoneContainer: 'gem pouch' });
+    store.set({ usePortal: true, stoneContainer: '' });
+    expect(JSON.parse(storage.data.get(KEY)!)).toEqual({});
+  });
+
+  it('keeps the spaces of a container being typed, and cuts one that is too long, and reads a non-text one as none', () => {
+    expect(normalizeRouteSettings({ stoneContainer: 'gem ' }).stoneContainer).toBe('gem ');
+    expect(normalizeRouteSettings({ stoneContainer: 'x'.repeat(100) }).stoneContainer).toHaveLength(60);
+    expect(normalizeRouteSettings({ stoneContainer: 5 }).stoneContainer).toBe('');
+  });
+
+  it('reads the container back from storage and keeps it when a later build writes the record', () => {
+    const storage = memory({ [KEY]: JSON.stringify({ stoneContainer: 'pit', futureKey: 1 }) });
+    const store = createRouteSettingsStore('dsl', storage);
+    expect(store.get().stoneContainer).toBe('pit');
+    store.set({ avoidWater: true });
+    expect(JSON.parse(storage.data.get(KEY)!)).toEqual({ stoneContainer: 'pit', avoidWater: true, futureKey: 1 });
   });
 });

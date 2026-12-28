@@ -45,6 +45,7 @@ export default defineConfig(({ mode }) => {
       __COPILOT_LOCAL__: JSON.stringify(process.env.COPILOT_LOCAL === 'true'),
       __SIMULACRUM_ADMIN_LOCAL__: JSON.stringify(process.env.SIMULACRUM_ADMIN_LOCAL === 'true'),
       __MAP_HISTORY_LOCAL__: JSON.stringify(process.env.MAP_HISTORY_LOCAL === 'true'),
+      __OPPONENT_CARD_LOCAL__: JSON.stringify(process.env.OPPONENT_CARD_LOCAL === 'true'),
     },
     resolve: {
       alias: {

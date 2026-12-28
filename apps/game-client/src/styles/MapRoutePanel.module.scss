@@ -105,6 +105,17 @@ $route: #ff9f1c;
   }
 }
 
+/* the areas a way exists from when the options leave none: a suggestion under the Allow button */
+.approaches {
+  margin: 0;
+  padding-left: 1.4em;
+  line-height: 1.35;
+
+  li {
+    overflow-wrap: anywhere;
+  }
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;

@@ -1,23 +1,27 @@
 import { useRef, type KeyboardEvent } from 'react';
-import type { MapFile, SliceLevel } from '@shatteredarchive/shattered-maps-core';
-import { LEVELS, breadcrumb, zoomOut, type Focus } from '../zoom';
+import type { MapFile } from '@shatteredarchive/shattered-maps-core';
+import { LEVELS, WORLD_FOCUS, breadcrumb, zoomOut, type Crumb, type Focus } from '../zoom';
 import styles from '../../styles/ZoomControl.module.scss';
 
 /**
  * The zoom control: one button per level (continent, area, subzone, room) showing the name at that level, and a button to go one level
- * out. A toolbar in the ARIA sense: one tab stop, the arrow keys, Home and End move between the levels that exist, Enter or Space
+ * out. A map with more than one continent has a World button in front of them (the picture of where the continents lie). A toolbar in the ARIA sense: one tab stop, the arrow keys, Home and End move between the levels that exist, Enter or Space
  * (the button's own activation) zooms to the one with the focus.
  */
 
-const LABEL: Record<SliceLevel, string> = { continent: 'Continent', area: 'Area', subzone: 'Subzone', room: 'Room' };
+const LABEL: Record<Focus['level'], string> = { world: 'World', continent: 'Continent', area: 'Area', subzone: 'Subzone', room: 'Room' };
+const WORLD_CRUMB: Crumb = { ...WORLD_FOCUS, name: 'World' };
 
 export default function ZoomControl({ map, focus, onFocus }: { map: MapFile; focus: Focus | null; onFocus: (focus: Focus) => void }) {
-  const crumbs = focus ? breadcrumb(map, focus) : [];
+  const showWorld = map.continents.length > 1;
+  const below = focus && focus.level !== 'world' ? breadcrumb(map, focus) : [];
+  const crumbs = focus === null ? [] : focus.level === 'world' ? [WORLD_CRUMB] : showWorld && below.length > 0 ? [WORLD_CRUMB, ...below] : below;
+  const items: readonly Focus['level'][] = showWorld ? ['world', ...LEVELS] : LEVELS;
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const out = focus ? zoomOut(map, focus) : null;
 
   const move = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const enabled = LEVELS.map((_, i) => i).filter((i) => i < crumbs.length);
+    const enabled = items.map((_, i) => i).filter((i) => i < crumbs.length);
     const current = refs.current.findIndex((el) => el === document.activeElement);
     const at = enabled.indexOf(current);
     let next: number | undefined;
@@ -36,7 +40,7 @@ export default function ZoomControl({ map, focus, onFocus }: { map: MapFile; foc
         ↑ Zoom out
       </button>
       <div role="toolbar" aria-label="Zoom level" aria-orientation="horizontal" className={styles.levels} onKeyDown={move}>
-        {LEVELS.map((level, i) => {
+        {items.map((level, i) => {
           const crumb = crumbs[i];
           const here = crumb !== undefined && focus !== null && crumb.level === focus.level && crumb.id === focus.id;
           return (

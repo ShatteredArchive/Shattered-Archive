@@ -54,3 +54,9 @@ Decided 2026-11-18 for `2026-11-18_autopilot-live-test-findings` (owner's choice
 as `AutoPilotTarget.Level` (`Server.Dsl/Models/Autopilot.cs:19-20`) and `IAbility.DurationTicks` (`Server.Dsl/Models/IAbility.cs:14`) do. A reader treats
 a missing field as unknown. Never use `0` for "unknown" when `0` is a real value (`DurationTicks` 0 = "under a tick"). Enforced by: the compiler
 (`Nullable` enabled); no analyzer is configured.
+
+## Calling another service
+Decided 2026-12-27 for `2026-12-27_room-image-pipeline-and-viewer` (owner's choice among three options). A request to an upstream service has a
+short timeout (about 3 s) and takes a `CancellationToken`. When the upstream cannot be reached, the site serves the copy it has cached; with no
+cached copy it answers 503, never 404: an outage does not look like "there is nothing". The HTTP handler is injected, so a test supplies a fake
+upstream. Enforced by the xunit tests; no analyzer.

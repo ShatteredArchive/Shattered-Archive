@@ -38,3 +38,10 @@ applies-when: "local-only feature, dev-only feature, build flag, VITE_ env, comp
 - Required behaviour: committed files carry hostnames of the dev domain and placeholders only; a machine-specific address comes from run-time browser storage or the shell environment, validated against an allowed-range predicate.
 - Verify: a scan of the diff and the new files for private IPv4 literals finds none; a test supplies the address through the run-time channel and asserts it is accepted, and an out-of-range value is refused.
 - Origin: 2026-11-07_simulacrum-admin-panel
+
+### LOCAL-06 A personal name in a request path lands in access logs
+- Applies when: a route takes a person's name or in-game identifier (a lookup, a profile, a search).
+- Edge case: the name is part of the URL path or query, so the reverse proxy and the request log write it to disk on every call, although the application itself never logs it.
+- Required behaviour: the name travels in the request body, the application logs the route pattern only, and the vhost has its access log off.
+- Verify: a config test asserts `access_log off` in the vhost, and a route test asserts no path or query carries the name and the request log entry holds no name.
+- Origin: 2026-12-26_opponent-card-life-estimate

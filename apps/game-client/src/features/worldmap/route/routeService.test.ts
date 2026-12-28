@@ -5,10 +5,13 @@ import {
   type Direction,
   type Link,
   type MapFile,
+  type TypedLink,
 } from '@shatteredarchive/shattered-maps-core';
 import type {
   AgentArea,
   ApiResult,
+  Approaches,
+  ApproachesQuery,
   LoadedArea,
   RoomArea,
   WorldMapApi,
@@ -16,6 +19,7 @@ import type {
   RouteAreas,
   RouteAreasQuery,
 } from '../api';
+import type { ObservedRoom } from '../position/positionService';
 import type { Location } from '../session';
 import { createDestinationStore, type Destination, type DestinationStore } from './destination';
 import type { GateRecord } from './gateRecords';
@@ -111,6 +115,18 @@ function world(): Record<string, LoadedArea> {
   };
 }
 
+// a2 south into d: d1 swims, d2 is the ocean, d3 is the goal. Water and the ocean are both in the way.
+function twoBarriers(): Record<string, LoadedArea> {
+  return {
+    ...world(),
+    d: areaPage(
+      'd',
+      [{ id: 'd1', sector: 'swim' }, { id: 'd2', sector: 'ocean' }, { id: 'd3' }],
+      [lnk('d1', 'S', 'd2'), lnk('d2', 'S', 'd3')],
+    ),
+  };
+}
+
 const areaLinks: AreaLink[] = [
   { from: 'a', to: 'b', dir: 'E', count: 1 },
   { from: 'b', to: 'c', dir: 'E', count: 1 },
@@ -120,33 +136,56 @@ const areaLinks: AreaLink[] = [
 
 const HTTP_404: ApiResult<never> = { ok: false, error: { kind: 'http', status: 404, message: 'none' } };
 
-function indexOf(versionId = 'v1'): WorldMapIndex {
+function indexOf(
+  versionId = 'v1',
+  continentOf: Record<string, string> = {},
+  links: AreaLink[] = areaLinks,
+  areaIds: string[] = ['a', 'b', 'c', 'd', 'm', 'z'],
+): WorldMapIndex {
   return {
     available: true,
     versionId,
     credits: [],
-    continents: [{ id: 'c1', name: 'Mainland', areas: 6, rooms: 12 }],
-    areas: ['a', 'b', 'c', 'd', 'm', 'z'].map((id) => ({ id, name: `Area ${id}`, continentId: 'c1', rooms: 1 })),
-    areaLinks,
+    continents: [
+      { id: 'c1', name: 'Mainland', areas: 6, rooms: 12 },
+      ...(Object.values(continentOf).includes('c2') ? [{ id: 'c2', name: 'Far Land', areas: 2, rooms: 2 }] : []),
+    ],
+    areas: areaIds.map((id) => ({ id, name: `Area ${id}`, continentId: continentOf[id] ?? 'c1', rooms: 1 })),
+    areaLinks: links,
   };
 }
 
 interface FakeOptions {
+  /** The area links of the index, when a test needs a map of its own. */
+  areaLinks?: AreaLink[];
+  /** The areas the index lists, when a test needs a map of its own (the usual six otherwise). */
+  areaIds?: string[];
   /** Without the two area-fact calls, as a site or client that has none. */
   noFacts?: boolean;
   areas?: Record<string, LoadedArea>;
   /** A site that has GET /route-areas, answering this. */
   routeAreas?: (query: RouteAreasQuery) => ApiResult<RouteAreas> | Promise<ApiResult<RouteAreas>>;
+  /** A site that has GET /approaches, answering this. */
+  approaches?: (query: ApproachesQuery) => ApiResult<Approaches> | Promise<ApiResult<Approaches>>;
+  /** The site holds gate sightings for the areas kb (map area b) and dd (map area d). */
+  gateRules?: boolean;
+  /** Areas on a continent other than c1: area id to continent id. */
+  continents?: Record<string, string>;
 }
 
 function fakeApi(options: FakeOptions = {}) {
-  const areas = options.areas ?? world();
+  const continentOf = options.continents ?? {};
+  const areas = Object.fromEntries(
+    Object.entries(options.areas ?? world()).map(([id, area]) => [id, { ...area, continentId: continentOf[id] ?? 'c1' }]),
+  );
   const state = {
     version: 'v1',
     gate: null as Promise<void> | null,
     indexFails: false,
     roomsGone: false,
     getArea: [] as string[],
+    /** The areas asked for with keep: false (the skeleton warming the map). */
+    notKept: [] as string[],
     checkFresh: 0,
     getIndex: 0,
     roomAreaOffline: false,
@@ -157,14 +196,27 @@ function fakeApi(options: FakeOptions = {}) {
     roomGate: null as { room: string; nth: number; promise: Promise<void> } | null,
     roomCalls: {} as Record<string, number>,
     asked: [] as RouteAreasQuery[],
+    askedApproaches: [] as ApproachesQuery[],
   };
   const where = (roomId: string): string | undefined =>
     Object.keys(areas).find((id) =>
       areas[id].map.continents[0].areas[0].subzones[0].rooms.some((r) => r.id === roomId),
     );
   const agentAreas: AgentArea[] = [
-    { id: 'kb', name: 'Kingdom of B', flags: ['IsKingdom'], gateposts: [] },
-    { id: 'dd', name: 'Danger D', flags: ['IsDangerous'], gateposts: [] },
+    {
+      id: 'kb',
+      name: 'Kingdom of B',
+      flags: ['IsKingdom'],
+      gateposts: [],
+      ...(options.gateRules ? { gateRules: { attempts: 5, successes: 4, castSectors: { ocean: 4 } } } : {}),
+    },
+    {
+      id: 'dd',
+      name: 'Danger D',
+      flags: ['IsDangerous'],
+      gateposts: [],
+      ...(options.gateRules ? { gateRules: { attempts: 1, successes: 1, castSectors: { forest: 1 } } } : {}),
+    },
   ];
   const api = {
     checkFresh: async () => {
@@ -173,10 +225,11 @@ function fakeApi(options: FakeOptions = {}) {
     getIndex: async (): Promise<ApiResult<WorldMapIndex>> => {
       state.getIndex += 1;
       if (state.indexGate) await state.indexGate;
-      return state.indexFails ? { ok: false, error: { kind: 'offline' } } : { ok: true, value: indexOf(state.version) };
+      return state.indexFails ? { ok: false, error: { kind: 'offline' } } : { ok: true, value: indexOf(state.version, continentOf, options.areaLinks, options.areaIds) };
     },
-    getArea: async (id: string): Promise<ApiResult<LoadedArea>> => {
+    getArea: async (id: string, _signal?: AbortSignal, o?: { keep?: boolean }): Promise<ApiResult<LoadedArea>> => {
       state.getArea.push(id);
+      if (o?.keep === false) state.notKept.push(id);
       if (state.gate) await state.gate;
       if (id === state.failArea) return { ok: false, error: { kind: 'http', status: 500, message: 'boom' } };
       return areas[id] ? { ok: true, value: areas[id] } : HTTP_404;
@@ -212,22 +265,30 @@ function fakeApi(options: FakeOptions = {}) {
           },
         }
       : {}),
+    ...(options.approaches
+      ? {
+          getApproaches: async (query: ApproachesQuery) => {
+            state.askedApproaches.push(query);
+            return options.approaches!(query);
+          },
+        }
+      : {}),
   } as unknown as WorldMapApi;
   return { api, state, areas };
 }
 
 function fakePosition(initial: Location | null = null) {
-  const listeners = new Set<(location: Location, scope: undefined) => void>();
+  const listeners = new Set<(location: Location, scope: undefined, observed?: ObservedRoom) => void>();
   let location = initial;
   return {
     get: () => (location ? ({ phase: 'done', title: 't', location } as const) : ({ phase: 'idle' } as const)),
-    onPlaced: (listener: (location: Location, scope: undefined) => void) => {
+    onPlaced: (listener: (location: Location, scope: undefined, observed?: ObservedRoom) => void) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    arrive(next: Location) {
+    arrive(next: Location, observed?: ObservedRoom) {
       location = next;
-      listeners.forEach((l) => l(next, undefined));
+      listeners.forEach((l) => l(next, undefined, observed));
     },
     listeners: () => listeners.size,
   };
@@ -279,6 +340,10 @@ function setup(
     bind?: boolean;
     gates?: Parameters<typeof createRouteService>[0]['gates'];
     level?: () => number | null;
+    skeleton?: Parameters<typeof createRouteService>[0]['skeleton'];
+    metered?: () => boolean;
+    learned?: Parameters<typeof createRouteService>[0]['learned'];
+    findings?: Parameters<typeof createRouteService>[0]['findings'];
   } = {},
 ): Setup {
   const api = fakeApi(extra.apiOptions);
@@ -307,6 +372,10 @@ function setup(
     watchWorld: extra.watchWorld,
     gates: extra.gates,
     level: extra.level,
+    skeleton: extra.skeleton,
+    metered: extra.metered,
+    learned: extra.learned,
+    findings: extra.findings,
     search: (graph, starts, goals, options, signal) => {
       s.searches += 1;
       s.options.push(options);
@@ -322,6 +391,16 @@ async function settle(s: Setup): Promise<RouteState> {
   return s.service.get();
 }
 
+describe('the continents a route crosses', () => {
+  it('lists them in order, each once in a row, so a caller can tell a route over the sea from a walk', async () => {
+    const s = setup({ apiOptions: { continents: { b: 'c2', c: 'c2' } } });
+    s.destination.set(goal(['c1']));
+    const state = await settle(s);
+    expect(state.phase === 'route' && state.route.areaIds).toEqual(['a', 'b', 'c']);
+    expect(state.phase === 'route' && state.route.continentNames).toEqual(['Mainland', 'Far Land']);
+  });
+});
+
 describe('a route from where the player is', () => {
   it('gives the steps, the rooms and the areas crossed, from a room the locator is sure of', async () => {
     const s = setup();
@@ -335,6 +414,7 @@ describe('a route from where the player is', () => {
     // the rooms the search loaded have titles; the goal is never expanded, so its area is the only thing known of it
     expect(state.route.titles).toEqual({ a1: 'a1', a2: 'a2', b1: 'b1', b2: 'b2' });
     expect(state.route.areaNames).toEqual({ a: 'Area a', b: 'Area b', c: 'Area c' });
+    expect(state.route.continentNames).toEqual(['Mainland']);
     expect(state.route.start).toBe('a1');
     expect(state.route.goal).toBe('c1');
     expect(state.at).toBe(0);
@@ -382,6 +462,73 @@ describe('a route from where the player is', () => {
   });
 });
 
+describe('an exit by a typed command', () => {
+  const typed = (to: string | null, extra: Partial<TypedLink> = {}): TypedLink => ({
+    id: 'typed-1',
+    from: 'a2',
+    command: 'enter tempest',
+    to,
+    state: to === null ? 'unknown-target' : 'confirmed',
+    confidence: 0.9,
+    offPage: true,
+    traversals: 5,
+    ...extra,
+  });
+  /** the world of the other tests, with a typed exit from a2 (z stands alone: no compass exit and no area link reach it) */
+  const withTyped = (link: TypedLink): Record<string, LoadedArea> => {
+    const areas = world();
+    areas.a.map.typedLinks = [link];
+    return areas;
+  };
+
+  it('carries the player over it into an area that no compass exit reaches, and the step sends the typed words (MAPID-13)', async () => {
+    const s = setup({ apiOptions: { areas: withTyped(typed('z1')) } });
+    s.destination.set(goal(['z1']));
+    const state = await settle(s);
+    expect(state.phase).toBe('route');
+    if (state.phase !== 'route') return;
+    expect(state.route.rooms).toEqual(['a1', 'a2', 'z1']);
+    expect(state.route.steps.map((st) => st.command)).toEqual(['e', 'enter tempest']);
+    expect(state.route.steps[1]).toMatchObject({ dir: null, shortcut: null });
+    expect(state.route.areaIds).toEqual(['a', 'z']);
+  });
+
+  it('hands the evidence of a candidate typed link to its step, and none for a confirmed one or a compass step (E8)', async () => {
+    const thin = setup({ apiOptions: { areas: withTyped(typed('z1', { state: 'candidate', traversals: 3 })) } });
+    thin.destination.set(goal(['z1']));
+    const state = await settle(thin);
+    if (state.phase !== 'route') throw new Error(`expected a route, got ${state.phase}`);
+    expect(state.route.steps.map((st) => st.typedState)).toEqual([undefined, 'candidate']);
+    const sure = setup({ apiOptions: { areas: withTyped(typed('z1')) } });
+    sure.destination.set(goal(['z1']));
+    const sureState = await settle(sure);
+    if (sureState.phase !== 'route') throw new Error(`expected a route, got ${sureState.phase}`);
+    expect(sureState.route.steps.map((st) => st.typedState)).toEqual([undefined, 'confirmed']);
+  });
+
+  it('does not use one whose target is unknown or in conflict (MAPID-06), and names nothing to allow', async () => {
+    for (const link of [typed(null), typed('z1', { state: 'conflict' })]) {
+      const s = setup({ apiOptions: { areas: withTyped(link) } });
+      s.destination.set(goal(['z1']));
+      expect(await settle(s)).toMatchObject({ phase: 'no-route', blockedBy: null, nothingHelps: true });
+    }
+  });
+
+  it('reaches the first room of an avoided maze by it, but not a room deeper in (E16: the avoid rule still judges the way)', async () => {
+    const first = setup({ apiOptions: { areas: withTyped(typed('m1')) } });
+    first.destination.set(goal(['m1']));
+    expect((await settle(first)).phase).toBe('route');
+
+    const deeper = setup({ apiOptions: { areas: withTyped(typed('m1')) } });
+    deeper.destination.set(goal(['m2']));
+    expect(await settle(deeper)).toMatchObject({ phase: 'no-route', blockedBy: 'mazes' });
+
+    deeper.settings.set({ avoidMazes: false });
+    const allowed = await settle(deeper);
+    expect(allowed.phase === 'route' && allowed.route.rooms).toEqual(['a1', 'a2', 'm1', 'm2']);
+  });
+});
+
 describe('when there is no position or no way', () => {
   it.each([
     ['no position yet', null, 'no-position'],
@@ -423,7 +570,12 @@ describe('when there is no position or no way', () => {
     water.settings.set({ avoidWater: true });
     water.destination.set(goal(['d2']));
     // d1 swims, d2 is the goal: the way through d1 is blocked by water
-    expect(await settle(water)).toMatchObject({ phase: 'no-route', blockedBy: 'water' });
+    expect(await settle(water)).toMatchObject({
+      phase: 'no-route',
+      blockedBy: 'water',
+      blockedByMany: [],
+      nothingHelps: false,
+    });
 
     const maze = setup();
     maze.destination.set(goal(['m2'])); // mazes are avoided by default; the goal is inside, the way crosses m1
@@ -475,7 +627,77 @@ describe('when there is no position or no way', () => {
   it('says no route and no option when lifting every option on still gives none', async () => {
     const s = setup();
     s.destination.set(goal(['z1']));
-    expect(await settle(s)).toMatchObject({ phase: 'no-route', blockedBy: null });
+    expect(await settle(s)).toMatchObject({
+      phase: 'no-route',
+      blockedBy: null,
+      blockedByMany: [],
+      nothingHelps: true,
+    });
+  });
+
+  it('names two options that together block the only way, and not the ones the way does not need', async () => {
+    const s = setup({ apiOptions: { areas: twoBarriers() } });
+    s.settings.set({ avoidWater: true, avoidOceans: true });
+    s.destination.set(goal(['d3']));
+    // d1 swims and d2 is the ocean: lifting either alone leaves the other in the way; mazes and locked doors are on but not needed
+    expect(await settle(s)).toMatchObject({
+      phase: 'no-route',
+      blockedBy: null,
+      blockedByMany: ['water', 'oceans'],
+      via: ['Area a', 'Area d'],
+      nothingHelps: false,
+    });
+  });
+
+  it('names the one option that is enough when the other barrier is not avoided', async () => {
+    const s = setup({ apiOptions: { areas: twoBarriers() } });
+    s.settings.set({ avoidWater: true });
+    s.destination.set(goal(['d3']));
+    expect(await settle(s)).toMatchObject({
+      phase: 'no-route',
+      blockedBy: 'water',
+      blockedByMany: [],
+      nothingHelps: false,
+    });
+  });
+
+  it('says no option helps when two are on and the way stays shut with both lifted', async () => {
+    const s = setup();
+    s.settings.set({ avoidWater: true, avoidOceans: true });
+    s.destination.set(goal(['z1']));
+    expect(await settle(s)).toMatchObject({
+      phase: 'no-route',
+      blockedBy: null,
+      blockedByMany: [],
+      nothingHelps: true,
+      via: [],
+    });
+  });
+
+  it('says no option helps, without trying a combination, when one option or none is on', async () => {
+    const one = setup();
+    one.settings.set({ avoidMazes: false }); // locked doors are still avoided: the one option on
+    one.destination.set(goal(['z1']));
+    expect(await settle(one)).toMatchObject({
+      phase: 'no-route',
+      blockedBy: null,
+      blockedByMany: [],
+      nothingHelps: true,
+    });
+    const searchesWithOne = one.searches;
+
+    const none = setup();
+    none.settings.set({ avoidMazes: false, allowLocked: true });
+    none.destination.set(goal(['z1']));
+    expect(await settle(none)).toMatchObject({
+      phase: 'no-route',
+      blockedBy: null,
+      blockedByMany: [],
+      nothingHelps: true,
+    });
+    // the search, then one lift per option on: no option on means no second search
+    expect(none.searches).toBe(1);
+    expect(searchesWithOne).toBe(2);
   });
 
   it('counts what the search skipped, so the panel can say why', async () => {
@@ -518,6 +740,118 @@ describe('moving', () => {
     s.position.arrive(at(s.api.areas, 'a', ['a2', 'a1'], false));
     expect((await settle(s)).phase).toBe('tentative');
     expect(s.searches).toBe(2);
+  });
+
+  describe('in rooms that look alike (the position is not sure, the route is)', () => {
+    const moved = (move: Direction | null): ObservedRoom => ({ title: 't', exits: [], move });
+
+    it('follows the route when the room that came fits the view and the move was the next step, and finishes at the goal', async () => {
+      const s = setup();
+      s.destination.set(goal(['c1']));
+      await settle(s); // a1 E a2 E b1 E b2 E c1
+      s.position.arrive(at(s.api.areas, 'a', ['a2', 'k1'], false), moved('E'));
+      expect(s.service.get()).toMatchObject({ phase: 'route', at: 1 });
+      s.position.arrive(at(s.api.areas, 'b', ['b1', 'b2'], false), moved('E'));
+      expect(s.service.get()).toMatchObject({ phase: 'route', at: 2 });
+      s.position.arrive(at(s.api.areas, 'b', ['b2', 'b1'], false), moved('E'));
+      expect(s.service.get()).toMatchObject({ phase: 'route', at: 3 });
+      s.position.arrive(at(s.api.areas, 'c', ['c1'], false), moved('E'));
+      expect(s.service.get()).toMatchObject({ phase: 'arrived', sure: true });
+      expect(s.searches).toBe(1); // never searched again
+    });
+
+    it('says which room the route led to when it arrives there, and starts the next search from that room', async () => {
+      const s = setup();
+      s.destination.set(goal(['b1']));
+      await settle(s); // a1 E a2 E b1
+      s.position.arrive(at(s.api.areas, 'a', ['a2', 'k1'], false), moved('E'));
+      s.position.arrive(at(s.api.areas, 'b', ['b1', 'b2'], false), moved('E'));
+      expect(s.service.get()).toMatchObject({ phase: 'arrived', sure: true, room: 'b1' });
+      // the player is still not sure of the room: the way on starts at the room the route led to, so it is a route and not a guess
+      s.destination.set(goal(['c1'], { label: 'Next room' }));
+      const next = await settle(s);
+      expect(next.phase).toBe('route');
+      expect(s.searches).toBe(2);
+    });
+
+    it('forgets the room the route led to when the position becomes sure, or the view stops fitting it', async () => {
+      const s = setup();
+      s.destination.set(goal(['b1']));
+      await settle(s);
+      s.position.arrive(at(s.api.areas, 'a', ['a2', 'k1'], false), moved('E'));
+      s.position.arrive(at(s.api.areas, 'b', ['b1', 'b2'], false), moved('E')); // arrived, b1 reckoned
+      s.position.arrive(at(s.api.areas, 'a', ['a1', 'k1'], false), moved('W')); // a view that does not hold b1: forgotten
+      s.destination.set(goal(['c1'], { label: 'Next room' }));
+      expect((await settle(s)).phase).toBe('tentative'); // searched from the view's own first room, unsure
+    });
+
+    it.each<[string, Direction | null, string[]]>([
+      ['no move came with the view', null, ['a2', 'k1']],
+      ['the move was not the step', 'W', ['a2', 'k1']],
+      ['the room that fits the view is not the next room of the route', 'E', ['k1', 'a1']],
+    ])('searches again when %s', async (_why, move, rooms) => {
+      const s = setup();
+      s.destination.set(goal(['c1']));
+      await settle(s);
+      s.position.arrive(at(s.api.areas, 'a', rooms, false), moved(move));
+      expect((await settle(s)).phase).toBe('tentative');
+      expect(s.searches).toBe(2);
+    });
+
+    it('waits when a step was sent and the game printed the room the route stands in again, and follows the move when it comes', async () => {
+      const s = setup();
+      s.destination.set(goal(['c1']));
+      await settle(s); // a1 E a2 E b1 E b2 E c1
+      // the step E was sent from a1, and the same view came back: the move is queued behind another command, not made
+      s.position.arrive(at(s.api.areas, 'a', ['a1', 'k1'], false), { ...moved('E'), changed: false });
+      expect(s.service.get()).toMatchObject({ phase: 'route', at: 0 });
+      expect(s.searches).toBe(1);
+      // the move comes late and is sure: the route goes on from it
+      s.position.arrive(at(s.api.areas, 'a', ['a2']), { ...moved('E'), changed: true });
+      expect(s.service.get()).toMatchObject({ phase: 'route', at: 1 });
+      expect(s.searches).toBe(1);
+    });
+
+    it.each<[string, boolean, string[]]>([
+      ['the view changed', true, ['a1', 'k1']],
+      ['the view does not hold the room the route stands in', false, ['k1', 'k2']],
+    ])('searches again for an unsure view when %s', async (_why, changed, rooms) => {
+      const s = setup();
+      s.destination.set(goal(['c1']));
+      await settle(s);
+      s.position.arrive(at(s.api.areas, 'a', rooms, false), { ...moved('E'), changed });
+      expect((await settle(s)).phase).toBe('tentative');
+      expect(s.searches).toBe(2);
+    });
+
+    it('searches again for a typed or a shortcut step, which carries no direction to compare', async () => {
+      const s = setup();
+      s.destination.set(goal(['c1']));
+      await settle(s);
+      const state = s.service.get();
+      if (state.phase !== 'route') throw new Error('no route');
+      state.route.steps[0] = { ...state.route.steps[0], dir: null, command: 'enter ice' };
+      s.position.arrive(at(s.api.areas, 'a', ['a2', 'k1'], false), moved('E'));
+      expect((await settle(s)).phase).toBe('tentative');
+      expect(s.searches).toBe(2);
+    });
+
+    it('follows at most 24 unsure arrivals in a row, then searches again', async () => {
+      const chain = Array.from({ length: 30 }, (_v, i) => ({ id: `r${i}` }));
+      const links = chain.slice(0, -1).map((room, i) => lnk(room.id, 'E', `r${i + 1}`));
+      const s = setup({
+        apiOptions: { areaIds: ['a'], areaLinks: [], areas: { a: areaPage('a', chain, links) } },
+        start: (areas) => at(areas, 'a', ['r0']),
+      });
+      s.destination.set(goal(['r29']));
+      await settle(s);
+      for (let i = 1; i <= 24; i += 1) s.position.arrive(at(s.api.areas, 'a', [`r${i}`, 'r0'], false), moved('E'));
+      expect(s.service.get()).toMatchObject({ phase: 'route', at: 24 });
+      expect(s.searches).toBe(1);
+      s.position.arrive(at(s.api.areas, 'a', ['r25', 'r0'], false), moved('E'));
+      await settle(s);
+      expect(s.searches).toBe(2); // the 25th is searched, not followed
+    });
   });
 
   it('ignores an arrival when there is no destination, and when its world is not the one shown', async () => {
@@ -696,6 +1030,33 @@ describe('searches that overlap', () => {
     expect(s.position.listeners()).toBe(1);
     again();
   });
+
+  it('starts a route from where the player is now, not from the last room it heard of before it was let go', async () => {
+    // a quest walk (or the map window) held the service while the player stood in a1; then everyone let go and the player walked on
+    const s = setup();
+    s.position.arrive(at(s.api.areas, 'a', ['a1']));
+    s.release();
+    s.position.arrive(at(s.api.areas, 'b', ['b1']));
+    s.destination.set(goal(['c1']));
+    expect(s.searches).toBe(0); // nobody is listening, so nothing is computed yet
+    s.release = s.service.bind();
+    const state = await settle(s);
+    expect(state.phase).toBe('route');
+    if (state.phase !== 'route') return;
+    expect(state.route.start).toBe('b1');
+    expect(state.route.rooms).toEqual(['b1', 'b2', 'c1']);
+  });
+
+  it('knows the player is already at the goal when they walked there while nobody listened', async () => {
+    const s = setup();
+    s.position.arrive(at(s.api.areas, 'a', ['a2']));
+    s.release();
+    s.position.arrive(at(s.api.areas, 'c', ['c1']));
+    s.destination.set(goal(['c1']));
+    const again = s.service.bind();
+    expect((await settle(s)).phase).toBe('arrived');
+    again();
+  });
 });
 
 describe('what the site says, and when it does not', () => {
@@ -843,6 +1204,28 @@ describe('when the site names the areas of a route', () => {
     expect(s.searches).toBe(1);
   });
 
+  it('tells the site the exits the game refused, newest first, so it names the areas of the way round', async () => {
+    const s = setup({ apiOptions: { routeAreas: () => through(['a', 'b', 'c']) } });
+    s.destination.set(goal(['c1']));
+    await settle(s);
+    expect(s.api.state.asked[0]).not.toHaveProperty('blocked');
+    s.service.blockExit('a1', 'e');
+    s.service.blockExit('b2', 'N');
+    await settle(s);
+    expect(s.api.state.asked[s.api.state.asked.length - 1]).toMatchObject({ blocked: ['b2:N', 'a1:E'] });
+  });
+
+  it('sends no more refused exits than the site takes', async () => {
+    const s = setup({ apiOptions: { routeAreas: () => through(['a', 'b', 'c']) } });
+    s.destination.set(goal(['c1']));
+    await settle(s);
+    for (let n = 0; n < 70; n += 1) s.service.blockExit(`x${n}`, 'n');
+    await settle(s);
+    const sent = s.api.state.asked[s.api.state.asked.length - 1].blocked ?? [];
+    expect(sent).toHaveLength(64);
+    expect(sent[0]).toBe('x69:N');
+  });
+
   it('searches as before when the areas named do not hold the way', async () => {
     const s = setup({ apiOptions: { routeAreas: () => through(['a']) } });
     s.destination.set(goal(['c1']));
@@ -870,13 +1253,39 @@ describe('when the site names the areas of a route', () => {
   it('names no option when none would, including one the site cannot answer for', async () => {
     const s = setup({ apiOptions: { routeAreas: (query) => (query.kinds.length === 0 ? HTTP_404 : noWay) } });
     s.destination.set(goal(['c1']));
-    expect(await settle(s)).toMatchObject({ phase: 'no-route', blockedBy: null });
-    // as set, then with mazes lifted, then with locked doors allowed
+    expect(await settle(s)).toMatchObject({
+      phase: 'no-route',
+      blockedBy: null,
+      blockedByMany: [],
+      nothingHelps: true,
+    });
+    // as set, then with mazes lifted, then with locked doors allowed, then with both lifted (the two options on)
     expect(s.api.state.asked.map((q) => [q.kinds.length, q.locked])).toEqual([
       [1, false],
       [0, false],
       [1, true],
+      [0, true],
     ]);
+  });
+
+  it('names two options that only together open a way, asking the site and loading no area', async () => {
+    const s = setup({
+      apiOptions: {
+        areas: twoBarriers(),
+        routeAreas: (query) => (query.sectors.length === 0 ? through(['a', 'd']) : noWay),
+      },
+    });
+    s.settings.set({ avoidWater: true, avoidOceans: true });
+    s.destination.set(goal(['d3']));
+    expect(await settle(s)).toMatchObject({
+      phase: 'no-route',
+      blockedBy: null,
+      blockedByMany: ['water', 'oceans'],
+      via: ['Area a', 'Area d'],
+      nothingHelps: false,
+    });
+    expect(s.api.state.getArea).toEqual([]);
+    expect(s.searches).toBe(0);
   });
 
   it('asks for a destination of very many rooms as its area, or as its first rooms when it has none', async () => {
@@ -1014,6 +1423,142 @@ describe('shortcuts the character has used', () => {
     expect(await settle(s)).toMatchObject({ phase: 'no-route' });
   });
 
+  it('searches again without an exit the game says the room lacks, and keeps leaving it out', async () => {
+    const s = setup();
+    s.destination.set(goal(['c1']));
+    expect(steps(await settle(s))).toEqual(['e', 'e', 'e', 'e']);
+    const before = s.searches;
+    s.service.blockExit('a1', 'E');
+    expect(await settle(s)).toMatchObject({ phase: 'no-route' });
+    expect(s.searches).toBeGreaterThan(before);
+    // a later search (the destination chosen again) still leaves it out
+    s.destination.set(goal(['c1'], { label: 'Again' }));
+    expect(await settle(s)).toMatchObject({ phase: 'no-route' });
+  });
+
+  /** a1 east into t is one area hop; the way round, south through five areas and east into t, is six. */
+  function wayRoundWorld() {
+    const chain = (n: number): string => `p${n}`;
+    const areas: Record<string, LoadedArea> = {
+      a: areaPage('a', [{ id: 'a1' }], [lnk('a1', 'E', 't1', { offPage: true }), lnk('a1', 'S', 'p11', { offPage: true })]),
+      t: areaPage('t', [{ id: 't1' }], []),
+    };
+    for (let n = 1; n <= 5; n += 1) {
+      const next = n === 5 ? lnk('p51', 'E', 't1', { offPage: true }) : lnk(`p${n}1`, 'S', `p${n + 1}1`, { offPage: true });
+      areas[chain(n)] = areaPage(chain(n), [{ id: `p${n}1` }], [next]);
+    }
+    const hop = (from: string, to: string, dir: AreaLink['dir']): AreaLink => ({ from, to, dir, count: 1 });
+    const links = [hop('a', 't', 'E'), hop('a', 'p1', 'S'), hop('p1', 'p2', 'S'), hop('p2', 'p3', 'S'), hop('p3', 'p4', 'S'), hop('p4', 'p5', 'S'), hop('p5', 't', 'E')];
+    return { areas, areaLinks: links, areaIds: Object.keys(areas), noFacts: true };
+  }
+  const startAtA = (loaded: Record<string, LoadedArea>): Location | null => at(loaded, 'a', ['a1']);
+  /** Lets the background warm-up (only promises) run to its end. */
+  const warmed = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it('gives up a way round that crosses more areas than the margin holds while the map is not held', async () => {
+    const s = setup({ apiOptions: wayRoundWorld(), start: startAtA });
+    s.destination.set(goal(['t1']));
+    expect(steps(await settle(s))).toEqual(['e']);
+    s.service.blockExit('a1', 'E');
+    // the pages of p1..p5 lie outside the corridor of areas (one hop plus the margin) and no page is loaded for them
+    expect(await settle(s)).toMatchObject({ phase: 'no-route' });
+    expect(s.api.state.getArea).not.toContain('p3');
+  });
+
+  it('finds the long way round an exit the game refused once the skeleton holds the map, and loaded no page of it to do so', async () => {
+    const s = setup({ apiOptions: wayRoundWorld(), start: startAtA, skeleton: { warm: true } });
+    s.destination.set(goal(['t1']));
+    expect(steps(await settle(s))).toEqual(['e']);
+    await warmed();
+    // the whole map was loaded behind the search, without the api keeping the pages, nearest areas first
+    expect(s.api.state.notKept).toEqual(expect.arrayContaining(['p1', 'p2', 'p3', 'p4', 'p5']));
+    const loadedBefore = s.api.state.getArea.length;
+    s.service.blockExit('a1', 'E');
+    expect(steps(await settle(s))).toEqual(['s', 's', 's', 's', 's', 'e']);
+    // only the pages of the areas the route crosses were asked for again, for the titles of its rooms; the search itself needed none
+    expect(new Set(s.api.state.getArea.slice(loadedBefore))).toEqual(new Set(['a', 'p1', 'p2', 'p3', 'p4', 'p5', 't']));
+  });
+
+  it('does not warm the map when the player switched the warm-up off', async () => {
+    const s = setup({ apiOptions: wayRoundWorld(), start: startAtA, skeleton: { warm: true } });
+    s.settings.set({ warmMap: false });
+    s.destination.set(goal(['t1']));
+    await settle(s);
+    await warmed();
+    expect(s.api.state.notKept).toEqual([]);
+  });
+
+  it('does not warm the map on a metered connection unless the player allows it', async () => {
+    const metered = setup({ apiOptions: wayRoundWorld(), start: startAtA, skeleton: { warm: true }, metered: () => true });
+    metered.destination.set(goal(['t1']));
+    await settle(metered);
+    await warmed();
+    expect(metered.api.state.notKept).toEqual([]);
+
+    const allowed = setup({ apiOptions: wayRoundWorld(), start: startAtA, skeleton: { warm: true }, metered: () => true });
+    allowed.settings.set({ warmMapMetered: true });
+    allowed.destination.set(goal(['t1']));
+    await settle(allowed);
+    await warmed();
+    expect(allowed.api.state.notKept).toEqual(expect.arrayContaining(['p1', 'p5']));
+  });
+
+  it('stops loading the map when the player switches the warm-up off meanwhile', async () => {
+    const s = setup({ apiOptions: wayRoundWorld(), start: startAtA, skeleton: { warm: true } });
+    let release: () => void = () => undefined;
+    s.api.state.gate = new Promise<void>((resolve) => (release = resolve));
+    s.destination.set(goal(['t1']));
+    // the first search waits on its own page; the warm-up has not begun
+    release();
+    await settle(s);
+    s.settings.set({ warmMap: false });
+    await warmed();
+    const asked = s.api.state.notKept.length;
+    await warmed();
+    expect(s.api.state.notKept.length).toBe(asked);
+  });
+
+  it('does not warm the map when nobody listens, or when the skeleton was not asked to', async () => {
+    const quiet = setup({ apiOptions: wayRoundWorld(), start: startAtA });
+    quiet.destination.set(goal(['t1']));
+    await settle(quiet);
+    await warmed();
+    expect(quiet.api.state.notKept).toEqual([]);
+    const gone = setup({ apiOptions: wayRoundWorld(), start: startAtA, skeleton: { warm: true } });
+    gone.destination.set(goal(['t1']));
+    gone.release();
+    await settle(gone);
+    await warmed();
+    expect(gone.api.state.notKept).toEqual([]);
+  });
+
+  it('forgets the left-out exits when another map world is shown, and ignores a blank direction', async () => {
+    let changed: () => void = () => undefined;
+    const s = setup({
+      watchWorld: (listener) => {
+        changed = listener;
+        return () => undefined;
+      },
+    });
+    s.destination.set(goal(['c1']));
+    await settle(s);
+    s.service.blockExit('a1', '  ');
+    expect(steps(await settle(s))).toEqual(['e', 'e', 'e', 'e']);
+    s.service.blockExit('a1', 'e');
+    expect(await settle(s)).toMatchObject({ phase: 'no-route' });
+    changed();
+    expect(steps(await settle(s))).toEqual(['e', 'e', 'e', 'e']);
+  });
+
+  it('notes a left-out exit with nothing listening without searching', async () => {
+    const s = setup({ bind: false });
+    s.destination.set(goal(['c1']));
+    s.service.blockExit('a1', 'e');
+    expect(s.searches).toBe(0);
+    s.release = s.service.bind();
+    expect(await settle(s)).toMatchObject({ phase: 'no-route' });
+  });
+
   it('names the landings to the site, and loads the area it lands in', async () => {
     const s = setup({
       gates: recorded(record('z1', 'z')),
@@ -1042,5 +1587,297 @@ describe('shortcuts the character has used', () => {
     s.destination.set(goal(['c1']));
     expect(steps(await settle(s))).toEqual(['e', 'e', 'e', 'e']);
     expect(s.options[0]).toHaveProperty('shortcuts');
+  });
+});
+
+describe('areas a way exists from, when the options leave none', () => {
+  const row = (areaId: string, hops = 1) => ({
+    areaId,
+    name: `Area ${areaId}`,
+    continentName: 'Mainland',
+    hops,
+    startSector: 'ocean',
+  });
+  const found = (rows: ReturnType<typeof row>[], total = rows.length): ApiResult<Approaches> => ({
+    ok: true,
+    value: { approaches: rows, total },
+  });
+  const noWay: ApiResult<RouteAreas> = { ok: true, value: { found: false, areas: [] } };
+
+  it('lists them after a search that found no way, asking for the destination area with the options in force', async () => {
+    const s = setup({ apiOptions: { approaches: () => found([row('b'), row('c', 2)]) } });
+    s.settings.set({ avoidWater: true });
+    s.destination.set(goal(['d2'])); // d1 swims: water alone blocks the way
+    const state = await settle(s);
+    expect(state).toMatchObject({ phase: 'no-route', blockedBy: 'water', moreApproaches: 0 });
+    expect(state.phase === 'no-route' && state.approaches.map((a) => a.areaId)).toEqual(['b', 'c']);
+    const [asked] = s.api.state.askedApproaches;
+    expect(s.api.state.askedApproaches).toHaveLength(1);
+    expect(asked).toMatchObject({ toArea: 'd', locked: false });
+    expect(asked.sectors).toEqual(s.options[0]?.avoidSectors);
+    expect(asked.kinds).toEqual(['maze']);
+    expect(asked.sectors.length).toBeGreaterThan(0);
+  });
+
+  it('drops the area the player stands in, and counts what the site left out', async () => {
+    const s = setup({ apiOptions: { approaches: () => found([row('a'), row('b'), row('c', 2)], 9) } });
+    s.destination.set(goal(['z1']));
+    const state = await settle(s);
+    expect(state.phase === 'no-route' && state.approaches.map((a) => a.areaId)).toEqual(['b', 'c']);
+    // 9 qualify and 3 came back: 6 are not shown (the area the player stands in is not one of them to show, nor counted as hidden)
+    expect(state.phase === 'no-route' && state.moreApproaches).toBe(6);
+  });
+
+  it('lists them after the site said there is no way, and still loads no area', async () => {
+    const s = setup({ apiOptions: { routeAreas: () => noWay, approaches: () => found([row('b')]) } });
+    s.destination.set(goal(['z1']));
+    const state = await settle(s);
+    expect(state.phase === 'no-route' && state.approaches.map((a) => a.areaId)).toEqual(['b']);
+    expect(s.api.state.getArea).toEqual([]);
+    expect(s.api.state.askedApproaches).toHaveLength(1);
+  });
+
+  it('is a suggestion only: no route, no steps and no search of its own come from it', async () => {
+    const withList = setup({ apiOptions: { approaches: () => found([row('b')]) } });
+    withList.destination.set(goal(['z1']));
+    const state = await settle(withList);
+    const without = setup();
+    without.destination.set(goal(['z1']));
+    await settle(without);
+    expect(state).not.toHaveProperty('route');
+    expect(withList.searches).toBe(without.searches);
+    expect(withList.options).toEqual(without.options);
+  });
+
+  it.each([
+    ['a site without it', HTTP_404],
+    ['an answer it cannot read', { ok: false, error: { kind: 'invalid' } } as ApiResult<never>],
+    ['no connection', { ok: false, error: { kind: 'offline' } } as ApiResult<never>],
+  ])('shows no list and no error for %s, and the rest of the answer is the same', async (_, answer) => {
+    const s = setup({ apiOptions: { approaches: () => answer } });
+    s.settings.set({ avoidWater: true });
+    s.destination.set(goal(['d2']));
+    expect(await settle(s)).toMatchObject({
+      phase: 'no-route',
+      blockedBy: 'water',
+      approaches: [],
+      moreApproaches: 0,
+    });
+  });
+
+  it('shows no list when the api has no such question', async () => {
+    const s = setup();
+    s.destination.set(goal(['z1']));
+    expect(await settle(s)).toMatchObject({ phase: 'no-route', approaches: [], moreApproaches: 0 });
+  });
+
+  it('asks for the area the player chose, and for the one area the rooms are in, and for none when they are in several', async () => {
+    const chosen = setup({ apiOptions: { approaches: () => found([]) } });
+    chosen.destination.set(goal(['z1'], { areaId: 'z', source: 'area' }));
+    await settle(chosen);
+    expect(chosen.api.state.askedApproaches.map((q) => q.toArea)).toEqual(['z']);
+
+    const rooms = setup({ apiOptions: { approaches: () => found([]) } });
+    rooms.destination.set(goal(['z1']));
+    await settle(rooms);
+    expect(rooms.api.state.askedApproaches.map((q) => q.toArea)).toEqual(['z']);
+
+    // z1 is cut off and m2 lies in a maze: two areas, so there is no one area to ask about
+    const several = setup({ apiOptions: { approaches: () => found([row('b')]) } });
+    several.destination.set(goal(['z1', 'm2']));
+    expect(await settle(several)).toMatchObject({ phase: 'no-route', approaches: [], moreApproaches: 0 });
+    expect(several.api.state.askedApproaches).toEqual([]);
+  });
+
+  it('carries what the site has seen of gates for the destination area and for each area listed, and nothing for the rest', async () => {
+    const s = setup({ apiOptions: { gateRules: true, approaches: () => found([row('b'), row('c')]) } });
+    s.settings.set({ avoidWater: true });
+    s.destination.set(goal(['d2']));
+    const state = await settle(s);
+    expect(state.phase === 'no-route' && state.gateRules).toEqual({
+      d: { attempts: 1, successes: 1, castSectors: { forest: 1 } },
+      b: { attempts: 5, successes: 4, castSectors: { ocean: 4 } },
+    });
+  });
+
+  it('carries no gate sightings when the site holds none, or when it cannot tell the areas', async () => {
+    const none = setup({ apiOptions: { approaches: () => found([row('b')]) } });
+    none.destination.set(goal(['z1']));
+    expect(await settle(none)).toMatchObject({ phase: 'no-route', gateRules: {} });
+
+    const noFacts = setup({ apiOptions: { noFacts: true, approaches: () => found([row('b')]) } });
+    noFacts.destination.set(goal(['z1']));
+    expect(await settle(noFacts)).toMatchObject({ phase: 'no-route', gateRules: {} });
+  });
+
+  it('does not list a stale answer when a newer search has replaced it', async () => {
+    const hold = gate();
+    const s = setup({
+      apiOptions: {
+        approaches: async () => {
+          await hold.promise;
+          return found([row('b')]);
+        },
+      },
+    });
+    s.destination.set(goal(['z1']));
+    await Promise.resolve();
+    s.destination.set(goal(['c1']));
+    hold.open();
+    expect((await settle(s)).phase).toBe('route');
+  });
+});
+
+describe('a whole continent as the destination', () => {
+  const continent = (id: string): Destination => goal([], { continentId: id, source: 'area', label: 'Far Land' });
+  /** b and c are on the far continent; a, d, m and z on the near one. */
+  const far = { b: 'c2', c: 'c2' };
+
+  it('goes to the first room of it that can be reached, without crossing it, and lists no room', async () => {
+    const s = setup({ apiOptions: { continents: far } });
+    s.destination.set(continent('c2'));
+    const state = await settle(s);
+    expect(state.phase === 'route' && state.route.rooms).toEqual(['a1', 'a2', 'b1']);
+    expect(state.phase === 'route' && state.route.areaIds).toEqual(['a', 'b']);
+    expect(s.options[0]?.goalWithin).toEqual(['b', 'c']);
+    expect(s.api.state.getArea).not.toContain('c');
+    expect(s.destination.get()?.roomIds).toEqual([]);
+  });
+
+  it('is there at once when the player stands on it, and keeps the destination while that is a guess', async () => {
+    const sure = setup({ apiOptions: { continents: far }, start: (areas) => at(areas, 'b', ['b2']) });
+    sure.destination.set(continent('c2'));
+    expect(await settle(sure)).toMatchObject({ phase: 'arrived', sure: true });
+    expect(sure.destination.get()).toBeNull();
+    expect(sure.searches).toBe(0);
+
+    const guess = setup({ apiOptions: { continents: far }, start: (areas) => at(areas, 'b', ['b1', 'b2'], false) });
+    guess.destination.set(continent('c2'));
+    expect(await settle(guess)).toMatchObject({ phase: 'arrived', sure: false });
+    expect(guess.destination.get()?.continentId).toBe('c2');
+  });
+
+  it('notices the arrival while the route is walked', async () => {
+    const s = setup({ apiOptions: { continents: far } });
+    s.destination.set(continent('c2'));
+    await settle(s);
+    s.position.arrive(at(s.api.areas, 'a', ['a2']));
+    expect(s.service.get()).toMatchObject({ phase: 'route', at: 1 });
+    s.position.arrive(at(s.api.areas, 'b', ['b1']));
+    expect(s.service.get()).toMatchObject({ phase: 'arrived', sure: true });
+  });
+
+  it('asks the site for the continent by id and loads the areas it names', async () => {
+    const s = setup({ apiOptions: { continents: far, routeAreas: () => ({ ok: true, value: { found: true, areas: ['a', 'b'] } }) } });
+    s.destination.set(continent('c2'));
+    const state = await settle(s);
+    expect(s.api.state.asked.map((q) => q.to)).toEqual([{ continent: 'c2' }]);
+    expect(state.phase === 'route' && state.route.goal).toBe('b1');
+  });
+
+  it('searches by itself when the site does not take the question', async () => {
+    const s = setup({
+      apiOptions: { continents: far, routeAreas: () => ({ ok: false, error: { kind: 'http', status: 400, message: 'Give either to or toArea.' } }) },
+    });
+    s.destination.set(continent('c2'));
+    expect((await settle(s)).phase).toBe('route');
+  });
+
+  it('is cleared when the published map no longer has the continent', async () => {
+    const s = setup();
+    s.destination.set(continent('gone'));
+    expect(await settle(s)).toEqual({ phase: 'idle', notice: 'The destination is no longer on the map, so it was cleared.' });
+    expect(s.destination.get()).toBeNull();
+  });
+
+  it('names the option that opens a way to it', async () => {
+    const s = setup({ apiOptions: { continents: { c: 'c2' } } });
+    s.settings.set({ avoidKingdoms: ['b'] });
+    s.destination.set(continent('c2'));
+    expect(await settle(s)).toMatchObject({ phase: 'no-route', blockedBy: 'kingdoms', via: ['Area a', 'Area b', 'Area c'] });
+  });
+
+  it('lists no gate sightings for every area of the continent', async () => {
+    const none = (): ApiResult<RouteAreas> => ({ ok: true, value: { found: false, areas: [] } });
+    const s = setup({ apiOptions: { continents: { b: 'c2', d: 'c2' }, gateRules: true, routeAreas: none } });
+    s.destination.set(continent('c2'));
+    expect(await settle(s)).toMatchObject({ phase: 'no-route', gateRules: {} });
+
+    // the same areas chosen as rooms do list them, so the sightings are there to be left out
+    const rooms = setup({ apiOptions: { continents: { b: 'c2', d: 'c2' }, gateRules: true, routeAreas: none } });
+    rooms.destination.set(goal(['b1', 'd1']));
+    const state = await settle(rooms);
+    expect(state.phase === 'no-route' && Object.keys(state.gateRules ?? {}).length).toBeGreaterThan(0);
+  });
+});
+
+describe('the exits the game refused, kept and reported', () => {
+  const learnedStub = (kept: [string, string[]][] = []) => {
+    const added: [string, string][] = [];
+    return {
+      added,
+      learned: {
+        load: async () => new Map(kept.map(([room, dirs]) => [room, new Set(dirs)])),
+        add: async (room: string, dir: string) => void added.push([room, dir]),
+      },
+    };
+  };
+
+  it('keeps a refused exit, in lower case, for the next session', async () => {
+    const { learned, added } = learnedStub();
+    const s = setup({ learned });
+    s.destination.set(goal(['c1']));
+    await settle(s);
+    s.service.blockExit('a1', 'E');
+    expect(added).toEqual([['a1', 'e']]);
+  });
+
+  it('goes round an exit an earlier session learned, from the first search', async () => {
+    const { learned } = learnedStub([['a1', ['e']]]);
+    const s = setup({ learned });
+    s.destination.set(goal(['c1']));
+    expect(await settle(s)).toMatchObject({ phase: 'no-route' });
+  });
+
+  it('reads the kept exits once per world shown, and again when the world changes', async () => {
+    const load = jest.fn(async () => new Map<string, Set<string>>());
+    let changed: () => void = () => undefined;
+    const s = setup({
+      learned: { load, add: async () => undefined },
+      watchWorld: (listener) => {
+        changed = listener;
+        return () => undefined;
+      },
+    });
+    s.destination.set(goal(['c1']));
+    await settle(s);
+    s.destination.set(goal(['c1', 'c2']));
+    await settle(s);
+    expect(load).toHaveBeenCalledTimes(1);
+    changed();
+    await settle(s);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells the findings about a refused exit with the title of the room the player stands in', async () => {
+    const exit = jest.fn();
+    const s = setup({ findings: { exit } });
+    s.destination.set(goal(['c1']));
+    await settle(s);
+    s.service.blockExit('a1', 'E');
+    expect(exit).toHaveBeenCalledWith('missing', 'a1', 'e', 't');
+  });
+
+  it('tells the findings about a shut door the map lacks, and sends no title while no room is placed yet', async () => {
+    const exit = jest.fn();
+    const s = setup({ findings: { exit }, start: () => null, bind: false });
+    s.service.reportShut('a1', 'n');
+    expect(exit).toHaveBeenCalledWith('shut', 'a1', 'n', '');
+  });
+
+  it('is unchanged without the findings or the kept exits', async () => {
+    const s = setup({ bind: false });
+    expect(() => s.service.reportShut('a1', 'n')).not.toThrow();
+    expect(() => s.service.blockExit('a1', 'n')).not.toThrow();
   });
 });

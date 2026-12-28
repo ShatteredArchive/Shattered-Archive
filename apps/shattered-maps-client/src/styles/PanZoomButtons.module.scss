@@ -1,0 +1,10 @@
+/* The row sits inside SliceView's root, whose controls mixin already styles its buttons (colours, hover, focus ring, disabled). */
+.row {
+  display: inline-flex;
+  gap: 6px;
+  margin: 0 0 6px;
+
+  button {
+    min-width: 36px;
+  }
+}

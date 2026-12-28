@@ -42,6 +42,8 @@ const field = () => screen.getByPlaceholderText('Type commands…') as HTMLInput
 const eye = () => screen.queryByRole('button', { name: /typed text$/ });
 const openPrompt = () => act(() => DispatchEvent('game:remote-server:raw', { payload: `Password: ${SOH}` }));
 const closePrompt = () => act(() => DispatchEvent('game:remote-server:raw', { payload: `${SOH}\r\n` }));
+// Dots come from CSS, never type="password": Chrome offers the saved sign-in over a password field whatever autocomplete says.
+const dots = () => field().getAttribute('data-masked') === 'true';
 const type = (text: string) => fireEvent.change(field(), { target: { value: text } });
 
 describe('the command input when no prompt is open', () => {
@@ -54,11 +56,12 @@ describe('the command input when no prompt is open', () => {
 });
 
 describe('the command input while the game asks for a password', () => {
-  it('turns into a password field and offers the eye, named for what it does (C10)', () => {
+  it('dots the field (still type=text, so no saved-password offer) and offers the eye, named for what it does (C10)', () => {
     render(<CommandInput sendRaw={() => {}} isConnected />);
     openPrompt();
 
-    expect(field().type).toBe('password');
+    expect(field().type).toBe('text');
+    expect(dots()).toBe(true);
     const button = screen.getByRole('button', { name: 'Show typed text' });
     expect(button.getAttribute('aria-pressed')).toBe('false');
     expect(button.getAttribute('type')).toBe('button');
@@ -78,7 +81,8 @@ describe('the command input while the game asks for a password', () => {
     type('abc');
     openPrompt();
 
-    expect(field().type).toBe('password');
+    expect(field().type).toBe('text');
+    expect(dots()).toBe(true);
     expect(field().value).toBe('abc');
   });
 
@@ -99,6 +103,7 @@ describe('the command input while the game asks for a password', () => {
 
     expect(field()).toBe(before);
     expect(field().type).toBe('text');
+    expect(dots()).toBe(false);
     expect(field().value).toBe('hunter2');
     expect(document.activeElement).toBe(before);
     expect(field().selectionStart).toBe(3);
@@ -108,7 +113,8 @@ describe('the command input while the game asks for a password', () => {
     fireEvent.click(pressed);
 
     expect(field()).toBe(before);
-    expect(field().type).toBe('password');
+    expect(field().type).toBe('text');
+    expect(dots()).toBe(true);
     expect(field().value).toBe('hunter2');
     expect(screen.getByRole('button', { name: 'Show typed text' }).getAttribute('aria-pressed')).toBe('false');
   });
@@ -136,14 +142,14 @@ describe('the command input while the game asks for a password', () => {
     render(<CommandInput sendRaw={() => {}} isConnected />);
     openPrompt();
     fireEvent.click(screen.getByRole('button', { name: 'Show typed text' }));
-    expect(field().type).toBe('text');
+    expect(dots()).toBe(false);
     expect(window.localStorage.length).toBe(0);
     expect(window.sessionStorage.length).toBe(0);
 
     closePrompt();
     openPrompt();
 
-    expect(field().type).toBe('password');
+    expect(dots()).toBe(true);
     expect(screen.getByRole('button', { name: 'Show typed text' })).toBeTruthy();
   });
 

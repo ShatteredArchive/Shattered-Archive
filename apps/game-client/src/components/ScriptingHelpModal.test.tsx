@@ -152,3 +152,43 @@ describe('ScriptingHelpModal — Voice Dictation', () => {
     expect(sectionText()).not.toMatch(/advanced|wav2vec|recognition engine|download|offline/i);
   });
 });
+
+describe('ScriptingHelpModal — Game Panels', () => {
+  it('has its own entry in the side nav that jumps to the section', () => {
+    render(<ScriptingHelpModal isOpen onClose={jest.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Game Panels' }));
+
+    expect(scrolled).toEqual([section('game-panels')]);
+  });
+
+  it('says where panels are, that they send nothing, and what to type to fill them', () => {
+    render(<ScriptingHelpModal isOpen onClose={jest.fn()} />);
+    const help = section('game-panels');
+    const typed = [...help.querySelectorAll('code')].map((code) => code.textContent);
+
+    expect(help).toHaveTextContent('Game → Panels…');
+    expect(help).toHaveTextContent('a panel never sends a command to the game');
+    expect(typed).toEqual(expect.arrayContaining(['inventory', 'eq', 'spells', 'skills']));
+  });
+});
+
+describe('ScriptingHelpModal — the quest bot commands', () => {
+  it('lists pq resume between pq start and pq stop, and says it carries on the quest in hand without asking for a new one', () => {
+    render(<ScriptingHelpModal isOpen onClose={jest.fn()} />);
+    const plugins = section('plugins');
+    const keys = [...plugins.querySelectorAll('code')].map((code) => code.textContent);
+
+    const start = keys.indexOf('pq start');
+    const resume = keys.indexOf('pq resume');
+    const stop = keys.indexOf('pq stop');
+    expect(resume).toBeGreaterThan(start);
+    expect(resume).toBeLessThan(stop);
+
+    const resumeCode = [...plugins.querySelectorAll('code')].find((code) => code.textContent === 'pq resume');
+    const row = resumeCode?.closest('div') as HTMLElement;
+    expect(row).toHaveTextContent('from where you stand');
+    expect(row).toHaveTextContent('Resume button');
+    expect(row).toHaveTextContent('It asks for no new quest');
+  });
+});

@@ -7,6 +7,8 @@ import { registerAreaRoutes } from './routes/areas.js';
 import { registerReloadRoutes } from './routes/reload.js';
 import { registerWorldRoutes } from './routes/world.js';
 import { registerMapRoutes } from './routes/map.js';
+import { MapLayoutStore } from './map-layout-store.js';
+import { registerMapLayoutRoutes } from './routes/map-layout.js';
 import { registerSpawnRoutes } from './routes/spawn.js';
 import { registerStateRoutes } from './routes/state.js';
 import { SkillsStore } from './skills-store.js';
@@ -112,6 +114,14 @@ export function registerRoutes(app: Application, config: MudBuilderConfig = getM
   registerReloadRoutes(app, store);
   registerWorldRoutes(app, store);
   registerMapRoutes(app, store);
+  // Room positions on the Map tab (a shared layout per area plus a personal one per account). They live in
+  // maplayout/ beside the area files and never in a .are file; the personal routes need the auth store.
+  registerMapLayoutRoutes(
+    app,
+    store,
+    new MapLayoutStore(config.areaPath, config.writeEnabled),
+    authStore ? { store: authStore, config } : null,
+  );
   registerSpawnRoutes(app, store);
   registerStateRoutes(app, config);
   const skillsStore = new SkillsStore(config.areaPath, config.writeEnabled);

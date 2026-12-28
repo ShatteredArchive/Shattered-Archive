@@ -93,6 +93,15 @@ forests where several rooms print the same text.
 
 The rooms Azah does not have are mostly places added since the community map: the most frequent unmatched titles are The Bloodbath Arena
 (1,380 views), Chamber of Repose (1,015), Eclipse Tower (922), Eclipse Tower Gateway (549) and A Central Hallway (371).
+Since 2026-12-23 the two Eclipse Tower titles are on the map: the game renamed two rooms in Storm Keep, so the published rooms
+carry the new titles and keep the old ones as `altTitles` (see [schema.md](schema.md)).
+Since 2026-12-25 the room south of the Chamber of Rest is on the map as **A Central Hallway** (`az17880`, older title A Darkened Hallway; the keep's hallway was
+renamed the same way, and a bot walk ended there with "This room is not on the map." on that day), and the two portal rooms that lead to Icewall have an `enter ice`
+typed exit to Main Port of Icewall (`az8697`): The Umbral Gateway, north of the Chamber of Repose (61 sightings on 21 days since 2026-06-14), and At the Base of a
+Black, Marble Staircase (17 sightings on 12 days since 2026-01-08). Before them the map had no portal into Icewall at all, so a route from Verminasia to Jovar went by the
+Black Tower and the Red Tower (51 steps, through an exit the game refuses) and, once that exit was left out, by the orb to the Chamber of Rest; with them it is 37 steps by the
+mirror to the Chamber of Repose (`... w u enter mirror n enter ice ...`). Published to the local audited folder only (the folder as it was before is `audited-before-central-hallway`
+beside it); the production folder is the owner's to publish.
 
 ### What Copilot's own memory built from the same logs
 

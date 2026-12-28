@@ -1,23 +1,13 @@
-import { lazy, Suspense } from "react";
 import { Routes, Route, HashRouter } from "react-router-dom";
-import NeutralApp from "./neutral/NeutralApp";
+import ServiceGate from "./neutral/service/ServiceGate";
 
-// The classic editor and its views load, with their global styles, only when one of their addresses is opened.
-const ClassicApp = lazy(() => import("./ClassicApp"));
-
+// The classic editor (#/legacy and its views) is retired: the Mapper is the neutral app only. Any other address shows it too.
+// ServiceGate decides between the shared map on a map server and the browser-only Mapper.
 export default function App() {
   return (
     <HashRouter>
       <Routes>
-        <Route path="/" element={<NeutralApp />} />
-        <Route
-          path="*"
-          element={
-            <Suspense fallback={<p style={{ padding: 16 }}>Loading the classic editor…</p>}>
-              <ClassicApp />
-            </Suspense>
-          }
-        />
+        <Route path="*" element={<ServiceGate />} />
       </Routes>
     </HashRouter>
   );

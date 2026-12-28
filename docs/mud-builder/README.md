@@ -733,6 +733,111 @@ AreaFile the Areas tab already edits.
   edge, and a second PUT reusing the now-stale hash 409'd as expected. The area and its
   `area.lst` registration were removed afterward; the live game was never restarted.
 
+## Map layouts: add a room, move rooms, back to the map (2026-12-24)
+
+The Map tab can now place rooms where you want them, add a room on the map, and bring you back to the same spot after you edit a room. The
+positions are a **visual overlay**: they are not in the `.are` file, the game never reads them, and the file format is unchanged.
+
+### Layers: Shared, Mine and Seed
+
+The **Layout** choice picks what the map draws. `Seed (generated)` is what the map always drew: rooms placed from the exits alone, so the
+pregenerated look is never lost. `Shared` is a saved layout for the area that everyone sees (the "core" layout). `Mine (personal, then shared)` is your own
+layer over the shared one over the seed. A room with no saved position falls back to the next layer, so a newly added room still has a place.
+The bar shows the state of each layer in one line. A key, the master key, or a server with sign-in off has no account to keep a personal layer
+for: that is a note, **Shared** and **Seed** still work, and **Move** says why it is off.
+
+### Add a room
+
+In **Edit exits** mode, **+ Add room** stages a room with the next free room number in the area's range, at the free cell nearest the middle of what you see, and
+switches to the Move tool with the room selected. When the range is full it says so and stages nothing (widen the range on the Areas tab). The new room is
+in the staged-changes tray like any exit change; nothing is written until you save.
+
+### Move rooms: Snap or free
+
+Choose the **Move** tool (the other tool, **Connect**, is the exit drag from before). Drag a room, or select it and use the arrow keys for one cell.
+**Snap to grid** drops a room on the nearest whole cell; with it off a room stays where you drop it (two decimals). A drop on a taken cell, on a room's box
+(free mode), outside ±100000 cells, or where the room already is, is refused with the reason, and the room goes back. The view does not shift while rooms move.
+
+If you drop a room within one cell of another room that has no exit to it, the existing exit popover opens, prefilled with the direction the two rooms now
+sit in. **Create** stages the exit; Escape leaves them unlinked.
+
+### Saving
+
+- **Save layout (n)** (the moves tray) writes your personal layer. When exit changes or a new room are staged too, the staged-changes **Save** writes the
+  area file first and then your positions; if the second step fails the area change is already saved and the moves stay staged to retry.
+- **Save to shared** writes the layout you see (staged moves included) as the shared layer, rounded to whole cells. The confirm says how many free
+  positions will be rounded. It is off while exit changes are staged, because the shared layer names rooms that must already be on disk.
+- Both saves name the revision they loaded. When someone else saved first, the layer is reloaded, your staged work is kept, and you press the button again to replace.
+- **Reset my layout** deletes your personal layer; you then see the shared one.
+
+Where the files are (on the Builder server): `<area folder>/maplayout/shared/<file>.json` and `.../maplayout/personal/<account id>/<file>.json`, each
+`{ rev, updatedAt, positions }`. Limits: 5000 rooms per area, cells within ±100000, whole numbers in the shared layer. Routes:
+`GET /api/map/:file/layout`, `PUT /api/map/:file/layout/shared` and, for accounts only, `GET|PUT|DELETE /api/map/:file/layout/personal`; the writes need the write gate
+and the usual sign-in like every other write. Whether `merc-mud` ignores an extra `maplayout` folder inside the area folder is not checked from this repository:
+look before pointing the game at a folder that holds one.
+
+### The layout file, and the world map
+
+**Export layout** (always shown) downloads the layout you see as `<area>.layout.json`, and **Import layout** (Edit mode) reads such a file and stages its moves in
+your personal layer for you to review and save. A file for another area, or one that is not valid, is refused with the reason and stages nothing; room numbers
+the area does not have are listed and skipped. The same file is what the Mapper loads and writes, and what the owner's script puts on the Simulacrum's world map: see
+[builder-layout.md](../shattered-maps/builder-layout.md).
+
+### Open a room, and come back
+
+Double-click a room in Edit mode (a click in view mode, as before) to edit it in the Rooms tab. **Back to map** there, or the browser's Back button, returns to the
+same area, Layout, pan and zoom, selected room and staged work (replayed over the area as it is now: staged changes that name a room that was deleted meanwhile are
+dropped and counted). The tabs now have browser history: Back and Forward move between them. Leaving the Map by a tab or by Back while exit changes or moves are staged
+asks first; opening a room does not, because the work is kept.
+
+### Workflows
+
+```mermaid
+flowchart TD
+  A["Map tab, Edit mode: + Add room"] --> V{"free vnum in the area range?"}
+  V -->|"no"| X["toast: no free vnum, nothing staged"]
+  V -->|"yes"| B["stage addRoom op and a position near the view centre"]
+  B --> M["Move tool: drag the room"]
+  M --> S{"Snap on?"}
+  S -->|"yes"| SN["nearest cell"]
+  S -->|"no"| FR["free position"]
+  SN --> K{"drop valid? (occupied, overlap, bounds, same place)"}
+  FR --> K
+  K -->|"no"| R["room returns, reason shown"]
+  K -->|"yes"| P["stage place op"]
+  P --> N{"dropped next to a room?"}
+  N -->|"yes"| L["exit popover prefilled with the direction"]
+  N -->|"no"| Q["room stays unlinked"]
+  L --> T["tray: Save saves the area first, then the positions"]
+  Q --> T
+```
+
+```mermaid
+flowchart LR
+  AM["GET /api/map/file"] --> BFS["layoutArea BFS seed"]
+  SH["GET /api/map/file/layout shared"] --> RES["resolveLayout"]
+  PE["GET /api/map/file/layout/personal"] --> RES
+  BFS --> RES
+  RES --> DRAW["MapPage draws cells"]
+  DRAW --> ED["drag in Edit mode: staged place ops"]
+  ED --> SP["Save: PUT personal layout"]
+  ED --> SS["Save to shared: round to whole cells, PUT shared with baseRev"]
+  SS --> F409{"409 someone saved shared?"}
+  F409 -->|"yes"| RL["reload shared, keep my staged work"]
+```
+
+```mermaid
+flowchart TD
+  M["Map tab, state kept in App"] -->|"double-click a room"| R["Rooms tab, history entry pushed"]
+  R -->|"Back to map button"| M2["same area, pan, zoom, selection, staged work"]
+  R -->|"browser back"| M2
+  M -->|"leave with staged work by a tab or browser back"| C{"confirm discard?"}
+```
+
+Code: `apps/mud-builder-client/src/features/map/` (`layout-layers.ts` the layers and drop checks, `layout-edit.ts` staged moves and import,
+`layout-file.ts` the file format, `map-session.ts` what the Map remembers, `MapLayoutBar.tsx` the controls), `src/section-history.ts`, and on the server
+`map-layout-store.ts` with `routes/map-layout.ts`.
+
 ## Live repop drift: Compare live (Phase 14c)
 
 The Simulate pane's boot-state view (Phase 13) answers "what spawns on a fresh

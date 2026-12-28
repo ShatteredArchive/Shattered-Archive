@@ -16,7 +16,11 @@ interface MainMenuBarProps {
   onOpenPlugins: () => void;
   onOpenLibrary: () => void;
   onOpenEquipment: () => void;
+  /** The player's own panels (given by the page; without it there is no menu item). */
+  onOpenPanels?: () => void;
   onOpenAutoLeveling: () => void;
+  /** The Quest window (given by the page; without it there is no menu item). */
+  onOpenQuest?: () => void;
   onOpenIdentifyObject: () => void;
   onOpenCreatureLore: () => void;
   onOpenScriptingHelp: () => void;
@@ -28,9 +32,13 @@ interface MainMenuBarProps {
   onOpenCopilot?: () => void;
   /** Local-only Copilot: true while its switch is off, so the menu says so (Copilot starts off). */
   copilotOff?: boolean;
+  /** Local-only opponent card. Given only in a flagged build; without it (and always in production) there is no menu item. */
+  onOpenOpponentCard?: () => void;
   /** Local-only Simulacrum Admin. Given only in a flagged build while connected to the simulacrum; without it (and always in production) there is no menu item. */
   onOpenSimulacrumAdmin?: () => void;
 }
+
+const OPEN_MENU_Z = 9000;
 
 export const MainMenuBar: React.FC<MainMenuBarProps> = ({
   onOpenCustomStyles,
@@ -40,7 +48,9 @@ export const MainMenuBar: React.FC<MainMenuBarProps> = ({
   onOpenPlugins,
   onOpenLibrary,
   onOpenEquipment,
+  onOpenPanels,
   onOpenAutoLeveling,
+  onOpenQuest,
   onOpenIdentifyObject,
   onOpenCreatureLore,
   onOpenScriptingHelp,
@@ -49,6 +59,7 @@ export const MainMenuBar: React.FC<MainMenuBarProps> = ({
   onOpenCopilot,
   copilotOff,
   onOpenSimulacrumAdmin,
+  onOpenOpponentCard,
 }) => {
   const {
     openRootMenu,
@@ -98,7 +109,8 @@ export const MainMenuBar: React.FC<MainMenuBarProps> = ({
 
   return (
     <>
-      <div ref={rootRef} className={styles.menuBar}>
+      {/* An open menu is drawn above floating windows and panels (which start at 5000), or they would cover its items. */}
+      <div ref={rootRef} className={styles.menuBar} style={openRootMenu ? { zIndex: OPEN_MENU_Z } : undefined}>
         {/* File */}
         <div className={`${styles.menuItem} ${styles.menuItemHasSubmenu}`} onClick={() => toggleRootMenu('File')}>
           File
@@ -199,6 +211,19 @@ export const MainMenuBar: React.FC<MainMenuBarProps> = ({
               Equipment…
             </div>
 
+            {onOpenPanels && (
+              <div
+                className={styles.subMenuItem}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  closeAllMenus();
+                  onOpenPanels();
+                }}
+              >
+                Panels…
+              </div>
+            )}
+
             {onOpenMap && (
               <div
                 className={styles.subMenuItem}
@@ -236,6 +261,19 @@ export const MainMenuBar: React.FC<MainMenuBarProps> = ({
               Autopilot…
             </div>
 
+            {onOpenQuest && (
+              <div
+                className={styles.subMenuItem}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  closeAllMenus();
+                  onOpenQuest();
+                }}
+              >
+                Quest…
+              </div>
+            )}
+
             {__COPILOT_LOCAL__ && onOpenCopilot && (
               <div
                 className={styles.subMenuItem}
@@ -247,6 +285,19 @@ export const MainMenuBar: React.FC<MainMenuBarProps> = ({
               >
                 Copilot…
                 {copilotOff && <span className={styles.offHint}> (off)</span>}
+              </div>
+            )}
+
+            {__OPPONENT_CARD_LOCAL__ && onOpenOpponentCard && (
+              <div
+                className={styles.subMenuItem}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  closeAllMenus();
+                  onOpenOpponentCard();
+                }}
+              >
+                Opponent card…
               </div>
             )}
 

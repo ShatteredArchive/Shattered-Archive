@@ -178,4 +178,38 @@ describe('RoomsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Second$/ }));
     await screen.findByRole('button', { name: '#200 Second Room' });
   });
+
+  describe('Back to map', () => {
+    const target: ExternalRef = { kind: 'room', vnum: 100, where: 'map', file: 'tiny.are', name: 'The Test Room' };
+
+    it('is not offered unless the page was given a way back', async () => {
+      render(<RoomsPage initialTarget={target} />);
+      await screen.findByRole('button', { name: '#100 The Test Room' });
+      expect(screen.queryByRole('button', { name: /Back to map/ })).toBeNull();
+    });
+
+    it('goes back at once when nothing was changed', async () => {
+      const onBack = jest.fn();
+      render(<RoomsPage initialTarget={target} onBack={onBack} />);
+      await screen.findByRole('button', { name: '#100 The Test Room' });
+      fireEvent.click(screen.getByRole('button', { name: /Back to map/ }));
+      expect(onBack).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks before leaving unsaved edits, and stays when the builder declines', async () => {
+      const onBack = jest.fn();
+      render(<RoomsPage initialTarget={target} onBack={onBack} />);
+      await screen.findByRole('button', { name: '#100 The Test Room' });
+      fireEvent.change(await screen.findByLabelText('Room name'), { target: { value: 'Edited Room' } });
+
+      window.confirm = jest.fn(() => false);
+      fireEvent.click(screen.getByRole('button', { name: /Back to map/ }));
+      expect(window.confirm).toHaveBeenCalledWith('You have unsaved changes to tiny.are. Discard them and go back to the map?');
+      expect(onBack).not.toHaveBeenCalled();
+
+      window.confirm = jest.fn(() => true);
+      fireEvent.click(screen.getByRole('button', { name: /Back to map/ }));
+      expect(onBack).toHaveBeenCalledTimes(1);
+    });
+  });
 });

@@ -54,6 +54,18 @@ describe('publishAudited', () => {
     expect(publishFileName('az-a100')).toBe('az-a100.json.gz');
   });
 
+  it('carries a continent placement into the manifest and leaves the field out when there is none (SETTINGS-07)', () => {
+    const map = sampleMap();
+    map.continents.push({ id: 'c2', name: 'Far Shore', placement: { x: 3, y: -2, w: 5, h: 4 }, areas: [] });
+    map.continents.push({ id: 'c3', name: 'Lost Isle', placement: null, areas: [] });
+    const result = publishAudited(map, { publishedAt: DAY });
+    expect(result.ok).toBe(true);
+    const [c1, c2, c3] = result.manifest!.continents;
+    expect(c1).not.toHaveProperty('placement');
+    expect(c2.placement).toEqual({ x: 3, y: -2, w: 5, h: 4 });
+    expect(c3).not.toHaveProperty('placement');
+  });
+
   it('writes a manifest with the counts, the areas and the continents', () => {
     const result = publishAudited(sampleMap(), { publishedAt: DAY });
     const m = result.manifest!;
@@ -68,6 +80,29 @@ describe('publishAudited', () => {
     ]);
     expect(m.areas[0].placement).toEqual({ x: 0, y: 0, w: 2, h: 1 });
     expect(m.areas[1].placement).toBeNull();
+  });
+
+  it('names the parts of an area a reader can choose: every subzone with a name of its own that has a live room', () => {
+    const map = sampleMap();
+    const town = map.continents[0].areas[0];
+    const [main] = town.subzones;
+    main.name = 'Main';
+    map.continents[0].areas[1].subzones[0].name = 'Main';
+    const cellar = main.rooms.pop()!;
+    const merged = { ...findRoom(map, 'r2'), id: 'old', exits: {}, aliasOf: 'r2' };
+    delete merged.vnum;
+    town.subzones.push(
+      { id: 'town-vaults', name: 'The Vaults', kind: 'consistent', rooms: [cellar] },
+      { id: 'town-gone', name: 'Only Merged Rooms', kind: 'consistent', rooms: [merged] },
+    );
+    const result = publishAudited(map, { publishedAt: DAY });
+    expect(result.errors).toEqual([]);
+    const [published, forest] = result.manifest!.areas;
+    expect(published.subzones).toEqual([{ id: 'town-vaults', name: 'The Vaults', rooms: 1 }]);
+    expect(forest).not.toHaveProperty('subzones');
+    const plain = sampleMap();
+    plain.continents[0].areas[0].subzones[0].name = 'Main';
+    expect(publishAudited(plain, { publishedAt: DAY }).manifest!.areas[0]).not.toHaveProperty('subzones');
   });
 
   it('lists the exits between areas in the manifest, so a continent can draw its lines without loading every area', () => {
@@ -92,6 +127,31 @@ describe('publishAudited', () => {
     expect(town.generatedAt).toBe('2026-11-07');
     expect(town.continents).toHaveLength(1);
     expect(town.continents[0].areas.map((a) => a.id)).toEqual(['town']);
+  });
+
+  it('puts a typed exit in the slice of the area it starts in, marks it off-page from where its target is, and adds nothing when there is none', () => {
+    const map = sampleMap();
+    map.typedLinks = [
+      { id: 't-gate', from: 'r4', command: 'enter mill', to: 'r6', state: 'confirmed', confidence: 0.9, offPage: false, traversals: 7, sources: [{ kind: 'walked', credit: 'Typed Credit' }] },
+      { id: 't-well', from: 'r3', command: 'climb well', to: 'r5', state: 'candidate', confidence: 0.5, offPage: true, traversals: 3 },
+    ];
+    const result = publishAudited(map, { publishedAt: DAY });
+    const [town, forest] = result.areas.map((a) => a.map);
+    expect(town.typedLinks?.map((l) => [l.id, l.command, l.offPage])).toEqual([
+      ['t-gate', 'enter mill', true], // the target is in the forest, whatever the input says
+      ['t-well', 'climb well', false], // the target is in the town, whatever the input says
+    ]);
+    expect(forest).not.toHaveProperty('typedLinks'); // no typed exit starts there
+    expect(result.manifest?.credits).toContain('Typed Credit');
+    for (const a of result.areas) expect(validateMapFile(a.map)).toMatchObject({ ok: true });
+    // a map without typed exits publishes slices with no such field at all
+    for (const a of publishAudited(sampleMap(), { publishedAt: DAY }).areas) expect(Object.keys(a.map)).not.toContain('typedLinks');
+  });
+
+  it('refuses a map whose typed exit starts in a room that is not in it', () => {
+    const map = sampleMap();
+    map.typedLinks = [{ id: 't-x', from: 'ghost', command: 'enter mill', to: 'r6', state: 'confirmed', confidence: 1, offPage: false, traversals: 1 }];
+    expect(publishAudited(map, { publishedAt: DAY })).toMatchObject({ ok: false });
   });
 
   it('marks a link off-page exactly when its target is in another area, whatever the input says', () => {

@@ -106,3 +106,34 @@ describe('floors', () => {
     expect(busiestFloor([])).toBe(0);
   });
 });
+
+describe('the world level', () => {
+  const two = (): ReturnType<typeof candidatesMap> => {
+    const map = candidatesMap();
+    map.continents.push({ id: 'c-salt', name: 'Saltreach', areas: [] });
+    return map;
+  };
+  const WORLD = { level: 'world', id: 'world' } as const;
+
+  it('has one crumb, named World, when the map has a continent, and none when it is empty', () => {
+    expect(breadcrumb(two(), WORLD)).toEqual([{ level: 'world', id: 'world', name: 'World' }]);
+    expect(breadcrumb({ ...candidatesMap(), continents: [] }, WORLD)).toEqual([]);
+  });
+
+  it('has the continents as children, with the rooms of each (a merged-away room is not counted)', () => {
+    expect(children(two(), WORLD)).toEqual([
+      { level: 'continent', id: 'c-green', name: 'Greenmarch', rooms: 5 },
+      { level: 'continent', id: 'c-salt', name: 'Saltreach', rooms: 0 },
+    ]);
+    expect(zoomIn(two(), WORLD, 'c-salt')).toEqual({ level: 'continent', id: 'c-salt' });
+    expect(zoomIn(candidatesMap(), WORLD)).toEqual({ level: 'continent', id: 'c-green' });
+  });
+
+  it('is one step out from a continent when the map has more than one, and not otherwise; and the world has nothing above it', () => {
+    expect(zoomOut(two(), { level: 'continent', id: 'c-green' })).toEqual(WORLD);
+    expect(zoomOut(candidatesMap(), { level: 'continent', id: 'c-green' })).toBeNull();
+    expect(zoomOut(two(), { level: 'area', id: 'a-farm' })).toEqual({ level: 'continent', id: 'c-green' });
+    expect(zoomOut(two(), WORLD)).toBeNull();
+    expect(zoomOut(two(), { level: 'continent', id: 'c-nope' })).toBeNull();
+  });
+});

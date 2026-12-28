@@ -679,7 +679,7 @@ haste | {B | {Y
 
 **Purpose:** Automates the full quest cycle: runs an optional start alias, walks to the quest master, requests a quest, parses the assignment, navigates to the area, collects the item, turns it in, optionally buys a gem (and, above a QP threshold, an egg), rests, and repeats. Stops automatically on combat and can auto-resume once it clears. Per-quest and per-area stats are tracked in IndexedDB. Adapted from QuestBot.lua.
 
-The quest master's "Look in the general vicinity of AREA for ROOM!" line is also read by the map's Route Guide (not a plugin: `features/worldmap/route/`, see [docs/shattered-maps/route-guide.md](../shattered-maps/route-guide.md)): with its option "Guide me for quests" on, that room becomes the route destination. It only sets a destination; this plugin and its walking are untouched.
+The quest master's "Look in the general vicinity of AREA for ROOM!" line is also read by the map's Route Guide (not a plugin: `features/worldmap/route/`, see [docs/shattered-maps/route-guide.md](../shattered-maps/route-guide.md)): with its option "Guide me for quests" on, that room becomes the route destination, and after the item is picked up the route shows the way back to the nearest task master (it reads this plugin's quest master path, [questbot.md](../game/questbot.md#the-quest-master-path-and-the-route-guide)). It only sets a destination; this plugin and its walking are untouched.
 
 **Configuration:**
 
@@ -694,7 +694,6 @@ The quest master's "Look in the general vicinity of AREA for ROOM!" line is also
 | Refresh command | String | Command to restore movement after recalling, sent twice when moves are at or below one third of max. Default `cast refresh`. |
 | Egg buy QP threshold | String | Auto-runs `pq buy egg` at the quest master once quest points reach this value. `0` or blank disables it. |
 | Egg container | String | Where to put the egg after buying. Falls back to the gem pouch if left blank. |
-| Custom areas (JSON) | Textarea | JSON array of additional quest areas — see below. Custom entries override built-ins with the same name. |
 | Debug logging | Boolean | Prints each navigation step and state transition to the terminal. |
 
 **Command bar commands:**
@@ -713,22 +712,7 @@ The quest master's "Look in the general vicinity of AREA for ROOM!" line is also
 
 **Combat break and resume:** GMCP `is_fighting: true` stops the bot immediately. Once fighting clears, a 30-second resume timer starts; typing `flee` during combat cancels it and leaves the bot stopped. Otherwise the bot resumes based on what it was doing when combat began — resuming a turn-in, re-sending remaining comb steps, or recalling and re-navigating to the quest area.
 
-**Supported built-in areas:** Gahboom Hill, Elemental Planes, Hell, Silversand Garrison, Ghost Lake, A Lost Catacomb, Forbidden Forest, A Blazing Aurora, Jovar. Add more via the Custom Areas config field:
-
-```
-[
-  {
-    "name": "my new area",
-    "startPoint": "icewall_port",
-    "startToArea": ["n", "n", "e"],
-    "rooms": {
-      "a dark cave": ["w", "w", "s"]
-    }
-  }
-]
-```
-
-Valid `startPoint` values: `justice_bind` (Arkane justice bind point), `icewall_port` (Icewall ship portal), `alth_port` (Althainia ship portal), `alth_arena` (Althainia via gaming portal), `tropica_port` (Tropica ship portal), `succubus` (`c gate bloody nose` gate).
+**Supported built-in areas:** Gahboom Hill, Elemental Planes, Hell, Silversand Garrison, Ghost Lake, A Lost Catacomb, Forbidden Forest, A Blazing Aurora, Jovar. There is no custom-area setting: quests are walked by the map, so the rooms of an area come from the world map itself. Map the area's rooms on the map and the bot finds them by name; the built-in paths above are only the fallback when the map is off or cannot place the quest.
 
 ---
 

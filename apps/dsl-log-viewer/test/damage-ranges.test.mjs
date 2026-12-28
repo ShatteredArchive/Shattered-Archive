@@ -3,7 +3,7 @@
 // inside the "hits" tier it is NOT using.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DAMAGE_VALUES, DAMAGE_RANGES, WEAPON_EFFECT_DAMAGE, WEAPON_FLAG_DAMAGE, parseDmgLine } from '../src/damageParser.ts';
+import { DAMAGE_VALUES, DAMAGE_RANGES, WEAPON_EFFECT_DAMAGE, WEAPON_FLAG_DAMAGE, parseDmgLine } from '../../../services/combat-text/src/damageParser.ts';
 
 test('every damage verb has a range, and its value is the midpoint of that range', () => {
   for (const [key, value] of Object.entries(DAMAGE_VALUES)) {

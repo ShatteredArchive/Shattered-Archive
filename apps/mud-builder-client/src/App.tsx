@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import type { ExternalRef, SnippetKind } from './api/client.js';
 import AreasPage from './features/areas/AreasPage.js';
@@ -11,6 +11,8 @@ import SocialsPage from './features/socials/SocialsPage.js';
 import SkillsPage from './features/skills/SkillsPage.js';
 import WorldPage from './features/world/WorldPage.js';
 import MapPage from './features/map/MapPage.js';
+import { clearStaged, sessionIsDirty, type MapSession } from './features/map/map-session.js';
+import { useSectionHistory } from './section-history.js';
 import AccessPage from './features/auth/AccessPage.js';
 import EnginePage from './features/engine/EnginePage.js';
 import RolesPage from './features/roles/RolesPage.js';
@@ -57,8 +59,12 @@ const SECTIONS: { id: BuilderSection; label: string }[] = [
   { id: 'engine', label: 'Engine' },
 ];
 
+const SECTION_IDS = SECTIONS.map((s) => s.id);
+
 export default function App() {
   const [section, setSection] = useState<BuilderSection>('areas');
+  // Where the Map was left (area, view, selection, staged work): opening a room from it, or the browser's Back, brings it back.
+  const mapSession = useRef<MapSession | null>(null);
   // Cross-page target: a World-dashboard link lands on the Areas tab with this open.
   const [areaTarget, setAreaTarget] = useState<ExternalRef | null>(null);
   // Cross-page target: a RoomEditor "see what spawns here" link lands on the Resets tab filtered to this room (Phase 13).
@@ -73,6 +79,21 @@ export default function App() {
   // Mobs/Objects/Scripts), seeding a brand-new entity from the snippet's saved data.
   const [contentLoad, setContentLoad] = useState<{ kind: SnippetKind; data: unknown } | null>(null);
 
+  /** Leaving the Map by a tab or the browser's Back with staged work asks first; opening a room from it keeps the work and does not ask. */
+  const canLeave = (from: BuilderSection, to: BuilderSection): boolean => {
+    if (from !== 'map' || to === 'map' || !sessionIsDirty(mapSession.current)) return true;
+    if (!window.confirm('Leave the Map? The staged exit changes and room moves on it will be discarded.')) return false;
+    mapSession.current = clearStaged(mapSession.current as MapSession);
+    return true;
+  };
+  useSectionHistory({ section, known: SECTION_IDS, go: setSection, canLeave });
+  // A hand-off that names a room to focus replaces whatever the Map remembered.
+  const goToMap = (vnum: number, file: string) => {
+    mapSession.current = null;
+    setMapFocus({ file, vnum });
+    setSection('map');
+  };
+
   return (
     <div className="mb-app">
       <header className="mb-header">
@@ -84,7 +105,10 @@ export default function App() {
               type="button"
               className={section === s.id ? 'mb-nav-item mb-nav-item--active' : 'mb-nav-item'}
               aria-current={section === s.id ? 'page' : undefined}
-              onClick={() => setSection(s.id)}
+              onClick={() => {
+                if (s.id !== section && !canLeave(section, s.id)) return;
+                setSection(s.id);
+              }}
             >
               {s.label}
             </button>
@@ -104,10 +128,7 @@ export default function App() {
               setResetsRoomTarget({ vnum });
               setSection('resets');
             }}
-            onGoToMap={(vnum, file) => {
-              setMapFocus({ file, vnum });
-              setSection('map');
-            }}
+            onGoToMap={goToMap}
             onGoToMobs={() => setSection('mobs')}
             onGoToScripts={() => setSection('scripts')}
           />
@@ -123,12 +144,10 @@ export default function App() {
               setResetsRoomTarget({ vnum });
               setSection('resets');
             }}
-            onGoToMap={(vnum, file) => {
-              setMapFocus({ file, vnum });
-              setSection('map');
-            }}
+            onGoToMap={goToMap}
             onGoToMobs={() => setSection('mobs')}
             onGoToScripts={() => setSection('scripts')}
+            onBack={roomsTarget?.where === 'map' ? () => setSection('map') : undefined}
           />
         ) : section === 'mobs' ? (
           <MobsPage
@@ -166,6 +185,10 @@ export default function App() {
         ) : section === 'map' ? (
           <MapPage
             initialFocus={mapFocus}
+            loadSession={() => mapSession.current}
+            onSessionChange={(s) => {
+              mapSession.current = s;
+            }}
             onOpenRoom={(ref) => {
               setRoomsTarget(ref);
               setSection('rooms');

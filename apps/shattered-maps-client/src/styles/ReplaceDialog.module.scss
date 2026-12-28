@@ -1,0 +1,116 @@
+@use 'neutral-controls' as c;
+
+$bg-raised: #181818;
+$bg-inset: #101010;
+$border: #2b2b2b;
+$border-soft: #242424;
+$text: #f0f0f0;
+$text-dim: #a8a8a8;
+$accent: #8bc34a;
+$danger: #ef5350;
+$warn: #ffb74d;
+$info: #64b5f6;
+
+/* The Replace dialog: a modal over the editor. Dark with the rest of the Mapper; the long lists scroll inside it with the dark
+   scrollbar (TH-01: color-scheme from the mixin), and every control has its hover, focus, active and disabled look (TH-02 to TH-04). */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.dialog {
+  box-sizing: border-box;
+  width: min(640px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 14px 16px;
+  background: $bg-raised;
+  color: $text;
+  border: 1px solid $border;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  text-align: left;
+  @include c.controls($bg-inset, $bg-raised, $border, $text, $text-dim, $accent, $info);
+
+  &:focus {
+    outline: none; /* the dialog itself only receives focus so the keyboard starts inside it; its buttons show their own ring */
+  }
+
+  h3 {
+    margin: 0 0 8px;
+    font-size: 1.1rem;
+  }
+
+  h4 {
+    margin: 0 0 4px;
+    font-size: 0.95rem;
+  }
+}
+
+.group {
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid $border-soft;
+}
+
+.dim {
+  margin: 0 0 6px;
+  color: $text-dim;
+}
+
+.kind {
+  color: $text-dim;
+}
+
+.list {
+  margin: 0;
+  padding: 6px 8px 6px 24px;
+  max-height: 7.5em;
+  overflow-y: auto;
+  background: $bg-inset;
+  border: 1px solid $border-soft;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+
+  &:focus-visible {
+    outline: 2px solid $info;
+    outline-offset: 1px;
+  }
+}
+
+.plain {
+  margin: 0 0 6px;
+  padding-left: 20px;
+}
+
+.problem {
+  margin: 0 0 8px;
+  color: $danger;
+}
+
+.warn {
+  margin: 10px 0 0;
+  color: $warn;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.dialog .danger {
+  border-color: $danger; /* the dialog prefix keeps this above the mixin's plain `button` rule */
+
+  &:hover:not(:disabled) {
+    border-color: $danger;
+    background: rgba(239, 83, 80, 0.15);
+  }
+}

@@ -1,0 +1,76 @@
+File Index
+
+/questEngine.ts
+Purpose: The quest state machine (the retired Quest Bot plugin's engine). A PK interrupt stops the bot without re-enabling the Knockdown triggers it disabled, so the emergency stop restores them even when the bot is idle. Its `quest_master` walk (home and `pq route` edits applied) is also shared through features/questMasterPath.ts so the map's route guide can find the task master: the first event registers it, and a command in that list that is not a move (a spell, `enter`) makes it unusable there.
+
+/questEngine.ts (start asks pq info)
+Purpose: (invariant) a start sends `pq info` and requests nothing until the answer is read (state `asking`): a cooldown is waited out, an active quest is resumed, and an answer nothing can read stops the run after 5 s. "You can now quest again." acts only for a running, idle bot with auto-restart on (any other state ignores it), and `nextQuestAt` never starts a send by itself. The stand-in game in questEngineTestKit.ts answers the start's `pq info` so the older topic tests keep their first assertions; `questEngine.test.ts` `manualInfo` plays the answer itself. Test: questEngine.test.ts (a start asks pq info first).
+
+/questEngine.ts (dropped connection)
+Purpose: (relation) `pq stop` and a close share stopBot(); the close also clears lastIsFighting so the first fight of the next session counts. Test: questEngine.drop.test.ts.
+
+/questEngine.ts (buff wait)
+Purpose: (invariant) the start alias may hold the automation (automationWait): the bot waits in state buffing, and a stop, a fight, a close, a new cycle or the emergency stop drops the wait, so a late release cannot restart it; a cancelled release stops the bot instead of walking half buffed. Test: questEngine.buffWait.test.ts.
+
+/questEngine.ts (start alias wait)
+Purpose: (gotcha) a user script such as `buffs.cast` sends casts without dispatching automation holds, so the engine watches the game instead: questHost.onCommandSent sees the lines sent, and after 2.5 s of quiet the drain barrier sends `worth` and the run goes on only when "Your current worth:" comes back (the game answers in order, so it can only follow the last cast; counting game:char-data prompts was the old rule and a tick, a channel line or `pq info` counted as one, which let the bot go on with 4 casts still queued on 2026-12-25). 120 s cap on a sending alias, 3 min on the sentinel. Every reply wait (refresh, travel cast, gate) is its base plus the shared command log's allowance (a cast delays the NEXT command ~3.1 s; the log is fed by `command-sent`, the engine keeps no log of its own). The gate is cast only after a drain, and its landing is judged by host.roomKey before and after (the gate line can come before or after the room data), so a failure line of a queued cast is never the gate's (RUNLOOP-17). Travel spells are judged by getAffects() ticks left (<5 = recast), not by the bot's own on/off lines. Tests: questEngine.buffWait.test.ts, questEngine.alias.queue.test.ts (simulated game), questEngine.lagRun.test.ts (the logged 17-cast run from __fixtures__/aliasGateRun.json, command text, offsets and reply kinds only, replayed at 1x to 4x; at 4x it uses 8 casts because 17 would outlast the 3 min ceiling), questEngine.shortcut.test.ts.
+
+/questEngine.ts (Shadow hall paths)
+Purpose: (gotcha) the Eclipse Tower has two portals: `enter mirror` leads to Chamber of Repose (the Shadow hall), `enter orb` to Chamber of Rest (another hall). Every Shadow path goes through the mirror, then `n` to The Umbral Gateway (portal room, only exit south). Gates are always there but shut on some visits: the walks say `open <dir>` before them (the gate south of the trail's end, the tower door). The quest master walk goes the LONG way round the moat (west at King's Way, south, east, in by Palace Gates); south at King's Way is the drawbridge and leads into the palace (a log run of 2026-12-06 derailed there). The port paths go from the quest master straight out the east gate to the tower (walked ~200 times), not back via the recall room. The arrays are in questHomes.ts. Test: questEngine.shadowPaths.test.ts. Same arrays live in shatteredarchive-mobile dsl-client/features/scripts/plugins/questbot.plugin.ts: change both.
+
+/questEngine.ts (area doors)
+Purpose: (gotcha) the bot sends a whole walk in one burst, so a shut door does not stop it: every later step runs from the wrong room (2026-11-18 and 2026-12-06 runs). Doors are sometimes open, sometimes shut, so a walk carries `open <dir>` before the step; `open` on an open or missing door is harmless. Only Shadow's hall and Gahboom Hill are checked against the Docker game-server logs; the other homes and areas (elemental planes, hell, silversand garrison, ghost lake, lost catacomb, forbidden forest, blazing aurora, jovar) have NOT been, and the logs hold few bot runs. Room titles repeat (King's Way, the Hot Corridor maze), so a (title, direction) door count cannot place a door on a walk by itself. Test: questEngine.areaDoors.test.ts. Same arrays live in shatteredarchive-mobile: change both.
+
+/questEngine.ts (Elite mode)
+Purpose: (gotcha) the engine gets whole network chunks, not lines: Elite reads them line by line with colour kept (createColourLines) because only the yellow span tells a hint from help text and chat; the "You ask" answer can carry the step in the same chunk, so the request branch must not reset an Elite state. The walk is the route's (features/questWalk.ts), never the engine's command lists, and starts only after the typed pq start (RUNLOOP-14). The step's hint command is sent once and never resent. A line with no line end is held until the next chunk completes it, which the tests must allow for. Tests: questEngine.elite.test.ts (fake route bridge).
+
+/questConfig.ts
+Purpose: (invariant) a layer stores only what differs from the layer below it, with strict equality, so a default changed later still reaches a user who never touched that field; clearing a field removes it from its layer. `migratePluginRecord` only reads the old plugin record and never writes it (the plugin list keeps an unregistered record as stored). The gemGoldThreshold default stays '600' until the gem stop (plan phase 7) changes it to 550.
+
+/questHome.ts
+Purpose: (invariant) the order is choice, clan then kingdom, recall-room guess (only for a character the game said has neither), user default, none; a name outside the five homes is unknown and never guessed into one. The table is HOME_AFFILIATIONS (clans Wargar and Shadow, kingdoms Thaxanos, Darkonin, Verminasia; New Thalos is a kingdom with no home of its own, owner's answer 2026-12-23). `homeLocation` stays the setting's key, with `auto` as its default, so a record saved by the old plugin migrates unchanged.
+
+/affiliation.ts
+Purpose: (gotcha) remembered per login only. A false flag is `null` (has none), a missing field is `undefined` (not said), and only `null` on both allows the recall guess. It is matched to the character by the name part of the key, so the order in which the character store and this module see a login does not matter.
+
+/recallKingdom.ts
+Purpose: (relation) fetched once per recall room, a failed look waits a minute, and an answer that returns after a clear or for an older room is dropped; the real lookup is recallKingdomBinding.ts (the map's recall tracker, room-to-area, kingdom flags).
+
+/questHost.ts
+Purpose: (gotcha) the character key is `<connection>::<lowercased name>`; settings resolve for the current character only when it belongs to the host's connection, otherwise the user layer alone, so a second connection never reads the first one's character.
+
+/questController.ts
+Purpose: (relation) the only place a start is gated: not in game, the emergency stop held for a script start, a run already going, Elite with the route guide off. A typed `pq start` or `pq resume` and the Start and Resume buttons go through it (resume carries on the active quest from where the player stands, see the engine's `realign`). There is no pause: the game keeps walking a queued walk, so the engine cannot freeze one (plan amendment A4).
+
+/questEngineTestKit.ts
+Purpose: (relation) test-only; gives the topic tests the old plugin's call shape. Its stand-in game answers only the `pq info` a `pq start` sends, never the Elite step re-asks.
+
+/clearLedger.ts
+Purpose: (invariant) mirrors the game's clear backoff from `help pquest` (3 free in a rolling hour, then 1, 2, 5 minutes; a turn-in removes the latest clear). Persisted per character by questHost.ts, so a reload keeps it; the game stays the authority and the lines only re-sync. Test: clearLedger.test.ts.
+
+/travelBuffs.ts
+Purpose: (gotcha) the setting is the list of commands sent, in the player's order; a spell the table knows (fly, pass door, invisibility) gets its success/off lines and is recast per quest, any other entry is sent as written and never confirmed. The game prints nothing when a travel spell is already on, so silence after a cast counts as on. The invisibility lines are "You fade out of existence." and "You are no longer invisible." (the wording differs from fly and pass door).
+
+/stepRooms.ts
+Purpose: the setting stepRooms (step name to the room title the step must be done in); the engine's guard() waits for the game's room_data title before sending a step and skips it after 8 s. A step with no room, or a host with no roomTitle(), runs at once in the same tick: existing tests rely on that.
+
+/saleDecision.ts
+Purpose: sell or keep for the vault from the shop's list Qty. The offer is an ESTIMATE (base * 0.75^held, from four logged sales), not the game's; change together with the afterPickup vault object and the log findings in docs/game/quest-tool.md.
+
+/afterPickup.ts
+Purpose: (relation) pure parser of the afterPickupRules setting; the engine runs the rules (walkToPlace, sendBatch, pendingSales). No rule is built in: the owner's own cabinet rule lives only in their saved settings and must never ship as a default.
+
+/questEngine.ts (movement, buffs, shortcut)
+Purpose: (invariant) refreshMovement waits for the game's answer and the prompt's new points before the walk goes on; stop, fight and close drop moveWait, castBuff and gateWait (dropGateWait also retires a shortcut walk through shortcutToken), so a late line cannot send a command after a stop. The shortcut falls back to the usual walk on any failure; after a gate that opened it falls back to recall plus the home path, not the hall path. dropGateWait also cancels the drain barrier and the wait for the post-gate prompt; isActive counts both, so the emergency stop sees a bot that is only waiting for `worth`.
+
+/questEngine.ts (default difficulty)
+Purpose: (gotcha) the shipped difficulty is Elite (`pq request find elite`): the Normal tables do not know every area (a Normal quest in "Arkane Sewers" left the bot standing for 100 s on 2026-12-25), and an Elite start needs the route guide on. Tests that start a run with no route fake pin `questDifficulty: 'normal'` (questEngineTestKit.ts, questController.test.ts, useQuesting.test.tsx); questConfig.test.ts pins the shipped defaults.
+
+/gemStop.ts
+Purpose: (invariant) the stop is made when a way is known and there is gold at or above the threshold OR something to sell; blues are bought only when the gold is at or above the threshold, sized from the gold last read (the game refuses a count it cannot cover) and capped by the per-visit maximum. planGemStop is pure so the engine decides the walk and the commands from one place.
+
+/listText.ts
+Purpose: (gotcha) One splitter for every setting that holds a list as text (avoid areas, travel commands); the checklists write ", " between entries.
+
+/questEngine.ts (before a walk)
+Purpose: (invariant) the order before any walk is the start alias (runStartAlias, also for a quest resumed from pq info), then the travel spells, then the gate or the map walk; every route.start() follows a route.settled(), which holds the route service and waits for the route to THIS destination (features/questWalk.ts), because the walker refuses to start while the service is still searching ("There is no route to walk"). A narrowed destination needs its own settled() before the next start. Tests: questEngine.shortcut.test.ts, questEngine.mapComb.test.ts, features/questWalk.test.ts.

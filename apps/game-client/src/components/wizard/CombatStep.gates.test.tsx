@@ -46,6 +46,10 @@ async function renderWith(buffs: BuffRow[]) {
         buffs,
         fightCommands: [],
         playerAlignment: 'neutral',
+        characterKey: null,
+        classSource: 'chosen',
+        seenDiffers: null,
+        onClassChosen: jest.fn(),
         onPatch,
       } as React.ComponentProps<typeof CombatStep>)}
     />,

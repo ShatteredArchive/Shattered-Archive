@@ -91,6 +91,35 @@ describe('getIndex', () => {
     expect(calls[0].init.cache).toBeUndefined();
   });
 
+  it('keeps the revision of an area when it is a hash, and drops one that is not', async () => {
+    const area = (id: string, rev: unknown) => ({ id, name: id, continentId: 'c1', rooms: 1, rev });
+    const { api } = make([
+      { body: { ...indexBody, areas: [area('a1', 'a1b2c3d4e5f60718'), area('a2', 'NOT A HASH'), area('a3', 7), area('a4', undefined)] } },
+    ]);
+    const r = await api.getIndex(signal());
+    expect(r.ok && r.value.areas.map((a) => a.rev)).toEqual(['a1b2c3d4e5f60718', undefined, undefined, undefined]);
+    expect(r.ok && r.value.areas.map((a) => 'rev' in a)).toEqual([true, false, false, false]);
+  });
+
+  it('keeps the named parts of an area that are whole, and drops the rest', async () => {
+    const hill = { id: 'a1', name: 'Hill', continentId: 'c1', rooms: 3 };
+    const works = { id: 's1', name: 'The Works', rooms: 2 };
+    const damaged = [null, 's', { id: 's2', name: '', rooms: 1 }, { id: 3, name: 'x', rooms: 1 }, { id: '', name: 'x', rooms: 1 }, { id: 's4', name: 'Empty', rooms: 0 }];
+    const { api } = make([
+      {
+        body: {
+          available: true,
+          versionId: 'v1',
+          areas: [{ ...hill, subzones: [works, ...damaged] }, { ...hill, id: 'a2', subzones: 'no' }, { ...hill, id: 'a3' }, { ...hill, id: 'a4', subzones: [null] }],
+        },
+      },
+    ]);
+    const r = await api.getIndex(signal());
+    if (!r.ok) throw new Error('expected the index');
+    expect(r.value.areas[0].subzones).toEqual([works]);
+    for (const area of r.value.areas.slice(1)) expect(area).not.toHaveProperty('subzones');
+  });
+
   it('accepts an empty index (nothing published) without credits or lists', async () => {
     const { api } = make([{ body: { available: false, versionId: 'none' } }]);
     const r = await api.getIndex(signal());
@@ -203,6 +232,46 @@ describe('the continent picture’s part of the index', () => {
     const second = await api.getIndex(signal());
     expect(second.ok && second.value.areaLinks).toEqual([]);
   });
+
+  it('keeps a placement written with decimals (free placement) exactly as the site sent it, and still drops a box with no size', async () => {
+    const { api } = make([
+      {
+        body: {
+          available: true,
+          versionId: 'v1',
+          continents: [{ id: 'c', name: 'C', areas: 1, rooms: 1, placement: { x: -0.5, y: 0.25, w: 4.5, h: 3 } }],
+          areas: [{ id: 'a', name: 'a', continentId: 'c', rooms: 1, placement: { x: 0.5, y: 1.25, w: 2.25, h: 1.5 } }],
+          areaLinks: [],
+        },
+      },
+    ]);
+    const r = await api.getIndex(signal());
+    expect(r.ok && r.value.continents[0].placement).toEqual({ x: -0.5, y: 0.25, w: 4.5, h: 3 });
+    expect(r.ok && r.value.areas[0].placement).toEqual({ x: 0.5, y: 1.25, w: 2.25, h: 1.5 });
+  });
+
+  it('keeps a continent\u2019s placement only when it is a box the renderer can draw', async () => {
+    const c = (id: string, placement?: unknown) => ({ id, name: id, areas: 0, rooms: 1, ...(placement === undefined ? {} : { placement }) });
+    const { api } = make([
+      {
+        body: {
+          available: true,
+          versionId: 'v1',
+          continents: [c('a', { x: 1, y: 2, w: 3, h: 4 }), c('b', { x: 'one', y: 2 }), c('c', null), c('d'), c('e', { x: -2, y: 0, h: -1 })],
+          areas: [],
+        },
+      },
+    ]);
+    const r = await api.getIndex(signal());
+    expect(r.ok && r.value.continents.map((x) => [x.id, x.placement])).toEqual([
+      ['a', { x: 1, y: 2, w: 3, h: 4 }],
+      ['b', undefined],
+      ['c', undefined],
+      ['d', undefined],
+      ['e', { x: -2, y: 0 }],
+    ]);
+    expect(r.ok && 'placement' in r.value.continents[1]).toBe(false);
+  });
 });
 
 describe('search', () => {
@@ -260,6 +329,15 @@ describe('search', () => {
 });
 
 describe('getArea', () => {
+  it('keeps the positions of rooms between cells (free placement) as the site sent them, floor and all', async () => {
+    const between = { ...room('r1', 'Square'), coords: { x: 1.5, y: 0.25, z: 2 } };
+    const { api } = make([{ body: page('town', [between], null, { links: [] }) }]);
+    const r = await api.getArea('town', signal());
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.value.map.continents[0].areas[0].subzones[0].rooms[0].coords).toEqual({ x: 1.5, y: 0.25, z: 2 });
+  });
+
   it('joins the pages of an area into one map file and asks for the next offset', async () => {
     const link = {
       id: 'l1',
@@ -311,6 +389,19 @@ describe('getArea', () => {
     const second = await api.getArea('town', signal());
     expect(calls).toHaveLength(1);
     expect(first.ok && second.ok && second.value).toBe(first.ok && first.value);
+  });
+
+  it('does not remember an area it was told not to keep, and still serves one it holds', async () => {
+    const { api, calls } = make([{ body: page('town', [room('r1', 'A')], null) }, { body: page('town', [room('r1', 'A')], null) }, { body: page('town', [room('r1', 'A')], null) }]);
+    const passing = await api.getArea('town', signal(), { keep: false });
+    expect(passing.ok).toBe(true);
+    const again = await api.getArea('town', signal(), { keep: false });
+    expect(again.ok).toBe(true);
+    expect(calls).toHaveLength(2);
+    const kept = await api.getArea('town', signal());
+    const reused = await api.getArea('town', signal(), { keep: false });
+    expect(calls).toHaveLength(3);
+    expect(kept.ok && reused.ok && reused.value).toBe(kept.ok && kept.value);
   });
 
   it.each([['Upper'], ['has space'], ['../x'], [''], ['a'.repeat(65) + '!']])(
@@ -646,6 +737,75 @@ describe('getArea: the rooms past the edge', () => {
   });
 });
 
+describe('getArea: exits by a typed command', () => {
+  const typed = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    from: 'r1',
+    command: 'enter tempest',
+    to: 'r2',
+    state: 'confirmed',
+    confidence: 0.9,
+    offPage: false,
+    traversals: 12,
+    ...extra,
+  });
+
+  it('joins them across pages, each once by id, and puts them on the map file', async () => {
+    const { api } = make([
+      { body: { ...page('town', [room('r1', 'A')], 1), typedLinks: [typed('t1'), typed('t2', { command: "enter dragon's gate" })] } },
+      { body: { ...page('town', [room('r2', 'B')], null), typedLinks: [typed('t2', { command: "enter dragon's gate" }), typed('t3', { to: null, state: 'unknown-target' })] } },
+    ]);
+    const r = await api.getArea('town', signal());
+    expect(r.ok && (r.value.map as { typedLinks?: { id: string; command: string; to: string | null }[] }).typedLinks?.map((l) => [l.id, l.command, l.to])).toEqual([
+      ['t1', 'enter tempest', 'r2'],
+      ['t2', "enter dragon's gate", 'r2'],
+      ['t3', 'enter tempest', null],
+    ]);
+  });
+
+  it('leaves the field off the map when the site sends none, sends an empty list or sends something that is not a list', async () => {
+    const { api } = make([
+      { body: page('a', [room('r1', 'A')], null) },
+      { body: { ...page('b', [room('r1', 'A')], null), typedLinks: [] } },
+      { body: { ...page('c', [room('r1', 'A')], null), typedLinks: 'enter tempest' } },
+    ]);
+    for (const id of ['a', 'b', 'c']) {
+      const r = await api.getArea(id, signal());
+      expect(r.ok && 'typedLinks' in r.value.map).toBe(false);
+    }
+  });
+
+  it('drops an entry that is not as documented without failing the area, and keeps the good ones', async () => {
+    const { api } = make([
+      {
+        body: {
+          ...page('town', [room('r1', 'A')], null),
+          typedLinks: [
+            typed('good'),
+            'enter tempest',
+            typed('Bad Id'),
+            typed('bad-from', { from: 7 }),
+            typed('bad-command', { command: 'Enter Tempest' }),
+            typed('long-command', { command: 'enter ' + 'a'.repeat(80) }),
+            typed('no-command', { command: undefined }),
+            typed('bad-state', { state: 'maybe' }),
+            typed('bad-offpage', { offPage: 'no' }),
+            typed('bad-to', { to: 'Not An Id' }),
+            typed('target-with-unknown-state', { state: 'unknown-target' }),
+            typed('no-target-with-confirmed-state', { to: null }),
+            typed('odd-numbers', { confidence: 5, traversals: -2 }),
+          ],
+        },
+      },
+    ]);
+    const r = await api.getArea('town', signal());
+    const kept = r.ok ? (r.value.map as { typedLinks?: { id: string; confidence: number; traversals: number }[] }).typedLinks : undefined;
+    expect(kept?.map((l) => l.id)).toEqual(['good', 'odd-numbers']);
+    expect(kept?.[1]).toMatchObject({ confidence: 0, traversals: 0 }); // a number out of range is not trusted
+    expect(kept?.[0]).toMatchObject({ confidence: 0.9, traversals: 12 });
+  });
+});
+
 describe('getLook', () => {
   const observed = {
     roomId: 'az1',
@@ -815,6 +975,36 @@ describe('getAreaMeta', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('reads what the site has seen of gates, and trusts none of it when it is damaged', async () => {
+    const good = { attempts: 4, successes: 3, castSectors: { ocean: 3, ignored: 0, odd: 'x', half: 1.5 }, lastSeenMonth: '2026-11' };
+    const { api } = make([
+      {
+        body: {
+          total: 8,
+          nextOffset: null,
+          areas: [
+            agentArea('ok', { gateRules: good }),
+            agentArea('nomonth', { gateRules: { attempts: 1, successes: 0, castSectors: {}, lastSeenMonth: 'last spring' } }),
+            agentArea('none'),
+            agentArea('zero', { gateRules: { attempts: 0, successes: 0, castSectors: {} } }),
+            agentArea('more', { gateRules: { attempts: 1, successes: 2, castSectors: {} } }),
+            agentArea('frac', { gateRules: { attempts: 1.5, successes: 1, castSectors: {} } }),
+            agentArea('text', { gateRules: { attempts: '2', successes: 1, castSectors: {} } }),
+            agentArea('nosectors', { gateRules: { attempts: 2, successes: 1 } }),
+          ],
+        },
+      },
+    ]);
+    const r = await meta(api);
+    const byId = (id: string) => (r.ok ? r.value.areas.find((a) => a.id === id) : undefined);
+    expect(byId('ok')?.gateRules).toEqual({ attempts: 4, successes: 3, castSectors: { ocean: 3 }, lastSeenMonth: '2026-11' });
+    expect(byId('nomonth')?.gateRules).toEqual({ attempts: 1, successes: 0, castSectors: {} });
+    for (const id of ['none', 'zero', 'more', 'frac', 'text', 'nosectors']) {
+      expect(byId(id)).toBeDefined();
+      expect(byId(id)).not.toHaveProperty('gateRules');
+    }
+  });
+
   it('follows nextOffset page by page and counts the areas it was given when the total is missing', async () => {
     const { api, calls } = make([
       { body: { nextOffset: 2, areas: [agentArea('a1', { flags: ['IsKingdom'] }), agentArea('a2')] } },
@@ -917,10 +1107,29 @@ describe('getRouteAreas', () => {
     expect(calls.map((c) => c.url)).toEqual(Array(2).fill(`${BASE}/api/world-map/route-areas?from=r1&toArea=a1`));
   });
 
+  it('asks for a continent by id, and refuses one that is not an id without asking', async () => {
+    const { api, calls } = make([{ body: { found: true, areas: ['a-1'] } }]);
+    await api.getRouteAreas!({ ...base, to: { continent: 'az-c1' } }, signal());
+    expect(calls[0].url).toBe(`${BASE}/api/world-map/route-areas?from=r1&toContinent=az-c1`);
+    expect(await api.getRouteAreas!({ ...base, to: { continent: 'Not An Id' } }, signal())).toEqual({
+      ok: false,
+      error: { kind: 'invalid' },
+    });
+    expect(calls).toHaveLength(1);
+  });
+
   it('names where the character’s gates land, when there are any', async () => {
     const { api, calls } = make([{ body: { found: true, areas: [] } }]);
     await api.getRouteAreas!({ ...base, to: { area: 'a1' }, via: ['g1', 'g.2'] }, signal());
     expect(calls[0].url).toBe(`${BASE}/api/world-map/route-areas?from=r1&toArea=a1&via=g1,g.2`);
+  });
+
+  it('names the exits the game refused, after the gates', async () => {
+    const { api, calls } = make([{ body: { found: true, areas: [] } }, { body: { found: true, areas: [] } }]);
+    await api.getRouteAreas!({ ...base, to: { area: 'a1' }, via: ['g1'], blocked: ['r1:E', 'r.2:NW'] }, signal());
+    expect(calls[0].url).toBe(`${BASE}/api/world-map/route-areas?from=r1&toArea=a1&via=g1&blocked=r1%3AE,r.2%3ANW`);
+    await api.getRouteAreas!({ ...base, to: { area: 'a2' }, blocked: [] }, signal());
+    expect(calls[1].url).toBe(`${BASE}/api/world-map/route-areas?from=r1&toArea=a2`);
   });
 
   it.each([
@@ -942,5 +1151,61 @@ describe('getRouteAreas', () => {
       ok: false,
       error: { kind: 'http', status: 404 },
     });
+  });
+});
+
+describe('getApproaches', () => {
+  const ask = { toArea: 'a1', sectors: [], kinds: [], avoidAreas: [], locked: false };
+  const row = { areaId: 'a-2', name: 'Port', continentName: 'Oceans', hops: 1, startSector: 'ocean' };
+
+  it('asks with the destination area and everything to go round, and reads the areas it names', async () => {
+    const { api, calls } = make([{ body: { versionId: 'v', areaId: 'a1', total: 7, approaches: [row] } }]);
+    const r = await api.getApproaches!(
+      { toArea: 'a1', sectors: ['swim', 'air'], kinds: ['maze'], avoidAreas: ['k1'], locked: true },
+      signal(),
+    );
+    expect(r).toEqual({ ok: true, value: { total: 7, approaches: [row] } });
+    expect(calls[0].url).toBe(`${BASE}/api/world-map/approaches?toArea=a1&sectors=swim,air&kinds=maze&avoid=k1&locked=true`);
+  });
+
+  it('leaves empty lists out, asks again every time, and reads a missing continent and sector as unknown', async () => {
+    const loose = { areaId: 'a-3', name: 'Cove', hops: 2 };
+    const { api, calls } = make([
+      { body: { total: 1, approaches: [loose] } },
+      { body: { total: 0, approaches: [] } },
+    ]);
+    expect(await api.getApproaches!(ask, signal())).toEqual({
+      ok: true,
+      value: { total: 1, approaches: [{ ...loose, continentName: null, startSector: null }] },
+    });
+    await api.getApproaches!(ask, signal());
+    expect(calls.map((c) => c.url)).toEqual(Array(2).fill(`${BASE}/api/world-map/approaches?toArea=a1`));
+  });
+
+  it('keeps only the rows that are well formed', async () => {
+    const bad = [{ ...row, areaId: 'NOT AN ID' }, { ...row, name: 5 }, { ...row, hops: 'x' }, 'text', { areaId: 'a-4' }];
+    const { api } = make([{ body: { total: 6, approaches: [...bad, row] } }]);
+    expect(await api.getApproaches!(ask, signal())).toEqual({ ok: true, value: { total: 6, approaches: [row] } });
+  });
+
+  it.each([
+    ['no total', { approaches: [] }],
+    ['no list', { total: 0 }],
+    ['a list that is not a list', { total: 0, approaches: 'x' }],
+    ['no object', []],
+  ])('calls an answer with %s invalid', async (_, body) => {
+    const { api } = make([{ body }]);
+    expect(await api.getApproaches!(ask, signal())).toEqual({ ok: false, error: { kind: 'invalid' } });
+  });
+
+  it('asks nothing for an area id that is not one', async () => {
+    const { api, calls } = make([]);
+    expect(await api.getApproaches!({ ...ask, toArea: '../x' }, signal())).toEqual({ ok: false, error: { kind: 'invalid' } });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('passes on what a site without the route answers', async () => {
+    const { api } = make([{ status: 404, body: {} }]);
+    expect(await api.getApproaches!(ask, signal())).toMatchObject({ ok: false, error: { kind: 'http', status: 404 } });
   });
 });

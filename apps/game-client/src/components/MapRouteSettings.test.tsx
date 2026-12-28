@@ -77,6 +77,55 @@ describe('MapRouteSettings', () => {
     expect(onChange).toHaveBeenCalledWith(patch);
   });
 
+  it('offers the map warm-up on, and the metered one off and only while the warm-up is on', async () => {
+    await open();
+    expect(box('Load the whole map in the background')).toBeChecked();
+    expect(box('Also on a metered connection')).not.toBeChecked();
+    fireEvent.click(box('Load the whole map in the background'));
+    expect(onChange).toHaveBeenCalledWith({ warmMap: false });
+    fireEvent.click(box('Also on a metered connection'));
+    expect(onChange).toHaveBeenCalledWith({ warmMapMetered: true });
+  });
+
+  describe('sharing what the map gets wrong', () => {
+    const flag = globalThis as unknown as { __COPILOT_LOCAL__?: boolean };
+    const original = flag.__COPILOT_LOCAL__;
+    afterEach(() => {
+      flag.__COPILOT_LOCAL__ = original;
+    });
+
+    it('is not offered at all in a build that is not local', async () => {
+      flag.__COPILOT_LOCAL__ = false;
+      await open();
+      expect(screen.queryByRole('checkbox', { name: 'Share exits the map gets wrong' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: 'Share rooms the map does not know' })).not.toBeInTheDocument();
+    });
+
+    it('is offered in a local build, off, and each switch changes only its own setting', async () => {
+      flag.__COPILOT_LOCAL__ = true;
+      await open();
+      expect(box('Share exits the map gets wrong')).not.toBeChecked();
+      expect(box('Share rooms the map does not know')).not.toBeChecked();
+      fireEvent.click(box('Share exits the map gets wrong'));
+      expect(onChange).toHaveBeenCalledWith({ shareMapExits: true });
+      fireEvent.click(box('Share rooms the map does not know'));
+      expect(onChange).toHaveBeenCalledWith({ shareUnknownRooms: true });
+    });
+
+    it('shows a switch as on when the player has it on', async () => {
+      flag.__COPILOT_LOCAL__ = true;
+      await open(fakeApi(), { ...base, shareMapExits: true });
+      expect(box('Share exits the map gets wrong')).toBeChecked();
+      expect(box('Share rooms the map does not know')).not.toBeChecked();
+    });
+  });
+
+  it('cannot allow the metered warm-up while the warm-up is off', async () => {
+    await open(fakeApi(), { ...base, warmMap: false });
+    expect(box('Load the whole map in the background')).not.toBeChecked();
+    expect(box('Also on a metered connection')).toBeDisabled();
+  });
+
   it('shows quest guidance as on when it is, can turn it off, and says it does not walk', async () => {
     await open(fakeApi(), { ...base, guideQuests: true });
     expect(box('Guide me for quests')).toBeChecked();

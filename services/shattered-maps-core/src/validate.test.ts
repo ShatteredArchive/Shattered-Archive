@@ -1,4 +1,4 @@
-import { cloneJson, LIMITS, type Area, type MapFile, type Room } from './schema.js';
+import { cloneJson, LIMITS, type Area, type MapFile, type Room, type TypedLink } from './schema.js';
 import { area, link, room, sampleMap, subzone } from './testing/fixtures.js';
 import { MAX_ERRORS, parseMapFile, validateMapFile } from './validate.js';
 
@@ -42,12 +42,46 @@ describe('validateMapFile — accepts', () => {
     }
   });
 
+  it('a continent with no placement, a null one, a box with a size and a size-less box', () => {
+    for (const placement of [undefined, null, { x: 0, y: 0 }, { x: -3, y: 2, w: 4, h: 2 }]) {
+      const map = mini();
+      if (placement !== undefined) map.continents[0].placement = placement;
+      expect(validateMapFile(map).ok).toBe(true);
+    }
+  });
+
   it('an alias chain that ends at a live room, and a tombstone that shares a vnum with its keeper', () => {
     const map = mini();
     const rooms = map.continents[0].areas[0].subzones[0].rooms;
     rooms.push(room('r3', 'Three', { aliasOf: 'r4', vnum: 5 }), room('r4', 'Four', { aliasOf: 'r1', vnum: 5 }));
     rooms[0].vnum = 5;
     expect(validateMapFile(map)).toEqual({ ok: true, map });
+  });
+});
+
+describe('validateMapFile — older titles of a room (altTitles)', () => {
+  it('accepts a room with older titles, and one without the field', () => {
+    expect(errorsOf((_m, rooms) => (rooms[0].altTitles = ['Tower Gateway', 'The Old Gate']))).toBe('');
+    expect(errorsOf((_m, rooms) => (rooms[0].altTitles = []))).toBe('');
+    expect(errorsOf(() => undefined)).toBe('');
+  });
+
+  it('refuses an older title that is the room title (case and spacing do not tell titles apart) or that repeats', () => {
+    expect(errorsOf((_m, rooms) => (rooms[0].altTitles = ['  one ']))).toContain('rooms[0].altTitles[0]: repeats the title of the room');
+    expect(errorsOf((_m, rooms) => (rooms[0].altTitles = ['Old Gate', 'old  gate']))).toContain('altTitles[1]: repeats');
+  });
+
+  it('refuses a list that is not a list, too many titles, and a title that is empty, not text or too long', () => {
+    expect(errorsOf((_m, rooms) => ((rooms[0] as unknown as { altTitles: unknown }).altTitles = 'Old'))).toContain('altTitles: must be a list');
+    const many = Array.from({ length: LIMITS.maxAltTitles + 1 }, (_v, i) => `Old ${i}`);
+    expect(errorsOf((_m, rooms) => (rooms[0].altTitles = many))).toContain(`the most allowed is ${LIMITS.maxAltTitles}`);
+    expect(errorsOf((_m, rooms) => (rooms[0].altTitles = ['']))).toContain('altTitles[0]: must be 1 to');
+    expect(errorsOf((_m, rooms) => ((rooms[0] as unknown as { altTitles: unknown }).altTitles = [7]))).toContain('altTitles[0]: must be a string');
+    expect(errorsOf((_m, rooms) => (rooms[0].altTitles = ['x'.repeat(LIMITS.shortText + 1)]))).toContain('altTitles[0]: must be 1 to');
+  });
+
+  it('checks the older titles of a room whose own title is not text without throwing', () => {
+    expect(errorsOf((_m, rooms) => ((rooms[0] as unknown as { title: unknown }).title = 4, (rooms[0].altTitles = ['Old'])))).toContain('title: must be a string');
   });
 });
 
@@ -103,14 +137,25 @@ describe('validateMapFile — rejects', () => {
     ).toMatch(/kind: must be one of consistent, maze, teleport, loop/);
   });
 
-  it('coordinates that are not whole numbers or are out of range', () => {
-    expect(errorsOf((_m, r) => (r[0].coords = { x: 1.5, y: 0 }))).toMatch(/coords\.x: must be a whole number/);
+  it('coordinates that have more than two decimals, are not numbers, or are out of range', () => {
+    expect(errorsOf((_m, r) => (r[0].coords = { x: 1.005, y: 0 }))).toMatch(/coords\.x: must be a number from .* with at most two decimals/);
+    expect(errorsOf((_m, r) => (r[0].coords = { x: 0, y: 1e-7 }))).toMatch(/coords\.y/);
+    expect(errorsOf((_m, r) => (r[0].coords = { x: 0, y: '1' as unknown as number }))).toMatch(/coords\.y/);
     expect(errorsOf((_m, r) => (r[0].coords = { x: 0, y: LIMITS.maxCoord + 1 }))).toMatch(/coords\.y/);
     expect(errorsOf((_m, r) => (r[0].coords = { x: 0, y: 0, z: 0.5 }))).toMatch(/coords\.z/);
   });
 
-  it('a placement that is not a whole box', () => {
-    expect(errorsOf((m) => (m.continents[0].areas[0].placement = { x: 0.5, y: 0 }))).toMatch(/placement\.x/);
+  it('a continent placement that has too many decimals, is empty, out of range, or not a box', () => {
+    expect(errorsOf((m) => (m.continents[0].placement = { x: 0.505, y: 0 }))).toMatch(/continents\[0\]\.placement\.x/);
+    expect(errorsOf((m) => (m.continents[0].placement = { x: 0, y: 0, h: 0 }))).toMatch(/continents\[0\]\.placement\.h/);
+    expect(errorsOf((m) => (m.continents[0].placement = { x: LIMITS.maxCoord + 1, y: 0 }))).toMatch(/continents\[0\]\.placement\.x/);
+    expect(errorsOf((m) => ((m.continents[0] as unknown as Record<string, unknown>).placement = 'here'))).toMatch(/continents\[0\]\.placement: must be an object/);
+    expect(errorsOf((m) => ((m.continents[0] as unknown as Record<string, unknown>).placement = { x: 0, y: 0, z: 1 }))).toMatch(/continents\[0\]\.placement/);
+  });
+
+  it('a placement that is not a box', () => {
+    expect(errorsOf((m) => (m.continents[0].areas[0].placement = { x: 0.505, y: 0 }))).toMatch(/placement\.x/);
+    expect(errorsOf((m) => (m.continents[0].areas[0].placement = { x: 0, y: 0, w: 1.234 }))).toMatch(/placement\.w/);
     expect(errorsOf((m) => (m.continents[0].areas[0].placement = { x: 0, y: 0, w: 0 }))).toMatch(/placement\.w/);
     expect(
       errorsOf((m) => ((m.continents[0].areas[0] as unknown as Record<string, unknown>).placement = 'here')),
@@ -517,6 +562,61 @@ describe('validateMapFile — rejects', () => {
     const snapshot = cloneJson(map);
     validateMapFile(map);
     expect(map).toEqual(snapshot);
+  });
+});
+
+describe('validateMapFile — typed links (exits by a typed command)', () => {
+  const typed = (extra: Partial<TypedLink> = {}): TypedLink => ({
+    id: 't1',
+    from: 'r1',
+    command: 'enter tempest',
+    to: 'r2',
+    state: 'confirmed',
+    confidence: 0.9,
+    offPage: false,
+    traversals: 12,
+    ...extra,
+  });
+  const withTyped = (...links: unknown[]) => errorsOf((m) => ((m as unknown as { typedLinks: unknown[] }).typedLinks = links));
+
+  it('accepts a typed link beside the links, a map without any, and one that leaves the page marked off-page', () => {
+    expect(withTyped(typed())).toBe('');
+    expect(withTyped(typed({ to: 'ghost', offPage: true, lastWalked: '2026-12-01', sources: [{ kind: 'walked', date: '2026-12-01' }] }))).toBe('');
+    expect(withTyped(typed({ state: 'unknown-target', to: null, confidence: 0 }))).toBe('');
+    expect(withTyped()).toBe(''); // an empty list
+    expect(validateMapFile(mini())).toMatchObject({ ok: true });
+  });
+
+  it('accepts the words a player types, and refuses anything else as a command', () => {
+    for (const command of ['enter tempest', "enter dragon's gate", 'climb up', 'enter gate-3', 'open']) expect(withTyped(typed({ command }))).toBe('');
+    for (const command of ['Enter tempest', 'enter  tempest', ' enter tempest', 'enter tempest ', '3 enter', 'enter;tempest', 'enter\ntempest', 'enter ?'])
+      expect(withTyped(typed({ command }))).toMatch(/typedLinks\[0\]\.command: must be lower-case words/);
+    expect(withTyped(typed({ command: '' }))).toMatch(/command: must be 1 to 80 characters/);
+    expect(withTyped(typed({ command: 'enter ' + 'a'.repeat(80) }))).toMatch(/command: must be 1 to 80 characters/);
+    expect(withTyped(typed({ command: 7 as unknown as string }))).toMatch(/command: must be a string/);
+  });
+
+  it('refuses a field it does not know, a start or target that is not a live room, and a target that disagrees with the state', () => {
+    expect(withTyped({ ...typed(), dir: 'N' })).toMatch(/typedLinks\[0\]\.dir: unknown field/);
+    expect(withTyped(typed({ from: 'ghost' }))).toMatch(/typedLinks\[0\]\.from: must be a live room/);
+    expect(withTyped(typed({ to: 'ghost' }))).toMatch(/typedLinks\[0\]\.to: must be a live room in the file \(or the link marked off-page\)/);
+    expect(withTyped(typed({ state: 'unknown-target' }))).toMatch(/typedLinks\[0\]\.to: must be null exactly when the state is unknown-target/);
+    expect(withTyped(typed({ to: null }))).toMatch(/typedLinks\[0\]\.to: must be null exactly when the state is unknown-target/);
+    expect(withTyped(typed({ confidence: 2 }))).toMatch(/confidence: must be a number from 0 to 1/);
+    expect(withTyped(typed({ traversals: -1 }))).toMatch(/traversals: must be a whole number/);
+    expect(withTyped(typed({ offPage: 'no' as unknown as boolean }))).toMatch(/offPage: must be true or false/);
+    expect(withTyped(typed({ lastWalked: 'yesterday' }))).toMatch(/lastWalked: must be a date/);
+    expect(withTyped('enter tempest')).toMatch(/typedLinks\[0\]: must be an object/);
+  });
+
+  it('shares its ids with the links, and is capped', () => {
+    expect(withTyped(typed({ id: 'l1' }))).toMatch(/typedLinks\[0\]\.id: duplicate link id/);
+    expect(withTyped(typed(), typed())).toMatch(/typedLinks\[1\]\.id: duplicate link id/);
+    expect(withTyped(typed({ id: 7 as unknown as string }))).toMatch(/typedLinks\[0\]\.id: must be/); // a non-text id adds no id to the shared set
+    expect(errorsOf((m) => ((m as unknown as { typedLinks: unknown }).typedLinks = 'x'))).toMatch(/map\.typedLinks: must be a list/);
+    expect(errorsOf((m) => ((m as unknown as { typedLinks: unknown[] }).typedLinks = new Array(LIMITS.maxTypedLinks + 1).fill(typed())))).toMatch(
+      /map\.typedLinks: has 2001 entries, the most allowed is 2000/,
+    );
   });
 });
 

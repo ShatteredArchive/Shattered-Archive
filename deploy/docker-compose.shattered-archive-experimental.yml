@@ -79,6 +79,8 @@ services:
       # LOCAL-ONLY Copilot (docs/copilot/README.md): its vhost is a SEPARATE template so the shared edge-subdomains.conf, which
       # the production compose also mounts, never mentions it. Rendered to /etc/nginx/conf.d/copilot.conf by the image's envsubst step.
       - ./nginx/edge-copilot.conf:/etc/nginx/templates/copilot.conf.template:ro
+      # LOCAL-ONLY opponent card vhost, a separate template for the same reason
+      - ./nginx/edge-opponent-card.conf:/etc/nginx/templates/opponent-card.conf.template:ro
       # LOCAL-ONLY Simulacrum Admin (docs/game/simulacrum-admin.md): read-only world data for the teleport picker, also a separate template.
       - ./nginx/edge-simulacrum-admin.conf:/etc/nginx/templates/simulacrum-admin.conf.template:ro
       # Shattered-Maps (the Mapper): its vhost is a separate template too, so the production compose, which mounts the shared
@@ -122,8 +124,10 @@ services:
           - scrum-poker.shatteredarchive.dev
           - simulacrum.shatteredarchive.dev
           - copilot.shatteredarchive.dev
+          - opponent-card.shatteredarchive.dev
           - simulacrum-admin.shatteredarchive.dev
           - maps.shatteredarchive.dev
+          - map-editor.shatteredarchive.dev
       sa-shared: {}
 
     restart: unless-stopped
@@ -159,6 +163,8 @@ services:
         SIMULACRUM_ADMIN_LOCAL: "true"
         # Local-only map description history: this compose file only, never deploy/docker-compose.yml.
         MAP_HISTORY_LOCAL: "true"
+        # Local-only opponent card: this compose file only, never deploy/docker-compose.yml.
+        OPPONENT_CARD_LOCAL: "true"
     image: shatteredarchive-game-client
     stdin_open: true
     tty: true
@@ -520,8 +526,8 @@ services:
       # only `score` (no GPU), none = no model (only the whoisic offer). Two local models cannot share 16 GB, so one model serves both roles.
       COPILOT_MODEL_BACKEND: "${COPILOT_MODEL_BACKEND:-ollama}"
       COPILOT_OLLAMA_URL: "${COPILOT_OLLAMA_URL:-http://host.docker.internal:41434}"
-      # gemma4:12b (8 GB, fits the card whole) is the default since 2026-12-11 as the worst case to test from (A74, Phase 77 measures it against
-      # gemma4:26b, 18 GB, which does not fit 16 GB and runs partly on the CPU). Set both to gemma4:26b in the shell to go back.
+      # gemma4:12b (8 GB, fits the card whole) is the default since 2026-12-11 as the worst case to test from (A74, gemma4:26b, which did
+      # not fit 16 GB, was removed from the machine on 2026-12-28).
       COPILOT_WATCHER_MODEL: "${COPILOT_WATCHER_MODEL:-gemma4:12b}"
       COPILOT_AGENT_MODEL: "${COPILOT_AGENT_MODEL:-gemma4:12b}"
       # milliseconds a model call may take; the cold load of an 18 GB model on a 16 GB card needs well over the server's 60 s default
@@ -548,6 +554,64 @@ services:
         [
           "CMD-SHELL",
           "node -e \"fetch('http://127.0.0.1:65100/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))\""
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
+
+  ############################################################
+  # OPPONENT CARD SERVER (LOCAL-ONLY) — opponent-card.shatteredarchive.dev
+  #
+  # Life estimates for opponents from the game logs (docs/game/opponent-card.md). It exists ONLY here, and its port is never published.
+  # Under a profile, so a plain `up` does not start it:
+  #   docker compose -f deploy/docker-compose.shattered-archive-experimental.yml --profile opponent-card up -d --build opponent-card-server
+  # The data directory holds real character names: the DSL repo git-ignores it.
+  ############################################################
+  opponent-card-server:
+    profiles: ["opponent-card"]
+    build:
+      context: ..
+      dockerfile: deploy/opponent-card-server.Dockerfile
+    image: shatteredarchive-opponent-card-server
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      # the logs, READ-ONLY. Only the named folders under /logs-text are read (apps/opponent-card-server/src/sources/list-files.ts)
+      - "C:/Projects/DSL/GameLogs:/logs-text:ro"
+      - "C:/Projects/DSL/GameLogs/ShatteredArchive/Docker/game-server:/logs-jsonl:ro"
+      - "C:/Projects/DSL/AGL/docker:/logs-arena:ro"
+      - "C:/Projects/DSL/GameLogs/ShatteredArchive/Docker/opponent-card:/data"
+      # optional: the exported player data with its assessments, READ-ONLY (docs/game/opponent-card.md)
+      - "C:/Projects/DSL-Data/Player-Data:/players:ro"
+    environment:
+      NODE_ENV: production
+      OPPONENT_CARD_ENABLED: "true"
+      OPPONENT_CARD_PORT: "65120"
+      OPPONENT_CARD_LISTEN_HOST: "0.0.0.0"
+      OPPONENT_CARD_DATA_DIR: "/data"
+      OPPONENT_CARD_TEXT_LOG_DIR: "/logs-text"
+      OPPONENT_CARD_JSONL_LOG_DIR: "/logs-jsonl"
+      OPPONENT_CARD_ARENA_LOG_DIR: "/logs-arena"
+      OPPONENT_CARD_PLAYER_DIR: "/players"
+      OPPONENT_CARD_ALLOWED_ORIGINS: "https://game-client.shatteredarchive.dev,http://game-client.shatteredarchive.dev,http://localhost:30080"
+    expose:
+      - "65120"
+    networks:
+      shatteredarchive:
+        aliases:
+          - opponent-card-server.shatteredarchive.dev
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"fetch('http://127.0.0.1:65120/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))\""
         ]
       interval: 10s
       timeout: 3s
@@ -616,6 +680,11 @@ services:
           },
           "mud-builder-server": {
             "redirectUris": []
+          },
+          "shattered-maps-server": {
+            "redirectUris": [
+              "https://map-editor.shatteredarchive.dev/api/sso/callback"
+            ]
           }
         }
       SERVICE_PUBLIC_KEY_DIR: "/repo/apps/auth-server/service-public-keys"
@@ -816,6 +885,72 @@ services:
           - shattered-maps-client.shatteredarchive.dev
 
   ############################################################
+  # SHATTERED-MAPS SERVER (map-editor.shatteredarchive.dev): the shared working map, flags for review and the role-gated writes
+  # behind the map editor (docs/shattered-maps/map-editor-server.md). Anyone may read; a write is decided on the server from
+  # this service's own roles.json (granted on the host with its grant-role command) and from what the write changes.
+  # Additive like scrum-poker: not in nginx's depends_on. The same client image as maps.shatteredarchive.dev is served on the
+  # editor host (the page asks /api/whoami and switches itself).
+  #
+  # Needs the service key: mint it with `pnpm --filter @shatteredarchive/auth-server register-service shattered-maps-server` and
+  # put the private half at apps/shattered-maps-server/secrets/shattered-service.key (git-ignored). Without it the server still
+  # starts and serves reads; sign-in answers 503 and says what is missing.
+  #
+  # Worlds: the page opens "The DSL" and "The Simulacrum" from here (docs/shattered-maps/map-editor-server.md).
+  #  - The DSL, on this dev machine, with no shell variable: two folders of the DSL working tree are mounted writable.
+  #      /world-map          the folder the LOCAL DSL site serves (its staging map, GameLogs/.../copilot-server/world-map/audited): the
+  #                          editor reads it (Load, Replace from source) and a publish writes it, so the local web game client shows
+  #                          a publish at once;
+  #      /world-map-release  the DSL repository's wwwroot/data/world-map, the folder production serves: a publish writes it too, so the
+  #                          owner reviews and commits the DSL repository and deploys it, and production shows it.
+  #    Publish from the editor (docs/shattered-maps/map-editor-server.md) refuses to replace a folder holding a newer published map than
+  #    the editor's copy last matched (Replace from source first). To turn it off, set in the shell SHATTERED_MAPS_DSL_PUBLISH=false and
+  #    SHATTERED_MAPS_DSL_WORLD_MAP_MODE=ro; SHATTERED_MAPS_DSL_WORLD_MAP and SHATTERED_MAPS_DSL_WORLD_MAP_RELEASE name other folders.
+  #    DEV ONLY: production mounts the PUBLISHED folder read-only, never these, and has no switch (scripts/check-map-editor-deploy.test.mjs).
+  #    Never set these in the tracked deploy/.env.
+  #  - The Simulacrum: the MUD Builder's open read routes over the stack network (no key, no port on the host). The Builder lists
+  #    the private Arkane mirror too, so SANDBOX_WITHHOLD leaves those files out (a name, or a prefix ending in one *); every
+  #    entry must match a listed file or the load is refused.
+  ############################################################
+  shattered-maps-server:
+    build:
+      context: ..
+      dockerfile: deploy/shattered-maps-server.Dockerfile
+    image: shatteredarchive-shattered-maps-server
+    restart: unless-stopped
+    volumes:
+      # Named volume: the working copy, flags, roles and the audit file (Personal data: account ids and names). Survives a recreate.
+      - "shattered-maps-data:/data"
+      - "../apps/shattered-maps-server/secrets:/secrets:ro"
+      # DEV ONLY: the two DSL map folders (see above), writable unless SHATTERED_MAPS_DSL_WORLD_MAP_MODE=ro. Nothing is copied into the image or the repository.
+      - "${SHATTERED_MAPS_DSL_WORLD_MAP:-C:/Projects/DSL/GameLogs/ShatteredArchive/Docker/copilot-server/world-map/audited}:/world-map:${SHATTERED_MAPS_DSL_WORLD_MAP_MODE:-rw}"
+      - "${SHATTERED_MAPS_DSL_WORLD_MAP_RELEASE:-C:/Projects/DSL/Server/Server.Web.Public/wwwroot/data/world-map}:/world-map-release:${SHATTERED_MAPS_DSL_WORLD_MAP_MODE:-rw}"
+    environment:
+      NODE_ENV: production
+      PORT: "22000"
+      DATA_DIR: "/data"
+      DSL_WORLD_MAP_DIR: "/world-map"
+      DSL_WORLD_MAP_PUBLISH: "${SHATTERED_MAPS_DSL_PUBLISH:-true}"
+      DSL_WORLD_MAP_RELEASE_DIR: "/world-map-release"
+      BUILDER_URL: "http://mud-builder-server.shatteredarchive.dev:61000"
+      SANDBOX_WITHHOLD: "arkane_*,lesserimpact.are"
+      AUTH_SERVER_URL: "http://auth-server.shatteredarchive.dev:62000"
+      AUTH_SERVER_PUBLIC_URL: "https://auth.shatteredarchive.dev"
+      PUBLIC_URL: "https://map-editor.shatteredarchive.dev"
+      SERVICE_PRIVATE_KEY_PATH: "/secrets/shattered-service.key"
+    ports:
+      - "127.0.0.1:22000:22000"
+    networks:
+      shatteredarchive:
+        aliases:
+          - shattered-maps-server.shatteredarchive.dev
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:22000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+
+  ############################################################
   # DSL LOG VIEWER (dsl-log-viewer.shatteredarchive.com) — a static single-page app served by nginx on 5900. It moved here from the
   # separate DslLogViewer repository on 2026-12-16 (docs/dsl-log-viewer/app.md). The edge already proxies the host to
   # "dsl-log-viewer:5900" (nginx/edge-subdomains.conf), and the old repository's compose project runs a container of the SAME
@@ -912,3 +1047,4 @@ volumes:
   sa-service-pubkeys:
     name: sa-service-pubkeys
   scrum-poker-data:
+  shattered-maps-data:

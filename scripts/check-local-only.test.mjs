@@ -41,6 +41,8 @@ function cleanRepo() {
     `export const SIMULACRUM_ADMIN_BUNDLE_MARKER = '${ADMIN_MARKER_VALUE}';\n`,
   );
   write(root, 'apps/game-client/src/features/mapHistory/marker.ts', `export const MAP_HISTORY_BUNDLE_MARKER = '${HISTORY_MARKER}';\n`);
+  write(root, 'apps/game-client/src/features/worldmap/report/marker.ts', `export const MAP_FINDINGS_BUNDLE_MARKER = '${FINDINGS_MARKER}';\n`);
+  write(root, 'apps/game-client/src/features/opponentCard/marker.ts', `export const OPPONENT_CARD_BUNDLE_MARKER = '${CARD_MARKER}';\n`);
   write(root, 'deploy/docker-compose.yml', 'services:\n  game-client:\n    image: x\n');
   write(root, 'deploy/docker-compose.shattered-archive-experimental.yml', 'services:\n  copilot-server:\n    image: y\n');
   write(root, 'deploy/game-client.Dockerfile', 'FROM node AS build\nRUN pnpm install\n');
@@ -51,7 +53,10 @@ function cleanRepo() {
 }
 
 const HISTORY_MARKER = 'sa-map-history-local-v1';
+const CARD_MARKER = 'sa-opponent-card-local-v1';
 const HISTORY_ROUTE = 'api/world-map/history';
+const FINDINGS_MARKER = 'sa-map-findings-local-v1';
+const FINDINGS_ROUTE = 'contribute/mapexit';
 
 test('the marker is read from the contracts file and equals the documented value', () => {
   assert.equal(readMarker(repoRoot), MARKER);
@@ -259,14 +264,14 @@ test('the Copilot vhost proxies copilot.shatteredarchive.dev to copilot-server o
   assert.match(read('deploy/copilot-server.Dockerfile'), /EXPOSE 65100/);
 });
 
-test('the CSP override equals the shared dev CSP except for the two local-only connect-src origins (it cannot drift)', () => {
+test('the CSP override equals the shared dev CSP except for the local-only connect-src origins (it cannot drift)', () => {
   const shared = read('deploy/nginx/includes/security-headers-scripting-dev.conf');
   const override = read('deploy/nginx/edge-copilot-csp.conf');
   const policyOf = (text) => text.match(/add_header Content-Security-Policy "([^"]+)" always;/)?.[1];
 
   assert.ok(policyOf(shared) && policyOf(override));
   assert.equal(
-    policyOf(override).replace(' https://copilot.shatteredarchive.dev', '').replace(' https://simulacrum-admin.shatteredarchive.dev', ''),
+    policyOf(override).replace(' https://copilot.shatteredarchive.dev', '').replace(' https://simulacrum-admin.shatteredarchive.dev', '').replace(' https://opponent-card.shatteredarchive.dev', ''),
     policyOf(shared),
   );
   assert.match(policyOf(override), /connect-src [^;]*https:\/\/copilot\.shatteredarchive\.dev/);
@@ -287,10 +292,11 @@ test('the Copilot Dockerfile is not referenced by any production file', () => {
 // ---- Simulacrum Admin: a SECOND local-only feature, guarded on its own (LOCAL-04) ---------------------------------
 
 test('LOCAL-04: every local-only feature is in the guard, each with its own marker file and constant', () => {
-  assert.deepEqual(FEATURES.map((f) => f.name), ['Copilot', 'Simulacrum Admin', 'Map History']);
+  assert.deepEqual(FEATURES.map((f) => f.name), ['Copilot', 'Simulacrum Admin', 'Map History', 'Map Findings', 'Opponent Card']);
+  assert.equal(readMarker(repoRoot, FEATURES[3]), FINDINGS_MARKER);
   assert.equal(readMarker(repoRoot, FEATURES[2]), HISTORY_MARKER);
   assert.equal(readMarker(repoRoot, FEATURES[1]), ADMIN_MARKER_VALUE);
-  assert.deepEqual(readAllNeedles(repoRoot), [MARKER, PROFILE_TEXT, ADMIN_MARKER_VALUE, ADMIN_VHOST, SANDBOX_ROUTE, HISTORY_MARKER, HISTORY_ROUTE]);
+  assert.deepEqual(readAllNeedles(repoRoot), [MARKER, PROFILE_TEXT, ADMIN_MARKER_VALUE, ADMIN_VHOST, SANDBOX_ROUTE, HISTORY_MARKER, HISTORY_ROUTE, FINDINGS_MARKER, FINDINGS_ROUTE, CARD_MARKER, 'opponent-card.shatteredarchive.dev']);
 });
 
 test('LOCAL-04: a missing Simulacrum Admin marker constant is an error, not a silent pass', () => {
@@ -354,6 +360,8 @@ test('LOCAL-04: a dist carrying either marker, or the vhost name, fails; a clean
     ['the Simulacrum permission profile banner (A77)', `x("Simulacrum: ${PROFILE_TEXT}")`, `contains marker ${PROFILE_TEXT}`],
     ['the history marker', `x("${HISTORY_MARKER}")`, `contains marker ${HISTORY_MARKER}`],
     ['the history route', `fetch("/${HISTORY_ROUTE}/r1")`, `contains marker ${HISTORY_ROUTE}`],
+    ['the map findings marker', `x("${FINDINGS_MARKER}")`, `contains marker ${FINDINGS_MARKER}`],
+    ['the map findings route', `fetch("/${FINDINGS_ROUTE}")`, `contains marker ${FINDINGS_ROUTE}`],
   ]) {
     const dirty = tmp('dist-dirty-');
     write(dirty, 'assets/chunk.js', text);
@@ -533,4 +541,35 @@ test('LOCAL-04: the history switch is allowed in a shared Dockerfile and nowhere
   write(root, 'deploy/game-client.Dockerfile', 'FROM node\n');
   write(root, 'deploy/docker-compose.yml', 'services:\n  x:\n    environment:\n      MAP_HISTORY_LOCAL: "true"\n');
   assert.deepEqual(checkSourceFiles(root).map((p) => p.feature), ['Map History']);
+});
+
+test('LOCAL-04: an opponent card trace in a production file or dist fails; its own files and allowed Dockerfile lines pass', () => {
+  const root = cleanRepo();
+  write(root, 'deploy/opponent-card-server.Dockerfile', 'FROM node\nCOPY apps/opponent-card-server ./\n');
+  write(root, 'deploy/nginx/edge-opponent-card.conf', 'server { server_name opponent-card.example; }\n');
+  write(root, 'deploy/game-client.Dockerfile', '# opponent card\nARG OPPONENT_CARD_LOCAL\nENV OPPONENT_CARD_LOCAL=$OPPONENT_CARD_LOCAL\nCOPY apps/opponent-card-server/package.json ./apps/opponent-card-server/package.json\n');
+  assert.deepEqual(checkSourceFiles(root), []);
+
+  write(root, 'deploy/docker-compose.yml', 'services:\n  opponent-card-server:\n    image: x\n');
+  write(root, 'deploy/nginx/edge-subdomains.conf', 'server { server_name opponent-card.example; }\n');
+  write(root, 'deploy/game-client.Dockerfile', 'ENV OPPONENT_CARD_LOCAL=true\n');
+  assert.deepEqual(
+    checkSourceFiles(root).map((p) => p.file).sort(),
+    ['deploy/docker-compose.yml', 'deploy/game-client.Dockerfile', 'deploy/nginx/edge-subdomains.conf'],
+  );
+
+  write(root, 'dist/a.js', `x='${CARD_MARKER}';y='opponent-card.shatteredarchive.dev'`);
+  assert.equal(checkDist(path.join(root, 'dist'), readAllNeedles(root)).length, 2);
+});
+
+test('the opponent card vhost keeps no access log and the service publishes no port (LOCAL-06, LOCAL-02)', () => {
+  const vhost = fs.readFileSync(path.join(repoRoot, 'deploy/nginx/edge-opponent-card.conf'), 'utf8');
+  assert.equal(vhost.match(/^\s*access_log off;/gm).length, 2);
+  assert.equal(vhost.match(/^server \{/gm).length, 2);
+  assert.match(vhost, /deny all;/);
+  const compose = fs.readFileSync(path.join(repoRoot, 'deploy/docker-compose.shattered-archive-experimental.yml'), 'utf8').replace(/\r/g, '');
+  const service = compose.slice(compose.indexOf('\n  opponent-card-server:'), compose.indexOf('# AUTH SERVER'));
+  assert.match(service, /profiles: \["opponent-card"\]/);
+  assert.doesNotMatch(service, /^\s+ports:/m);
+  assert.match(service, /GameLogs:\/logs-text:ro/);
 });

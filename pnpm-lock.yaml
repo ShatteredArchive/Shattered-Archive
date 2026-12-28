@@ -339,6 +339,9 @@ importers:
 
   apps/dsl-log-viewer:
     dependencies:
+      '@shatteredarchive/combat-text':
+        specifier: workspace:*
+        version: link:../../services/combat-text
       '@xterm/addon-fit':
         specifier: ^0.10.0
         version: 0.10.0(@xterm/xterm@5.5.0)
@@ -523,6 +526,15 @@ importers:
         specifier: ^5.2.1
         version: 5.2.1(supports-color@8.1.1)
 
+  apps/opponent-card-server:
+    dependencies:
+      '@shatteredarchive/combat-text':
+        specifier: workspace:*
+        version: link:../../services/combat-text
+      express:
+        specifier: ^5.2.1
+        version: 5.2.1(supports-color@8.1.1)
+
   apps/psd-viewer-client:
     dependencies:
       react:
@@ -674,6 +686,27 @@ importers:
         specifier: ^8.1.6
         version: 8.1.6(@types/node@25.9.5)(esbuild@0.28.1)(sass-embedded@1.100.0)(sass@1.100.0)(tsx@4.22.4)
 
+  apps/shattered-maps-server:
+    dependencies:
+      '@shatteredarchive/services-server':
+        specifier: workspace:*
+        version: link:../../services/services-server
+      '@shatteredarchive/shattered-maps-core':
+        specifier: workspace:*
+        version: link:../../services/shattered-maps-core
+      '@shatteredarchive/types-server':
+        specifier: workspace:*
+        version: link:../../types/types-server
+      dotenv:
+        specifier: ^17.4.2
+        version: 17.4.2
+      express:
+        specifier: ^5.2.1
+        version: 5.2.1(supports-color@8.1.1)
+      express-rate-limit:
+        specifier: ^8.7.6
+        version: 8.7.6(express@5.2.1(supports-color@8.1.1))(supports-color@8.1.1)
+
   apps/simulacrum-server:
     dependencies:
       '@shatteredarchive/services-server':
@@ -784,6 +817,8 @@ importers:
   sdks/sdks-client: {}
 
   sdks/sdks-server: {}
+
+  services/combat-text: {}
 
   services/copilot-core: {}
 
@@ -3028,6 +3063,12 @@ packages:
     resolution: {integrity: sha512-0LNuMvs8/5mRYhnCR4k+lGV7fqPMs6Bnksda4S3zsCUmdxBpAn4zU4NNzXdq1pMKe/H4W5t/zVIDSJ/H3e0vDA==}
     engines: {node: ^18.14.0 || ^20.0.0 || ^22.0.0 || >=24.0.0}
 
+  express-rate-limit@8.7.6:
+    resolution: {integrity: sha512-dJhOEVq65pkGdDvM1sw/w8FbZTC+zvbfK53sW/7wXLnIaNw6p9lD9R5jz87T1XAyOKrxU8ICDlibW9VvlZ9p4Q==}
+    engines: {node: '>= 16'}
+    peerDependencies:
+      express: '>= 4.11'
+
   express@5.2.1:
     resolution: {integrity: sha512-hIS4idWWai69NezIdRt2xFVofaF4j+6INOpJlVOLDO8zXGpUVEVzIYk12UUi2JzjEzWL3IOAxcTubgz9Po0yXw==}
     engines: {node: '>= 18'}
@@ -3360,6 +3401,10 @@ packages:
   internal-slot@1.1.0:
     resolution: {integrity: sha512-4gd7VpWNQNB4UKKCFFVcp1AVv+FMOgs9NKzjHKusc8jTMhd5eL1NqQqOpE0KzMds804/yHlglp3uxgluOqAPLw==}
     engines: {node: '>= 0.4'}
+
+  ip-address@10.7.8:
+    resolution: {integrity: sha512-+8FnKCMojco38ZaIPeXH3tuGvPugGeu9qn3047/yst8m7wfd4B9H4rXTi9rD3hRTIQqYEj8EAea0MpBHR0m6Lg==}
+    engines: {node: '>= 12'}
 
   ipaddr.js@1.9.1:
     resolution: {integrity: sha512-0KI/607xoxSToH7GjN1FfSbLoU0+btTicjsQSWQlh/hZykN8KpmMf7uYwPW3R+akZ6R/w18ZlXSHBYXiYUPO3g==}
@@ -7771,6 +7816,14 @@ snapshots:
       jest-mock: 30.5.2
       jest-util: 30.5.1
 
+  express-rate-limit@8.7.6(express@5.2.1(supports-color@8.1.1))(supports-color@8.1.1):
+    dependencies:
+      debug: 4.4.3(supports-color@8.1.1)
+      express: 5.2.1(supports-color@8.1.1)
+      ip-address: 10.7.8
+    transitivePeerDependencies:
+      - supports-color
+
   express@5.2.1(supports-color@8.1.1):
     dependencies:
       accepts: 2.0.0
@@ -8153,6 +8206,8 @@ snapshots:
       es-errors: 1.3.0
       hasown: 2.0.4
       side-channel: 1.1.1
+
+  ip-address@10.7.8: {}
 
   ipaddr.js@1.9.1: {}
 

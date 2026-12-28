@@ -7,6 +7,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore }
 interface Layer {
   /** The handler of the latest render, so a changed closure never changes the layer's place in the stack. */
   onEscape: () => void;
+  /** False: Escape passes this window by (an always-open panel). */
+  escape: boolean;
 }
 
 /** The z-index of the bottom layer. Above the menu bar (3000) and the HUD; each layer above it is one higher. */
@@ -24,14 +26,17 @@ const subscribe = (listener: () => void): (() => void) => {
 /** Escape closes the top-most window only (one press, one window), unless something inside already used the key. */
 function onKeyDown(event: KeyboardEvent): void {
   if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
-  // the listener exists only while a window is open, so there is a top one
+  const target = [...layers].reverse().find((layer) => layer.escape);
+  if (!target) return;
   event.preventDefault();
-  layers[layers.length - 1].onEscape();
+  target.onEscape();
 }
 
 function add(layer: Layer): void {
   if (layers.length === 0) document.addEventListener('keydown', onKeyDown);
-  layers = [...layers, layer];
+  // A panel appears by itself (added, switched on, a login), so it goes above the other panels and never over an open window.
+  const at = layer.escape ? layers.length : layers.reduce((above, other, i) => (other.escape ? above : i + 1), 0);
+  layers = [...layers.slice(0, at), layer, ...layers.slice(at)];
   emit();
 }
 
@@ -60,15 +65,18 @@ export interface WindowLayer {
  * - The Escape key calls `onEscape` of the top-most window only. Pass the same handler as the close button, so a window that asks
  *   before closing asks the same way. A key press that something inside the window already handled (it called `preventDefault` or
  *   `stopPropagation`, as an open dropdown does) never reaches it.
+ * - `escape: false` keeps the window in the z-order but leaves Escape to the windows below it. It opens above other such
+ *   windows and below everything else, until it is brought to the front.
  * Call it before the component's early `return null`: a hook cannot be skipped.
  */
-export function useWindowLayer(options: { open: boolean; onEscape: () => void }): WindowLayer {
-  const { open, onEscape } = options;
+export function useWindowLayer(options: { open: boolean; onEscape: () => void; escape?: boolean }): WindowLayer {
+  const { open, onEscape, escape = true } = options;
   const handler = useRef(onEscape);
+  const layer = useRef<Layer>({ onEscape: () => handler.current(), escape });
   useEffect(() => {
     handler.current = onEscape;
+    layer.current.escape = escape;
   });
-  const layer = useRef<Layer>({ onEscape: () => handler.current() });
 
   // before paint, so a window that opens is never drawn once at the wrong height
   useLayoutEffect(() => {

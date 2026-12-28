@@ -7,9 +7,9 @@
 /* global console, process */
 import fs from 'node:fs';
 import path from 'node:path';
-import { gunzipSync } from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { readPublishedFolder } from './published-folder.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -33,14 +33,6 @@ function refuseWebRoot(file) {
   if (path.resolve(file).split(/[\\/]/).some((seg) => seg.toLowerCase() === 'wwwroot')) throw new Error('refusing to write under a wwwroot folder');
 }
 
-/** The published slices of a folder, as one map. */
-function readPublished(core, folder) {
-  const manifest = JSON.parse(fs.readFileSync(path.join(folder, 'manifest.json'), 'utf8'));
-  if (manifest.status !== 'audited') throw new Error(`${folder} is not an audited layer`);
-  const slices = manifest.areas.map((a) => JSON.parse(gunzipSync(fs.readFileSync(path.join(folder, a.file))).toString('utf8')));
-  return core.mergeSlices(slices, slices[0]?.generatedAt); // kept, so republishing an unchanged map changes nothing
-}
-
 async function loadCore() {
   const entry = path.join(here, '..', 'dist', 'index.js');
   if (!fs.existsSync(entry)) throw new Error('the package is not built: run `pnpm --filter @shatteredarchive/shattered-maps-core build` first');
@@ -59,7 +51,7 @@ export async function run(argv, log = console.log) {
   } finally {
     db.close();
   }
-  const { map, report } = core.applyDoors(readPublished(core, args.published), core.doorsOfExits(rows));
+  const { map, report } = core.applyDoors(readPublishedFolder(core, args.published), core.doorsOfExits(rows));
   fs.writeFileSync(args.out, JSON.stringify(map), 'utf8');
   log(`doors ${report.doors}, locked ${report.locked}, database door exits with no link on the map ${report.unmatched.length}`);
 }

@@ -5,6 +5,7 @@ import { STORAGE_KEY_PREFIX_USERSCRIPTS, UserScriptRuntime } from './userScriptR
 import { canonicalConnectionId } from '../connection/connectionId';
 import { getSessionState, startSessionGate, subscribeSession, SessionChange } from '../connection/sessionGate';
 import { pluginHost } from '../plugins/pluginHost';
+import { tryQuestCommand } from '../questing/questCommands';
 import { ListenDomEvent, ListenEvent, ListenRedispatchMap, DispatchEvent } from '../event-emitter/event-dispatcher';
 import { dslToAnsi } from '../chat/dsl-to-ansi';
 import { ShatteredArchiveChatLine } from '../../types/chat-types/chat-line';
@@ -21,6 +22,7 @@ import { getGlobalVarsSnapshot } from './globalScriptsStore';
 import { getChatSettings } from '../chat/chat-settings-store';
 import { classifyStrictChatSubtype } from '../chat/strict-chat-classifier';
 import type { AnyUserScript } from './types';
+import { isScriptEnabled, loadGroupOverrides, STORAGE_KEY_PREFIX_GROUP_OVERRIDES } from './groupOverridesStore';
 
 declare global {
   interface Window {
@@ -100,7 +102,7 @@ export class RuntimeSingleton {
       deleteNamedVar: (name: string) => this.deleteNamedVar(name),
 
       // give enabled plugins a chance to intercept unmatched commands
-      aliasFallback: (input: string) => pluginHost.tryExecuteAlias(input),
+      aliasFallback: (input: string) => pluginHost.tryExecuteAlias(input) || tryQuestCommand(input),
     });
 
     this.hydrateRuntime('default');
@@ -158,7 +160,10 @@ export class RuntimeSingleton {
     if (state === 'down') {
       // Only here are the loaded scripts certainly those of this session: a custom server has its own set,
       // and it is swapped in or out just after the connection events.
-      const hasTimers = this.userScriptRuntime.getAllScripts().some((s) => s.kind === 'timer' && s.enabled);
+      const overrides = loadGroupOverrides(this.currentConnectionId);
+      const hasTimers = this.userScriptRuntime
+        .getAllScripts()
+        .some((s) => s.kind === 'timer' && isScriptEnabled(s, overrides));
       this.timersHeld = hasTimers;
 
       // AFK was learned from the session that just ended
@@ -368,6 +373,10 @@ export class RuntimeSingleton {
         'storage',
         (e) => {
           if (!e.key) {
+            return;
+          }
+          if (e.key.startsWith(STORAGE_KEY_PREFIX_GROUP_OVERRIDES)) {
+            this.userScriptRuntime.reloadGroupOverrides();
             return;
           }
           if (!e.key.startsWith(STORAGE_KEY_PREFIX_USERSCRIPTS)) {

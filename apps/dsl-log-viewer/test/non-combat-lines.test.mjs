@@ -2,7 +2,7 @@
 // used to be tallied (the wimpy line as a 10.5 "hit"). Real lines from the owner's Kessa/Ilvane duel logs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseDmgLine, parseDefenceEvent } from '../src/damageParser.ts';
+import { parseDmgLine, parseDefenceEvent } from '../../../services/combat-text/src/damageParser.ts';
 
 test('wimpy and other "hit points" lines are not damage', () => {
   for (const l of ['Wimpy set to 50 hit points.', 'Wimpy set to 100 hit points.', 'You have 1200 hit points.', 'wimpy 50'])

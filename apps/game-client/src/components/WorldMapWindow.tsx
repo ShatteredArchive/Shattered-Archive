@@ -25,7 +25,7 @@
 // from game text), writes no script, style sheet or external reference. Nothing else from the map is written as markup. See docs/shattered-maps/surfaces.md.
 
 import React from 'react';
-import { applyFog, renderSvg, sliceMap } from '@shatteredarchive/shattered-maps-core';
+import { applyFog, marksOfSvg, renderSvg, sectorsOfSvg, sliceMap } from '@shatteredarchive/shattered-maps-core';
 import styles from '../styles/WorldMapWindow.module.scss';
 import { useFloatingPanel } from '../hooks/useFloatingPanel';
 import { useWindowLayer } from '../hooks/useWindowLayer';
@@ -55,7 +55,7 @@ import AddRoomPanel from './AddRoomPanel';
 import HelpInfoButton from './HelpInfoButton';
 import MapAreaPicker from './MapAreaPicker';
 import MapHelp from './MapHelp';
-import MapLegend from './MapLegend';
+import MapLegend, { type Overlay } from './MapLegend';
 import MapRoomModal from './MapRoomModal';
 import MapRoomSearch, { type PickedMatches } from './MapRoomSearch';
 import MapTutorialCard from './MapTutorialCard';
@@ -69,7 +69,7 @@ import {
 import { sharedCandidate, type CandidateStore } from '../features/worldmap/route/candidate';
 import { withRouteBeyond } from '../features/worldmap/route/routeBeyond';
 import type { Destination } from '../features/worldmap/route/destination';
-import { areaDestination, roomDestination } from '../features/worldmap/route/destinations';
+import { areaDestination, continentDestination, roomDestination, subzoneDestination } from '../features/worldmap/route/destinations';
 import { sharedRouteWindow, useRouteWindowOpen, type RouteWindowStore } from '../features/worldmap/route/routeWindow';
 import { busiestMatch, marksNote, matchFloors } from '../features/worldmap/search';
 import { useActiveMapWorld, type MapWorld } from '../features/worldmap/world';
@@ -80,21 +80,23 @@ import {
   centerOn,
   MIN_SCALE,
   fit,
-  floorLabel,
-  floorName,
   panBy,
   placeView,
+  zoomAt,
+  type PicturePoint as Point,
+  type PictureRect as Rect,
+  type Size,
+  type View,
+} from '@shatteredarchive/shattered-maps-core';
+import {
+  floorLabel,
+  floorName,
   polygonCenter,
   polygonDot,
   MAX_DOTS,
   MIN_DOT_CONFIDENCE,
-  zoomAt,
-  type Point,
-  type Rect,
-  type Size,
   type Dot,
-  type View,
-} from '../features/worldmap/viewport';
+} from '../features/worldmap/roomDots';
 
 type Located = Extract<Location, { status: 'located' }>;
 
@@ -373,6 +375,11 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
     return { __html: svg };
   }, [area, z, prefs.labels, prefs.floors, visited, picked, routeSummary, routeAt, searchable]);
 
+  // What the legend explains: the marks and terrains the drawn floor has (the renderer lists them on the picture's root), and, below, the marks
+  // this window puts on top of it.
+  const legendMarks = React.useMemo(() => marksOfSvg(html?.__html ?? ''), [html]);
+  const legendSectors = React.useMemo(() => sectorsOfSvg(html?.__html ?? ''), [html]);
+
   // ---- pan and zoom ----
   const viewportRef = React.useRef<HTMLDivElement>(null);
   const stageRef = React.useRef<HTMLDivElement>(null);
@@ -590,6 +597,23 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
     }
     draw(run);
   }, [html, ahead, ringed, unsure]);
+
+  // The marks drawn above, read back off the stage for the legend, so its keys are those of what is on the screen. Set only when the list differs.
+  const [overlays, setOverlays] = React.useState<readonly Overlay[]>([]);
+  React.useLayoutEffect(() => {
+    const stage = stageRef.current;
+    const found: Overlay[] = [];
+    if (stage && html !== null) {
+      const svg = stage.querySelector('svg');
+      if (stage.querySelector('[data-route-line]')) found.push('route');
+      if (stage.querySelector('[data-destination]')) found.push('goal');
+      if (svg?.hasAttribute('data-route-active')) found.push('dim');
+      if (stage.querySelector('[data-you-are-here]')) found.push('you');
+      if (stage.querySelector('[data-selected]')) found.push('selected');
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads what the layout effects above drew into the DOM; the updater returns the old list when nothing differs, so no second render follows
+    setOverlays((before) => (before.join() === found.join() ? before : found));
+  }, [html, ahead, ringed, unsure, playerRoomIds, player, prefs.here, picked]);
 
   // Peeking: the rooms fog would hide are marked, so they are drawn dimmed and can be told from the visited ones.
   const unvisited = React.useCallback(
@@ -923,7 +947,7 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
           type="button"
           className={styles.iconButton}
           aria-label="Find a room"
-          title="Find a room by name"
+          title="Find a room, area or continent"
           aria-expanded={panelOpen === 'rooms'}
           onClick={() => setPanelOpen((open) => (open === 'rooms' ? null : 'rooms'))}
         >
@@ -1143,7 +1167,7 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
           </button>
         </div>
 
-        {panelOpen === 'legend' && <MapLegend onClose={() => setPanelOpen(null)} />}
+        {panelOpen === 'legend' && <MapLegend onClose={() => setPanelOpen(null)} marks={legendMarks} sectors={legendSectors} overlays={overlays} />}
         {panelOpen === 'areas' && (
           <MapAreaPicker
             api={api}
@@ -1152,6 +1176,8 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
             onView={(browse) => store.set({ browse })}
             onClose={() => setPanelOpen(null)}
             onGo={(loaded) => goTo(areaDestination(loaded))}
+            onGoContinent={(continent) => goTo(continentDestination(continent))}
+            onGoSubArea={(loaded, subzoneId) => goTo(subzoneDestination(loaded, subzoneId))}
             onPick={(loaded) => {
               // looked at like an area reached through an exit: Reset view comes back to the player
               setPanelOpen(null);

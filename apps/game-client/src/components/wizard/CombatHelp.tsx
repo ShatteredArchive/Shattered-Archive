@@ -18,7 +18,7 @@ const CombatHelp: React.FC<CombatHelpProps> = ({ onBack }) => (
 
     <h4>Your class</h4>
     <p>
-      The list holds every playable class: the base classes first, then the reclasses. Your pick is remembered. If the list cannot be
+      The list holds every playable class: the base classes first, then the reclasses. Your pick is remembered for the character you are playing; "Use for all my characters" makes it the choice for everyone who has not picked their own. The class is first what you picked, then the class the game showed when you logged in, then the last one it showed, and a warrior when nothing is known yet; the line under the list says which. If the list cannot be
       loaded you see only the five base classes and a notice; reopen the wizard once you are connected.
     </p>
 

@@ -1,0 +1,28 @@
+@use 'neutral-controls' as c;
+
+$bg: #121212;
+$bg-raised: #181818;
+$bg-inset: #101010;
+$border: #2b2b2b;
+$text: #f0f0f0;
+$text-dim: #a8a8a8;
+$accent: #8bc34a;
+$danger: #ef5350;
+$info: #64b5f6;
+
+/* What shows before the Mapper does: asking the server, or the shared map could not be loaded. Dark like the Mapper itself. */
+.wait {
+  margin: 0;
+  min-height: 100vh;
+  padding: 16px;
+  background: $bg;
+  color: $text-dim;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  @include c.controls($bg-inset, $bg-raised, $border, $text, $text-dim, $accent, $info);
+}
+
+.failed {
+  composes: wait;
+  color: $text;
+  border-left: 4px solid $danger;
+}

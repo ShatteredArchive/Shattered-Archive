@@ -11,3 +11,16 @@ Purpose: The chosen line width (full, 80, 120), persisted per browser, with a ch
 
 /terminalFont.ts
 Purpose: Font size and line height for the terminal, persisted per browser, with a change event. Set from Graphics > Rendering on Save; useTerminal builds xterm with them.
+
+
+/lineAssembler.ts
+Purpose: One instance per consumer: it holds that consumer's unfinished line. Stripping happens after joining because colour codes and bells are split across socket chunks.
+
+/blockReader.ts
+Purpose: the pager handling shared by the inventory and ability listings; a pager prompt shares its line with the next page. Tests: beside those two listings.
+
+/terminalWordWrap.ts
+Purpose: word-boundary wrapping before xterm.write (xterm has no word wrap). Counts the cursor column from the text it passes on; a word that runs into the last column is moved with CSI G, CSI K and a newline, colours replayed. A word that ends exactly in the last column is kept known while the spaces after it are held: if text follows it is moved with the next line so a wrapped line never ends flush at the edge (a line the game ends there itself, newline next, is untouched). Never holds text back (a prompt shows at once). Gotchas: only colours, bells and control characters are zero width; anything it cannot follow (cursor sequences, backspace, tab, characters from U+0300) makes the column unknown until the next newline, so the owner of the terminal must call invalidate() on a resize, a width change and a wrap-mode change. Newlines are baked in: a resize does not re-flow earlier output. Fed by the single write-terminal listener in shatteredArchiveTerminal.ts (docs/game/terminal-wrapping.md). Tests: terminalWordWrap.test.ts, on a small screen model of the controls.
+
+/terminalWrapMode.ts
+Purpose: the wrap choice, word (default) or anywhere (xterm own wrap), in the shape of terminalWidth.ts. Stores only the non-default value so a changed default reaches players who never chose.

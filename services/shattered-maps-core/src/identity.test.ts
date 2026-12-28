@@ -10,6 +10,7 @@ import {
   normalizeTitle,
   recordExit,
   recordTraversal,
+  roomTitleKeys,
   SINGLE_TRAVERSAL_CONFIDENCE,
   splitRoom,
   undoMerge,
@@ -79,6 +80,16 @@ describe('normalizeTitle', () => {
   });
 });
 
+describe('roomTitleKeys', () => {
+  it('lists the title first, then the older titles, as keys without repeats', () => {
+    expect(roomTitleKeys({ title: 'Eclipse  Tower', altTitles: ['Common Room', 'COMMON room', 'eclipse tower'] })).toEqual([
+      'eclipse tower',
+      'common room',
+    ]);
+    expect(roomTitleKeys({ title: 'Yard' })).toEqual(['yard']);
+  });
+});
+
 describe('matchRoom (M1: repeated titles, hidden exits)', () => {
   const index = buildIndex(sampleMap());
 
@@ -123,6 +134,27 @@ describe('matchRoom (M1: repeated titles, hidden exits)', () => {
       kind: 'ambiguous',
       candidates: ['r0', 'r3'],
     });
+  });
+
+  it('finds a room by an older title, by the exit taken and by the title, and not by a title it never had', () => {
+    const map = sampleMap();
+    const road = allRooms(map).find((r) => r.id === 'r2') as Room;
+    road.title = 'Market Lane';
+    road.altTitles = ['Mill Road', 'Old  Lane'];
+    const renamed = buildIndex(map);
+    expect(
+      matchRoom(renamed, { title: 'old lane', areaId: 'town', exits: ['W', 'S'], arrivedBy: { from: 'r1', dir: 'E' } }),
+    ).toEqual({ kind: 'existing', id: 'r2', reason: 'link' });
+    expect(matchRoom(renamed, { title: 'Mill Road', areaId: 'town', exits: ['W', 'S'] })).toEqual({ kind: 'existing', id: 'r2', reason: 'title' });
+    expect(matchRoom(renamed, { title: 'Market Lane', areaId: 'town', exits: ['W', 'S'] })).toEqual({ kind: 'existing', id: 'r2', reason: 'title' });
+    expect(matchRoom(renamed, { title: 'Mill Street', areaId: 'town', exits: ['W', 'S'] })).toEqual({ kind: 'new' });
+  });
+
+  it('says ambiguous when an older title of one room is the title of another in the area', () => {
+    const map = sampleMap();
+    const rooms = allRooms(map);
+    (rooms.find((r) => r.id === 'r3') as Room).altTitles = ['Mill Road'];
+    expect(matchRoom(buildIndex(map), { title: 'Mill Road', areaId: 'town', exits: ['W', 'S', 'D'] })).toMatchObject({ kind: 'ambiguous' });
   });
 
   it('matches nothing by title when the area is not known', () => {

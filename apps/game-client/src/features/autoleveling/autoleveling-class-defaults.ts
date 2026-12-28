@@ -124,10 +124,28 @@ export function defaultBuffRows(abilities: readonly AutoPilotAbility[], charLeve
     if (NEVER_DEFAULT_BUFFS.includes(lc(entry.label)) || NEVER_DEFAULT_BUFFS.includes(lc(entry.affect))) continue;
     const level = levelOf.get(lc(entry.label)) ?? (entry.affect ? levelOf.get(lc(entry.affect)) : undefined);
     if (level === undefined) continue;
-    const row = buffRowFromCatalog(entry, abilityOf.get(lc(entry.label)) ?? (entry.affect ? abilityOf.get(lc(entry.affect)) : undefined));
+    const row = buffRowFromCatalog(
+      entry,
+      abilityOf.get(lc(entry.label)) ?? (entry.affect ? abilityOf.get(lc(entry.affect)) : undefined),
+    );
     rows.push(charLevel == null || level <= charLevel ? row : { ...row, disabled: true });
   }
   return rows;
+}
+
+/**
+ * The one place the wizard asks for a class's default buffs and fight rows: `race` is known to the caller (the character profile) and is
+ * accepted now so a race and class table can answer here later without another change at the call site. Today the race changes nothing: a
+ * `null` or any race gives the class-only result.
+ */
+export function defaultsFor(
+  _race: string | null,
+  input: { abilities: readonly AutoPilotAbility[]; offense: readonly AutoPilotAbility[]; charLevel: number | null },
+): { buffs: BuffRow[]; fight: FightRow[] } {
+  return {
+    buffs: defaultBuffRows(input.abilities, input.charLevel),
+    fight: defaultFightRows(input.offense, input.charLevel),
+  };
 }
 
 /** The command the fight loop sends for an ability (the same shape the manual "add" produces). */

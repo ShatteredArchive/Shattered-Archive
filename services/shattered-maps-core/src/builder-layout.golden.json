@@ -1,0 +1,10 @@
+{
+  "format": "shattered-room-layout",
+  "version": 1,
+  "area": "tiny.are",
+  "rooms": [
+    { "vnum": 100, "x": 0, "y": 0 },
+    { "vnum": 101, "x": 1, "y": 0 },
+    { "vnum": 205, "x": -2, "y": 3 }
+  ]
+}

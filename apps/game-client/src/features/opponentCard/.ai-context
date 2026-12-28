@@ -1,0 +1,2 @@
+Local-only opponent card (docs/game/opponent-card.md). marker.ts is what scripts/check-local-only.mjs looks for in a production bundle, so the window must keep using it.
+config.ts reuses the allow list of ../copilot/config (a pure function; nothing else of Copilot comes with it). Response shapes mirror apps/opponent-card-server/src/store.ts and scan-job.ts: change them together.

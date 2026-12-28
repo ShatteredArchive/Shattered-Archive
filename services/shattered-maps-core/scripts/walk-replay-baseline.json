@@ -1,0 +1,17 @@
+{
+  "about": "logs 2026-12-18 to 2026-12-25, map world-map",
+  "arrived": 6977,
+  "asMapped": 6509,
+  "predicted": {
+    "scored": 6384,
+    "sameFirstMove": 5148,
+    "onACheapestWay": 5453,
+    "noRoute": 0
+  },
+  "travel": {
+    "scored": 5586,
+    "sameFirstMove": 4442,
+    "onACheapestWay": 4728,
+    "noRoute": 0
+  }
+}

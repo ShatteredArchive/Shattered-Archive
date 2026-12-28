@@ -96,6 +96,35 @@ describe('titledRooms', () => {
     expect(titledRooms(town, 'nowhere')).toEqual([]);
     expect(titledRooms(town, 'merged away')).toEqual([]);
   });
+
+  it('has a room under each of its older titles as well as its title', () => {
+    const keep = area('keep', 'Storm Keep', [
+      room('t1', 'Eclipse Tower', ['W'], { altTitles: ['Common  Room', 'Tower Common'] }),
+      room('t2', 'Common Room', ['E']),
+    ]);
+    expect(titledRooms(keep, 'eclipse tower').map((r) => r.id)).toEqual(['t1']);
+    expect(titledRooms(keep, 'common room').map((r) => r.id)).toEqual(['t1', 't2']);
+    expect(titledRooms(keep, 'tower common').map((r) => r.id)).toEqual(['t1']);
+  });
+});
+
+describe('observe: the area the player was last in, a room renamed by the game', () => {
+  it('finds the room by its older title in the area without a request, as it does by its title', async () => {
+    const keep = area('keep', 'Storm Keep', [
+      room('t1', 'Eclipse Tower', ['W', 'U'], { altTitles: ['Common Room of Eclipse Tower'] }),
+    ]);
+    const api = fakeApi({ search: searchHits(hit('t1', 'Eclipse Tower', 'keep', 'Storm Keep')), areas: { keep } });
+    const session = createWorldMapSession(api);
+    expect(await session.observe({ title: 'Eclipse Tower', exits: ['W', 'U'] }, signal())).toMatchObject({
+      status: 'located',
+      roomIds: ['t1'],
+    });
+    const searched = api.search.mock.calls.length;
+    expect(
+      await session.observe({ title: 'Common Room of Eclipse Tower', exits: ['W', 'U'], move: null }, signal()),
+    ).toMatchObject({ status: 'located', roomIds: ['t1'] });
+    expect(api.search.mock.calls.length).toBe(searched);
+  });
 });
 
 describe('observe: the area the player was last in', () => {
@@ -281,6 +310,34 @@ describe('observe: asking the site', () => {
     const none = fakeApi({});
     expect(await createWorldMapSession(none).observe({ title: 'Market Square', exits: [] }, signal())).toEqual({
       status: 'unmapped',
+    });
+  });
+
+  it('places a view printed with an older title of a room, by the hit the site matched on it, and by nothing else', async () => {
+    const keep = area('keep', 'Storm Keep', [
+      room('t1', 'Eclipse Tower', ['W', 'U'], { altTitles: ['Common Room of Eclipse Tower'] }),
+    ]);
+    const older = { ...hit('t1', 'Eclipse Tower', 'keep', 'Storm Keep'), matchedTitle: 'Common Room of Eclipse Tower' };
+    const api = fakeApi({ search: searchHits(older), areas: { keep } });
+    expect(
+      await createWorldMapSession(api).observe({ title: 'Common Room of Eclipse Tower', exits: ['W', 'U'] }, signal()),
+    ).toMatchObject({ status: 'located', roomIds: ['t1'] });
+    expect(api.search).toHaveBeenCalledWith('Common Room of Eclipse Tower', expect.anything());
+
+    // a hit for another older title, and a site from before the field (no matchedTitle, the current title), are not this title
+    const other = { ...older, matchedTitle: 'Tower Common' };
+    const unrelated = fakeApi({ search: searchHits(other), areas: { keep } });
+    expect(
+      await createWorldMapSession(unrelated).observe({ title: 'Common Room of Eclipse Tower', exits: [] }, signal()),
+    ).toEqual({ status: 'unmapped' });
+    const nullMatch = fakeApi({ search: searchHits({ ...older, matchedTitle: null }), areas: { keep } });
+    expect(
+      await createWorldMapSession(nullMatch).observe({ title: 'Common Room of Eclipse Tower', exits: [] }, signal()),
+    ).toEqual({ status: 'unmapped' });
+    const oldSite = fakeApi({ search: searchHits(hit('t1', 'Eclipse Tower', 'keep', 'Storm Keep')), areas: { keep } });
+    expect(await createWorldMapSession(oldSite).observe({ title: 'Eclipse Tower', exits: ['W', 'U'] }, signal())).toMatchObject({
+      status: 'located',
+      roomIds: ['t1'],
     });
   });
 
@@ -743,6 +800,43 @@ describe('observe: sure with a little chance left elsewhere', () => {
     expect(next).toMatchObject({ area: { id: 'a' } });
     // nothing was sure before this step, so there is no link to learn from it
     expect(stored.size).toBe(0);
+  });
+});
+
+describe('observe: an arrival by a typed command into look-alike rooms', () => {
+  // the foot of a mountain in one area; its typed exit leads into an air area whose rooms share one title and one exit set (MAPID-02)
+  const foot = area('wild', 'The Wilds', [room('f1', 'Beneath the Peak', ['N', 'S'])]);
+  const air = area(
+    'storm',
+    'Inside the Storm',
+    ['a1', 'a2', 'a3'].map((id) => room(id, 'Inside the Storm', ['N', 'E', 'S', 'W'], { sector: 'air' })),
+  );
+  const inside = (id: string) => hit(id, 'Inside the Storm', 'storm', 'Inside the Storm');
+  const api = () =>
+    fakeApi({
+      search: (q) =>
+        q.startsWith('Beneath')
+          ? ok({ versionId: 'v1', q, total: 1, results: [hit('f1', 'Beneath the Peak', 'wild', 'The Wilds')] })
+          : ok({ versionId: 'v1', q, total: 3, results: [inside('a1'), inside('a2'), inside('a3')] }),
+      areas: { wild: foot, storm: air },
+    });
+
+  it('finds the area it led to by the title, with no move to follow, and does not call one of the look-alikes the room', async () => {
+    const session = createWorldMapSession(api());
+    const start = await session.observe({ title: 'Beneath the Peak', exits: ['N', 'S'] }, signal());
+    expect(start).toMatchObject({ status: 'located', sure: true });
+    // "enter storm" is not a compass move: the arrival carries none
+    const entered = await session.observe({ title: 'Inside the Storm', exits: ['N', 'E', 'S', 'W'], move: null, changed: true }, signal());
+    expect(entered).toMatchObject({ status: 'located', area: { id: 'storm' }, sure: false });
+    expect(entered && 'roomIds' in entered && entered.roomIds.slice().sort()).toEqual(['a1', 'a2', 'a3']);
+  });
+
+  it('stays unsure after a second arrival that shows the same look-alike room, since nothing tells the rooms apart', async () => {
+    const session = createWorldMapSession(api());
+    await session.observe({ title: 'Inside the Storm', exits: ['N', 'E', 'S', 'W'], move: null, changed: true }, signal());
+    const again = await session.observe({ title: 'Inside the Storm', exits: ['N', 'E', 'S', 'W'], move: 'N', changed: true }, signal());
+    expect(again).toMatchObject({ status: 'located', sure: false });
+    expect(again && 'roomIds' in again && again.roomIds).toHaveLength(3);
   });
 });
 

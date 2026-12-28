@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { buildIndex, sliceMap, type Link, type Room } from '@shatteredarchive/shattered-maps-core';
 import { pendingItems, statusOf, tally, type ItemKind, type LinkEdits, type RoomEdits } from '../review';
 import { useNeutral } from '../state';
+import { useService } from '../service/serviceState';
 import { activeMap } from '../store';
 import styles from '../../styles/ReviewPanel.module.scss';
 
@@ -84,12 +85,13 @@ function LinkEditor({ link, rooms, verb, onSubmit }: { link: Link; rooms: Room[]
 
 export default function ReviewPanel() {
   const { state, dispatch } = useNeutral();
+  const service = useService();
   const [note, setNote] = useState('');
   const { candidates, audited, log, view, focus, selected } = state;
   const reviewing = view === 'candidates' && candidates !== null;
   const map = activeMap(state);
   const index = useMemo(() => buildIndex(map), [map]);
-  const sliceRooms = useMemo(() => (focus && focus.level !== 'continent' ? (sliceMap(map, focus.level, focus.id)?.rooms ?? []) : []), [map, focus]);
+  const sliceRooms = useMemo(() => (focus && focus.level !== 'continent' && focus.level !== 'world' ? (sliceMap(map, focus.level, focus.id)?.rooms ?? []) : []), [map, focus]);
   const withinIds = useMemo(() => new Set(sliceRooms.filter((r) => r.context !== true).map((r) => r.id)), [sliceRooms]);
   const pending = useMemo(() => (reviewing ? pendingItems(candidates, log, withinIds) : []), [reviewing, candidates, log, withinIds]);
   const counts = useMemo(() => (reviewing ? tally(candidates, log) : null), [reviewing, candidates, log]);
@@ -105,12 +107,12 @@ export default function ReviewPanel() {
 
   if (!reviewing) {
     const roomCount = [...buildIndex(audited).rooms.values()].filter((r) => r.room.aliasOf === undefined).length;
+    const keptWhere = service ? 'in the shared map. Changes are kept once you Save to server.' : 'kept in this browser. Download the file to hand it on.';
     return (
       <section className={styles.panel} aria-label="Audited file">
         <h3>Audited file</h3>
         <p>
-          {roomCount} room{roomCount === 1 ? '' : 's'} and {audited.links.length} link{audited.links.length === 1 ? '' : 's'}, kept in this browser. Download the file to
-          hand it on.
+          {roomCount} room{roomCount === 1 ? '' : 's'} and {audited.links.length} link{audited.links.length === 1 ? '' : 's'}, {keptWhere}
         </p>
         <label className={styles.note}>
           Note for the change

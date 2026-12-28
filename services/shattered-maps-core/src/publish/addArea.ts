@@ -13,7 +13,19 @@
  */
 
 import { layoutUnplaced } from '../layout.js';
-import { cloneJson, DIRECTIONS, type Area, type Continent, type Direction, type Link, type MapFile, type Room } from '../schema.js';
+import {
+  cloneJson,
+  DIRECTIONS,
+  SUBZONE_KINDS,
+  type Area,
+  type Continent,
+  type Direction,
+  type Link,
+  type MapFile,
+  type Room,
+  type Subzone,
+  type SubzoneKind,
+} from '../schema.js';
 
 export interface AddAreaOptions {
   /** The title of a room of the area: the walk starts at every walked record of it. */
@@ -22,6 +34,62 @@ export interface AddAreaOptions {
   areaName: string;
   /** Walked title -> published room id, for a room that was renamed too much to be matched by its text. */
   same?: Readonly<Record<string, string>>;
+  /**
+   * Walked room id -> published room id: names ONE walked room as a published one where the title is shared by look-alike rooms (a title in
+   * `same` names every walked room with it). Wins over `same` and over matching by text.
+   */
+  sameRoom?: Readonly<Record<string, string>>;
+  /**
+   * Published room ids that were rebuilt in the game: each takes the title, description and sector of the walked room named as it (by `same` or
+   * `sameRoom`) and notes the walk as a source. Its exits and links stay, a walk in only adds a missing one.
+   */
+  renew?: readonly string[];
+  /**
+   * Walked titles that are never added and never crossed: places the map also lacks that belong to another area. The flood stops at them;
+   * an exit that leads into one is kept as an exit with no known target. The report lists what was skipped (MAPID-14).
+   */
+  stopAt?: readonly string[];
+  /**
+   * Walked titles the game now prints for a place the map holds under an OLDER title (same opening text, same exits): the walked room is
+   * added as a room of its own, never taken for the published one, so both names place a player. Without it a room of the same long text is a
+   * renamed room and is not added (a rebuilt room that should only be retitled is `renew`). A pin (`same`, `sameRoom`) still wins.
+   */
+  separate?: readonly string[];
+  /**
+   * A published room the area sits beside: it names the continent and the place the area is put near, and wins over what the walks say. For an
+   * area no walk joins to the map (the only way in is a typed exit, which a walk never records, or it is a room that was teleported to).
+   */
+  beside?: string;
+  /**
+   * The walked rooms are already told apart (the layer `audit:region-trace` writes: by title, exits and description, or by where they lie on the
+   * walked paths): every record is a room of its own and none is merged, even one with the same title, exits and text as another. Without it,
+   * records with one title and text, and walks that do not tell them apart, are one room (the replay's layer).
+   */
+  exact?: boolean;
+  /** Rooms of a sector that go to a subzone of their own (the first rule that names the sector wins); the rest stay in "Main". */
+  sectorSubzones?: readonly SectorSubzone[];
+}
+
+export interface SectorSubzone {
+  sector: string;
+  name: string;
+  kind: SubzoneKind;
+}
+
+/**
+ * Reads "<sector>=<name>=<kind>" (the command-line form of a sector rule): the sector is before the first "=", the kind after the last one,
+ * the name is what lies between. Says what is wrong in one sentence.
+ */
+export function parseSectorSubzone(text: string): SectorSubzone | { error: string } {
+  const first = text.indexOf('=');
+  const last = text.lastIndexOf('=');
+  if (first < 1 || last <= first) return { error: `--sector-subzone needs "<sector>=<name>=<kind>", not "${text}"` };
+  const sector = text.slice(0, first).trim();
+  const name = text.slice(first + 1, last).trim();
+  const kind = text.slice(last + 1).trim();
+  if (sector === '' || name === '') return { error: `--sector-subzone needs a sector and a name in "${text}"` };
+  if (!(SUBZONE_KINDS as readonly string[]).includes(kind)) return { error: `"${kind}" is not a subzone kind (${SUBZONE_KINDS.join(', ')})` };
+  return { sector, name, kind: kind as SubzoneKind };
 }
 
 export interface AddedRoom {
@@ -42,6 +110,14 @@ export interface AddAreaReport {
   blocked: { from: string; dir: Direction; to: string }[];
   /** Directions of a new room that walks saw lead to more than one place: the most walked one was kept. */
   conflicts: { roomId: string; dir: Direction; targets: string[] }[];
+  /** Stop titles the flood met: how many walked records of each it did not add. Empty with no stop list. */
+  skipped: { title: string; records: number }[];
+  /** Published rooms that took the title, description and sector of the walked room they were rebuilt as. */
+  renewed: { id: string; was: string; now: string }[];
+  /** Exits of a `separate` room that no walk followed and that take the target of the same exit of the published twin (as a candidate link). */
+  fromTwin: { roomId: string; dir: Direction; to: string; twin: string }[];
+  /** The subzones of the new area and how many rooms each holds. */
+  subzones: { id: string; name: string; kind: SubzoneKind; rooms: number }[];
 }
 
 export type AddAreaResult = { ok: true; map: MapFile; report: AddAreaReport } | { ok: false; reason: string };
@@ -73,19 +149,30 @@ export function addAreaFromWalk(published: MapFile, walked: MapFile, options: Ad
   const byTitle = new Map<string, Room[]>();
   const byDescription = new Map<string, Room[]>();
   for (const room of have) {
-    const title = flat(room.title);
-    byTitle.set(title, [...(byTitle.get(title) ?? []), room]);
+    // a published room is found by its older titles too (a walked room with the game's old title is that room)
+    for (const title of new Set([room.title, ...(room.altTitles ?? [])].map(flat))) byTitle.set(title, [...(byTitle.get(title) ?? []), room]);
     const text = flat(room.description);
     if (text.length >= LONG) byDescription.set(text.slice(0, COMPARED), [...(byDescription.get(text.slice(0, COMPARED)) ?? []), room]);
   }
   const named = new Map(Object.entries(options.same ?? {}).map(([title, id]) => [flat(title), id]));
   const publishedIds = new Set(have.map((r) => r.id));
   for (const [title, id] of named) if (!publishedIds.has(id)) return { ok: false, reason: `"${title}" is said to be room ${id}, which the map does not have` };
+  const pinned = new Map(Object.entries(options.sameRoom ?? {}));
+  const walkedIds = new Set(roomsOf(walked).map((r) => r.id));
+  for (const [walkedId, id] of pinned) {
+    if (!walkedIds.has(walkedId)) return { ok: false, reason: `the walked layer has no room "${walkedId}"` };
+    if (!publishedIds.has(id)) return { ok: false, reason: `walked room "${walkedId}" is said to be room ${id}, which the map does not have` };
+  }
+
+  const separateTitles = new Set((options.separate ?? []).map((title) => flat(title)));
 
   /** The published rooms a walked room could be: none means the map lacks it. */
   const matches = (room: Room): string[] => {
+    const pin = pinned.get(room.id);
+    if (pin !== undefined) return [pin];
     const said = named.get(flat(room.title));
     if (said !== undefined) return [said];
+    if (separateTitles.has(flat(room.title))) return [];
     const text = flat(room.description);
     const titled = (byTitle.get(flat(room.title)) ?? []).filter(
       (p) => (text !== '' && flat(p.description).slice(0, COMPARED) === text.slice(0, COMPARED)) || exitKey(p) === exitKey(room),
@@ -104,13 +191,22 @@ export function addAreaFromWalk(published: MapFile, walked: MapFile, options: Ad
     around.set(link.from, [...(around.get(link.from) ?? []), link.to]);
     around.set(link.to, [...(around.get(link.to) ?? []), link.from]);
   }
+  const stopTitles = new Map((options.stopAt ?? []).map((title) => [flat(title), title.trim()] as const));
+  const stopped = new Set(stopTitles.keys());
+  if (stopped.has(flat(options.startTitle))) return { ok: false, reason: `"${options.startTitle}" is both the start and a stop title` };
   const starts = [...records.values()].filter((r) => flat(r.title) === flat(options.startTitle) && matches(r).length === 0);
   if (starts.length === 0) return { ok: false, reason: `the walked layer has no room "${options.startTitle}" that the map lacks` };
   const lacking = new Set(starts.map((r) => r.id));
   const queue = [...lacking];
+  const skippedRecords = new Map<string, Set<string>>();
   for (let i = 0; i < queue.length; i += 1) {
     for (const next of around.get(queue[i]) ?? []) {
       if (lacking.has(next) || matches(records.get(next) as Room).length > 0) continue;
+      const title = flat((records.get(next) as Room).title);
+      if (stopped.has(title)) {
+        skippedRecords.set(title, (skippedRecords.get(title) ?? new Set<string>()).add(next));
+        continue;
+      }
       lacking.add(next);
       queue.push(next);
     }
@@ -123,7 +219,8 @@ export function addAreaFromWalk(published: MapFile, walked: MapFile, options: Ad
     const key = `${flat(room.title)}|${exitKey(room)}|${flat(room.description)}`;
     keyed.set(key, [...(keyed.get(key) ?? []), room]);
   }
-  let groups: Room[][] = [...keyed.values()];
+  // exact: every record is a room of its own, even when another has the same title, exits and text (the path trace tells them apart by place)
+  let groups: Room[][] = options.exact === true ? queue.map((id) => [records.get(id) as Room]) : [...keyed.values()];
   const groupOf = new Map<string, number>();
   const index = (): void => {
     groupOf.clear();
@@ -166,7 +263,7 @@ export function addAreaFromWalk(published: MapFile, walked: MapFile, options: Ad
     }
     return true;
   };
-  for (let merged = true; merged; ) {
+  for (let merged = options.exact !== true; merged; ) {
     merged = false;
     index();
     search: for (let i = 0; i < groups.length; i += 1) {
@@ -207,7 +304,8 @@ export function addAreaFromWalk(published: MapFile, walked: MapFile, options: Ad
   const continentOf = (roomId: string): Continent | undefined =>
     result.continents.find((c) => c.areas.some((a) => a.subzones.some((s) => s.rooms.some((r) => r.id === roomId))));
   const byUse = (a: { count: number; from: string }, b: { count: number; from: string }): number => b.count - a.count || a.from.localeCompare(b.from);
-  const home = [...entering.values()].sort(byUse)[0] ?? leaving.sort(byUse)[0];
+  if (options.beside !== undefined && !publishedIds.has(options.beside)) return { ok: false, reason: `the room "${options.beside}" it is to sit beside is not on the map` };
+  const home = options.beside !== undefined ? { from: options.beside } : ([...entering.values()].sort(byUse)[0] ?? leaving.sort(byUse)[0]);
   if (!home) return { ok: false, reason: 'no walk connects the area to a room of the map, so there is no continent to put it on' };
   const continent = continentOf(home.from) as Continent;
 
@@ -248,6 +346,19 @@ export function addAreaFromWalk(published: MapFile, walked: MapFile, options: Ad
   };
   const idOfTarget = (t: Target): string => ('group' in t ? idOf(t.group) : t.published);
 
+  // A room added under `separate` has a published twin: the room with the same opening text and the same exits under the older title.
+  const sharedExits: AddAreaReport['fromTwin'] = [];
+  const twinOf = new Map<number, Room>();
+  groups.forEach((members, g) => {
+    if (!separateTitles.has(flat(rooms[g].title))) return;
+    const text = flat(rooms[g].description).slice(0, COMPARED);
+    const exitsOfGroup = [...new Set(members.flatMap((r) => Object.keys(r.exits)))].sort().join(',');
+    const twins = text.length < LONG ? [] : have.filter((p) => flat(p.description).slice(0, COMPARED) === text && exitKey(p) === exitsOfGroup);
+    if (twins.length === 1) twinOf.set(g, twins[0]);
+  });
+  const twinIds = new Set([...twinOf.values()].map((t) => t.id));
+  const publishedLinks = new Map(published.links.map((l) => [l.id, l]));
+
   groups.forEach((members, g) => {
     const table = walks(members);
     const declared = new Set<Direction>(members.flatMap((r) => Object.keys(r.exits) as Direction[]));
@@ -257,6 +368,29 @@ export function addAreaFromWalk(published: MapFile, walked: MapFile, options: Ad
       const seen = [...(table.get(dir)?.values() ?? [])].sort((a, b) => b.count - a.count || nameOf(a.target).localeCompare(nameOf(b.target)));
       if (seen.length > 1) conflicts.push({ roomId: idOf(g), dir, targets: seen.map((s) => idOfTarget(s.target)) });
       const best = seen[0];
+      // an exit no walk followed leads where the same exit of the twin leads (a candidate: the twin's own evidence, not a walk of this room)
+      const twinSlot = best === undefined ? twinOf.get(g)?.exits[dir] : undefined;
+      const twinLink = twinSlot === undefined ? undefined : publishedLinks.get(twinSlot);
+      if (twinLink?.to != null && !twinIds.has(twinLink.to)) {
+        const link: Link = {
+          id: `${options.areaId}-l${links.length + 1}`,
+          from: idOf(g),
+          dir,
+          to: twinLink.to,
+          state: 'candidate',
+          confidence: Math.min(twinLink.confidence, 0.5),
+          offPage: false,
+          traversals: 0,
+          reverse: false,
+          // only the twin's own walks: an imported credit (Azah's) is not carried to a record that person never made
+          sources: (twinLink.sources ?? []).filter((s) => s.kind === 'walked'),
+          ...(twinLink.door !== undefined ? { door: twinLink.door } : {}),
+        };
+        links.push(link);
+        rooms[g].exits[dir] = link.id;
+        sharedExits.push({ roomId: idOf(g), dir, to: twinLink.to, twin: (twinOf.get(g) as Room).id });
+        continue;
+      }
       const link = addLink(idOf(g), dir, best ? idOfTarget(best.target) : null, best?.link, seen.reduce((n, s) => n + s.count, 0), day(members));
       rooms[g].exits[dir] = link.id;
     }
@@ -264,6 +398,19 @@ export function addAreaFromWalk(published: MapFile, walked: MapFile, options: Ad
 
   // ---- the exits of published rooms that lead in ----------------------------------------------------------------
   const publishedRoom = new Map(roomsOf(result).map((r) => [r.id, r]));
+  const renewed: AddAreaReport['renewed'] = [];
+  for (const id of options.renew ?? []) {
+    const source = [...records.values()]
+      .filter((r) => matches(r)[0] === id && (pinned.has(r.id) || named.has(flat(r.title))))
+      .sort((a, b) => lastDay(b).localeCompare(lastDay(a)))[0];
+    if (source === undefined) return { ok: false, reason: `room ${id} is to be renewed but no walked room is named as it (--is or --same-room)` };
+    const room = publishedRoom.get(id) as Room;
+    renewed.push({ id, was: room.title, now: source.title.trim() });
+    room.title = source.title.trim();
+    if (source.description) room.description = source.description;
+    if (source.sector) room.sector = source.sector;
+    room.sources = [...(room.sources ?? []), { kind: 'walked', ...(lastDay(source) ? { date: lastDay(source) } : {}) }];
+  }
   const linkById = new Map(result.links.map((l) => [l.id, l]));
   for (const way of [...entering.values()].sort((a, b) => a.from.localeCompare(b.from) || a.dir.localeCompare(b.dir))) {
     const room = publishedRoom.get(way.from) as Room;
@@ -292,7 +439,7 @@ export function addAreaFromWalk(published: MapFile, walked: MapFile, options: Ad
     id: options.areaId,
     name: options.areaName,
     placement: null,
-    subzones: [{ id: `${options.areaId}-main`, name: 'Main', kind: 'consistent', rooms }],
+    subzones: subzonesOf(options, rooms),
   };
   const alone: MapFile = {
     version: 1,
@@ -316,8 +463,28 @@ export function addAreaFromWalk(published: MapFile, walked: MapFile, options: Ad
       entries,
       blocked,
       conflicts,
+      renewed,
+      fromTwin: sharedExits,
+      skipped: [...skippedRecords].map(([title, ids]) => ({ title: (stopTitles.get(title) as string), records: ids.size })).sort((a, b) => a.title.localeCompare(b.title)),
+      subzones: laid.subzones.map((s) => ({ id: s.id, name: s.name, kind: s.kind, rooms: s.rooms.length })),
     },
   };
+}
+
+const slug = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'part';
+
+/** One subzone per sector rule that has rooms, then "Main" for the rest (left out when empty). */
+function subzonesOf(options: AddAreaOptions, rooms: Room[]): Subzone[] {
+  const rules = options.sectorSubzones ?? [];
+  const taken = new Map<SectorSubzone, Room[]>();
+  const rest: Room[] = [];
+  for (const room of rooms) {
+    const rule = rules.find((r) => flat(r.sector) === flat(room.sector));
+    if (rule === undefined) rest.push(room);
+    else taken.set(rule, [...(taken.get(rule) ?? []), room]);
+  }
+  const named = [...taken].map(([rule, members]): Subzone => ({ id: `${options.areaId}-${slug(rule.name)}`, name: rule.name, kind: rule.kind, rooms: members }));
+  return rest.length > 0 ? [{ id: `${options.areaId}-main`, name: 'Main', kind: 'consistent', rooms: rest }, ...named] : named;
 }
 
 type Box = NonNullable<Area['placement']>;

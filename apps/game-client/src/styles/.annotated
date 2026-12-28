@@ -3,6 +3,9 @@ File Index
 /_BorderedPanel.scss
 Purpose: Shared `borderedPanelTitle` mixin — a bordered panel with its title embedded in the top border line (classic box-drawing TUI look). Used by the compact HUD's terminal panel (styles/hud/CompactLayoutShell.module.scss). The title's background is `var(--sa-panel-bg, $bg-color)` so a theme setting `--sa-panel-bg` (see styles/hud/themes/slateAmber.theme.scss) repaints it in sync with the panel's own background without the caller duplicating the color.
 
+/QuestWindow.module.scss
+Purpose: the Quest window (components/QuestWindow.tsx and components/quest/*): colours come from the shared tokens (scripts/verify-scss-tokens.mjs checks them), the window keeps its tabs and Start/Stop on screen when resized small (E33).
+
 /hud/
 Purpose: CSS modules for the compact HUD layout's React components (apps/game-client/src/components/hud/) — see styles/hud/.annotated for the per-file index.
 
@@ -17,6 +20,9 @@ Purpose: The map window. Chrome follows the HUD theme tokens (--sa-panel-bg, --s
 
 /WorldMapWindow.module.scss (2026-11-27)
 Purpose: The picture surface is dark now and its colour must equal the renderer's dark label halo (#17191d), or names get a visible box. Every scrolling part uses the dark-scroll mixin: the owner has reported light scrollbars more than once (classifier TH-01).
+
+/WorldMapWindow.module.scss (Go buttons)
+Purpose: `.panelList li button` makes every button in a panel list a full-width row, so a small button beside a name needs the `.foundRow` (or `.continentRow`) wrapper and the `.goButton` rules that outrank it.
 
 /tokenizedStyles.test.ts
 Purpose: Compiles every stylesheet outside themes/ with the real Sass compiler (node environment) and fails on a --sa-ui reference that is not in themeTokens.json or has no fallback, and checks the Group A surfaces really read tokens. jsdom never loads a CSS module, so a component test cannot prove this.

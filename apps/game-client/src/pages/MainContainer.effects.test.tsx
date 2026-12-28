@@ -11,6 +11,8 @@ import '@testing-library/jest-dom';
 import { DispatchEvent } from '../features/event-emitter/event-dispatcher';
 import { HUD_THEME_CHANGED_EVENT, setHudThemeId } from '../features/hudLayout/hudThemeStore';
 import { PLUGIN_CONFIG_PERSIST_EVENT } from '../features/plugins/pluginConfigPersist';
+import { __resetSharedCommandLogForTests } from '../features/autoleveling/autoleveling-queue';
+import { movementTracker } from '../features/movement/movementTracker';
 import { MainContainer } from './MainContainer';
 
 const CONNECTION_CHANGED = 'shatteredarchive:connection-changed';
@@ -193,6 +195,29 @@ describe('MainContainer — the terminal moves into whichever shell is showing',
 
     expect(within(compactSlot).getByText('terminal-stub')).toBe(terminal);
     expect(screen.getAllByText('terminal-stub')).toHaveLength(1);
+  });
+});
+
+describe('MainContainer — the movement tracker lag source', () => {
+  afterEach(() => __resetSharedCommandLogForTests());
+
+  it('gives the tracker the cast lag the game still has queued while mounted, and takes it away on unmount', async () => {
+    const setAllowance = jest.spyOn(movementTracker, 'setBusyAllowance');
+    try {
+      const view = await renderPage();
+      const source = setAllowance.mock.calls.map(([fn]) => fn).find((fn) => fn !== null) as () => number;
+      expect(source).toEqual(expect.any(Function));
+      expect(source()).toBe(0); // nothing queued
+
+      // a cast sent by anything (a timer macro) is in the game's queue now
+      act(() => void DispatchEvent('shatteredarchive:command-sent', { text: "c 'create food'" }));
+      expect(source()).toBeGreaterThan(2000);
+
+      view.unmount();
+      expect(setAllowance).toHaveBeenLastCalledWith(null);
+    } finally {
+      setAllowance.mockRestore();
+    }
   });
 });
 

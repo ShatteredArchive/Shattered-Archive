@@ -11,13 +11,13 @@ type SenderClass = 'job' | 'automatic' | 'own-command' | 'reaction';
 
 const CLASSES: Record<string, SenderClass[]> = {
   'auto-group': ['reaction'],
+  'auto-rescue': ['reaction'],
   brew: ['own-command'],
   'crafting-helper': ['job'],
   disarm: ['reaction'],
   enchant: ['job', 'own-command'],
   gourd: ['job', 'own-command'],
   'level-progress': ['automatic', 'own-command'],
-  questbot: ['job'],
   respell: ['reaction'],
   roller: ['automatic'],
   standup: ['reaction'],
@@ -51,4 +51,28 @@ it.each(Object.entries(CLASSES))('%s is connected to the stop the way its class 
   if (classes.includes('job')) expect(source).toContain('mayStartAutomation(');
   if (classes.includes('automatic')) expect(source).toContain('isEmergencyStopHeld(');
   if (!classes.includes('job') && !classes.includes('automatic')) expect(source).not.toContain('emergencyStop');
+});
+
+// The quest engine is not a plugin any more (the quest bot plugin was retired), so it is declared here: a job that ends on the stop.
+describe('the quest engine is a job connected to the emergency stop', () => {
+  const read = (rel: string) =>
+    readFileSync(join(__dirname, rel), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '');
+  const engine = read('../../questing/questEngine.ts');
+  const hook = read('../../../hooks/useQuesting.ts');
+
+  it('sends commands, so it needs a class', () => {
+    expect(sends(engine)).toBe(true);
+  });
+
+  it('refuses a script start while the stop holds, and ends on the stop', () => {
+    expect(engine).toContain('mayStartAutomation(');
+    expect(engine).toMatch(/function onEmergencyStop\b/);
+    expect(hook).toContain("onEmergencyStop('questing'");
+  });
+
+  it('is not a registered plugin any more', () => {
+    expect([...sources.keys()]).not.toContain('questbot');
+  });
 });

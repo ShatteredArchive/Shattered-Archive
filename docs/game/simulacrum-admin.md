@@ -460,7 +460,7 @@ group**, never hand-listed: every command of the `server` group (`allow`, `arelo
 | What | Where |
 |---|---|
 | the generator: level symbols, comments, merging, hidden aliases, errors by line, determinism, the real table | `scripts/generate-simulacrum-admin-commands.test.mjs` (in `pnpm test:guards`) |
-| the vhost: three routes per server block, read-only methods, port, file pattern, allow list, CORS and hidden upstream headers, identical http and https blocks, absent from production files, the CSP differs by two origins only | `scripts/check-local-only.test.mjs` |
+| the vhost: three routes per server block, read-only methods, port, file pattern, allow list, CORS and hidden upstream headers, identical http and https blocks, absent from production files, the CSP differs by the local-only origins only | `scripts/check-local-only.test.mjs` |
 | the base address and its override rules | `features/simulacrumAdmin/worldConfig.test.ts` |
 | the two calls, every failure as a value, the shape checks, the file-name check | `features/simulacrumAdmin/worldApi.test.ts` |
 | filtering areas and rooms, ranges, 3,200 rooms | `features/simulacrumAdmin/worldFilter.test.ts` |

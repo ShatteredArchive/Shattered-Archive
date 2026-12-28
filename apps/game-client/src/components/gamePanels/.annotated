@@ -1,0 +1,7 @@
+File Index
+
+/panelFocus.ts
+Purpose: keepGameFocus cancels mousedown so the command input keeps the keyboard, except on form controls and on an element's own scrollbar (cancelling that stops it being dragged). Removing asks inline: window.confirm would freeze the game. A choice (select, tick box) or a submitted form hands the keyboard back, so the next command is never typed into a panel; a detached window is left alone. Tests: PanelHost.test.tsx.
+
+/PanelChrome.tsx
+Purpose: header, notices and body shared by PanelFrame (in page) and DetachedPanel (own window), so a header button exists in both or neither. No useWindowLayer or focus handlers on the detached one: it has a window to itself.

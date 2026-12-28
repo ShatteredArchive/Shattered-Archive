@@ -5,12 +5,26 @@ Purpose: Echoes affect gains and losses to the terminal with configurable colors
 
 /auto-group.plugin.ts
 Purpose: Sends `group <name>` when a player starts following you, subject to allowed/excluded users and affiliations; decides in auto-group-logic.ts. Before each `group` it sends `gr` and groups only if the follower is not already listed, and it looks an affiliation up with `whois` only when an affiliation list could change the outcome and nothing fresh is remembered.
-Gotchas: A re-follow normally means the player left the group, but `group <name>` on a member is believed to TOGGLE them out (never captured), so the `gr` list, not a timer, decides; there is deliberately no long "already grouped" shield (group breakers and beckoning make any remembered state wrong). The only memory is a 5 s window after our own `group` until "joins your group" or "stops following you" clears it, so a doubled follow line cannot send `group` twice. If the `gr` reply never arrives (3 s) it groups anyway. Its own whois and gr go through api.sendCommand, which never reaches onAlias, so the People plugin's armed scan does not see the replies: this plugin reads them itself and writes the whois result into peopleDb (stamped affiliationCheckedAt), which is how People/Highlighter share it. Ships default-inert (everyone else = do not group) on purpose.
+Gotchas: A re-follow normally means the player left the group, but `group <name>` on a member is believed to TOGGLE them out (never captured), so the `gr` list, not a timer, decides; there is deliberately no long "already grouped" shield (group breakers and beckoning make any remembered state wrong). The only memory is a 5 s window after our own `group` until "joins your group" or "stops following you" clears it, so a doubled follow line cannot send `group` twice. If the `gr` reply never arrives (3 s) it groups anyway. Its own whois and gr go through api.sendCommand, which never reaches onAlias, so the People plugin's armed scan does not see the replies: this plugin reads them itself and writes the whois result into peopleDb (stamped affiliationCheckedAt), which is how People/Highlighter share it. Ships default-inert (everyone else = do not group) on purpose. It also feeds every line it reads to groupRoster.ts (any `gr`, including one the player typed, and joins) so Auto Rescue can ask who is grouped; this changes nothing about what Auto Group sends.
 Tests: auto-group.plugin.test.ts (fake host, fake timers, fresh peopleDb per test), auto-group-logic.test.ts.
 
 /auto-group-logic.ts
 Purpose: Pure parsing and decisions for auto-group: follow, stop-following, join, whois-miss and `gr` header/row lines, list parsing, memory age, and the allow/exclude order (excluded user, allowed user, excluded affiliation, allowed affiliation, default). The who-list parser it uses is who-line.ts.
 Gotchas: `gr` always prints a header, even when you are alone, and rows are "[51 Arm] Name  NN% hp NN% mana NN% mv" (mobs have class Mob), so a block ends at the first line that is not a row. Only a single capitalised word is a player: NPC followers print as "An earth elemental" or "Yan Luo". Verify patterns against the corpus with a scratch script that imports a copy of this file and who-line.ts with explicit .ts import specifiers (Node strips types but will not resolve './who-line').
+
+/auto-rescue.plugin.ts
+Purpose: The emergency rescuer: sends `rescue <name>` on a group call ("rescue" / "rescue me") and rescues back whoever rescued us ("X rescues you!"). Who is rescued is Auto Group's allow rule (default clan Shadow), or one named player in "specific person" mode (no whois, any clan).
+Gotchas: Two gates sit LAST, after the who-decision and any whois, and are re-run on every retry: our health below minHpPercent (from the GMCP `game:char-data` hp/max_hp, deliberately not a prompt regex; unknown health lets the rescue go ahead) and group membership. A group tell proves its speaker is a member, so a call never costs a `gr`; rescue-back does when the shared roster is older than groupListMaxAgeSeconds, and the rescue waits for that reply (2.5 s, else not sent). Success is only ever "You rescue <name>!": no failure line was found in the corpus, so a missing success line after rescueRetrySeconds means "send again", up to rescueAttempts in total; a new call from the same player restarts the count. A remembered clan is trusted at ANY age (a rescue cannot wait for a whois); an unreadable whois skips unless unknownAction = rescue. Sender class: reaction (a defence, keeps running under the emergency stop).
+Tests: auto-rescue.plugin.test.ts (fake host, fake timers, fresh peopleDb and groupRoster per test; the harness defaults rescueAttempts to 1 so a test that lets time pass is not also testing retries), auto-rescue-logic.test.ts.
+
+/auto-rescue-logic.ts
+Purpose: Pure parsing and decisions for auto-rescue: group tells, "X rescues you!", "You rescue X!", call-phrase matching, the char_data health percent, and the rescue wording over auto-group-logic's decide().
+Gotchas: A call is the WHOLE tell: "someone rescue soraea" and "rescue?" are not calls (a trailing . or ! is ignored, a ? is not). NPC rescuers ("A raven", "Yan Luo") and "Someone" never match a player name, so they are never rescued back. Patterns proven against the Docker corpus 2026-12-18 (248 calls, 48 player rescues-you, 5 "You rescue").
+
+/groupRoster.ts
+Purpose: Shared in-memory "who is in my group" store, fed by a per-plugin reader over cleaned lines (Auto Group and Auto Rescue each own one) and asked with isGrouped(name, maxAgeMs): true, false, or undefined (nothing recent; send `gr`).
+Gotchas: The game prints nothing when a member leaves a group we do not lead, so the list goes stale and every answer is age-limited. A `gr` reply is published whole when its first non-row line arrives (never mid-reply, or a half-read list would say "not in group"). A group tell or a join proves one player is IN and never that anyone is out. A join to "<Leader>'s group" counts only when the leader is the one the last `gr` header named. Not persisted: both plugins clear it on game:remote-server:close.
+Tests: groupRoster.test.ts; auto-group.plugin.test.ts covers Auto Group feeding it.
 
 /who-line.ts
 Purpose: The one parser for who-list style lines (who, whoc, whois, clan rosters), shared by people.plugin.ts and auto-group-logic.ts so they cannot drift; import-free.
@@ -83,9 +97,6 @@ Gotchas: affiliationCheckedAt is written only by auto-group.plugin.ts's whois (o
 /questbot-stats-idb.ts
 Purpose: IndexedDB storage for QuestBot statistics with running aggregates and session management.
 
-/questbot.plugin.ts
-Purpose: Automates DSL questing cycles with stats tracking and command interfaces. A PK interrupt stops the bot without re-enabling the Knockdown triggers it disabled, so the emergency stop restores them even when the bot is idle.
-
 /respell.plugin.ts
 Purpose: Automatically recasts spells when they drop based on user-defined mappings.
 
@@ -141,15 +152,6 @@ Purpose: the stats are recorded only for a roll the plugin ANSWERS (inside the d
 /auto-group.plugin.ts (dropped connection)
 Purpose: (invariant) a close forgets every `gr` check, whois and unconfirmed `group` in flight and the whois spacing, so a timeout from the old session never groups anyone in the next.
 
-/questbot.plugin.ts (dropped connection)
-Purpose: (relation) `pq stop` and a close share stopBot(); the close also clears lastIsFighting so the first fight of the next session counts. Test: questbot.plugin.drop.test.ts.
-
-/questbot.plugin.ts (buff wait)
-Purpose: (invariant) the start alias may hold the automation (automationWait): the bot waits in state buffing, and a stop, a fight, a close, a new cycle or the emergency stop drops the wait, so a late release cannot restart it; a cancelled release stops the bot instead of walking half buffed. Test: questbot.plugin.buffWait.test.ts.
-
-/questbot.plugin.ts (Shadow hall paths)
-Purpose: (gotcha) the Eclipse Tower has two portals: `enter mirror` leads to Chamber of Repose (the Shadow hall), `enter orb` to Chamber of Rest (another hall). Every Shadow path goes through the mirror, then `n` to The Umbral Gateway (portal room, only exit south). Gates are always there but shut on some visits: the walks say `open <dir>` before them (the gate south of the trail's end, the tower door). The quest master walk goes the LONG way round the moat (west at King's Way, south, east, in by Palace Gates); south at King's Way is the drawbridge and leads into the palace (a log run of 2026-12-06 derailed there). The port paths go from the quest master straight out the east gate to the tower (walked ~200 times), not back via the recall room. Test: questbot.plugin.shadowPaths.test.ts. Same arrays live in shatteredarchive-mobile dsl-client/features/scripts/plugins/questbot.plugin.ts: change both.
-
 /respell.plugin.ts (dropped connection)
 Purpose: (decision) a close forgets the last affect list and the recast spacing (owner, 2026-11-26): a spell that wore off while disconnected is NOT recast, which also keeps one character’s spells off the next.
 
@@ -159,5 +161,7 @@ Purpose: Every core plugin that sends commands must be listed here with how it t
 /questbot-routes.ts
 Purpose: Route ids are the override keys saved in the quest bot's routeOverrides setting (home:key, area:<name>:start, area:<name>:room:<room>); area names contain spaces and colons, so parseRouteId and the longest-id match in pq route set must stay in step. Renaming a path key or an area orphans a user's saved edit (it is then ignored, not an error). Tests: questbot-routes.test.ts, questbot.plugin.routes.test.ts.
 
-/questbot.plugin.ts (area doors)
-Purpose: (gotcha) the bot sends a whole walk in one burst, so a shut door does not stop it: every later step runs from the wrong room (2026-11-18 and 2026-12-06 runs). Doors are sometimes open, sometimes shut, so a walk carries `open <dir>` before the step; `open` on an open or missing door is harmless. Only Shadow's hall and Gahboom Hill are checked against the Docker game-server logs; the other homes and areas (elemental planes, hell, silversand garrison, ghost lake, lost catacomb, forbidden forest, blazing aurora, jovar) have NOT been, and the logs hold few bot runs. Room titles repeat (King's Way, the Hot Corridor maze), so a (title, direction) door count cannot place a door on a walk by itself. Test: questbot.plugin.areaDoors.test.ts. Same arrays live in shatteredarchive-mobile: change both.
+/who-name.ts
+Purpose: Picks the character name out of a who line's rank and custom titles for people.plugin.ts; import-free.
+Gotchas: Custom titles are unbounded, so names heard on OOC and arena lines (peopleDb) win over the title list; mob-capable lines (says, tells, death lines) are deliberately not sources. auto-group uses whoLineMentionsName instead and needs no name picking. The public rosters (opponent-card-server scripts/audit-rosters.mjs) are the ground truth to check a change here against; the browser cannot fetch them.
+Tests: who-name.test.ts, people.plugin.test.ts.

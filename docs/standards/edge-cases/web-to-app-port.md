@@ -40,3 +40,10 @@ applies-when: "port to mobile, port from the web client, dsl-client, shatteredar
   rejected and filtered hunks are read in full. Every cleanup path (disconnect, stop, session end) the item added is exercised on the app.
 - Verify: a listing of added source lines missing from the target, each explained; a ported test per cleanup path that fails without the line.
 - Origin: 2026-11-27_autopilot-buff-duration-and-chained-conditions
+
+### PORT-06 A web feature that decorates the shared renderer's picture after it is drawn leaves the phone's page undecorated
+- Applies when: a web feature changes the SVG the shared map renderer draws (marks on rooms, a ring, a line, dimming the rest) and the phone shows the same picture in its own WebView page.
+- Edge case: the web window edits the picture it holds, and the phone's page is separate code that never runs that step. The ported state is computed and passes its tests, and nothing is drawn.
+- Required behaviour: the phone's page gets its own marking step for the same state, built on what the renderer writes (the room and name attributes), and an older stored renderer that lacks them draws nothing rather than something wrong.
+- Verify: a page test that injects the state into the page script and asserts which rooms carry the mark and that the line exists; a screenshot of the phone's map with the state set, opened and described.
+- Origin: 2026-12-17_mobile-goal-route-navigation-on-the-map

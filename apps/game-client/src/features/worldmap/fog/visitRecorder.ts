@@ -9,7 +9,7 @@
 import type { PositionService } from '../position/positionService';
 import type { Location } from '../session';
 import { sharedPositionService } from '../useWorldMap';
-import { MAX_DOTS, MIN_DOT_CONFIDENCE } from '../viewport';
+import { MAX_DOTS, MIN_DOT_CONFIDENCE } from '../roomDots';
 import { activeMapWorld } from '../world';
 import { sharedVisitStore } from '../mine/shared';
 import { currentScope, type Scope } from './identity';

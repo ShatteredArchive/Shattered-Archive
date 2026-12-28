@@ -37,3 +37,11 @@ Players and the owner reading the map: a place is where it is on the world, the 
 - Limbo, Oceans and Unsorted have no landmass on the world picture.
 - Other viewers (game-client window, Mapper, phone) share the renderer; a renderer change reaches them through `scripts/publish-map-renderer.mjs`.
 - Traced outlines are rough on purpose ("directionally, it does not have to be perfect").
+
+## Addition (2026-12-26): a continent view shaped by a coastal-outline area map
+
+Found at the owner's third test of the map editor (item `2026-12-25_map-editor-viewer-features-pan-zoom-find`). Owner's words: "For the althainian coast, this map actually better represents a continent outline, this map is one that should contain area links -- keeping the same shape, on the road crosses through things like new thalos, althainia, and on the northern side there's shalonesti. This is not a complete accounting of all areas, but after we fix the other items, can we /propose-work on how to make this a continent view? We will do similar for icewall, arkania, tropica, and the other areas : where we have a clean coastal outline, we will use those to help shape the map. This is what I had really been trying to do with the Althainia continent link, but somehow we landed a the design we currently have instead of the shaped continent I had originally intended."
+
+What it asks, as stated: make the Althainian coast map a continent view that keeps its outline shape and carries area links (the road crosses New Thalos and Althainia, Shalonesti lies to the north; not a complete accounting of areas), then do the same for Icewall, Arkania, Tropica and other areas that have a clean coastal outline, using those outlines to help shape the map.
+
+Known unknowns (not answered here): where the coastal outlines come from and how they are stored (the existing `outline` on the layout spec, or the area maps themselves); how an area attaches to the outline as a link or a box; which continents have a clean outline; how this relates to the current "Althainia continent link" design; whether the editor's arrange step can place areas on such an outline. DSL data stays out of the repository: invented or placeholder data only.

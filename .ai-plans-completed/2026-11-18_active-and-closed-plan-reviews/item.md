@@ -1,6 +1,6 @@
 ---
 type: proposal
-title: Review four plan groups: the SDK 58 upgrade, the Simulacrum admin panel, editable autopilot targets, and the closed-incomplete plans
+title: "Review four plan groups: the SDK 58 upgrade, the Simulacrum admin panel, editable autopilot targets, and the closed-incomplete plans"
 slug: 2026-11-18_active-and-closed-plan-reviews
 created: 2026-11-18
 state: completed

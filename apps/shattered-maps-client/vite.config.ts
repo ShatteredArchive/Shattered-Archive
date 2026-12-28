@@ -14,8 +14,6 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src'),
-      '@state': path.resolve(__dirname, 'src/state'),
-      '@components': path.resolve(__dirname, 'src/components'),
     },
     dedupe: ['react', 'react-dom'],
   },

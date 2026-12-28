@@ -6,9 +6,12 @@ import { buildIndex, type MapFile, type SliceLevel } from '@shatteredarchive/sha
  */
 
 export interface Focus {
-  level: SliceLevel;
+  /** `world` is the picture of the continents; its id is always `world`. It is above the four levels and is not one of `LEVELS`. */
+  level: SliceLevel | 'world';
   id: string;
 }
+
+export const WORLD_FOCUS: Focus = { level: 'world', id: 'world' };
 
 /** Outermost to innermost. */
 export const LEVELS: readonly SliceLevel[] = ['continent', 'area', 'subzone', 'room'];
@@ -18,6 +21,7 @@ export interface Crumb extends Focus {
 }
 
 export interface Child extends Focus {
+  level: SliceLevel;
   name: string;
   /** Rooms below it (for a room: 1). */
   rooms: number;
@@ -33,6 +37,7 @@ export function defaultFocus(map: MapFile): Focus | null {
 
 /** The path from the continent to `focus`, outermost first. Empty when the focus is not in the map. */
 export function breadcrumb(map: MapFile, focus: Focus): Crumb[] {
+  if (focus.level === 'world') return map.continents.length > 0 ? [{ ...WORLD_FOCUS, name: 'World' }] : [];
   const index = buildIndex(map);
   const continentName = (id: string): string => map.continents.find((c) => c.id === id)!.name; // only called with a continent that exists
   if (focus.level === 'continent') {
@@ -71,9 +76,13 @@ export function breadcrumb(map: MapFile, focus: Focus): Crumb[] {
   ];
 }
 
-/** One step out, or `null` at the continent. An unknown focus also has no parent. */
+/**
+ * One step out, or `null` at the top. The top is the continent, or the world when the map has more than one continent (a single continent has no
+ * world picture worth showing). An unknown focus also has no parent.
+ */
 export function zoomOut(map: MapFile, focus: Focus): Focus | null {
   const path = breadcrumb(map, focus);
+  if (focus.level === 'continent' && path.length === 1) return map.continents.length > 1 ? WORLD_FOCUS : null;
   if (path.length < 2) return null;
   const parent = path[path.length - 2];
   return { level: parent.level, id: parent.id };
@@ -81,6 +90,13 @@ export function zoomOut(map: MapFile, focus: Focus): Focus | null {
 
 /** What lies one level below the focus: areas of a continent, subzones of an area, rooms of a subzone. A room has none. */
 export function children(map: MapFile, focus: Focus): Child[] {
+  if (focus.level === 'world')
+    return map.continents.map((c) => ({
+      level: 'continent' as const,
+      id: c.id,
+      name: c.name,
+      rooms: c.areas.reduce((n, a) => n + a.subzones.reduce((m, s) => m + liveCount(s.rooms), 0), 0),
+    }));
   if (focus.level === 'continent') {
     const continent = map.continents.find((c) => c.id === focus.id);
     const areas = (continent?.areas ?? []).map((a) => ({

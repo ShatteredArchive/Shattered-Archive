@@ -83,7 +83,7 @@ The client is a Vite/React/TypeScript single-page application. All user-visible 
 
 Game > Map… opens the world map window (`components/WorldMapWindow.tsx`, `features/worldmap/`): a floating, movable, resizable window beside the terminal that shows the published
 map of the area the player is in from the C# site's `/api/world-map/*` API and follows `game:room-data`. It has floors (a strip, and dimmed ghost floors behind the chosen one), pan and
-zoom, clickable exits into neighbouring areas with a Reset view button, and a small settings popover. It is a production feature with no flag, mounted only while open. The way it places
+zoom, clickable exits into neighbouring areas with a Reset view button, and a small settings popover. Its Browse areas > Map view also offers a **World** picture (the continents as boxes) when the published index carries continent placements. It is a production feature with no flag, mounted only while open. The way it places
 the player, its freshness rule, the vertical display and its safety notes are in [docs/shattered-maps/surfaces.md](shattered-maps/surfaces.md); what a player sees is in
 [docs/shattered-maps/user-guide.md](shattered-maps/user-guide.md). From the map a player can also set a destination and be guided there (a route window of its own, optional Walk, quest and tale guidance, gate shortcuts): [docs/shattered-maps/route-guide.md](shattered-maps/route-guide.md).
 
@@ -91,6 +91,9 @@ A production build shows one world, the DSL's, and has no world picker. In a loc
 connection instead: while the client is connected to the Simulacrum it shows the Simulacrum's map (title `Map · Simulacrum`) from `/api/world-map/sandbox`, and the
 DSL's map otherwise. That code is `features/worldmap/localWorld.ts`, imported only behind the flag, so a production bundle has neither it nor the route
 (`scripts/check-local-only.mjs`). See [docs/shattered-maps/worlds.md](shattered-maps/worlds.md).
+
+A local development build with `OPPONENT_CARD_LOCAL` also has **Game > Opponent card…** (`features/opponentCard/`, `components/OpponentCardWindow.tsx`), which a
+production bundle does not hold. See [docs/game/opponent-card.md](game/opponent-card.md).
 
 ---
 # Scripting Language Support
@@ -387,7 +390,7 @@ Raw GMCP packet before parsing into typed game events.
 **Emitted by:** `UserScriptRuntime` (for each non-omitted line), user scripts
 **Listened by:** `ShatteredArchiveTerminal` singleton
 
-Instructs the terminal to render text. Lines that are suppressed by trigger omit rules are not dispatched.
+Instructs the terminal to render text. Lines that are suppressed by trigger omit rules are not dispatched. Text that does not fit the line is wrapped at a word boundary before it reaches xterm, unless the player chose "Anywhere in the line" in Graphics (`docs/game/terminal-wrapping.md`).
 
 ```ts
 {
@@ -909,10 +912,27 @@ Generic remove event. Also dispatched as `event:gear:remove:{slot}` when the slo
 
 ```ts
 {
-  text: string;
-  // ...parsed damage fields
+  rawText: string;   // the line as the game sent it
+  line: string;
+  key: string;       // the damage word, or 'draws life' / 'drawing your life away' for a vampiric drain
+  amount: number;
+  index: number;     // where the word or phrase is in the line
+  token: string;
+  source?: string;   // for a drain, the weapon: the line does not name who wields it
+  target?: string;
+  squelched: boolean; // see below
 }
 ```
+
+A coloured damage word makes this event, and so does a vampiric drain line (4 damage), which has none. 
+
+**Squelched lines.** The trigger still runs, so it can log or count, and the payload has `squelched: true`; whatever it sends to
+`writeTerminal` for that line is dropped. A line is squelched when a plugin's or a trigger's omit rule hides it. A rule registered with
+`replaces: true` (the plugin prints its own copy: Highlighter, Color Kit, Stun Highlight) does not count.
+
+**Never two copies.** When such a plugin reprints a damage line and a trigger on `event:damage` hides the line to print its own, the
+plugin's copy is the one shown, with ` (N)` added (`damageSuffix` on the plugin API), and the trigger's `writeTerminal` is dropped for
+that line. A trigger that does not hide the line, such as one that only adds an alert, is not affected.
 
 ---
 

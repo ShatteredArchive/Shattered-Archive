@@ -1,6 +1,6 @@
 ---
 type: proposal
-title: C# web service: item list categories, item search filters, character simulator and an item comparison tool
+title: "C# web service: item list categories, item search filters, character simulator and an item comparison tool"
 slug: 2026-11-18_csharp-items-simulator-and-comparison
 created: 2026-11-18
 state: active

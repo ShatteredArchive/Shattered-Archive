@@ -1,6 +1,6 @@
 import type { LoadedArea } from '../api';
 import type { MatchArea } from '../search';
-import { areaDestination, matchDestination, roomDestination } from './destinations';
+import { areaDestination, continentDestination, matchDestination, roomDestination, subzoneDestination } from './destinations';
 import { MAX_DESTINATION_ROOMS } from './destination';
 
 const area = (rooms: string[][]): LoadedArea =>
@@ -96,5 +96,24 @@ describe('areaDestination', () => {
   it('stops at the most rooms a destination may hold', () => {
     const many = Array.from({ length: MAX_DESTINATION_ROOMS + 25 }, (_, i) => `r${i}`);
     expect(areaDestination(area([many]))?.roomIds).toHaveLength(MAX_DESTINATION_ROOMS);
+  });
+});
+
+describe('continentDestination', () => {
+  it('names the continent and no room, however many it has', () => {
+    expect(continentDestination({ id: 'c1', name: 'Mainland' })).toEqual({ roomIds: [], continentId: 'c1', label: 'Mainland', source: 'area' });
+  });
+});
+
+describe('subzoneDestination', () => {
+  const hill = area([['r1', 'r2'], ['r3'], []]);
+
+  it('holds the rooms of that part only, labelled with the area it is in', () => {
+    expect(subzoneDestination(hill, 's1')).toEqual({ roomIds: ['r3'], areaId: 'a1', label: 'S1 (The Old Town)', source: 'area' });
+  });
+
+  it('is nothing for a part the area does not have, or one with no room', () => {
+    expect(subzoneDestination(hill, 's9')).toBeNull();
+    expect(subzoneDestination(hill, 's2')).toBeNull();
   });
 });

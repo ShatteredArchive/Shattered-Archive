@@ -6,7 +6,7 @@ import { renderSvg } from '@shatteredarchive/shattered-maps-core';
 import type { LoadedArea, WorldMapApi, WorldMapIndex } from '../features/worldmap/api';
 import { continentSlice } from '../features/worldmap/continent';
 import type { BrowseView } from '../features/worldmap/settings';
-import { fit } from '../features/worldmap/viewport';
+import { fit } from '@shatteredarchive/shattered-maps-core';
 import MapAreaPicker from './MapAreaPicker';
 import MapContinentView from './MapContinentView';
 

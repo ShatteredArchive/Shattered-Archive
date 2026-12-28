@@ -43,7 +43,8 @@ export interface MapDiscoveryRequest {
   session: string;
   /** `YYYY-MM-DD`. */
   day: string;
-  source: 'copilot';
+  /** `copilot`: the training companion; `player`: a client that was allowed to share unknown rooms. Either way the rooms stay "maybe" rooms until confirmed. */
+  source: 'copilot' | 'player';
 }
 
 export type DiscoveryCheck = { ok: true; request: MapDiscoveryRequest } | { ok: false; errors: string[] };
@@ -95,7 +96,7 @@ export function validateMapDiscovery(input: unknown, world: DiscoveryWorld, now:
   onlyKeys(input, ['world', 'anchor', 'rooms', 'session', 'day', 'source'], 'the request', errors);
 
   if (input.world !== world) errors.push(`world must be "${world}" (the world of the connection).`);
-  if (input.source !== 'copilot') errors.push('source must be "copilot".');
+  if (input.source !== 'copilot' && input.source !== 'player') errors.push('source must be "copilot" or "player".');
   if (typeof input.session !== 'string' || !SESSION.test(input.session)) errors.push('session must be letters, digits, "_" and "-", at most 64.');
   if (typeof input.day !== 'string' || !realDay(input.day, now)) errors.push('day must be a real date, YYYY-MM-DD, between 2000 and tomorrow.');
 

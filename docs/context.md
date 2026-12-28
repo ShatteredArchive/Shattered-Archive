@@ -64,7 +64,8 @@ Full event flow diagram: [architecture/Emitted Events.md](./architecture/Emitted
 
 There is no central Redux/Zustand store. State is managed via specialized stores:
 - `features/chat/chat-store.ts` — chat messages
-- `features/equipment/equipment-store.ts` — equipment state (IndexedDB + LocalStorage)
+- `features/equipment/equipment-store.ts` — equipment state per character (IndexedDB + LocalStorage)
+- `features/character/characterStore.ts` — which character is playing
 - `features/room/roomDataStore.ts` — last received room data
 - `features/userScripts/globalScriptsStore.ts` — per-connection user scripts and variables
 - `features/accessibility/accessibility-settings-store.ts` — a11y settings
@@ -101,12 +102,6 @@ The `apps/web-server` in this repo is a Node.js caching proxy deployed at `https
 
 ---
 
-## Known TODOs / Issues
-
-- `useEquipmentCapture.ts` has its event listener **commented out** (marked `TMB TODO`). The hook registers but does not listen to `shatteredarchive:raw-data`, meaning full `eq` snapshot capture is currently non-functional. The delta system (`useEquipmentDeltas`) does work correctly.
-
----
-
 ## Documentation Map
 
 | Doc | What it covers |
@@ -138,7 +133,7 @@ The `apps/web-server` in this repo is a Node.js caching proxy deployed at `https
 
 3. **The terminal singleton.** `ShatteredArchiveTerminal.Instance` is a singleton that owns the xterm.js instance. Write to the terminal via `DispatchEvent('shatteredarchive:write-terminal', { rawText })` rather than calling the singleton directly from components.
 
-4. **Equipment state.** Equipment delta parsing happens in `useEquipmentDeltas`. Equipment snapshot capture (`useEquipmentCapture`) is currently partially disabled — see Known TODOs above.
+4. **Equipment state.** `useEquipmentCapture` reads the `eq` listing and `useEquipmentDeltas` the wear/remove messages; both record under the current character (see game/user-equipment.md).
 
 5. **Identity.** Character name is available at `window.__SA_IDENTITY__.characterName` after GMCP `login_data` arrives. Always check it before attempting contribute submissions.
 

@@ -1,0 +1,7 @@
+File Index
+
+/titleReport.ts
+Purpose: (relation) A consumer of the replay's `onView` and of nothing else: it never sees log text, only the title, exits and the locator's answer. A view counts only when `arrival` is true (the replay also hands out the repeat the game prints before every prompt), and a run of off-the-map arrivals is closed with no ender at a new day, never joined to the next day's. Caps (20 exit lists per title, 50 enders) keep what the owner reads small. Printed by `scripts/replay-locator.mjs --titles`; not part of the phone's parity copy (`scripts/check-locator-parity.mjs`).
+
+/replay.ts (move and failure hooks)
+Purpose: (relation) `ReplayView.move` and `onFailure` (a `ReplayFailure` of kind no-exit, shut or other) expose the replay's own pairing of typed moves with the game's answers, so src/route/walkReplay.ts builds walks without a second log parser. The pairing is the queue in `command`, `text` and `room`: a refusal is followed by a repeat of the room data, which is no arrival. Test: replay.test.ts (the moves it matched).

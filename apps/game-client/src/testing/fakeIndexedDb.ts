@@ -117,12 +117,12 @@ interface Entry {
 class StoreData {
   entries = new Map<string, Entry>();
 
-  constructor(readonly keyPath: string | string[]) {}
+  /** A store made with no `keyPath` keeps its keys out of line: `put(value, key)`. */
+  constructor(readonly keyPath: string | string[] | undefined) {}
 
-  keyOf(value: Record<string, unknown>): Key {
-    return Array.isArray(this.keyPath)
-      ? this.keyPath.map((p) => readPath(value, p))
-      : readPath(value, this.keyPath);
+  keyOf(value: Record<string, unknown>, explicit?: Key): Key {
+    if (this.keyPath === undefined) return explicit as Key;
+    return Array.isArray(this.keyPath) ? this.keyPath.map((p) => readPath(value, p)) : readPath(value, this.keyPath);
   }
 
   sorted(): Entry[] {
@@ -188,7 +188,8 @@ class FakeTransaction {
 
   objectStore(name: string): FakeObjectStore {
     const data = this.db.data.stores.get(name);
-    if (!this.storeNames.includes(name) || !data) throw makeError({ name: 'NotFoundError', message: `no store ${name}` });
+    if (!this.storeNames.includes(name) || !data)
+      throw makeError({ name: 'NotFoundError', message: `no store ${name}` });
     return new FakeObjectStore(this.ctl, this, name, data);
   }
 
@@ -268,12 +269,13 @@ class FakeObjectStore {
     });
   }
 
-  put(value: Record<string, unknown>): FakeRequest {
+  put(value: Record<string, unknown>, explicitKey?: Key): FakeRequest {
     this.requireWritable();
     const copy = clone(value);
-    if ([this.data.keyOf(copy)].flat().some((part) => part === undefined)) throw makeError({ name: 'DataError' });
+    if ([this.data.keyOf(copy, explicitKey)].flat().some((part) => part === undefined))
+      throw makeError({ name: 'DataError' });
     return this.tx.enqueue('put', this.name, () => {
-      const key = this.data.keyOf(copy);
+      const key = this.data.keyOf(copy, explicitKey);
       this.data.entries.set(JSON.stringify(key), { key, value: copy });
       return key;
     });
@@ -332,9 +334,11 @@ class FakeDatabase {
     this.upgrading = false;
   }
 
-  createObjectStore(name: string, options: { keyPath: string | string[] }): void {
+  createObjectStore(name: string, options?: { keyPath?: string | string[] }): { createIndex(): void } {
     if (!this.upgrading) throw makeError({ name: 'InvalidStateError', message: 'not in an upgrade' });
-    this.data.stores.set(name, new StoreData(options.keyPath));
+    this.data.stores.set(name, new StoreData(options?.keyPath));
+    // Indexes can be declared (the equipment store declares one) but not queried.
+    return { createIndex: () => undefined };
   }
 
   transaction(names: string | string[], mode: string = 'readonly'): FakeTransaction {
@@ -442,7 +446,8 @@ class Controller implements FakeIndexedDbController {
 
   takeRequestFailure(op: string, storeName: string): FakeErrorSpec | null {
     const at = this.requestFailures.findIndex(
-      (f) => (f.match.op === undefined || f.match.op === op) && (f.match.store === undefined || f.match.store === storeName),
+      (f) =>
+        (f.match.op === undefined || f.match.op === op) && (f.match.store === undefined || f.match.store === storeName),
     );
     if (at < 0) return null;
     return this.requestFailures.splice(at, 1)[0].error;

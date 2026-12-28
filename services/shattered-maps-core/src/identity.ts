@@ -47,6 +47,11 @@ export function normalizeTitle(title: string): string {
   return title.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
+/** Every title a room answers to as `normalizeTitle` keys: its own, then the older ones the game used to print. No repeats. */
+export function roomTitleKeys(room: { title: string; altTitles?: readonly string[] }): string[] {
+  return [...new Set([room.title, ...(room.altTitles ?? [])].map(normalizeTitle))];
+}
+
 /**
  * A fresh id: the prefix (`r` room, `l` link) and ten random characters. It takes no title and no vnum on purpose.
  * `random` returns [0, 1); anything else is clamped. Throws only when 64 draws in a row hit taken ids (a broken source).
@@ -101,14 +106,14 @@ export function matchRoom(index: MapIndex, observation: RoomObservation): RoomMa
     if (link && link.to !== null && link.state !== 'conflict') {
       const target = resolveAlias(index, link.to);
       const found = target === null ? undefined : index.rooms.get(target);
-      if (found && normalizeTitle(found.room.title) === title)
+      if (found && roomTitleKeys(found.room).includes(title))
         return { kind: 'existing', id: found.room.id, reason: 'link' };
     }
   }
   if (observation.areaId === null) return { kind: 'new' };
   const candidates: string[] = [];
   for (const { room, areaId } of index.rooms.values()) {
-    if (areaId !== observation.areaId || room.aliasOf !== undefined || normalizeTitle(room.title) !== title) continue;
+    if (areaId !== observation.areaId || room.aliasOf !== undefined || !roomTitleKeys(room).includes(title)) continue;
     const known = DIRECTIONS.filter((d) => room.exits[d] !== undefined);
     if (exitsCompatible(known, observation.exits)) candidates.push(room.id);
   }

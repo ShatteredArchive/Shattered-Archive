@@ -31,3 +31,10 @@ applies-when: "emulator test, device test, Playwright or Maestro run, a client w
 - Required behaviour: before planning or taking the check, confirm the device can produce the state; if it cannot, name a device that can, or record the check as not run with the reason and give it an owner. The device's configuration is not changed without the owner's word.
 - Verify: the test record names the device and shows the state in the capture, or lists the check as not run and where it moved.
 - Origin: 2026-11-27_automation-emergency-stop
+
+### TESTENV-05 Request interception stalls the stylesheets of a window the page opens
+- Applies when: a Playwright check blocks or rewrites requests (`context.route`) and the page under test opens windows and draws into them.
+- Edge case: stylesheet links in the new window neither load nor fail, so the check shows an unstyled window that players never see.
+- Required behaviour: block hosts at the browser (`--host-resolver-rules`) and report attempts with a `request` listener, not with interception.
+- Verify: the computed style of an element in the second window equals the same element's in the opener.
+- Origin: 2026-12-19_detachable-custom-game-panels

@@ -45,6 +45,7 @@ export function buildEqSnapshot(lines: string[]): EquipmentSnapshot {
 
   const slots = {} as Record<EqSlot, { slot: EqSlot; rawLine: string; updatedAt: number }>;
   const allLines: string[] = [];
+  const worn: NonNullable<EquipmentSnapshot['worn']> = [];
 
   for (const raw of lines) {
     const s = normalizeLine(raw);
@@ -64,11 +65,13 @@ export function buildEqSnapshot(lines: string[]): EquipmentSnapshot {
       rawLine: value.length ? value : '(nothing)',
       updatedAt: ts,
     };
+    worn.push({ ...slots[slot], dirty: false });
   }
 
   return {
     updatedAt: ts,
     slots,
+    worn,
     allLines,
   };
 }

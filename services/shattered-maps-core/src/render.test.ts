@@ -57,6 +57,10 @@ describe('renderSvg — a six-room slice', () => {
     expect(svg.endsWith('</svg>')).toBe(true);
   });
 
+  it('tells a client how far apart one grid step is in the picture (data-step, in picture units), so a drag can be turned into cells', () => {
+    expect(svg).toContain('data-step="100 84"');
+  });
+
   it('colours a tile by its sector, and uses a plain fill for a sector it does not know', () => {
     expect(svg).toMatch(/data-room="ra"[^>]*data-sector="city"[^>]*fill="#7E8796"/);
     expect(svg).toMatch(/data-room="rb"[^>]*data-sector="inside"[^>]*fill="#6F6BA8"/);

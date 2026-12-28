@@ -1,0 +1,13 @@
+File Index
+
+/inventoryCapture.ts
+Purpose: registered after characterStore on purpose (startInventoryCapture starts it first), so a quit line has already taken the character out. A listing belongs to the character it started under. Started by MainContainer; no view. Tests: inventoryCapture.test.ts.
+
+/inventoryListing.ts
+Purpose: ends a listing at a blank line, any complete non-item line (room events are appended straight after the last item in the game-server logs), or a prompt. A header with no item and no "Nothing." is discarded so quoted text cannot empty the stored list.
+
+/itemMessages.ts
+Purpose: the formats come from the game-server jsonl logs: plural = whole name + "s" without the article; " (in inventory)" trails container messages; names hold "from"/"in"/"to", so a sentence splits only before an article or capital. parseEqDeltaLine runs first ("You put X on your shoulder." is wearing).
+
+/inventoryStore.ts
+Purpose: never guesses: an event that cannot be applied leaves counts and sets `unconfirmed`, which only a full listing clears. Events before the first listing are ignored.

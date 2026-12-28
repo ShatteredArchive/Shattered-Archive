@@ -48,3 +48,21 @@ describe('peopleDb persistence', () => {
     expect(getPerson('Player3000')).not.toBeNull(); // newest, retained
   });
 });
+
+describe('peopleDb heard names', () => {
+  const load = () => {
+    jest.resetModules();
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('./peopleDb') as typeof import('./peopleDb');
+  };
+  beforeEach(() => window.localStorage.clear());
+
+  it('are remembered across sessions, and damaged storage starts empty', () => {
+    const first = load();
+    first.noteHeard('Testvorn');
+    first.noteHeard('Testvorn');
+    expect(load().wasHeard('Testvorn')).toBe(true);
+    window.localStorage.setItem('shatteredarchive.plugins.people.heard', '{');
+    expect(load().wasHeard('Testvorn')).toBe(false);
+  });
+});
