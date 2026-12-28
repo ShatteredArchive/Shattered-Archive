@@ -4,6 +4,7 @@ import { btnStyle, optionLabelStyle, optionGroupStyle } from "./toolbarStyles";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
+import { TERMINAL_OPTIONS } from "../terminalOptions";
 import {
   buildFightSummaryLines, buildRoundSummaryLines,
   dmgColor, fmt1, ansiToHtml, buildHtmlPage, stripAnsi,
@@ -577,7 +578,7 @@ const LogPlaybackXterm: FC = () => {
 
   // init xterm
   useEffect(() => {
-    term.current = new Terminal({ convertEol: true });
+    term.current = new Terminal({ convertEol: true, ...TERMINAL_OPTIONS });
     fit.current = new FitAddon();
     term.current.loadAddon(fit.current);
     const container = termContainer.current;
@@ -876,7 +877,7 @@ const LogPlaybackXterm: FC = () => {
     Object.assign(container.style, { width: "100%", height: "100vh" });
     w.document.body.appendChild(container);
 
-    const t2 = new Terminal({ convertEol: true });
+    const t2 = new Terminal({ convertEol: true, ...TERMINAL_OPTIONS });
     const f2 = new FitAddon();
     t2.loadAddon(f2);
     t2.open(container);

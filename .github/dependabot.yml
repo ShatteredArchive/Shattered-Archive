@@ -34,6 +34,16 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
+    ignore:
+      # TypeScript 7 is outside the peer range of typescript-eslint (<6.1.0) and ts-jest (<7).
+      # Remove once both accept it.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # ts-jest 29.4.15 and 29.4.16 fail every ESM test suite here ("TS2307: Cannot find module" for files that exist).
+      - dependency-name: "ts-jest"
+        versions: ["29.4.15", "29.4.16"]
+      # Must not exceed engines.vscode in the dsl-*-preview extensions, or `vsce package` refuses. Raise the two together by hand.
+      - dependency-name: "@types/vscode"
     groups:
       npm-minor-patch:
         patterns:

@@ -3,7 +3,6 @@
 // Initial pass to help get linting in
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
-import reactPlugin from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import globals from 'globals';
@@ -54,6 +53,15 @@ export default [
   js.configs.recommended,
   ...tseslint.configs.recommended,
 
+  // Added to the recommended set by ESLint 10. Off so the upgrade does not change what lint fails on;
+  // turn on together with the fixes for the existing hits.
+  {
+    rules: {
+      'no-useless-assignment': 'off',
+      'preserve-caught-error': 'off',
+    },
+  },
+
   // Shared TS rules baseline
   {
     files: ['**/*.{ts,tsx}'],
@@ -78,15 +86,11 @@ export default [
   {
     files: ['**/*.{tsx,jsx}', ...clientGlobs],
     plugins: {
-      react: reactPlugin,
       'react-hooks': reactHooks,
       'react-refresh': reactRefresh,
     },
     languageOptions: {
       globals: globals.browser,
-    },
-    settings: {
-      react: { version: 'detect' },
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
