@@ -40,6 +40,37 @@ const MapHelp: React.FC<MapHelpProps> = ({ onBack }) => (
       </li>
     </ul>
 
+    <h4>Your own routes</h4>
+    <ul>
+      <li>
+        <strong>My routes…</strong> under the gear saves the route shown, or records a walk you make, under a name. <strong>Follow</strong> makes it the
+        route: it leads you to where the route starts and then along it. Nothing moves until you press Walk.
+      </li>
+      <li>
+        Choose <strong>Exactly the saved steps</strong>, or <strong>Any way through its marked rooms</strong> and mark those rooms under <strong>Edit</strong>.
+        A saved step the map no longer has stops the route and names it.
+      </li>
+    </ul>
+
+    <h4>Your own portals</h4>
+    <ul>
+      <li>
+        Fixed portals you enter by name can be added: with the room clicked, or while you stand in it, press <strong>Add fixture…</strong> at the bottom, type
+        the word you <code>enter</code>, and choose the area and the exact room you come out in. A room on neither map has to be added first. Routes then use
+        the portal. <strong>My portals…</strong> under the gear lists them all.
+      </li>
+      <li>They are saved in this browser only. If one does not take you where it says, the route leaves it out until you pick another destination.</li>
+    </ul>
+
+    <h4>Sharing what you mapped</h4>
+    <ul>
+      <li>
+        <strong>Send for review…</strong> under the gear: tick rooms, portals or routes of yours and press <strong>Send</strong>. You need to be signed in,
+        nothing is sent before the press, and a reviewer checks it before anyone else sees it. The panel shows what became of it.
+      </li>
+      <li><strong>My routes…</strong> also lists shared routes: follow one, or copy it to change it.</li>
+    </ul>
+
     <h4>Moving around</h4>
     <ul>
       <li>Drag to move the map, scroll or use + and − to zoom, ⤢ to fit the whole floor, ⌖ to centre on yourself again.</li>

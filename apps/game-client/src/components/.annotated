@@ -61,6 +61,15 @@ Purpose: Claude training in the Copilot window: the banner stays visible on both
 /AddRoomPanel.tsx
 Purpose: The map window's add-a-room form, lying over the picture inside the window (no extra dialog). All the logic is in features/worldmap/mine/draft.ts; this only holds the form state. It reads the room ONCE when opened (the first effect deliberately has no dependencies: reading again while it is open would throw away what was typed). The world is shown as text, never a choice: the layer belongs to the game the client is connected to. A save goes to the player's layer in this browser, never to the published map. Tests: AddRoomPanel.test.tsx (the closed-at-once and late-answer cases are there on purpose: an answer arriving after the panel closed must not set state).
 
+/MapFixtureModal.tsx
+Purpose: The one place a portal is added or edited: a popup for one room, opened by "Add fixture…" (the clicked room, else the room stood in only when the map is sure) or by Edit in MapPortalsPanel. The room is passed in as it was when opened, so it cannot change under the player's typing. The destination is deliberately two selects and no free text (owner, 2026-12-28): a room on neither map must be added first. Rooms are read with api.getArea, which includes the player's own; api.search is not used because it lists own rooms last and was cut off. "Fixture" is a select with one entry, for further kinds later. Removing an own room in AddRoomPanel must also drop its portals (removeTouching). Tests: MapFixtureModal.test.tsx and the "fixtures" block of WorldMapWindow.test.tsx.
+
+/MapPortalsPanel.tsx
+Purpose: "My portals" over the map picture, beside AddRoomPanel: every saved portal, marked when it overrides a published one or its room is gone, with Edit and Delete. It deliberately adds none (owner, 2026-12-28): adding and editing happen in MapFixtureModal, which Edit opens. The starting room of a new portal is therefore decided by WorldMapWindow when that popup opens (the clicked room, else the room stood in only when the map is sure) and passed in, so it cannot change under the player's typing. The popup, not this list, gives the keyboard back to #game-command-input on close. Removing an own room in AddRoomPanel must also drop its portals (removeTouching). Edit is disabled when the portal's room is gone, leaving Delete as the way out. Tests: MapPortalsPanel.test.tsx and the "my portals" block of WorldMapWindow.test.tsx.
+
+/SubmitPanel.tsx
+Purpose: "Send for review" over the map picture. The one rule: nothing leaves the browser without the Send press, and the document shown is the document sent (both come from features/worldmap/mine/submit.ts). The server calls are injected (`cloud`, default the signed-in site) so tests and a build without an account never reach the network. Clearing accepted items removes only the player's own copies, per item. Tests: SubmitPanel.test.tsx and the "send for review" block of WorldMapWindow.test.tsx. The sent list and the own map load independently: the list can render first, so anything built from the own map (the remove buttons) must cope with it not being read yet.
+
 /WorldMapWindow.tsx (fog of war)
 Purpose: With the `fog` setting on, the window draws `applyFog(area.map, visited + the player's room)` instead of the area: the floors strip, the ghost floors and the clicked-room line all follow the fogged copy (the raw area is kept for "which floor is the clicked room on"). The eye in the header only shows while fog is on and opens the gear's popover. The window keeps no search of rooms, so nothing else needs hiding. Tests pass their own VisitStore (`visits` prop) and set `window.__SA_IDENTITY__` for the character.
 
@@ -254,3 +263,6 @@ Purpose: Drawn inside OpponentCardWindow when the service sent kit data; shown e
 
 /OpponentAssessment.tsx
 Purpose: Drawn inside OpponentCardWindow only when the service sent an assessment (from the player export). Its figures are the export's, which can differ from the card's live ones, so it states its own. Tests: OpponentCardWindow.test.tsx.
+
+/NamedRoutesPanel.tsx
+Purpose: "My routes" over the map picture. The recorder is shared per position service (not owned by the panel), so a walk goes on being recorded with the panel closed; "record again" is remembered in the recorder's state for the same reason. Following only sets the destination. Tests: NamedRoutesPanel.test.tsx, the "my routes" block of WorldMapWindow.test.tsx.

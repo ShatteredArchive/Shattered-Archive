@@ -4,8 +4,15 @@ layerStore.ts keeps one map file per world in IndexedDB (key layer|<world>); lay
 
 Why this shape: the owner asked for durable IndexedDB storage (memory write-through; no localStorage, a trail record is read once per title and the layer once per world) and, later, a lean id list synced to the C# service (Phase 44, not built). Tests that need a store use memoryKvStore() from autoleveling-idb.ts; sharedMineKv() is memory in jest (no indexedDB).
 
+portalStore.ts keeps the player's own fixed portals (key portals|<world>) as a plain list, NOT as typedLinks of the layer map file: the strict map reader requires a typed link's `from` to be a room of that same file (shattered-maps-core validate.ts), and most portals start in a published room. Fail-safe: a change that cannot be saved is refused and memory keeps the previous list. Each entry carries both rooms' titles and area ids on purpose: a republish can merge or remove either room, and the player must still be able to recognise the portal and delete it (MAPID-23).
+
+portalOverlay.ts filters portals by destination AREA only, on purpose: a destination room that a republish removed from an area still on the index is left to the search, whose room lookup answers 404 and treats it as unmapped. Checking rooms up front would load a page per portal before every search.
+
+A portal that failed (withoutFailedPortals) is remembered by the route service per destination, not stored: a level or quest rule can make it fail for one character and work later. "Led elsewhere" is judged only from a sure arrival with a changed view and no compass move, so a player who walks off from the portal room does not switch it off (MAPID-25).
+
 Tests of this folder sit beside each file (*.test.ts); the window-level behaviour (the Add this room button, fog drawing, the eye) is in components/WorldMapWindow.test.tsx and components/AddRoomPanel.test.tsx, which pass their own stores instead of the shared IndexedDB ones.
 
 layeredApi.search adds the layer's hits to the first page only (2026-11-28): a caller following nextOffset would otherwise list them once per page.
 layeredApi.getLook (2026-11-27) answers for a layer room from the layer and never calls the site for it: own room ids and texts stay on the device.
 layeredApi.getAreaLinks / getAreaMeta (2026-12-06) are forwarded to the published client untouched and are absent when it has none: they describe the DSL's own areas (kingdoms, gateposts), which a player's added rooms never carry, so the layer must not answer them.
+submit.ts is the only builder of what "Send for review" sends (map-submission/1, rules in shattered-maps-core submission.ts, twin in the DSL repo MapSubmission.cs). It sends only ticked items; keep it pure so the panel can show the exact document before the press. A ticked portal or route that uses an own room not yet published needs that room ticked too (missingRooms); the panel blocks Send rather than adding it silently.

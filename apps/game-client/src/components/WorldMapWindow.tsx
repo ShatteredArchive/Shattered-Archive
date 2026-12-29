@@ -25,7 +25,7 @@
 // from game text), writes no script, style sheet or external reference. Nothing else from the map is written as markup. See docs/shattered-maps/surfaces.md.
 
 import React from 'react';
-import { applyFog, marksOfSvg, renderSvg, sectorsOfSvg, sliceMap } from '@shatteredarchive/shattered-maps-core';
+import { applyFog, buildIndex, marksOfSvg, renderSvg, sectorsOfSvg, sliceMap } from '@shatteredarchive/shattered-maps-core';
 import styles from '../styles/WorldMapWindow.module.scss';
 import { useFloatingPanel } from '../hooks/useFloatingPanel';
 import { useWindowLayer } from '../hooks/useWindowLayer';
@@ -43,7 +43,7 @@ import {
 import type { Location, WorldMapSession } from '../features/worldmap/session';
 import type { Observed } from '../features/worldmap/mine/draft';
 import type { LayerStore } from '../features/worldmap/mine/layerStore';
-import { sharedLayerStore } from '../features/worldmap/mine/shared';
+import { sharedLayerStore, sharedPortalStore } from '../features/worldmap/mine/shared';
 import { useVisited } from '../features/worldmap/fog/useVisited';
 import type { VisitStore } from '../features/worldmap/fog/visits';
 import type { BackupApi } from '../features/worldmap/sync/backup';
@@ -52,6 +52,14 @@ import MapForgetSection from './MapForgetSection';
 import MapWorldPicker from './MapWorldPicker';
 import { getRoomData } from '../features/room/roomDataStore';
 import AddRoomPanel from './AddRoomPanel';
+import MapFixtureModal, { type FixtureRoom } from './MapFixtureModal';
+import MapPortalsPanel from './MapPortalsPanel';
+import NamedRoutesPanel from './NamedRoutesPanel';
+import SubmitPanel, { type SubmissionCloud } from './SubmitPanel';
+import { sharedRouteRecorder } from '../features/worldmap/route/namedRouteRecorder';
+import { sharedNamedRoutes, type NamedRouteStore } from '../features/worldmap/route/namedRoutes';
+import { sharedPositionService } from '../features/worldmap/useWorldMap';
+import type { PortalStore } from '../features/worldmap/mine/portalStore';
 import HelpInfoButton from './HelpInfoButton';
 import MapAreaPicker from './MapAreaPicker';
 import MapHelp from './MapHelp';
@@ -209,6 +217,8 @@ export interface WorldMapWindowProps {
   settings?: SettingsStore;
   /** The player's own rooms (tests give their own; the page uses the shared one). */
   layers?: LayerStore;
+  /** The player's own portals (tests give their own; the page uses the shared one). */
+  portals?: PortalStore;
   /** The rooms visited, for fog of war (tests give their own; the page uses the shared one). */
   visits?: VisitStore;
   /** The cloud backup's calls (tests give fakes; the page uses the site's). */
@@ -218,6 +228,10 @@ export interface WorldMapWindowProps {
   /** Where the selected room is offered to the route window, and the route window's open state (tests give their own). */
   candidate?: CandidateStore;
   routeWindow?: RouteWindowStore;
+  /** The player's named routes (tests give their own; the page uses the shared store). */
+  namedRoutes?: NamedRouteStore;
+  /** Where submissions go (a test's fake). */
+  submissionCloud?: SubmissionCloud;
 }
 
 // Keyed by the world: when the client moves to another game (a local-only build can) the window starts over on that world's map, never
@@ -233,15 +247,21 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
   api: injectedApi,
   settings: injectedSettings,
   layers: injectedLayers,
+  portals: injectedPortals,
   visits: injectedVisits,
   backup: injectedBackup,
   route: injectedRoute,
   candidate: injectedCandidate,
   routeWindow: injectedRouteWindow,
+  namedRoutes: injectedRoutes,
+  submissionCloud,
   world,
 }) => {
   const api = React.useMemo(() => injectedApi ?? sharedWorldMapApi(world), [injectedApi, world]);
   const layers = React.useMemo(() => injectedLayers ?? sharedLayerStore(), [injectedLayers]);
+  const portalStore = React.useMemo(() => injectedPortals ?? sharedPortalStore(), [injectedPortals]);
+  const routeStore = React.useMemo(() => injectedRoutes ?? sharedNamedRoutes(), [injectedRoutes]);
+  const routeRecorder = React.useMemo(() => sharedRouteRecorder(sharedPositionService()), []);
   const store = React.useMemo(() => injectedSettings ?? sharedSettings(), [injectedSettings]);
   const prefs: MapSettings = React.useSyncExternalStore(store.subscribe, store.get);
   const { view, setHere } = useWorldMapPosition(session);
@@ -274,6 +294,11 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
   const [reading, setReading] = React.useState<{ id: string; title: string } | null>(null);
   // the add-a-room panel: opened for the room the player stands in (filled from their history) or empty, to type a room in by hand
   const [adding, setAdding] = React.useState<{ observed: Observed | null } | null>(null);
+  // "My portals" (the list), and the fixtures popup of one room, as that room was when it was opened
+  const [portalsOpen, setPortalsOpen] = React.useState(false);
+  const [routesOpen, setRoutesOpen] = React.useState(false);
+  const [sendOpen, setSendOpen] = React.useState(false);
+  const [fixtures, setFixtures] = React.useState<{ room: FixtureRoom; editId?: string } | null>(null);
   const [helpOpen, setHelpOpen] = React.useState(false);
   // the legend, the area list, the room search and the route lie over the picture; one at a time
   const [panelOpen, setPanelOpen] = React.useState<'legend' | 'areas' | 'rooms' | null>(null);
@@ -289,6 +314,27 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
     setAdding({
       observed: forThisRoom && title !== '' ? { title, exits: room?.exits ?? [], sector: room?.sector } : null,
     });
+  };
+
+  const openPortals = (): void => {
+    setMenuOpen(false);
+    setRoutesOpen(false);
+    setSendOpen(false);
+    setPortalsOpen(true);
+  };
+
+  const openRoutes = (): void => {
+    setMenuOpen(false);
+    setPortalsOpen(false);
+    setSendOpen(false);
+    setRoutesOpen(true);
+  };
+
+  const openSend = (): void => {
+    setMenuOpen(false);
+    setPortalsOpen(false);
+    setRoutesOpen(false);
+    setSendOpen(true);
   };
 
   // the player walked into another area: stop looking at the one that was clicked, and follow again
@@ -870,6 +916,9 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
     else if (panelOpen !== null) setPanelOpen(null);
     else if (helpOpen) setHelpOpen(false);
     else if (adding) setAdding(null);
+    else if (portalsOpen) setPortalsOpen(false);
+    else if (routesOpen) setRoutesOpen(false);
+    else if (sendOpen) setSendOpen(false);
     else if (menuOpen) setMenuOpen(false);
     else if (shownMarks) setMarks(null);
     else onClose();
@@ -920,6 +969,19 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
   const away =
     viewing !== null || (!following && player !== null) || floorPick !== null || peeking || shownMarks !== null;
   const showFloors = floors.length > 1 && html !== null;
+
+  // the room "Add fixture…" is offered for: the clicked one (not one only peeked at), else the one stood in when the map is sure
+  const standing = React.useMemo((): FixtureRoom | null => {
+    if (!here?.sure) return null;
+    const title = buildIndex(here.area.map).rooms.get(here.roomIds[0])?.room.title;
+    return title === undefined ? null : { roomId: here.roomIds[0], title, areaId: here.area.id };
+  }, [here]);
+  const shownArea = viewing?.area ?? player?.area;
+  const fixtureRoom: FixtureRoom | null = picked
+    ? shownArea && !unvisited(picked.id)
+      ? { roomId: picked.id, title: picked.title, areaId: shownArea.id }
+      : null
+    : standing;
 
   const mapWindow = (
     <div
@@ -1250,6 +1312,15 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
             <button type="button" className={styles.menuAction} onClick={() => openAdd(false)}>
               Add a room by hand…
             </button>
+            <button type="button" className={styles.menuAction} onClick={openPortals}>
+              My portals…
+            </button>
+            <button type="button" className={styles.menuAction} onClick={openRoutes}>
+              My routes…
+            </button>
+            <button type="button" className={styles.menuAction} onClick={openSend}>
+              Send for review…
+            </button>
             <MapForgetSection session={session} />
             <MapBackupSection world={world.id} visits={injectedVisits} layers={injectedLayers} api={injectedBackup} />
           </div>
@@ -1268,7 +1339,46 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
             world={world}
             observed={adding.observed}
             here={player ? { areaId: player.area.id, continentId: player.area.continentId } : null}
+            portals={portalStore}
             onClose={() => setAdding(null)}
+          />
+        )}
+
+        {routesOpen && (
+          <NamedRoutesPanel
+            api={api}
+            store={routeStore}
+            recorder={routeRecorder}
+            world={world}
+            shown={route.state.phase === 'route' || route.state.phase === 'tentative' ? route.state.route : null}
+            mode={route.settings.namedRouteMode}
+            onMode={(namedRouteMode) => route.setSettings({ namedRouteMode })}
+            onFollow={(destination) => {
+              setRoutesOpen(false);
+              goTo(destination);
+            }}
+            onClose={() => setRoutesOpen(false)}
+          />
+        )}
+
+        {sendOpen && (
+          <SubmitPanel
+            layers={layers}
+            portals={portalStore}
+            routes={routeStore}
+            world={world}
+            cloud={submissionCloud}
+            onClose={() => setSendOpen(false)}
+          />
+        )}
+
+        {portalsOpen && (
+          <MapPortalsPanel
+            api={api}
+            store={portalStore}
+            world={world}
+            onEdit={(p) => setFixtures({ room: { roomId: p.from, title: p.fromTitle, areaId: p.fromAreaId }, editId: p.id })}
+            onClose={() => setPortalsOpen(false)}
           />
         )}
       </div>
@@ -1302,6 +1412,11 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
             I am here
           </button>
         )}
+        {!adding && fixtureRoom && (
+          <button type="button" className={styles.addButton} onClick={() => setFixtures({ room: fixtureRoom })}>
+            Add fixture…
+          </button>
+        )}
         {!adding && view.phase === 'done' && view.location.status === 'unmapped' && viewing === null && (
           <button type="button" className={styles.addButton} onClick={() => openAdd(true)}>
             Add this room…
@@ -1322,6 +1437,21 @@ const OpenWindow: React.FC<WorldMapWindowProps & { world: MapWorld }> = ({
   return (
     <>
       {mapWindow}
+      {fixtures && (
+        <MapFixtureModal
+          api={api}
+          store={portalStore}
+          world={world}
+          room={fixtures.room}
+          editId={fixtures.editId}
+          onClose={() => setFixtures(null)}
+          onAddRoom={() => {
+            setFixtures(null);
+            setPortalsOpen(false);
+            openAdd(false);
+          }}
+        />
+      )}
       {reading && (
         <MapRoomModal
           api={api}

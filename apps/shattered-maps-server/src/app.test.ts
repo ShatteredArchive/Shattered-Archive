@@ -44,7 +44,7 @@ describe('GET /health', () => {
 });
 
 describe('GET /api/whoami', () => {
-  const NONE = { arrange: false, edit: false, flag: false, reviewFlags: false, accept: false, create: false, load: false, replace: false, publish: false };
+  const NONE = { arrange: false, edit: false, flag: false, reviewFlags: false, accept: false, create: false, load: false, replace: false, publish: false, delete: false };
 
   it('is open to anonymous callers: signed out, nothing allowed, and sign-in is available', async () => {
     fx = await startFixture();
@@ -76,13 +76,13 @@ describe('GET /api/whoami', () => {
     expect(trusted.json).toMatchObject({
       signedIn: true,
       tier: 'trusted',
-      can: { arrange: true, edit: true, flag: true, reviewFlags: false, accept: false, create: false, load: false, replace: false, publish: false },
+      can: { arrange: true, edit: true, flag: true, reviewFlags: false, accept: false, create: false, load: false, replace: false, publish: false, delete: false },
     });
     const builder = await call(fx, 'GET', '/api/whoami', { token: 't-builder' });
     expect(builder.json).toMatchObject({
       signedIn: true,
       tier: 'builder',
-      can: { arrange: true, edit: true, flag: true, reviewFlags: true, accept: true, create: true, load: true, replace: false, publish: true },
+      can: { arrange: true, edit: true, flag: true, reviewFlags: true, accept: true, create: true, load: true, replace: false, publish: true, delete: true },
     });
   });
 

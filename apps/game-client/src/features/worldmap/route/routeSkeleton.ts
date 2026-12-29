@@ -80,6 +80,11 @@ export interface RouteSkeleton {
   absorb(indexed: IndexedArea, areaIdByName: (name: string) => string | undefined): void;
   stats(): SkeletonStats;
   /**
+   * The areas holding rooms of the player's own: their rooms change without the map version changing, so these areas are not kept (nor served,
+   * warmed or left in the store). The set given replaces the last one.
+   */
+  exclude(areaIds: ReadonlySet<string>): void;
+  /**
    * Loads, without keeping the pages, every area not yet held, nearest to `from` first. One warm-up at a time: a second call while one runs
    * waits for that one. Stops at once on abort, and on a failed page (the next call picks up where it stopped).
    */
@@ -145,8 +150,10 @@ export function createRouteSkeleton(options: { store?: KvStore; world?: string }
   let roomArea = new Map<string, string>();
   let hydrated: Promise<void> | null = null;
   let warming: Promise<WarmReport> | null = null;
+  let excluded: ReadonlySet<string> = new Set();
 
   function keep(areaId: string, nodes: readonly RouteNode[], beyond: readonly (readonly [string, string])[], rev?: string): void {
+    if (excluded.has(areaId)) return;
     held.set(areaId, { nodes: new Map(nodes.map((n) => [n.id, n] as const)), beyond, ...(rev === undefined ? {} : { rev }) });
     for (const n of nodes) roomArea.set(n.id, areaId);
     for (const [room, area] of beyond) if (!roomArea.has(room)) roomArea.set(room, area);
@@ -198,7 +205,7 @@ export function createRouteSkeleton(options: { store?: KvStore; world?: string }
     }
     const rev = revs.get(indexed.area.id);
     keep(indexed.area.id, nodes, beyond, rev);
-    if (store) {
+    if (store && !excluded.has(indexed.area.id)) {
       const record: AreaRecord = {
         v: RECORD_VERSION,
         versionId: version,
@@ -215,7 +222,7 @@ export function createRouteSkeleton(options: { store?: KvStore; world?: string }
     adopt(o.index.versionId, revsOf(o.index));
     await hydrate();
     const byName = new Map(o.index.areas.map((a) => [a.name, a.id] as const));
-    const queue = warmOrder(o.index, o.from).filter((id) => !held.has(id));
+    const queue = warmOrder(o.index, o.from).filter((id) => !held.has(id) && !excluded.has(id));
     let complete = true;
     const worker = async (): Promise<void> => {
       for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
@@ -236,9 +243,19 @@ export function createRouteSkeleton(options: { store?: KvStore; world?: string }
     return { held: held.size, total: o.index.areas.length, complete: complete && !o.signal.aborted };
   }
 
+  function exclude(areaIds: ReadonlySet<string>): void {
+    excluded = new Set(areaIds);
+    for (const areaId of excluded) {
+      held.delete(areaId);
+      // what an earlier session kept of the area goes too: it may hold a room the player has since removed
+      void store?.delete(`${prefix}${areaId}`).catch(() => undefined);
+    }
+  }
+
   return {
     adopt,
     hydrate,
+    exclude,
     node: (roomId) => {
       const area = roomArea.get(roomId);
       return area === undefined ? undefined : held.get(area)?.nodes.get(roomId);

@@ -37,7 +37,7 @@ Purpose: `.revealButton` (the eye) is the only control here that exists just whi
 Purpose: Deliberately NOT tokenised by the theme work (--sa-ui-*): the picture, its overlays and its dark scrollbars are one dark island whose surface equals the renderer's label halo; a light theme's text token on it would be unreadable. Do not run scripts/tokenize-scss-colors.mjs over it, and exempt it from any all-stylesheet colour-scheme rule.
 
 /MapRoomModal.module.scss (2026-12-05)
-Purpose: The `.terminal` text colour and scrollbar carry `theme-keep:` comments: the text area is the terminal look (black, light text) under every theme.
+Purpose: The `.terminal` text colour and scrollbar carry `theme-keep:` comments: the text area is the terminal look (black, light text) under every theme. The `.form`, `.rows`, `.actions` and `.error` classes are shared with components/MapFixtureModal.tsx and MapPortalsPanel.tsx, so change them for all of these popups together; their colour lines are marked `theme-added:` because verify-scss-tokens.mjs would otherwise report them.
 
 /MapRoutePanel.module.scss (2026-12-06)
 Purpose: Holds only the route body's own look (the fold, the details, the steps); the window chrome is RouteWindow.module.scss, and the route options screen uses this file too. Dark like the windows: its text and border values are repeated here, not tokenised.

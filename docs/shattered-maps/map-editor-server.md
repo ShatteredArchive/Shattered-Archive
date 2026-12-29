@@ -16,7 +16,7 @@ Reading needs no account. Tiers are the hub's service ladder, highest first: `ow
 | `load` | `builder` | fill a world's EMPTY shared copy from its source (works only while the copy is empty) |
 | `replace` | `manager` | preview and commit replacing a FILLED copy with a fresh read of its source |
 | `publish` | `builder` | write the saved map into the DSL site's published folder (and the repository's release folder, where the host names one), for the DSL world only and only where the host turned it on (`DSL_WORLD_MAP_PUBLISH`, see POST /api/worlds/:world/publish) |
-| `delete` | nobody | the editor has no delete; the server refuses a removal for every tier |
+| `delete` | builder | and only for entries the account added itself (below) |
 
 The table is `src/permissions.ts`. It takes a scope argument (a world) that it ignores today: permissions apply over the whole service, and a later per-world rule is a change to that file only. The editor never carries a copy of the table; it asks `GET /api/whoami` what it may do.
 
@@ -55,6 +55,15 @@ sequenceDiagram
 - Every request that carries a token asks the hub (introspect) and checks the token was minted for this service. A token that is expired, revoked or for another service is simply anonymous; a hub that does not answer is a different answer (503 `hub-unavailable`) so a write is never judged as anonymous by mistake.
 - `POST /api/sso/logout` clears the cookie.
 - Sign-in needs `PUBLIC_URL`, `AUTH_SERVER_PUBLIC_URL`, `AUTH_SERVER_URL` and `SERVICE_PRIVATE_KEY_PATH`. Without them `/api/sso/*` answers 503 `sign-in-off` naming what is missing; reading is unaffected. The hub must also list this service in its `SERVICE_REGISTRY` with the redirect URI `<PUBLIC_URL>/api/sso/callback` (Phase 5).
+
+## Removing entries
+
+The server records who added each entry (`kind:id` to account id, `authors` in the working copy, never sent out). A save may remove only entries the
+signed-in account added. Entries from before this was recorded, and entries that came from a load, a replace or the host import, have no author and
+cannot be removed here. Removing entries closes the open flags on them. A replace or an import keeps the author of every entry it keeps.
+
+`GET /api/worlds/:world/map/mine` (signed in, `Cache-Control: no-store`) answers `{entries: ["room:<id>", ...]}` for the caller. The editor has no
+remove button yet.
 
 ### GET /api/whoami
 
@@ -145,6 +154,27 @@ The answer never names a path. Publishing the full DSL map takes about a second 
 
 What a publish means for the owner's private audited file: the editor's copy of the DSL world began as the published slices, so Publish makes the editor's saved copy the published one. The audited file the owner's scripts start from does not learn the edit; an edit the editor published has to be folded back (or re-made) before the next scripted publish, or that publish will overwrite it. The confirm tells the builder the same in one sentence.
 
+## Player submissions
+
+Only where `MAPS_SUBMISSIONS_DIR` names a folder (the dev stack; never production, `config.test.ts` reads both compose files). The DSL sync
+job (`--map-submissions <site>`) writes one `inbox/<id>.json` per submission waiting on the site; this server mounts `inbox/` read only,
+writes answers to `outbox/<id>.json`, and remembers them per world in `submissions.json` in its data folder. Both routes need `builder`.
+
+| Route | Answer |
+|---|---|
+| `GET /api/worlds/:world/submissions` | `{revision, routes, submissions, unreadable}`: this world's undecided ones, oldest first; `routes` are the published named routes |
+| `POST /api/worlds/:world/submissions/:id/decide` | body `{baseRevision, accept, edits, reason}`; 200 `{status, revision, added}` |
+
+- `accept` names items `room:<id>`, `portal:<index>`, `route:<id>`. They go in together or not at all (422 `cannot-apply` says why);
+  the rest are dropped. Nothing accepted means rejected, and then `reason` is required (422 `reason-needed`).
+- `edits` changes text before accepting: a room `title`, `description`, `sector`; a portal `command`, `to`; a route `name`.
+- The rules are `applySubmission` in core (`submissionApply.ts`), which builds with the same `create.ts` functions as the editor. A
+  published room is not rewritten: a submission only fills its empty or unknown exits. The reviewer is recorded as the author.
+- 404 `no-submissions` (no folder), 404 `no-such-submission`, 409 `stale-revision`, 409 `already-decided`, 503 `inbox-unreadable` or
+  `decisions-unreadable`. A file in the inbox that is not a submission is listed in `unreadable` and left alone.
+- Accepting changes the working copy only. Named routes are kept in it (`routes`), and **Publish** writes them to `routes.json` beside the
+  slices (only routes whose rooms the map still has); the site serves that file at `GET /api/world-map/routes`.
+
 ## The working copy
 
 One document per world holds its shared map: `{revision, savedAt, savedBy, map, log, arranged}` (the map file of `shattered-maps-core`, the review log, and the seed record of moved areas and rooms). A save writes the data folder and nothing else: it publishes nothing. The shared map reaches the game clients only through a publish, which is either the owner's scripts (`publish-audited.mjs`) or, on a host that turned it on, the DSL world's Publish button (below). There is no overlay route: the editor's export panel makes the overlay from the loaded copy.
@@ -168,7 +198,9 @@ Body `{baseRevision, map, log, arranged}`. The server decides from the stored co
 | map, log or seed record not valid (the readers refuse malformed entries, where the Mapper's own readers drop them) | 422 `invalid-map`, `invalid-log`, `invalid-arranged` |
 | a position with a decimal while `FREE_PLACEMENT` is off (a box or room anywhere in the map, or in the seed record) | 422 `free-placement-off` naming the first one (the seed record answers `invalid-arranged`); with the flag on, up to two decimals pass, `z` stays whole |
 | `baseRevision` is not the stored revision | 409 `stale-revision` with the current revision; nothing is merged, the editor reloads |
-| any room, link, area, subzone, continent or typed link missing from the submitted map | 422 `removal-not-allowed`, for every tier |
+| an entry is missing from the submitted map and the account is below builder | 403 `needs-builder` |
+| a missing entry was added by another account, or nobody is recorded for it | 403 `not-yours`, naming up to 20 |
+| a removed room that a staying link or typed link leads from or to | 422 `in-use`, naming the blockers |
 | the log is not the stored log plus appended lines | 422 |
 | a new entity (needs `builder`), an `accepted` or `rejected` line (`builder`), an `edited` line or a changed entity (`trusted`), a moved seed record (`trusted`) | 403 `needs-<tier>` naming the action |
 | nothing changed | 200 `saved: false`, no new revision |
@@ -337,7 +369,7 @@ flowchart TD
   G -->|"only modified entries, trusted or higher"| W["Write the working copy, revision + 1, one audit line"]
   G -->|"an added entry, builder or higher"| W
   G -->|"tier too low"| X["403 nothing stored"]
-  G -->|"an entry removed"| R["422 nothing stored, for every tier"]
+  G -->|"an entry removed that the account did not add"| R["403 nothing stored"]
   G -->|"stale base revision"| K["409 with the current revision, the editor reloads, the draft is kept"]
   W --> F["A save publishes nothing: the owner publishes with the scripts, or a builder presses Publish (next diagram)"]
 ```

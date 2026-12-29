@@ -587,3 +587,23 @@ describe('choosing a place from a search, and going back', () => {
     expect(after.notice).toEqual({ tone: 'ok', text: 'The place you started from is not in this map any more, so this is the start of the map.' });
   });
 });
+
+describe('after an entry is removed', () => {
+  const start = (): NeutralState => initialState(candidatesMap());
+
+  it('keeps a selection that is still there and drops one that is gone, going back to the start of the map if the place is gone', () => {
+    const base = start();
+    const without = candidatesMap();
+    const link = without.links[0].id;
+    const room = without.links[0].from;
+    const selected = run(base, { type: 'select', selected: { kind: 'link', id: link } });
+    expect(run(selected, { type: 'remove-entry', map: without, text: 'Deleted.' }).selected).toEqual({ kind: 'link', id: link });
+    const emptied = run(selected, { type: 'remove-entry', map: emptyMap(), text: 'Deleted.' });
+    expect(emptied).toMatchObject({ selected: null, focus: null, notice: { tone: 'ok', text: 'Deleted.' } });
+    const onRoom = run(base, { type: 'select', selected: { kind: 'room', id: room } });
+    expect(run(onRoom, { type: 'remove-entry', map: without, text: 'Deleted.' }).selected).toEqual({ kind: 'room', id: room });
+    expect(run(base, { type: 'remove-entry', map: without, text: 'Deleted.' }).selected).toBeNull();
+    const nowhere = { ...base, focus: null };
+    expect(run(nowhere, { type: 'remove-entry', map: without, text: 'Deleted.' }).focus).not.toBeNull();
+  });
+});

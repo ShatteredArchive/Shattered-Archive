@@ -21,6 +21,8 @@ import type {
 } from '../api';
 import type { ObservedRoom } from '../position/positionService';
 import type { Location } from '../session';
+import { memoryKvStore } from '../../autoleveling/autoleveling-idb';
+import { createPortalStore, type PortalStore } from '../mine/portalStore';
 import { createDestinationStore, type Destination, type DestinationStore } from './destination';
 import type { GateRecord } from './gateRecords';
 import { createRouteService, FACTS_MAX_AGE_MS, type RouteService, type RouteState } from './routeService';
@@ -344,6 +346,8 @@ function setup(
     metered?: () => boolean;
     learned?: Parameters<typeof createRouteService>[0]['learned'];
     findings?: Parameters<typeof createRouteService>[0]['findings'];
+    portals?: Parameters<typeof createRouteService>[0]['portals'];
+    layer?: Parameters<typeof createRouteService>[0]['layer'];
   } = {},
 ): Setup {
   const api = fakeApi(extra.apiOptions);
@@ -376,6 +380,8 @@ function setup(
     metered: extra.metered,
     learned: extra.learned,
     findings: extra.findings,
+    portals: extra.portals,
+    layer: extra.layer,
     search: (graph, starts, goals, options, signal) => {
       s.searches += 1;
       s.options.push(options);
@@ -1879,5 +1885,226 @@ describe('the exits the game refused, kept and reported', () => {
     const s = setup({ bind: false });
     expect(() => s.service.reportShut('a1', 'n')).not.toThrow();
     expect(() => s.service.blockExit('a1', 'n')).not.toThrow();
+  });
+});
+
+describe("the player's own portals", () => {
+  const mirror = (store: PortalStore, from: string, fromAreaId: string, to = 'z1', toAreaId = 'z') =>
+    store.add('dsl', { keyword: 'mirror', from, fromAreaId, fromTitle: from, to, toAreaId, toTitle: to, at: '2026-12-28' });
+  const commands = (state: RouteState): (string | null | undefined)[] =>
+    state.phase === 'route' ? state.route.steps.map((step) => step.command) : [];
+  const portalsAt = async (from: string, fromAreaId: string): Promise<PortalStore> => {
+    const store = createPortalStore(memoryKvStore());
+    await mirror(store, from, fromAreaId);
+    return store;
+  };
+
+  it('are routed through, over to another continent, where the map alone has no way', async () => {
+    const portals = await portalsAt('a2', 'a');
+    const s = setup({ portals, apiOptions: { continents: { z: 'c2' } } });
+    s.destination.set(goal(['z1']));
+    const state = await settle(s);
+    expect(state.phase === 'route' && state.route.rooms).toEqual(['a1', 'a2', 'z1']);
+    expect(commands(state)[1]).toBe('enter mirror');
+    expect(state.phase === 'route' && state.route.continentNames).toEqual(['Mainland', 'Far Land']);
+  });
+
+  it('count from the next search when added or removed, even for rooms already held, and only for their own world', async () => {
+    const portals = createPortalStore(memoryKvStore());
+    const s = setup({ portals });
+    s.destination.set(goal(['z1']));
+    expect((await settle(s)).phase).toBe('no-route');
+
+    const before = s.searches;
+
+    await portals.add('other', { keyword: 'mirror', from: 'a2', fromAreaId: 'a', fromTitle: 'a2', to: 'z1', toAreaId: 'z', toTitle: 'z1', at: '2026-12-28' });
+    expect(s.searches).toBe(before); // another world's portal searches nothing
+
+    await mirror(portals, 'a2', 'a');
+    expect((await settle(s)).phase).toBe('route');
+    const [added] = await portals.list('dsl');
+    await portals.remove('dsl', added.id);
+    expect((await settle(s)).phase).toBe('no-route');
+  });
+
+  it('are not routed through once their destination is no longer on the map', async () => {
+    const portals = createPortalStore(memoryKvStore());
+    await mirror(portals, 'a2', 'a', 'gone', 'z');
+    const s = setup({ portals });
+    s.destination.set(goal(['z1']));
+    expect((await settle(s)).phase).toBe('no-route');
+  });
+
+  it("are found when the site names only the long way's areas, and nothing of them is sent to it", async () => {
+    const portals = await portalsAt('d2', 'd');
+    const s = setup({ portals, apiOptions: { routeAreas: () => ({ ok: true, value: { found: true, areas: ['a', 'z'] } }) } });
+    s.destination.set(goal(['z1']));
+    const state = await settle(s);
+    expect(state.phase === 'route' && state.route.rooms).toEqual(['a1', 'a2', 'd1', 'd2', 'z1']);
+    expect(s.api.state.asked).toHaveLength(1);
+    expect(JSON.stringify(s.api.state.asked[0])).not.toMatch(/mirror|d2/);
+  });
+
+  it('do not open an exit the game has refused', async () => {
+    const portals = await portalsAt('d2', 'd');
+    const s = setup({ portals });
+    s.destination.set(goal(['z1']));
+    expect((await settle(s)).phase).toBe('route');
+    s.service.blockExit('a2', 'S');
+    expect((await settle(s)).phase).toBe('no-route');
+  });
+});
+
+describe("the player's own rooms and the areas the route keeps", () => {
+  it('reads an area with own rooms again, instead of serving what was kept of it', async () => {
+    const listeners = new Set<(world: string) => void>();
+    let own: string[] = [];
+    const layer = {
+      get: async () => ({ version: 1 as const, links: [], continents: own.length ? [{ id: 'c1', name: 'Mainland', areas: own.map((id) => ({ id, name: id, placement: null, subzones: [] })) }] : [] }),
+      subscribe: (listener: (world: string) => void) => {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
+    };
+    const s = setup({ layer });
+    s.destination.set(goal(['d2']));
+    expect((await settle(s)).phase).toBe('route');
+
+    // the player's room gives area d a second way in from a1, the map version unchanged
+    s.api.areas.a = areaPage('a', [{ id: 'a1' }], [lnk('a1', 'S', 'd2', { offPage: true })]);
+    own = ['a'];
+    listeners.forEach((l) => l('elsewhere'));
+    expect(s.searches).toBe(1); // the first search only
+    listeners.forEach((l) => l('dsl'));
+    const state = await settle(s);
+    expect(state.phase === 'route' && state.route.rooms).toEqual(['a1', 'd2']);
+    expect(s.api.state.getIndex).toBe(2);
+  });
+});
+
+describe('a portal that does not work', () => {
+  const view = (move: string | null, changed: boolean): ObservedRoom => ({ title: 't', exits: [], move, changed }) as ObservedRoom;
+  // a portal from a1 straight to the goal: one step, where walking takes four
+  const withPortal = async (): Promise<Setup> => {
+    const portals = createPortalStore(memoryKvStore());
+    await portals.add('dsl', { keyword: 'mirror', from: 'a1', fromAreaId: 'a', fromTitle: 'a1', to: 'c1', toAreaId: 'c', toTitle: 'c1', at: '2026-12-28' });
+    const s = setup({ portals });
+    s.destination.set(goal(['c1']));
+    await settle(s);
+    return s;
+  };
+  const rooms = (state: RouteState): string[] => (state.phase === 'route' ? state.route.rooms : []);
+  const walked = ['a1', 'a2', 'b1', 'b2', 'c1'];
+
+  it('is left out for this destination after the walk says so, and used again for a new one', async () => {
+    const s = await withPortal();
+    expect(rooms(s.service.get())).toEqual(['a1', 'c1']);
+    s.service.portalFailed('a1', 'enter mirror');
+    expect(rooms(await settle(s))).toEqual(walked);
+    s.destination.clear();
+    s.destination.set(goal(['c1']));
+    expect(rooms(await settle(s))).toEqual(['a1', 'c1']);
+  });
+
+  it('is left out when it led to a room that is not on the route', async () => {
+    const s = await withPortal();
+    s.position.arrive(at(s.api.areas, 'd', ['d1']), view(null, true));
+    await settle(s);
+    s.position.arrive(at(s.api.areas, 'a', ['a1']), view('n', true));
+    expect(rooms(await settle(s))).toEqual(walked);
+  });
+
+  it.each([
+    ['the player walked off with a compass move', view('s', true)],
+    ['the game only printed a room again', view(null, false)],
+    ['nothing is known of the move', undefined],
+  ])('stays when %s', async (_name, observed) => {
+    const s = await withPortal();
+    s.position.arrive(at(s.api.areas, 'd', ['d1']), observed);
+    await settle(s);
+    s.position.arrive(at(s.api.areas, 'a', ['a1']), view('n', true));
+    expect(rooms(await settle(s))).toEqual(['a1', 'c1']);
+  });
+
+  it('asks nothing when there is no destination, and only remembers while nobody is listening', async () => {
+    const s = setup({ bind: false });
+    expect(() => s.service.portalFailed('a1', 'enter mirror')).not.toThrow();
+    s.destination.set(goal(['c1']));
+    s.service.portalFailed('a1', 'enter mirror');
+    expect(s.searches).toBe(0);
+  });
+});
+
+describe('following a named route', () => {
+  const named = (via: string[], extra: Partial<Destination> = {}): Destination =>
+    goal([via[via.length - 1]], { via, exact: true, areaIds: ['a', 'b', 'c'], label: 'Home run', source: 'named', ...extra });
+  const rooms = (state: RouteState): string[] => (state.phase === 'route' ? state.route.rooms : []);
+
+  it('walks to where the route starts and then by each of its steps', async () => {
+    const s = setup();
+    s.destination.set(named(['a2', 'b1', 'b2']));
+    expect(rooms(await settle(s))).toEqual(['a1', 'a2', 'b1', 'b2']);
+  });
+
+  it('goes through the marked rooms by any way when the steps are not asked for', async () => {
+    const s = setup();
+    s.destination.set(named(['a1', 'b2', 'c1'], { exact: false }));
+    expect(rooms(await settle(s))).toEqual(['a1', 'a2', 'b1', 'b2', 'c1']);
+  });
+
+  it('stops at a saved step the map no longer has, naming it, and follows nothing', async () => {
+    const s = setup();
+    s.destination.set(named(['a1', 'a2', 'b2']));
+    const state = await settle(s);
+    expect(state).toMatchObject({ phase: 'unavailable', reason: 'broken-route' });
+    expect(state.phase === 'unavailable' && state.message).toBe('“Home run” cannot be followed past step 3: there is no single way from a2 to b2.');
+  });
+
+  it('says so when a marked room cannot be reached at all', async () => {
+    const s = setup();
+    s.destination.set(named(['a1', 'nowhere'], { exact: false }));
+    expect(await settle(s)).toMatchObject({ phase: 'unavailable', reason: 'broken-route', message: expect.stringContaining('no way from a1 to nowhere') });
+  });
+
+  it('is gone from the map when none of its areas is', async () => {
+    const s = setup();
+    s.destination.set(named(['a1', 'a2'], { areaIds: ['zzz'] }));
+    expect(await settle(s)).toMatchObject({ phase: 'idle', notice: expect.stringContaining('no longer on the map') });
+  });
+
+  it('moves along the route and arrives at its end, not where it merely passes it', async () => {
+    const s = setup();
+    s.destination.set(named(['a1', 'a2', 'b1']));
+    await settle(s);
+    s.position.arrive(at(s.api.areas, 'a', ['a2']));
+    expect(s.service.get()).toMatchObject({ phase: 'route', at: 1 });
+    s.position.arrive(at(s.api.areas, 'b', ['b1']));
+    expect(s.service.get()).toMatchObject({ phase: 'arrived', sure: true, room: 'b1' });
+  });
+
+  it('does not arrive at once when a marked route is joined at its last room', async () => {
+    const s = setup({ start: (areas) => at(areas, 'b', ['b2']) });
+    s.destination.set(named(['a1', 'b2'], { exact: false }));
+    // the way back to the start is searched; this map has none, which is said rather than called arrived
+    expect((await settle(s)).phase).toBe('unavailable');
+  });
+
+  it('counts an exact route joined at its last room as arrived', async () => {
+    const s = setup({ start: (areas) => at(areas, 'b', ['b1']) });
+    s.destination.set(named(['a1', 'a2', 'b1']));
+    expect((await settle(s)).phase).toBe('arrived');
+  });
+});
+
+describe('following a named route through look-alike rooms', () => {
+  it('moves on by the step sent and arrives when that was the last one', async () => {
+    const s = setup();
+    s.destination.set(goal(['b1'], { via: ['a1', 'a2', 'b1'], exact: true, areaIds: ['a', 'b'], label: 'Home run', source: 'named' }));
+    await settle(s);
+    const step = { title: 't', exits: [], move: 'E', changed: true } as unknown as ObservedRoom;
+    s.position.arrive(at(s.api.areas, 'a', ['a2', 'a3'], false), step);
+    expect(s.service.get()).toMatchObject({ phase: 'route', at: 1 });
+    s.position.arrive(at(s.api.areas, 'b', ['b1', 'b2'], false), step);
+    expect(s.service.get()).toMatchObject({ phase: 'arrived', room: 'b1' });
   });
 });

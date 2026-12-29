@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 
-import { publishAudited, type PublishManifest, type PublishedArea, type MapFile } from '@shatteredarchive/shattered-maps-core';
+import { publishAudited, publishableRoutes, type NamedRoute, type PublishManifest, type PublishedArea, type MapFile } from '@shatteredarchive/shattered-maps-core';
 
 /**
  * Writes a map as the slices the C# site serves in production: one gzip file per area (`<area id>.json.gz`) and `manifest.json`, into
@@ -20,9 +20,15 @@ import { publishAudited, type PublishManifest, type PublishedArea, type MapFile 
  * More than one folder (the staging folder the local site serves, then the repository's release folder): every folder is checked
  * before anything is written, so a folder that must not be overwritten stops the whole publish with nothing changed; the slices are
  * built once and written to each in the order given. A write that fails after an earlier folder was written says how many were.
+ *
+ * The published named routes go beside them as `routes.json` (the site serves it at `/api/world-map/routes`); with none, the file is
+ * removed. It is not a slice and the manifest does not list it, so the slices stay identical to the script's.
  */
 
 /** A file name the site will serve; the only names this module writes or removes (the same pattern as the script). */
+export const ROUTES_FILE = 'routes.json';
+export const ROUTES_FORMAT = 'map-routes/1';
+
 export const SLICE_FILE = /^[a-z0-9]+(-[a-z0-9]+)*\.json\.gz$/;
 
 export type PublishRefusal =
@@ -68,6 +74,8 @@ export type PublishOutcome = PublishDone | PublishRefused;
 export interface PublishOptions {
   /** The day the slices are made, `YYYY-MM-DD`. */
   date: string;
+  /** The published named routes; only those whose rooms the map still has are written. */
+  routes?: readonly NamedRoute[];
 }
 
 /** Identifies a published set: the same map and day give the same id; any change to a slice or the manifest gives another. */
@@ -125,7 +133,7 @@ function replaceFile(target: string, data: Buffer | string): void {
 }
 
 /** One folder: every slice, then the manifest, then the stale slices the previous manifest listed. Answers how many stale files were removed. */
-function writeFolder(target: Target, slices: readonly { fileName: string; data: Buffer }[], manifestText: string): number {
+function writeFolder(target: Target, slices: readonly { fileName: string; data: Buffer }[], manifestText: string, routesText: string | null): number {
   const written = new Set<string>(['manifest.json']);
   let removed = 0;
   fs.mkdirSync(target.out, { recursive: true });
@@ -133,6 +141,9 @@ function writeFolder(target: Target, slices: readonly { fileName: string; data: 
     replaceFile(path.join(target.out, slice.fileName), slice.data);
     written.add(slice.fileName);
   }
+  const routesPath = path.join(target.out, ROUTES_FILE);
+  if (routesText === null) fs.rmSync(routesPath, { force: true });
+  else replaceFile(routesPath, routesText);
   replaceFile(target.manifestPath, manifestText);
   for (const name of target.previous) {
     if (!written.has(name) && SLICE_FILE.test(name) && fs.existsSync(path.join(target.out, name))) {
@@ -168,10 +179,13 @@ export function publishToFolders(map: MapFile, dirs: readonly string[], options:
   for (const entry of manifest.areas) entry.bytes = sizes.get(entry.id);
   const manifestText = `${JSON.stringify(manifest, null, 2)}\n`;
 
+  const routes = publishableRoutes(map, options.routes ?? []).map(({ publishedId: _replaced, ...route }) => route);
+  const routesText = routes.length === 0 ? null : `${JSON.stringify({ format: ROUTES_FORMAT, routes })}\n`;
+
   let removed = 0;
   for (const [index, target] of targets.entries()) {
     try {
-      const count = writeFolder(target, gz, manifestText);
+      const count = writeFolder(target, gz, manifestText, routesText);
       if (index === 0) removed = count;
     } catch {
       return { ...refuse('write-failed'), written: index, ...(index > 0 ? { versionId } : {}) };

@@ -6,12 +6,14 @@
 import { hasIndexedDb, indexedDbKvStore, memoryKvStore, type KvStore } from '../../autoleveling/autoleveling-idb';
 import { createVisitStore, type VisitStore } from '../fog/visits';
 import { createLayerStore, type LayerStore } from './layerStore';
+import { createPortalStore, type PortalStore } from './portalStore';
 
 export const MINE_DB = 'shatteredarchive-worldmap-mine';
 export const MINE_STORE = 'kv';
 
 let kv: KvStore | undefined;
 let layers: LayerStore | undefined;
+let portals: PortalStore | undefined;
 let visits: VisitStore | undefined;
 
 export function sharedMineKv(): KvStore {
@@ -25,6 +27,12 @@ export function sharedLayerStore(): LayerStore {
   return layers;
 }
 
+/** The player's own portals for the whole page. */
+export function sharedPortalStore(): PortalStore {
+  portals ??= createPortalStore(sharedMineKv());
+  return portals;
+}
+
 /** The rooms visited, for fog of war, for the whole page. */
 export function sharedVisitStore(): VisitStore {
   visits ??= createVisitStore(sharedMineKv());
@@ -35,5 +43,6 @@ export function sharedVisitStore(): VisitStore {
 export function __resetSharedMineForTests(): void {
   kv = undefined;
   layers = undefined;
+  portals = undefined;
   visits = undefined;
 }

@@ -80,6 +80,7 @@ flowchart LR
   `confidence`, `offPage`, `traversals` and optionally `lastWalked` and `sources`. It has no `dir`, no reverse and no `door`.
 - The field is optional: a map without typed links is exactly what it was, and is written without the field. A reader from before the field
   rejects a file that carries it (the strict reader refuses unknown fields), so data with typed links is published only after the readers are built.
+- A wrong portal is switched off in the shared map editor by setting `state` to `conflict` (and `confidence` to 0); it stays in the file and is not crossed.
 - Routing treats a typed link as a one-step exit that sends its `command`; `unknown-target` and `conflict` links are never crossed. The walker
   replay (`replay:world`) records only compass moves, so a typed link is added by hand or by a later counter, never by the replay.
 

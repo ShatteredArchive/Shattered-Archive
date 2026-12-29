@@ -44,3 +44,6 @@ Purpose: The pan and zoom geometry of a picture (View, fit, zoomAt, panBy, cente
 
 /positions.ts
 Purpose: The ONE rule for a position (room x and y, a box x, y, w and h): at most two decimals, within LIMITS.maxCoord; a floor (z) stays whole. The strict map reader (validate.ts), the Mapper layout file (mapLayout.ts) and the server validator must all use isPosition, so a map is never valid in one and refused by another (HANDOFF-01). roundPosition rounds after every sum (float noise such as 0.1 + 0.2 must never be stored); tooClose is the editor's half-cell rule. builderLayout.ts (the Builder to Mapper file) deliberately still wants whole cells. Tests: positions.test.ts (includes the table that feeds one set of values to both readers). Places answers "is something in the way / is this cell free" for render.ts and layout.ts: whole-cell rooms by the rounded key (every existing picture unchanged), rooms between cells by a half-cell window. positions.ts is in the renderer bundle (scripts/publish-map-renderer.mjs MODULES), so it may import only schema.js.
+
+/submission.ts
+Purpose: The `map-submission/1` format and the named route. Its C# twin is MapSubmission.cs in the DSL repository and both read fixtures/map-submission.json: change the three together. Strict on purpose (an unknown field refuses the document), since the text reaches a reviewer and a public site.

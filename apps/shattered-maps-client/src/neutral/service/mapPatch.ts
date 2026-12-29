@@ -1,4 +1,5 @@
 import { cloneJson, type Area, type Continent, type Link, type MapFile, type Room, type Subzone, type TypedLink } from '@shatteredarchive/shattered-maps-core';
+import type { Removal, RemovableKind } from '../remove';
 
 /**
  * What the person changed in the shared map, as the parts that differ from the copy the server holds: the unit a draft keeps (the browser's
@@ -6,9 +7,8 @@ import { cloneJson, type Area, type Continent, type Link, type MapFile, type Roo
  * Each level carries only its own fields (a continent without its areas, an area without its subzones, a subzone without its rooms), a room
  * and a link are whole; a thing that is new or changed is listed, a thing that is unchanged is not.
  *
- * The editor only moves, edits and adds: it never removes or re-parents anything (the server refuses a removal, E-removal), so a difference
- * a patch cannot say (something gone, something under another parent) makes `diffMap` answer "not expressible" rather than a patch that would
- * quietly lose it.
+ * The editor moves, edits, adds and removes what the account added; it never re-parents anything, so a thing under another parent makes
+ * `diffMap` answer "not expressible" rather than a patch that would quietly lose it.
  */
 export interface MapPatch {
   /** Present only when the stamp changed; `null` is "absent". */
@@ -19,6 +19,8 @@ export interface MapPatch {
   rooms: { subzoneId: string; room: Room }[];
   links: Link[];
   typedLinks: TypedLink[];
+  /** What is gone, by the server's entry kinds. */
+  removed: Removal[];
 }
 
 export type DiffResult = { ok: true; patch: MapPatch } | { ok: false };
@@ -68,15 +70,17 @@ const baseIndex = (map: MapFile): Index => {
   return index;
 };
 
-/** What `next` changed against `base`; `{ ok: false }` when it also removed or re-parented something, which a patch cannot say. */
+const KIND: Record<keyof Index, RemovableKind> = { continents: 'continent', areas: 'area', subzones: 'subzone', rooms: 'room', links: 'link', typedLinks: 'typed-link' };
+
+/** What `next` changed against `base`; `{ ok: false }` when it also re-parented something, which a patch cannot say. */
 export function diffMap(base: MapFile, next: MapFile): DiffResult {
   const before = baseIndex(base);
-  const patch: MapPatch = { continents: [], areas: [], subzones: [], rooms: [], links: [], typedLinks: [] };
-  const seen = { continents: 0, areas: 0, subzones: 0, rooms: 0, links: 0, typedLinks: 0 };
+  const patch: MapPatch = { continents: [], areas: [], subzones: [], rooms: [], links: [], typedLinks: [], removed: [] };
+  const seen: Record<keyof Index, Set<string>> = { continents: new Set(), areas: new Set(), subzones: new Set(), rooms: new Set(), links: new Set(), typedLinks: new Set() };
   let ok = true;
   /** Whether a thing is new or different; a known thing under another parent cannot be said. */
   const changed = (kind: keyof Index, id: string, parent: string, json: string): boolean => {
-    seen[kind] += 1;
+    seen[kind].add(id);
     const was = before[kind].get(id);
     if (!was) return true;
     if (was.parent !== parent) ok = false;
@@ -106,8 +110,7 @@ export function diffMap(base: MapFile, next: MapFile): DiffResult {
   for (const l of next.typedLinks ?? []) if (changed('typedLinks', l.id, ROOT, JSON.stringify(l))) patch.typedLinks.push(l);
   if ((next.generatedAt ?? null) !== (base.generatedAt ?? null)) patch.generatedAt = next.generatedAt ?? null;
 
-  // something that was there and is not now cannot be said by a patch
-  for (const kind of Object.keys(seen) as (keyof Index)[]) if (seen[kind] < before[kind].size) ok = false;
+  for (const kind of Object.keys(seen) as (keyof Index)[]) for (const id of before[kind].keys()) if (!seen[kind].has(id)) patch.removed.push({ kind: KIND[kind], id });
   return ok ? { ok: true, patch } : { ok: false };
 }
 
@@ -188,6 +191,23 @@ export function applyPatch(base: MapFile, patch: MapPatch): MapFile | null {
       else out.typedLinks.push(link);
     }
   }
+  if (patch.removed.length > 0) {
+    const gone = (kind: RemovableKind): Set<string> => new Set(patch.removed.filter((r) => r.kind === kind).map((r) => r.id));
+    const [goneContinents, goneAreas, goneSubzones, goneRooms, goneLinks, goneTyped] = [gone('continent'), gone('area'), gone('subzone'), gone('room'), gone('link'), gone('typed-link')];
+    out.continents = out.continents.filter((c) => !goneContinents.has(c.id));
+    for (const c of out.continents) {
+      c.areas = c.areas.filter((a) => !goneAreas.has(a.id));
+      for (const a of c.areas) {
+        a.subzones = a.subzones.filter((s) => !goneSubzones.has(s.id));
+        for (const s of a.subzones) s.rooms = s.rooms.filter((r) => !goneRooms.has(r.id));
+      }
+    }
+    out.links = out.links.filter((l) => !goneLinks.has(l.id));
+    if (out.typedLinks) {
+      out.typedLinks = out.typedLinks.filter((l) => !goneTyped.has(l.id));
+      if (out.typedLinks.length === 0) delete out.typedLinks;
+    }
+  }
   if ('generatedAt' in patch) {
     if (patch.generatedAt === null || patch.generatedAt === undefined) delete out.generatedAt;
     else out.generatedAt = patch.generatedAt;
@@ -197,4 +217,4 @@ export function applyPatch(base: MapFile, patch: MapPatch): MapFile | null {
 
 /** True when the patch changes nothing. */
 export const isEmptyPatch = (p: MapPatch): boolean =>
-  p.continents.length + p.areas.length + p.subzones.length + p.rooms.length + p.links.length + p.typedLinks.length === 0 && !('generatedAt' in p);
+  p.continents.length + p.areas.length + p.subzones.length + p.rooms.length + p.links.length + p.typedLinks.length + p.removed.length === 0 && !('generatedAt' in p);

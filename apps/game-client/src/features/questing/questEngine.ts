@@ -69,6 +69,7 @@ import { CLEAR_WINDOW_MS, createClearLedger, type ClearLedger } from './clearLed
 import { HOME_LABELS, HOME_PATHS, HOME_SHORTCUTS, type CharacterPaths, type HomeKey } from './questHomes';
 import { isHomeKey, type HomeResolution } from './questHome';
 import { QUEST_AREAS, type QuestArea } from './questAreas';
+import { PORT_ARRIVALS, type PortArrival } from './questPorts';
 import { buyCommand, planGemStop, putCommand, wholeNumber } from './gemStop';
 import { decideSale, shopQuantity } from './saleDecision';
 import { parseStepRooms, sameRoom, type StepName } from './stepRooms';
@@ -174,6 +175,7 @@ export const ROUTE_CATALOG = buildRouteCatalog(
 type BotState =
   | 'idle'
   | 'asking'
+  | 'checking'
   | 'buffing'
   | 'requesting'
   | 'capturing'
@@ -254,7 +256,11 @@ export function createQuestEngine(): QuestEngine {
   let sessionQpPerHour: number | null = null;
   // the wait for the next quest was begun at a start, wherever the character stood, so the next request walks from recall first
   let awaitingFromStart = false;
+  // where the last run home left the character: the next request walks from there, so changing the setting while waiting cannot mislead it
+  let leftAt: 'rest' | 'master' | 'away' = 'rest';
   let infoRead: InfoRead | null = null;
+  /** The inventory being read for the quest item (a resumed quest whose item may already be in hand). */
+  let bagCheck: { name: string; found: boolean } | null = null;
   let qpAt = 0;
   let lastIsFighting = false;
   let combatBreakPending = false;
@@ -771,7 +777,7 @@ export function createQuestEngine(): QuestEngine {
     api.sendCommand('recall');
     state = 'idle';
     refreshMovement(api, () => {
-      walk(api, paths.to_resting_room);
+      walk(api, restRoute(api, paths));
       walk(api, restCommands(api, paths));
     });
   }
@@ -1189,6 +1195,7 @@ export function createQuestEngine(): QuestEngine {
     for (const raw of lines) {
       const plain = stripAnsi(raw).trim();
       barrier.note(plain);
+      if (bagCheck !== null && plain.replace(/^(\([^)]*\)\s*)+/, '').toLowerCase() === bagCheck.name) bagCheck.found = true;
       if (FREE_CLEAR_LINE.test(plain)) freeClearSaid = true;
       if (saleWanted !== null && collectedLine(plain, saleWanted.item)) {
         pendingSales = [...saleWanted.commands];
@@ -1239,6 +1246,16 @@ export function createQuestEngine(): QuestEngine {
         // only a quest just asked for is cleared for its place; one resumed from pq info is the player's to clear
         if ((state === 'requesting' || state === 'capturing') && avoidStepArea(api, plain)) continue;
         if (open) questStartTime = Date.now();
+        const carried = state === 'asking' ? (infoRead?.item ?? null) : null;
+        if (carried !== null && questWalk()?.goToTaskMaster !== undefined) {
+          checkHeld(api, carried, (held) => {
+            if (!held) return onEliteStep(api, plain);
+            item = carried;
+            itemKeyword = ITEM_KEYWORDS[carried] ?? lastWord(carried);
+            bringItemHome(api);
+          });
+          continue;
+        }
         onEliteStep(api, plain);
         continue;
       }
@@ -1347,6 +1364,7 @@ export function createQuestEngine(): QuestEngine {
     still: () => boolean,
     arrived: () => void,
     failed: (why: string) => void,
+    started?: () => void,
   ): void {
     shown.then(
       (found) => {
@@ -1360,6 +1378,7 @@ export function createQuestEngine(): QuestEngine {
           () => {
             if (!still()) return;
             if (!route.start()) return failed(route.state().blocked ?? 'there is no route from here');
+            started?.();
             eliteStarted = true;
             eliteUnwatch?.();
             eliteUnwatch = route.subscribe(() => {
@@ -1377,6 +1396,103 @@ export function createQuestEngine(): QuestEngine {
       },
       () => failed('the map could not be read'),
     );
+  }
+
+  /**
+   * Before a recall: where the player is, and the best way to the home's task master from there. Already with them, `arrived` runs with nothing
+   * walked; a map walk shorter than the home's walk from the recall room is taken (`walkWhenShorter`); anything else, or anything the map cannot
+   * say, is `byRecall`. A player the map cannot place is looked for first.
+   */
+  function approachMaster(
+    api: QuestHost,
+    paths: CharacterPaths,
+    still: () => boolean,
+    arrived: () => void,
+    byRecall: () => void,
+  ): void {
+    const route = questWalk();
+    if (route === null || route.goToTaskMaster === undefined) return byRecall();
+    const say = (text: string): void => void api.writeTerminal?.(`{Y[QuestBot] ${text}{x\n`);
+    const unreadable = (): void => {
+      if (still()) byRecall();
+    };
+    const judge = (): void => {
+      if (!still()) return;
+      route.goToTaskMaster!().then((found) => {
+        if (!still()) return;
+        const goal = found ? route.destination() : null;
+        const here = route.here();
+        if (goal === null || here === null) return byRecall();
+        if (goal.roomIds.includes(here)) {
+          say('You are with the task master: no recall.');
+          return arrived();
+        }
+        const walkMoves = route.routeLength?.() ?? null;
+        const recallMoves = directionsOf(paths.quest_master)?.length ?? null;
+        if (api.getConfig().walkWhenShorter === false || walkMoves === null || recallMoves === null) return byRecall();
+        if (walkMoves >= recallMoves || route.routeAtSea?.() === true) return byRecall();
+        say(`The task master is ${walkMoves} moves away, recall and the home path ${recallMoves}: walking from here.`);
+        ensureTravelBuffs(api, () => {
+          if (!still()) return;
+          walkTo(api, route, Promise.resolve(true), '', still, arrived, (why) => {
+            say(`The walk to the task master failed (${why}): recalling.`);
+            byRecall();
+          });
+        });
+      }, unreadable);
+    };
+    if (route.here() !== null) return judge();
+    api.sendCommand('look');
+    drain(api, () => {
+      if (!still()) return;
+      setTimeout(() => {
+        if (still()) route.settled().then(judge, unreadable);
+      }, STALL_RESUME_SETTLE_MS);
+    });
+  }
+
+  /** The quest item is in hand: to the task master by the best way from here, and hand it in. */
+  function bringItemHome(api: QuestHost): void {
+    const paths = getPaths(api);
+    if (!paths) return;
+    state = 'turning-in';
+    const epoch = runEpoch;
+    approachMaster(
+      api,
+      paths,
+      () => running && runEpoch === epoch && state === 'turning-in',
+      () => handIn(api),
+      () => turnIn(api),
+    );
+  }
+
+  /**
+   * Whether the quest item `name` is already carried (`pq info` does not say): the inventory is read, up to the sentinel behind it. Without a map
+   * that can find the task master nothing is asked and the quest is walked as before.
+   */
+  function checkHeld(api: QuestHost, name: string | null, then: (held: boolean) => void): void {
+    if (name === null || questWalk()?.goToTaskMaster === undefined) return then(false);
+    state = 'checking';
+    const epoch = runEpoch;
+    const check = { name, found: false };
+    bagCheck = check;
+    barrier.cancel();
+    api.sendCommand('inventory');
+    drain(api, () => {
+      if (bagCheck === check) bagCheck = null;
+      if (running && runEpoch === epoch && state === 'checking') then(check.found);
+    });
+  }
+
+  /** The way to the quest's area for a quest already in hand: by the map from where the player stands, else by the tables from the recall room. */
+  function goOnToArea(api: QuestHost): void {
+    const byTables = (): void => {
+      api.sendCommand('recall');
+      refreshMovement(api, () => navigateByTables(api));
+    };
+    state = 'navigating';
+    if (normalByMap(api)) return beginMapComb(api, byTables);
+    byTables();
   }
 
   // ── the shortcut: from the clan hall a gate spell lands near the quest master's town, and the map walks the rest. The gate is cast into an
@@ -1568,7 +1684,7 @@ export function createQuestEngine(): QuestEngine {
       questAttemptCount = 0;
       api.sendCommand('recall');
       refreshMovement(api, () => {
-        walk(api, paths.to_resting_room);
+        walk(api, restRoute(api, paths));
         walk(api, restCommands(api, paths));
       });
       return;
@@ -1581,6 +1697,7 @@ export function createQuestEngine(): QuestEngine {
     dropMoveWait();
     dropBuffCast();
     dropGateWait();
+    dropWalkBack();
 
     runStartAlias(api, () => beginQuestWalk(api, fromRecall));
   }
@@ -1760,23 +1877,36 @@ export function createQuestEngine(): QuestEngine {
     const shortcut = home ? HOME_SHORTCUTS[home] : undefined;
     const useShortcut = Boolean(api.getConfig().useShortcuts && shortcut && questWalk() !== null);
 
-    if (fromRecall) {
-      // recall + quest_master is pure movement (no spell dependencies).
-      // to_quest_master starts with c fly/c pass which can leave the character
-      // at the wrong position if a spell fails mid-path.
-      const recallWalk = (): void => {
-        api.sendCommand('recall');
-        refreshMovement(api, () =>
-          ensureTravelBuffs(api, () => {
-            walk(api, paths.quest_master);
-            request();
-          }),
-        );
-      };
+    const recallWalk = (): void => {
+      api.sendCommand('recall');
+      refreshMovement(api, () =>
+        ensureTravelBuffs(api, () => {
+          walk(api, paths.quest_master);
+          request();
+        }),
+      );
+    };
+
+    // recall + quest_master is pure movement (no spell dependencies).
+    // to_quest_master starts with c fly/c pass which can leave the character
+    // at the wrong position if a spell fails mid-path.
+    const byRecall = (): void => {
       if (useShortcut && shortcut) tryShortcut(api, shortcut.gate, shortcut.place, paths, request, recallWalk);
       else recallWalk();
-      return;
-    }
+    };
+    /** From a place the bot does not know by heart: no recall when the task master is here or nearer on foot. */
+    const fromHere = (): void => {
+      const epoch = runEpoch;
+      approachMaster(
+        api,
+        paths,
+        () => running && runEpoch === epoch && state === 'requesting',
+        () => ensureTravelBuffs(api, request),
+        byRecall,
+      );
+    };
+
+    if (fromRecall) return fromHere();
 
     const beeContainer = String(api.getConfig().beeContainer ?? '').trim();
     if (beeContainer) {
@@ -1787,11 +1917,17 @@ export function createQuestEngine(): QuestEngine {
     }
     const qmCmds = [...paths.to_quest_master];
     qmCmds.pop(); // remove trailing 'pq request find', sent explicitly below
+    // the home's walk starts in the resting room: from anywhere else only its 'stand' and casts are kept
+    const casts = qmCmds.filter((cmd) => cmd === 'stand' || cmd.startsWith('c '));
+    if (leftAt === 'away') {
+      walk(api, casts);
+      return fromHere();
+    }
     const walkHome = (): void => {
-      walk(api, qmCmds);
+      walk(api, leftAt === 'rest' ? qmCmds : casts);
       request();
     };
-    if (useShortcut && shortcut) {
+    if (useShortcut && shortcut && leftAt !== 'master') {
       tryShortcut(api, shortcut.gate, shortcut.place, paths, request, walkHome);
       return;
     }
@@ -2119,15 +2255,52 @@ export function createQuestEngine(): QuestEngine {
     if (!paths) return;
 
     debug(api, `Navigating: start_point=${areaData.start_point}`);
-    const startPath = paths[areaData.start_point];
-    if (startPath?.length) walk(api, startPath);
+    const arrival = portArrival(api, paths, areaData.start_point);
+    if (arrival) return walkToPort(api, arrival, paths[areaData.start_point], areaData, questRoom);
+    combFromPort(api, paths[areaData.start_point], areaData, questRoom);
+  }
+
+  /** From the port: the walk into the area, then the comb. `toPort` is what is still to be sent to stand at the port. */
+  function combFromPort(api: QuestHost, toPort: string[] | undefined, areaData: QuestArea, room: string): void {
+    if (toPort?.length) walk(api, toPort);
     walk(api, areaData.start_to_area);
 
     state = 'combing';
-    debug(api, `Combing room: ${questRoom}`);
-    combStepsRemaining = [...areaData.walk_paths[questRoom]];
+    debug(api, `Combing room: ${room}`);
+    combStepsRemaining = [...areaData.walk_paths[room]];
     debug(api, `Comb setup: ${combStepsRemaining.length} step(s)`);
     sendAllCombSteps(api);
+  }
+
+  /** The room the map should walk to for this port; null keeps the home's path: no room known, the player wrote their own path, or no route to ask. */
+  function portArrival(api: QuestHost, paths: CharacterPaths, port: keyof CharacterPaths): PortArrival | null {
+    const arrival = PORT_ARRIVALS[port];
+    const home = homeKeyOf(api);
+    if (!arrival || !home || questWalk() === null) return null;
+    return JSON.stringify(paths[port]) === JSON.stringify(HOME_PATHS[home][port]) ? arrival : null;
+  }
+
+  /** While nothing has moved, a map that cannot walk there leaves the home's path; a walk that broke off cannot, as that path starts elsewhere. */
+  function walkToPort(api: QuestHost, arrival: PortArrival, byPath: string[], areaData: QuestArea, room: string): void {
+    const route = questWalk()!;
+    const epoch = runEpoch;
+    let moved = false;
+    walkTo(
+      api,
+      route,
+      route.goToPlace(arrival.area, arrival.room),
+      `the map has no room "${arrival.room}" there`,
+      () => running && runEpoch === epoch && state === 'navigating' && questRoom === room,
+      () => combFromPort(api, undefined, areaData, room),
+      (why) => {
+        if (moved) return giveUpMapComb(api, why, 'The walk to the port');
+        api.writeTerminal?.(`{Y[QuestBot] The map cannot walk to the port (${why}): using the home path.{x\n`);
+        combFromPort(api, byPath, areaData, room);
+      },
+      () => {
+        moved = true;
+      },
+    );
   }
 
   // ── steps that must be done in a room ──────────────────────────────────────────────────────────────────────────────────────────
@@ -2202,9 +2375,21 @@ export function createQuestEngine(): QuestEngine {
       .filter((command) => command !== '');
   }
 
-  /** The end of a run home: the home's own last commands, then the player's. */
+  function restsAtQuestMaster(api: QuestHost): boolean {
+    return api.getConfig().restAtQuestMaster === true;
+  }
+
+  /** The walk from the recall room to wherever the character rests. */
+  function restRoute(api: QuestHost, paths: CharacterPaths): string[] {
+    leftAt = restsAtQuestMaster(api) ? 'master' : 'rest';
+    return leftAt === 'master' ? paths.quest_master : paths.to_resting_room;
+  }
+
+  /** The end of a run home: the home's own last commands, then the player's. The resting furniture is not with the quest master. */
   function restCommands(api: QuestHost, paths: CharacterPaths): string[] {
-    return [...homeRestCommands(api, paths), ...afterQuestCommands(api)];
+    const commands = [...homeRestCommands(api, paths), ...afterQuestCommands(api)];
+    if (!restsAtQuestMaster(api)) return commands;
+    return commands.map((command) => command.replace(/^(rest|sleep|sit)\s.*$/i, '$1'));
   }
 
   /** The earplugs' bees go back into their container (a step done in its room, see `stepRooms`). */
@@ -2219,16 +2404,24 @@ export function createQuestEngine(): QuestEngine {
 
   /**
    * The tail of every hand-in: recall, then the walk to the resting room and its commands. With `returnToStart` on and a start room noted, the
-   * bot walks back to that room by the map instead (`mayReturn` is false for the fall-back after that walk could not be made).
+   * bot walks back to that room by the map instead (`mayReturn` is false for the fall-back after that walk could not be made). With
+   * `restAtQuestMaster` on, a bot still with the quest master (`atQuestMaster`) rests there with no recall.
    */
-  function restAfterTurnIn(api: QuestHost, paths: CharacterPaths, mayReturn = true): void {
+  function restAfterTurnIn(api: QuestHost, paths: CharacterPaths, mayReturn = true, atQuestMaster = false): void {
     const room = startRoom;
     if (mayReturn && api.getConfig().returnToStart === true && room !== null) return backToStart(api, paths, room);
-    api.sendCommand('recall');
-    refreshMovement(api, () => {
-      walk(api, paths.to_resting_room);
+    const rest = (): void => {
       walk(api, restCommands(api, paths));
       putBeesAway(api);
+    };
+    if (atQuestMaster && restsAtQuestMaster(api)) {
+      leftAt = 'master';
+      return rest();
+    }
+    api.sendCommand('recall');
+    refreshMovement(api, () => {
+      walk(api, restRoute(api, paths));
+      rest();
     });
   }
 
@@ -2255,6 +2448,7 @@ export function createQuestEngine(): QuestEngine {
    */
   function backToStart(api: QuestHost, paths: CharacterPaths, room: { roomId: string; title: string }): void {
     const token = ++returnToken;
+    leftAt = 'away';
     const still = (): boolean => running && returnToken === token;
     const route = questWalk();
     const fallBack = (why: string): void => {
@@ -2287,6 +2481,15 @@ export function createQuestEngine(): QuestEngine {
       if (route.here() === room.roomId) return arrived();
       walkTo(api, route, route.goToRoom!([room.roomId], room.title), `the map has no way to ${room.title}`, still, arrived, fallBack);
     });
+  }
+
+  /** A walk back to the start room still under way when the next quest is due is given up: the recall walk takes over. */
+  function dropWalkBack(): void {
+    if (!returning) return;
+    returning = false;
+    returnToken++;
+    barrier.cancel();
+    questWalk()?.stop();
   }
 
   /** The kept item goes to the vault: recall, the home's vault walk, the vault's room, the vault commands. */
@@ -2343,7 +2546,7 @@ export function createQuestEngine(): QuestEngine {
     }
     if (!stop.visit) {
       if (gemPath.length > 0) debug(api, `Gold: ${latestGold} < ${gemThreshold} — skipping gem merchant`);
-      return restAfterTurnIn(api, paths);
+      return restAfterTurnIn(api, paths, true, true);
     }
 
     debug(api, `Gold: ${latestGold}, ${sales.length} sale(s) — walking to gem merchant`);
@@ -2457,6 +2660,7 @@ export function createQuestEngine(): QuestEngine {
     nextQuestAt = null;
     awaitingFromStart = false;
     infoRead = null;
+    bagCheck = null;
     dropBuffWait();
     dropMoveWait();
     dropBuffCast();
@@ -2743,11 +2947,10 @@ export function createQuestEngine(): QuestEngine {
           runEpoch++;
           if (preCombatState === 'turning-in') {
             debug(api, 'Resuming turn-in');
-            turnIn(api);
+            bringItemHome(api);
           } else if (preCombatState === 'combing' && preMapComb) {
-            debug(api, 'Resuming the map comb from the task master');
-            api.sendCommand('recall');
-            refreshMovement(api, () => navigateToArea(api));
+            debug(api, 'Resuming the map comb from where you stand');
+            goOnToArea(api);
           } else if (preCombatState === 'combing') {
             debug(api, `Resuming comb in ${questArea ?? '?'} (${combStepsRemaining.length} step(s) left)`);
             state = 'combing';
@@ -2758,8 +2961,7 @@ export function createQuestEngine(): QuestEngine {
             api.sendCommand('pq info');
           } else if (preCombatState === 'navigating') {
             debug(api, `Re-navigating to ${questArea ?? '?'}`);
-            api.sendCommand('recall');
-            refreshMovement(api, () => navigateToArea(api));
+            goOnToArea(api);
           } else {
             requestQuest(api, true);
           }
@@ -2879,13 +3081,9 @@ export function createQuestEngine(): QuestEngine {
         questRoom = info.room;
         questStartTime = Date.now();
         // a resumed quest gets the same preparation as a new one: the start alias first
-        runStartAlias(api, () => {
-          // a resume walked by the map goes on from where the player stands (the route is searched from there); the tables are written from the
-          // recall room, so they need the recall like a start does
-          if (resuming && normalByMap(api)) return navigateToArea(api);
-          api.sendCommand('recall');
-          refreshMovement(api, () => navigateToArea(api));
-        });
+        runStartAlias(api, () =>
+          checkHeld(api, info.item, (held) => (held ? bringItemHome(api) : goOnToArea(api))),
+        );
         return;
       }
       stopBot(api);
@@ -2962,6 +3160,7 @@ export function createQuestEngine(): QuestEngine {
       combatResumeTimerId = null;
     }
     aliasNoticed = false;
+    leftAt = 'rest';
     stallRetries = 0;
     timerStalls = 0;
     alignLooked = false;

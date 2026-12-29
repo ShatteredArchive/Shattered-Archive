@@ -17,7 +17,7 @@ export const DEFAULT_AUDIT_MAX_BYTES = 5 * 1024 * 1024;
 
 export interface AuditEntry {
   at: string;
-  action: 'save' | 'import' | 'flag' | 'flag-resolve' | 'load' | 'replace' | 'publish' | 'grant' | 'bootstrap';
+  action: 'save' | 'import' | 'flag' | 'flag-resolve' | 'load' | 'replace' | 'publish' | 'decide' | 'grant' | 'bootstrap';
   /** Which world's copy or queue the line is about. A role change is service-wide and has none. */
   world?: WorldId;
   accountId: string;

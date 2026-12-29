@@ -518,3 +518,41 @@ describe('the registered provider', () => {
     expect(questWalk()).toBeNull();
   });
 });
+
+describe('walking to the task master (goToTaskMaster)', () => {
+  it('shows the way to the home room as the quest master destination', async () => {
+    const { bridge } = make();
+    const shown: Destination = { roomIds: ['m1'], label: 'Quest master', source: 'quest-master' };
+    const withMaster = createMaster('m1');
+    await expect(withMaster.goToTaskMaster!()).resolves.toBe(true);
+    expect(withMaster.destination()).toEqual(shown);
+    await expect(bridge.goToTaskMaster!()).resolves.toBe(false); // no lookup is wired
+  });
+
+  it('shows nothing when the room is not known', async () => {
+    const bridge = createMaster(null);
+    const before = bridge.destination();
+    await expect(bridge.goToTaskMaster!()).resolves.toBe(false);
+    expect(bridge.destination()).toEqual(before);
+  });
+});
+
+/** A bridge whose task master lookup answers `room`. */
+function createMaster(room: string | null) {
+  let shown: Destination | null = null;
+  return createQuestWalk({
+    walker: fakeWalker().walker,
+    route: { get: () => ({ phase: 'idle' }) as RouteState },
+    settings: { get: () => ({ guideQuests: true }) as ReturnType<QuestWalkDeps['settings']['get']> },
+    destination: {
+      get: () => shown,
+      set: (next) => {
+        shown = next;
+        return true;
+      },
+    },
+    position: { get: () => ({ phase: 'idle' }) as unknown as WorldMapView },
+    settled: () => Promise.resolve(),
+    taskMaster: async () => room,
+  });
+}

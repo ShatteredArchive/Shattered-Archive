@@ -136,3 +136,98 @@
     }
   }
 }
+
+/* ---- the fixture form (MapFixtureModal): the same popup, its body scrolls and its controls follow the theme ---- */
+.form {
+  overflow: auto;
+  font-size: 0.78rem;
+  scrollbar-color: var(--sa-ui-surface3, #4b515c) var(--sa-ui-surface1, #1e2126); /* theme-added: own-portal forms */
+  scrollbar-width: thin;
+
+  fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0; /* theme-added: own-portal forms */
+  }
+
+  legend {
+    padding: 0;
+    margin-bottom: 4px;
+    font-weight: 600;
+  }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 2px 0;
+  }
+
+  input[type='text'],
+  select {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    padding: 3px 4px;
+    font: inherit;
+    color: var(--sa-ui-text, #d0d0d0); /* theme-added: own-portal forms */
+    background: var(--sa-ui-surface2, #1c1f24); /* theme-added: own-portal forms */
+    border: 1px solid var(--sa-ui-border, #333); /* theme-added: own-portal forms */
+    border-radius: 4px; /* theme-added: own-portal forms */
+
+    &::placeholder {
+      color: var(--sa-ui-textMuted, #8a8a8a); /* theme-added: own-portal forms */
+    }
+  }
+
+  button {
+    padding: 3px 10px;
+    font: inherit;
+    color: var(--sa-ui-text, #ccc); /* theme-added: own-portal forms */
+    cursor: pointer;
+    background: var(--sa-ui-surface2, #1c1f24); /* theme-added: own-portal forms */
+    border: 1px solid var(--sa-ui-border, #333); /* theme-added: own-portal forms */
+    border-radius: 4px; /* theme-added: own-portal forms */
+
+    &:hover:not(:disabled) {
+      background: var(--sa-ui-surface3, #333); /* theme-added: own-portal forms */
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.5;
+    }
+  }
+
+  input:focus-visible,
+  select:focus-visible,
+  button:focus-visible {
+    outline: 2px solid var(--sa-accent, #8bc34a); /* theme-added: own-portal forms */
+    outline-offset: 1px; /* theme-added: own-portal forms */
+  }
+}
+
+.rows {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.error {
+  margin: 0;
+  color: var(--sa-ui-danger, #ff9a8a); /* theme-added: own-portal forms */
+}

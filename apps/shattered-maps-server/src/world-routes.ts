@@ -315,7 +315,7 @@ export function registerWorldRoutes(app: Express, deps: WorldRouteDeps): void {
 
       const at = deps.now();
       const dirs = releaseDir === undefined ? [folder] : [folder, releaseDir];
-      const result = publishToFolders(current.map, dirs, { date: at.toISOString().slice(0, 10) });
+      const result = publishToFolders(current.map, dirs, { date: at.toISOString().slice(0, 10), routes: current.routes });
       if (!result.ok) {
         if (result.reason === 'invalid-map') throw unprocessable('invalid-map', 'The saved map does not pass the strict check, so nothing was published.', { problems: result.errors });
         if (result.reason === 'write-failed' && result.versionId !== undefined) {

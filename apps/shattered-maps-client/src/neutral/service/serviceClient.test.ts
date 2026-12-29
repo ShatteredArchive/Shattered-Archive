@@ -16,12 +16,23 @@ const recorder = (answer: (input: string, init?: RequestInit) => Response | Prom
 
 const whoWire = (over: Record<string, unknown> = {}) => ({ ...WHO.trusted(), ...over });
 
+describe('mine: what this account added', () => {
+  const ask = (answer: () => Promise<Response>) => createServiceClient(answer).mine('dsl');
+
+  it('reads the keys, and is empty for a server that does not say or cannot be reached', async () => {
+    expect(await ask(async () => reply(200, { entries: ['room:r-1', 5, 'link:l-1'] }))).toEqual(['room:r-1', 'link:l-1']);
+    expect(await ask(async () => reply(404, { message: 'no' }))).toEqual([]);
+    expect(await ask(async () => reply(200, { other: true }))).toEqual([]);
+    expect(await ask(async () => Promise.reject(new Error('offline')))).toEqual([]);
+  });
+});
+
 describe('whoami: is there a map server behind this origin (E21, E31)', () => {
   it('reads the server’s JSON answer, asking the same origin with the session cookie', async () => {
     const { calls, fetchFn } = recorder(() => reply(200, whoWire()));
     const who = await createServiceClient(fetchFn).whoami();
     expect(who?.tier).toBe('trusted');
-    expect(who?.can).toEqual({ arrange: true, edit: true, flag: true, reviewFlags: false, accept: false, create: false, load: false, replace: false, publish: false });
+    expect(who?.can).toEqual({ arrange: true, edit: true, flag: true, reviewFlags: false, accept: false, create: false, load: false, replace: false, publish: false, delete: false });
     expect(calls).toHaveLength(1);
     expect(calls[0].input).toBe('/api/whoami');
     expect(calls[0].init?.credentials).toBe('same-origin');

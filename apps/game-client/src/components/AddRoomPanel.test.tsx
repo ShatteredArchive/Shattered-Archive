@@ -250,6 +250,15 @@ describe('AddRoomPanel: rooms already added', () => {
     expect(await stored()).toEqual([]);
   });
 
+  it('takes the portals of a removed room with it', async () => {
+    const added = await store.add('dsl', { title: 'Pier', place: { continent: 'Isles', area: 'Harbour', subzone: 'Docks' }, exits: {}, source: 'manual', at: '2026-11-12' });
+    if (!added.ok) throw new Error('setup');
+    const gone: [string, string][] = [];
+    open({ observed: null, here: null, portals: { removeTouching: async (w: string, room: string) => (gone.push([w, room]), true) } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Pier' }));
+    await waitFor(() => expect(gone).toEqual([['dsl', added.roomId]]));
+  });
+
   it('does not list rooms of another world', async () => {
     await store.add('sandbox', { title: 'Pier', place: { continent: 'Isles', area: 'Harbour', subzone: 'Docks' }, exits: {}, source: 'manual', at: '2026-11-12' });
     open({ observed: null, here: null });

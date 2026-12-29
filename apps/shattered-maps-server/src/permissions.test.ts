@@ -5,7 +5,7 @@ import { can, capabilities, requiredTier, type Action } from './permissions.js';
 const ACTIONS: Action[] = ['arrange', 'edit', 'flag', 'review-flags', 'accept', 'create', 'delete', 'load', 'replace', 'publish'];
 
 describe('requiredTier', () => {
-  it('names the tier each action needs, and nobody for delete', () => {
+  it('names the tier each action needs, delete among them', () => {
     expect(ACTIONS.map((a) => [a, requiredTier(a)])).toEqual([
       ['arrange', 'trusted'],
       ['edit', 'trusted'],
@@ -13,7 +13,7 @@ describe('requiredTier', () => {
       ['review-flags', 'builder'],
       ['accept', 'builder'],
       ['create', 'builder'],
-      ['delete', null],
+      ['delete', 'builder'],
       ['load', 'builder'],
       ['replace', 'manager'],
       ['publish', 'builder'],
@@ -29,10 +29,10 @@ describe('requiredTier', () => {
 
 describe('can', () => {
   const expected: Record<string, Action[]> = {
-    owner: ['arrange', 'edit', 'flag', 'review-flags', 'accept', 'create', 'load', 'replace', 'publish'],
-    admin: ['arrange', 'edit', 'flag', 'review-flags', 'accept', 'create', 'load', 'replace', 'publish'],
-    manager: ['arrange', 'edit', 'flag', 'review-flags', 'accept', 'create', 'load', 'replace', 'publish'],
-    builder: ['arrange', 'edit', 'flag', 'review-flags', 'accept', 'create', 'load', 'publish'],
+    owner: ['arrange', 'edit', 'flag', 'review-flags', 'accept', 'create', 'delete', 'load', 'replace', 'publish'],
+    admin: ['arrange', 'edit', 'flag', 'review-flags', 'accept', 'create', 'delete', 'load', 'replace', 'publish'],
+    manager: ['arrange', 'edit', 'flag', 'review-flags', 'accept', 'create', 'delete', 'load', 'replace', 'publish'],
+    builder: ['arrange', 'edit', 'flag', 'review-flags', 'accept', 'create', 'delete', 'load', 'publish'],
     trusted: ['arrange', 'edit', 'flag'],
     user: [],
   };
@@ -40,10 +40,6 @@ describe('can', () => {
   it.each(SERVICE_TIERS.map((t) => [t]))('%s may do exactly its actions', (tier) => {
     const allowed = ACTIONS.filter((a) => can(tier, a));
     expect(allowed).toEqual(expected[tier]);
-  });
-
-  it('refuses delete for every tier', () => {
-    for (const tier of SERVICE_TIERS) expect(can(tier, 'delete')).toBe(false);
   });
 
   it('fails closed for an anonymous caller and for a tier the ladder does not know', () => {
@@ -55,9 +51,9 @@ describe('can', () => {
 
 describe('capabilities', () => {
   it('is the whoami map: all false for anonymous, trusted may arrange but not create, builder may create', () => {
-    expect(capabilities(null)).toEqual({ arrange: false, edit: false, flag: false, reviewFlags: false, accept: false, create: false, load: false, replace: false, publish: false });
-    expect(capabilities('trusted')).toEqual({ arrange: true, edit: true, flag: true, reviewFlags: false, accept: false, create: false, load: false, replace: false, publish: false });
-    expect(capabilities('builder')).toEqual({ arrange: true, edit: true, flag: true, reviewFlags: true, accept: true, create: true, load: true, replace: false, publish: true });
+    expect(capabilities(null)).toEqual({ arrange: false, edit: false, flag: false, reviewFlags: false, accept: false, create: false, load: false, replace: false, publish: false, delete: false });
+    expect(capabilities('trusted')).toEqual({ arrange: true, edit: true, flag: true, reviewFlags: false, accept: false, create: false, load: false, replace: false, publish: false, delete: false });
+    expect(capabilities('builder')).toEqual({ arrange: true, edit: true, flag: true, reviewFlags: true, accept: true, create: true, load: true, replace: false, publish: true, delete: true });
     expect(capabilities('manager')).toEqual({ ...capabilities('builder'), replace: true });
     expect(capabilities('owner')).toEqual(capabilities('manager'));
   });

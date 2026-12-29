@@ -27,6 +27,7 @@ export const TAB_SETTINGS: Readonly<Record<'types' | 'routes' | 'shopping' | 'sa
     'useShortcuts',
     'returnByRecall',
     'returnToStart',
+    'restAtQuestMaster',
     'afterQuestCommands',
     'walkWhenShorter',
     'afterPickupRules',

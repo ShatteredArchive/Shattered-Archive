@@ -58,6 +58,21 @@ considered user-provided input.
 
 ---
 
+## Map and Route Submissions
+
+Your own map, portals and routes stay in your browser. Nothing of them is sent unless you choose items and press
+**Send for review** while signed in. What is sent is what the window shows you before you press: the rooms (title,
+sector, description, area and exits), portals and named routes you ticked.
+
+- It is stored with your account identifier so that you can see its status and withdraw it while it is waiting.
+- A reviewer sees the text of what you sent and a code in place of your account. Do not put anything personal in a
+  title, description or route name.
+- Accepted entries become part of the public map. A reviewer may edit the text first. Your account is not named on it.
+- A decided submission (accepted or rejected, with the reason) is deleted from your account 90 days after the
+  decision. A withdrawn one is deleted at once.
+
+---
+
 ## Third-Party Services
 
 ShatteredArchive may rely on third-party services (such as hosting providers

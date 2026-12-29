@@ -123,3 +123,12 @@ Purpose: The Find box and its results, no map logic (NeutralApp owns the text, t
 
 /components/AreaFinder.tsx
 Purpose: The Areas panel under the find bar: the areas as a list, or a picture of one continent (World first when there are several) in its OWN pan and zoom stage, so moving it never moves the map. Choosing an area is the same `focus` step as a box click in the main picture (not `go-to`: an area may have no room). An unplaced continent is not drawn: the panel says why and lists instead. The area the viewer is in gets `data-current` from an effect, so the memoised markup stays one object per drawing.
+
+/remove.ts
+Purpose: Removing one entry this account added. Mirrors the server's authors.ts rules (only your own; nothing that stays may lead to a removed room; containers only when empty) so the refusal comes at the click and not at Save: change the two together. Removing a room takes your own exits and portals with it. A new entry kind needs a row here, in service/mapPatch.ts (`removed`) and in the server's entity keys. Tests: remove.test.ts.
+
+/service/mapPatch.ts
+Purpose: Since 2026-12-28 a patch also says what was removed (draft version 3), so a delete does not force a whole-map draft of tens of megabytes; only a re-parented entry is still "not expressible".
+
+/create.ts
+Purpose: A portal is switched off by `state: 'conflict'` (routes never cross it) and stays in the file; there is no separate "off" state in the schema.

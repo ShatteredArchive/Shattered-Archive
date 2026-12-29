@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Capabilities, Failure, Flag, FlagOutcome, LoadSourceOutcome, PreviewOutcome, PublishOutcome, ReplaceOutcome, ServiceClient, SaveBody, SaveOutcome, SharedMap, WhoAmI, WorldId, WorldInfo, WorldsOutcome } from '../neutral/service/serviceClient';
+import type { DecideBody, SubmissionQueueData, Capabilities, Failure, Flag, FlagOutcome, LoadSourceOutcome, PreviewOutcome, PublishOutcome, ReplaceOutcome, ServiceClient, SaveBody, SaveOutcome, SharedMap, WhoAmI, WorldId, WorldInfo, WorldsOutcome } from '../neutral/service/serviceClient';
 import { anonymous, readSharedMap } from '../neutral/service/serviceClient';
 
 /** Fakes for the service layer: a response (jsdom has no fetch or Response), accounts of each tier, and a scripted client. */
@@ -15,7 +15,7 @@ export function reply(status: number, body: unknown, type: string | null = 'appl
   } as unknown as Response;
 }
 
-const none: Capabilities = { arrange: false, edit: false, flag: false, reviewFlags: false, accept: false, create: false, load: false, replace: false, publish: false };
+const none: Capabilities = { arrange: false, edit: false, flag: false, reviewFlags: false, accept: false, create: false, load: false, replace: false, publish: false, delete: false };
 
 /** What the server says for each kind of visitor; the editor never works these out itself (it is only handed them). */
 export const WHO = {
@@ -23,8 +23,8 @@ export const WHO = {
   anonymousNoSignIn: (): WhoAmI => anonymous(false),
   noRole: (): WhoAmI => ({ ...anonymous(true), signedIn: true, username: 'test-viewer', tier: 'user' }),
   trusted: (): WhoAmI => ({ ...WHO.noRole(), username: 'test-trusted', tier: 'trusted', can: { ...none, arrange: true, edit: true, flag: true } }),
-  builder: (): WhoAmI => ({ ...WHO.noRole(), username: 'test-builder', tier: 'builder', can: { arrange: true, edit: true, flag: true, reviewFlags: true, accept: true, create: true, load: true, replace: false, publish: true } }),
-  manager: (): WhoAmI => ({ ...WHO.noRole(), username: 'test-manager', tier: 'manager', can: { arrange: true, edit: true, flag: true, reviewFlags: true, accept: true, create: true, load: true, replace: true, publish: true } }),
+  builder: (): WhoAmI => ({ ...WHO.noRole(), username: 'test-builder', tier: 'builder', can: { arrange: true, edit: true, flag: true, reviewFlags: true, accept: true, create: true, load: true, replace: false, publish: true, delete: true } }),
+  manager: (): WhoAmI => ({ ...WHO.noRole(), username: 'test-manager', tier: 'manager', can: { arrange: true, edit: true, flag: true, reviewFlags: true, accept: true, create: true, load: true, replace: true, publish: true, delete: true } }),
 };
 
 /** Both worlds as `GET /api/worlds` lists them: the DSL filled, the Simulacrum empty. A test passes its own for another arrangement. */
@@ -74,6 +74,14 @@ export interface ScriptedClient extends ServiceClient {
   /** The flags the server holds (as it would present them to a builder); a test fills it. */
   stored: Flag[];
   flagCalls: string[];
+  /** What `mine` answers: the keys the server says this account added. */
+  mineKeys: string[];
+  /** The submissions the server holds; `null`: it takes none (404 `no-submissions`). */
+  queue: SubmissionQueueData | null;
+  queueCalls: string[];
+  decisions: Array<{ id: string } & DecideBody>;
+  listFails?: Failure;
+  decideFails?: Failure;
 }
 
 /** A client that answers from a script: no network, every call recorded. */
@@ -104,6 +112,24 @@ export function scriptedClient(opts: {
     logouts: 0,
     stored: [],
     flagCalls: [],
+    mineKeys: [],
+    queue: null,
+    queueCalls: [],
+    decisions: [],
+    async submissions(world) {
+      client.queueCalls.push(`list:${world}`);
+      if (client.listFails) return client.listFails;
+      return client.queue ? { ok: true, ...client.queue } : { ok: false, kind: 'error', status: 404, message: 'This server takes no submissions.', code: 'no-submissions' };
+    },
+    async decideSubmission(world, id, body) {
+      client.queueCalls.push(`decide:${world}:${id}`);
+      if (client.decideFails) return client.decideFails;
+      client.decisions.push({ id, ...body });
+      return { ok: true, status: body.accept.length > 0 ? 'accepted' : 'rejected', revision: body.baseRevision + (body.accept.length > 0 ? 1 : 0), added: body.accept.length };
+    },
+    async mine() {
+      return client.mineKeys;
+    },
     signInUrl: '/api/sso/start',
     whoami: async () => (opts.who === undefined ? WHO.anonymous() : opts.who),
     worlds: async () => opts.worlds ?? { ok: true, worlds: client.listed },

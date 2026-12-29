@@ -924,6 +924,9 @@ services:
       # DEV ONLY: the two DSL map folders (see above), writable unless SHATTERED_MAPS_DSL_WORLD_MAP_MODE=ro. Nothing is copied into the image or the repository.
       - "${SHATTERED_MAPS_DSL_WORLD_MAP:-C:/Projects/DSL/GameLogs/ShatteredArchive/Docker/copilot-server/world-map/audited}:/world-map:${SHATTERED_MAPS_DSL_WORLD_MAP_MODE:-rw}"
       - "${SHATTERED_MAPS_DSL_WORLD_MAP_RELEASE:-C:/Projects/DSL/Server/Server.Web.Public/wwwroot/data/world-map}:/world-map-release:${SHATTERED_MAPS_DSL_WORLD_MAP_MODE:-rw}"
+      # DEV ONLY: player map submissions, shared with the DSL sync job (--map-submissions): inbox read only, answers written to outbox.
+      - "${SHATTERED_MAPS_SUBMISSIONS:-C:/Projects/DSL/Server/map-submissions}/inbox:/submissions/inbox:ro"
+      - "${SHATTERED_MAPS_SUBMISSIONS:-C:/Projects/DSL/Server/map-submissions}/outbox:/submissions/outbox"
     environment:
       NODE_ENV: production
       PORT: "22000"
@@ -931,6 +934,7 @@ services:
       DSL_WORLD_MAP_DIR: "/world-map"
       DSL_WORLD_MAP_PUBLISH: "${SHATTERED_MAPS_DSL_PUBLISH:-true}"
       DSL_WORLD_MAP_RELEASE_DIR: "/world-map-release"
+      MAPS_SUBMISSIONS_DIR: "/submissions"
       BUILDER_URL: "http://mud-builder-server.shatteredarchive.dev:61000"
       SANDBOX_WITHHOLD: "arkane_*,lesserimpact.are"
       AUTH_SERVER_URL: "http://auth-server.shatteredarchive.dev:62000"

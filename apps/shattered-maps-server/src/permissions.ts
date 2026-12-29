@@ -13,8 +13,7 @@ export interface PermissionScope {
   world?: string;
 }
 
-/** `null`: nobody may (the editor has no delete, and the server refuses a removal for every tier). */
-const REQUIRED: Record<Action, ServiceTier | null> = {
+const REQUIRED: Record<Action, ServiceTier> = {
   arrange: 'trusted',
   edit: 'trusted',
   flag: 'trusted',
@@ -27,17 +26,18 @@ const REQUIRED: Record<Action, ServiceTier | null> = {
   replace: 'manager',
   /** Write the saved map into the site's published folder (only where the host turned publishing on). */
   publish: 'builder',
-  delete: null,
+  /** Remove an entry, and only one the account added itself (authors.ts). */
+  delete: 'builder',
 };
 
-export function requiredTier(action: Action, _scope?: PermissionScope): ServiceTier | null {
+export function requiredTier(action: Action, _scope?: PermissionScope): ServiceTier {
   return REQUIRED[action];
 }
 
 /** An anonymous caller (`null` or `undefined`) and a tier the ladder does not know both fail closed. */
 export function can(tier: string | null | undefined, action: Action, scope?: PermissionScope): boolean {
   const needed = requiredTier(action, scope);
-  if (needed === null || typeof tier !== 'string') return false;
+  if (typeof tier !== 'string') return false;
   const have = tierRank(SERVICE_TIERS, tier);
   return have !== -1 && have <= tierRank(SERVICE_TIERS, needed);
 }
@@ -53,6 +53,7 @@ export interface Capabilities {
   load: boolean;
   replace: boolean;
   publish: boolean;
+  delete: boolean;
 }
 
 export function capabilities(tier: string | null | undefined, scope?: PermissionScope): Capabilities {
@@ -66,5 +67,6 @@ export function capabilities(tier: string | null | undefined, scope?: Permission
     load: can(tier, 'load', scope),
     replace: can(tier, 'replace', scope),
     publish: can(tier, 'publish', scope),
+    delete: can(tier, 'delete', scope),
   };
 }

@@ -335,7 +335,7 @@ This project is actively developed and represents the ongoing effort
 to formalize and productionize code currently running at:
 
 - https://shatteredarchive.com/
-- https://dsl.shatteredarchive.com/
+- https://game-client.shatteredarchive.dev/
 
 APIs, features, and internal structures may change as development
 continues.

@@ -208,14 +208,14 @@ describe('PUT /api/worlds/dsl/map: what a change needs (D2)', () => {
     expect(res.json).toMatchObject({ saved: true, change: { added: 2, modified: 0, removed: 0 } });
   });
 
-  it('refuses a removal from every tier, builder and owner included (422), and stores nothing (E3)', async () => {
+  it('refuses the removal of an entry with no recorded author from every tier, and stores nothing (E19)', async () => {
     const f = await seeded();
     const before = storedBytes(f);
     for (const tier of ['trusted', 'builder', 'owner'] as const) {
       const map = edited((m) => subzoneOf(m, 's-quay').rooms.pop());
       const res = await call(f, 'PUT', '/api/worlds/dsl/map', { token: signInAs(f, tier), body: save(f, { map }) });
-      expect(res.status).toBe(422);
-      expect(res.json).toMatchObject({ error: 'removal-not-allowed', removed: [{ kind: 'room', id: 'r-quay' }] });
+      expect(res.status).toBe(403);
+      expect(res.json).toMatchObject(tier === 'trusted' ? { error: 'needs-builder' } : { error: 'not-yours', removed: [{ kind: 'room', id: 'r-quay' }] });
     }
     expect(storedBytes(f)).toBe(before);
   });
@@ -481,5 +481,91 @@ describe('what the server writes about people (E26)', () => {
     expect(res.status).toBe(500);
     expect(res.json).toEqual({ error: 'internal', message: 'Something went wrong on the server.' });
     expect(storedBytes(f)).toBe(before);
+  });
+});
+
+describe('removing what an account added', () => {
+  const mine = async (f: Fixture, token?: string) => call(f, 'GET', '/api/worlds/dsl/map/mine', { token });
+  const put = (f: Fixture, token: string, map: ReturnType<typeof sampleMap>) => call(f, 'PUT', '/api/worlds/dsl/map', { token, body: save(f, { map }) });
+  /** The stored map plus a room with an exit to the gate and a portal back from the barn. */
+  const withAdditions = (f: Fixture) =>
+    edited((m) => {
+      subzoneOf(m, 's-fields').rooms.push(room('r-new', 'New', 9, 9, { exits: { W: 'l-new' } }));
+      m.links.push(link('l-new', 'r-new', 'W', 'r-gate'));
+      m.typedLinks = [{ id: 't-new', from: 'r-barn', command: 'enter mirror', to: 'r-new', state: 'confirmed', confidence: 1, offPage: false, traversals: 0 }];
+    }, f.store.read().map);
+  const added = async () => {
+    const f = await seeded();
+    const token = signInAs(f, 'builder');
+    const res = await put(f, token, withAdditions(f));
+    expect(res.status).toBe(200);
+    return { f, token };
+  };
+
+  it('lists only the signed-in account’s entries, never a cached answer, and needs an account (E21)', async () => {
+    const { f, token } = await added();
+    expect((await mine(f)).status).toBe(401);
+    const res = await mine(f, token);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect([...res.json.entries].sort()).toEqual(['link:l-new', 'room:r-new', 'typed-link:t-new']);
+    expect((await mine(f, signInAs(f, 'builder', 'other'))).json).toEqual({ entries: [] });
+  });
+
+  it('keeps account ids out of the map everybody reads (E24)', async () => {
+    const { f } = await added();
+    const res = await call(f, 'GET', '/api/worlds/dsl/map');
+    expect(res.json).not.toHaveProperty('authors');
+    expect(JSON.stringify(res.json)).not.toContain('acct-');
+  });
+
+  it('lets the account remove them, forgets them, writes it in the audit log and closes the open flags on them (E25)', async () => {
+    const { f, token } = await added();
+    await f.flags.withLock(() => f.flags.add({ target: { kind: 'room', id: 'r-new' }, note: 'wrong', by: { accountId: 'a', username: 'u' }, at: '2026-12-28T00:00:00Z' }));
+    await f.flags.withLock(() => f.flags.add({ target: { kind: 'room', id: 'r-gate' }, note: 'keep', by: { accountId: 'a', username: 'u' }, at: '2026-12-28T00:00:00Z' }));
+    const without = edited((m) => {
+      subzoneOf(m, 's-fields').rooms.pop();
+      m.links = m.links.filter((l) => l.id !== 'l-new');
+      delete m.typedLinks;
+    }, f.store.read().map);
+    const res = await put(f, token, without);
+    expect(res.status).toBe(200);
+    expect(res.json.change).toEqual({ added: 0, modified: 0, removed: 3 });
+    expect(f.store.read().authors).toEqual({});
+    expect(auditLines(f).at(-1)).toMatchObject({ action: 'save', removed: 3 });
+    expect(f.flags.read().map((x) => [x.target.id, x.status, x.resolution?.note])).toEqual([
+      ['r-new', 'dismissed', 'removed from the map'],
+      ['r-gate', 'open', undefined],
+    ]);
+  });
+
+  it('refuses another builder’s removal of them, and an empty map that would take others’ entries (E19, E20)', async () => {
+    const { f } = await added();
+    const other = signInAs(f, 'builder', 'other');
+    const without = edited((m) => void delete m.typedLinks, f.store.read().map);
+    expect((await put(f, other, without)).json).toMatchObject({ error: 'not-yours', removed: [{ kind: 'typed-link', id: 't-new' }] });
+    const empty = await put(f, signInAs(f, 'owner'), { version: 1, continents: [], links: [] } as never);
+    expect(empty.status).toBe(403);
+    expect(f.store.read().revision).toBe(2);
+  });
+
+  it('refuses to remove a room something that stays still leads to, naming it (E22)', async () => {
+    const { f, token } = await added();
+    const noRoom = edited((m) => {
+      subzoneOf(m, 's-fields').rooms.pop();
+      m.links = m.links.filter((l) => l.id !== 'l-new');
+    }, f.store.read().map);
+    const res = await put(f, token, noRoom);
+    expect(res.status).toBe(422);
+    expect(f.store.read().revision).toBe(2);
+    expect(res.json.error).toBeDefined();
+  });
+
+  it('keeps authors through another account’s edit, and forgets an entry a replacement drops (E14)', async () => {
+    const { f, token } = await added();
+    const renamed = edited((m) => (subzoneOf(m, 's-fields').rooms[0].title = 'Grand Gate'), f.store.read().map);
+    expect((await put(f, signInAs(f, 'trusted'), renamed)).status).toBe(200);
+    expect((await mine(f, token)).json.entries).toHaveLength(3);
+    f.store.commit({ map: sampleMap(), log: sampleLog(), arranged: sampleArranged() }, 'replace');
+    expect(f.store.read().authors).toEqual({});
   });
 });

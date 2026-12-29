@@ -34,6 +34,8 @@ export interface MapsServerConfig {
   readonly sandboxWithhold: readonly string[];
   /** The longest a load or replace may spend reading its source. Kept below the proxies' read timeout. */
   readonly sourceTimeoutMs: number;
+  /** `MAPS_SUBMISSIONS_DIR`: the folder shared with the site's sync job (`inbox/` in, `outbox/` out). Absent: there is no review queue. Set in the dev stack only. */
+  readonly submissionsDir?: string;
   /** `FREE_PLACEMENT=true`: a save may carry positions with up to two decimals. Off (the default): whole cells only, as before. Rollout: viewers first, this flag last. */
   readonly freePlacement: boolean;
 }
@@ -112,5 +114,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): MapsServerConf
     sandboxWithhold: readFileNameList(env, 'SANDBOX_WITHHOLD'),
     sourceTimeoutMs: readIntInRange(env, 'SOURCE_TIMEOUT_MS', DEFAULT_SOURCE_TIMEOUT_MS, MIN_SOURCE_TIMEOUT_MS, MAX_SOURCE_TIMEOUT_MS),
     freePlacement: env.FREE_PLACEMENT === 'true',
+    submissionsDir: env.MAPS_SUBMISSIONS_DIR?.trim() ? path.resolve(env.MAPS_SUBMISSIONS_DIR.trim()) : undefined,
   };
 }

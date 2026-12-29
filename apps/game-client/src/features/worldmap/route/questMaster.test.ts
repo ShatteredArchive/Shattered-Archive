@@ -6,6 +6,7 @@ import { DispatchEvent, ListenEvent } from '../../event-emitter/event-dispatcher
 import type { Location } from '../session';
 import {
   createRecallTracker,
+  findHomeTaskMaster,
   findTaskMasters,
   followDirections,
   RECALL_WINDOW_MS,
@@ -490,5 +491,27 @@ describe('findTaskMasters', () => {
     const found = await findTaskMasters(sources(), stop.signal);
     expect(found.roomIds).toEqual(['g1']);
     expect(graphAsked).toBe(0);
+  });
+});
+
+describe('findHomeTaskMaster', () => {
+  const signal = new AbortController().signal;
+  const sources = (extra: Partial<TaskMasterSources> = {}) => ({
+    path: () => ({ home: 'Wargar', directions: ['n', 'e'] }),
+    recallRoomId: () => 'r1' as string | null,
+    graph: async () => LINE,
+    ...extra,
+  });
+
+  it('is the room the home walk leads to from the recall room', async () => {
+    expect(await findHomeTaskMaster(sources(), signal)).toBe('r3');
+  });
+
+  it.each([
+    ['no walk is shared', { path: () => null }],
+    ['the recall room is not known', { recallRoomId: () => null }],
+    ['the map cannot be read', { graph: async () => null }],
+  ])('is unknown when %s', async (_why, extra) => {
+    expect(await findHomeTaskMaster(sources(extra), signal)).toBeNull();
   });
 });

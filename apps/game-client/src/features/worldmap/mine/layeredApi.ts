@@ -27,6 +27,7 @@ import type {
   WorldMapIndex,
 } from '../api';
 import type { LayerStore } from './layerStore';
+import type { PortalStore } from './portalStore';
 
 export const LAYER_VERSION_ID = 'mine';
 
@@ -83,7 +84,12 @@ function ownLook(layer: MapFile, roomId: string): RoomLook | null {
   return null;
 }
 
-export function withLayer(base: WorldMapApi, store: LayerStore, world: string): WorldMapApi {
+export function withLayer(
+  base: WorldMapApi,
+  store: LayerStore,
+  world: string,
+  portals?: Pick<PortalStore, 'list'>,
+): WorldMapApi {
   const merged = new Map<string, { key: string; area: LoadedArea }>();
   const routeAreas = base.getRouteAreas?.bind(base);
 
@@ -95,12 +101,18 @@ export function withLayer(base: WorldMapApi, store: LayerStore, world: string): 
     getAreaMeta: base.getAreaMeta?.bind(base),
     // a suggestion only: the player's own rooms neither add to it nor change what it says about the site's map
     getApproaches: base.getApproaches?.bind(base),
-    // the site does not know the player's own rooms: with any of them its "no way" is not the last word, so it is answered as "cannot say"
+    // published routes are the site's; the player's own are kept and listed apart
+    getRoutes: base.getRoutes?.bind(base),
+    // the site does not know the player's own rooms or portals: with any of them its "no way" is not the last word, so it is answered as "cannot say"
     getRouteAreas:
       routeAreas &&
       (async (query, signal) => {
         const result = await routeAreas(query, signal);
-        if (result.ok && !result.value.found && (await store.get(world)).continents.length > 0)
+        if (
+          result.ok &&
+          !result.value.found &&
+          ((await store.get(world)).continents.length > 0 || (portals !== undefined && (await portals.list(world)).length > 0))
+        )
           return { ok: false, error: { kind: 'http', status: 404, message: 'The site does not know your own rooms.' } };
         return result;
       }),
@@ -111,10 +123,10 @@ export function withLayer(base: WorldMapApi, store: LayerStore, world: string): 
       return { ok: true, value: extendIndex(result.value, await store.get(world)) };
     },
 
-    async getArea(areaId, signal): Promise<ApiResult<LoadedArea>> {
+    async getArea(areaId, signal, options): Promise<ApiResult<LoadedArea>> {
       const layer = await store.get(world);
       const part = layerOfArea(layer, areaId);
-      const result = await base.getArea(areaId, signal);
+      const result = await base.getArea(areaId, signal, options);
       if (!result.ok) {
         const only = result.error.kind === 'http' && result.error.status === 404 ? layerOnlyArea(layer, areaId) : null;
         return only ? { ok: true, value: only } : result;

@@ -410,6 +410,53 @@ sequenceDiagram
   null and only the load cap bounds the search, so an area reached by a typed exit alone still loads.
 - Tests: `routeGraph.test.ts` ("exits by a typed command"), `routeService.test.ts` ("an exit by a typed command"), `routeWalker.test.ts` ("a typed exit"), `api.test.ts`.
 
+## Your own portals
+
+A fixed portal the player recorded ("in this room, `enter <keyword>` leads to that room") is routed through like any exit, on or off continent. The record is
+`mine/portalStore.ts` (IndexedDB, per world, never sent to the site). The player adds them with **Add fixture…** (`surfaces.md`).
+
+- **Laid on when read.** `mine/portalOverlay.ts` adds the exits to each room as `routeGraph.expand` hands it out, for skeleton and page rooms alike, so nothing
+  cached holds or misses them. A portal replaces a published typed exit with the same command, including one switched off (`conflict`). A portal whose
+  destination area is not on the index is left out.
+- **Which areas load.** The site does not know the player's portals. Area corridors count one extra link per portal, and those areas are added to the ones
+  `route-areas` names; a "no way" from the site is treated as "cannot say" (`layeredApi.ts`).
+- **Changes.** The route service searches again when a portal or an own room changes. Areas holding own rooms are excluded from the route skeleton, because
+  they change without the map version changing.
+
+- **A portal that does not work.** A typed step that moves nobody (the walk times out, or the game refuses it) ends the walk with a line naming the command; one
+  that lands off the route is searched again and the walk says so. Either way that exit, the player's own or a published one, is left out until the destination
+  changes. Nothing is stored.
+
+```mermaid
+flowchart LR
+  A["Destination set"] --> B["Ask site which areas the way crosses"]
+  B --> B2["Add areas reached through own portals"]
+  B2 --> C["Route graph lays own portals over each room when read"]
+  C --> D["Route skeleton skips areas holding own rooms"]
+  C --> E["Walker sends each step"]
+  E --> F["A portal that did not land is left out and named"]
+```
+
+## Your own named routes
+
+`route/namedRoutes.ts` keeps them per world in this browser (`routes|<world>`), in the core's `NamedRoute` shape (`submission.ts`: rooms, marked rooms, the areas
+they lie in). A route is saved from the route on screen or recorded by `route/namedRouteRecorder.ts`, which hears `positionService.onPlaced` only and ends the
+recording, keeping what it has, when the position is unsure or lost or the connection closes.
+
+Following sets a destination with `via` (`route/namedRouteFollow.ts`): every room of the route (setting `namedRouteMode: 'exact'`, the default) or the start, the
+marked rooms and the end (`'waypoints'`). The service searches leg by leg, loading the route's own areas and the way to its start; the site's `route-areas`
+is not asked. With exact steps, once the player is on the route each next room must be one way away, else the state is `unavailable` with reason
+`broken-route` naming the step. Arrival is reaching the last of the rooms in turn, so a route may pass its own end. Picking one sends nothing until **Walk**.
+
+```mermaid
+flowchart LR
+  S["Save the route shown, or record a walk"] --> L["My routes"]
+  L -->|"Follow"| V["destination with via rooms"]
+  V --> A["search: here to the start"] --> B["then leg by leg"]
+  B -->|"a saved step is gone"| X["broken-route, names the step"]
+  B --> W["Walk"]
+```
+
 ## Gotchas
 
 - Success of a shortcut is read from the arrival. No completed cast exists in the 2026 logs, so the spell and `enter` syntax come from the game's own

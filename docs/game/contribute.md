@@ -209,6 +209,28 @@ A site with no key configured answers 404 to both routes; a wrong key is 401. Th
 
 ---
 
+## Map and route submissions
+
+A signed-in player can send rooms, fixed portals and named routes from their own map for review. The document is
+`map-submission/1`: `services/shattered-maps-core/src/submission.ts` reads it, and `MapSubmission.cs` in the DSL
+repository (`Server.Dsl/MapSubmissions/`) is its twin. Change both together; both test suites read the fixture
+`services/shattered-maps-core/src/fixtures/map-submission.json` (the DSL repository keeps a copy and compares it).
+
+The site stores them in `map_submission` and publishes nothing from it.
+
+| Route | Who | Answer |
+|---|---|---|
+| `POST /api/map-submissions` | signed in, `application/json` | 200 `{id, status}`; 400, 409 (same content waiting), 413, 415, 429 |
+| `GET /api/map-submissions` | signed in | own submissions with status and reason, `no-store` |
+| `DELETE /api/map-submissions/{id}` | signed in, own | 204 while `pending`; 409 once in review or decided; 404 |
+| `GET /contribute/export/map-submissions` | export key | pending rows; the sender is a keyed code |
+| `POST /contribute/export/map-submissions/status` | export key | `{updates:[{id,status,reason}]}`; a decision is final |
+
+Limits: 256 KB, 100 rooms, 200 portals, 10 routes, 20 waiting per account, 1,000 waiting in all, 10 posts per hour.
+Decided rows are removed after 90 days.
+
+---
+
 ## Shared Design Notes
 
 - **ANSI codes are preserved** in stored payloads. Hashing uses ANSI-stripped text for deduplication, but storage keeps raw ANSI.

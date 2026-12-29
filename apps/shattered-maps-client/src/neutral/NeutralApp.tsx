@@ -17,6 +17,7 @@ import FileBar from './components/FileBar';
 import FindPanel from './components/FindPanel';
 import FlagPanel from './components/FlagPanel';
 import FlagQueue from './components/FlagQueue';
+import SubmissionQueue from './components/SubmissionQueue';
 import LegacyNotice from './components/LegacyNotice';
 import LayoutPanel from './components/LayoutPanel';
 import MapLayoutPanel from './components/MapLayoutPanel';
@@ -260,6 +261,7 @@ function Screen() {
             )}
             <FlagPanel />
             <FlagQueue />
+            <SubmissionQueue />
             <CreatePanel />
             <fieldset className={styles.gated} disabled={reviewReason !== null} title={reviewReason ?? undefined}>
               <ReviewPanel />

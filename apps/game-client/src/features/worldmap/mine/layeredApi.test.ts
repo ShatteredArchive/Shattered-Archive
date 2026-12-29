@@ -360,3 +360,32 @@ describe('withLayer', () => {
     expect((await setup()).api.getRouteAreas).toBeUndefined();
   });
 });
+
+describe('withLayer and the player\'s portals', () => {
+  const none = { ok: true as const, value: { found: false, areas: [] } };
+  const query = { from: 'r1', to: { rooms: ['r2'] }, sectors: [], kinds: [], avoidAreas: [], locked: false };
+
+  it('does not pass on "no way" when the player has a portal, and does when they have none', async () => {
+    const base = fakeBase({ getRouteAreas: async () => none } as Partial<WorldMapApi>);
+    const portals: { from: string }[] = [];
+    const api = withLayer(base, createLayerStore(memoryKvStore()), 'dsl', { list: async () => portals as never });
+    expect(await api.getRouteAreas!(query, signal)).toBe(none);
+    portals.push({ from: 'r1' });
+    expect(await api.getRouteAreas!(query, signal)).toMatchObject({ ok: false, error: { status: 404 } });
+  });
+
+  it('asks the published client for a page with the options given', async () => {
+    const getArea = jest.fn(async () => ({ ok: false as const, error: { kind: 'offline' as const } }));
+    const { api } = await setup({ getArea } as Partial<WorldMapApi>);
+    await api.getArea('town', signal, { keep: false });
+    expect(getArea).toHaveBeenCalledWith('town', signal, { keep: false });
+  });
+});
+
+it('passes the published routes through, and has none to offer when the site\'s client has none', async () => {
+  const answer = { ok: true as const, value: [] };
+  const getRoutes = jest.fn(async () => answer);
+  const store = createLayerStore(memoryKvStore());
+  expect(await withLayer({ getRoutes } as unknown as WorldMapApi, store, 'dsl').getRoutes!(signal)).toBe(answer);
+  expect(withLayer({} as WorldMapApi, store, 'dsl').getRoutes).toBeUndefined();
+});

@@ -1,7 +1,7 @@
 File Index
 
 /permissions.ts
-Purpose: The one table of what each write needs (trusted for arrange/edit/flag, builder for review/accept/create, nobody for delete). `requiredTier` takes a scope argument and ignores it: per-world rules are meant to be a later change to this file only. An anonymous caller or a tier the ladder does not know fails closed. `publish` (builder) is the tier rule only: whether the host allows publishing at all is `config.dslPublishEnabled`, so `whoami.can.publish` is true for a builder even where the page must not offer it (the worlds list says whether publishing is on).
+Purpose: The one table of what each write needs (trusted for arrange/edit/flag, builder for review/accept/create/delete; delete is further limited to the account's own entries in authors.ts). `requiredTier` takes a scope argument and ignores it: per-world rules are meant to be a later change to this file only. An anonymous caller or a tier the ladder does not know fails closed. `publish` (builder) is the tier rule only: whether the host allows publishing at all is `config.dslPublishEnabled`, so `whoami.can.publish` is true for a builder even where the page must not offer it (the worlds list says whether publishing is on).
 
 /role-store.ts
 Purpose: This service's own roles.json (the shape of the Builder's, a separate file; the shared one is never touched). An unreadable file locks the store and unlocks by itself when the file changes, so a fix on the host needs no restart; a row with a tier this build does not know is skipped, never promoted. Warnings carry row positions, not names.
@@ -35,6 +35,9 @@ Purpose: Test support (a running app, a fake hub, a request helper that sends th
 
 /validators.ts
 Purpose: The strict readers for a save (map through core's validateMapFile, review log, seed record). They REFUSE what is malformed with 422; the Mapper's persist.ts readers DROP it so a damaged browser copy still opens. Keep the two in step on the shape, not on the leniency. With the flag off, core accepts two decimals but a save is still refused whole (firstFractionalPosition); the stored copy is read with decimals allowed so a flag rollback never bricks it.
+
+/authors.ts
+Purpose: Who added each map entry, the only thing that lets a removal through (GATE-01). MapStore.commit prunes it to the entries the new map has, so every writer (save, load, replace, host import) stays right without knowing of it, and a re-added entry has no author. Tests: authors.test.ts, map-routes.test.ts "removing what an account added".
 
 /change-classifier.ts
 Purpose: Compares the stored and the submitted map by entity id (continent, area, subzone, room, link, typed link) into added / modified / removed, and checks the log only grows. A rename or move keeps the id, so it is a modification; reordering is no change. permissions.ts turns the result into a tier.

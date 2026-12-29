@@ -1022,3 +1022,62 @@ describe('while the game is busy with casts sent before the move (E21, E22)', ()
     expect(walker.get().walking).toBe(false);
   });
 });
+
+describe('walking through a portal', () => {
+  const portal = step('a', 'b', 'enter mirror', { dir: null });
+  const through = () => summary([portal, step('b', 'c', 'e')]);
+  let failed: [string, string][];
+  const start = (found: RouteSummary = through()): void => {
+    failed = [];
+    state = onRoute(0, found);
+    walker = make({ route: { ...route, portalFailed: (from: string, command: string) => void failed.push([from, command]) } });
+    release = walker.bind();
+    expect(walker.start()).toBe(true);
+    expect(sent).toEqual(['enter mirror']);
+  };
+  afterEach(() => release());
+
+  it('ends the walk naming the command and leaves the portal out when nothing moves, sending it once', () => {
+    start();
+    jest.advanceTimersByTime(STEP_TIMEOUT_MS);
+    expect(walker.get()).toMatchObject({ walking: false, notice: 'Walk stopped: "enter mirror" did not take you anywhere. The route leaves it out for this destination.' });
+    expect(failed).toEqual([['a', 'enter mirror']]);
+    jest.advanceTimersByTime(STEP_TIMEOUT_MS);
+    expect(sent).toEqual(['enter mirror']);
+  });
+
+  it('leaves the portal out when the game refuses the command', () => {
+    start();
+    DispatchEvent('shatteredarchive:movement-failed', { cmd: 'enter mirror', reasonLine: 'You cannot enter that.' });
+    expect(walker.get().walking).toBe(false);
+    expect(failed).toEqual([['a', 'enter mirror']]);
+  });
+
+  it('says when it led elsewhere and goes on by the new route', () => {
+    start();
+    publish(onRoute(0, summary([step('x', 'c', 'w')])));
+    expect(echoed).toEqual(['"enter mirror" did not lead where the map says. Going on from here.']);
+    settle();
+    expect(sent).toEqual(['enter mirror', 'w']);
+  });
+
+  it('says nothing when it landed where the map said', () => {
+    start();
+    arriveAt(1);
+    settle();
+    expect(echoed).toEqual([]);
+    expect(sent).toEqual(['enter mirror', 'e']);
+    expect(failed).toEqual([]);
+  });
+
+  it.each([
+    ['the player stops', () => walker.stop()],
+    ['the connection drops', () => changeSession('down')],
+  ])('sends and re-plans nothing once %s', (_name, stop) => {
+    start();
+    stop();
+    jest.advanceTimersByTime(STEP_TIMEOUT_MS * 2);
+    expect(sent).toEqual(['enter mirror']);
+    expect(failed).toEqual([]);
+  });
+});

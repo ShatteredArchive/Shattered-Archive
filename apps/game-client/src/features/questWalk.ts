@@ -44,6 +44,11 @@ export interface QuestWalk {
   goToPlace(area: string, room: string): Promise<boolean>;
   /** Shows the way to a room by its id (the room the player started in); true when it is now the destination and its route has been searched. Starts no walk. Absent: it cannot. */
   goToRoom?(roomIds: readonly string[], label: string): Promise<boolean>;
+  /**
+   * Shows the way to the home's own task master (the room the quest bot's walk from the recall room leads to); true when it is now the destination
+   * and its route has been searched. False when that room is not known. Starts no walk. Absent: it cannot.
+   */
+  goToTaskMaster?(): Promise<boolean>;
   /** How many moves the route now shown takes from where the player stands, or null when no route is shown (not searched, none found, or the player is not placed). Absent: unknown. */
   routeLength?(): number | null;
   /** The route now shown goes over the open sea (a continent named for it): a character on foot cannot walk it. False when none is shown or it does not. Absent: unknown. */
@@ -60,6 +65,8 @@ export interface QuestWalkDeps {
   settled: () => Promise<void>;
   /** The guide's lookup of a room by area and title; without it `goToPlace` is always false. */
   place?: (area: string, room: string) => Promise<boolean>;
+  /** The home's task master room, or null when not known; without it `goToTaskMaster` is always false. */
+  taskMaster?: () => Promise<string | null>;
 }
 
 /** The longest `settled` waits for a route search, and the longest the hold it takes is kept when no walk follows. */
@@ -219,6 +226,13 @@ export function createQuestWalk(deps: QuestWalkDeps): QuestWalk {
     },
     async goToRoom(roomIds, label) {
       const set = deps.destination.set({ roomIds: [...roomIds], label, source: 'map' });
+      if (set) await holdAndFind();
+      return set;
+    },
+    async goToTaskMaster() {
+      const room = deps.taskMaster ? await deps.taskMaster() : null;
+      if (room === null) return false;
+      const set = deps.destination.set({ roomIds: [room], label: 'Quest master', source: 'quest-master' });
       if (set) await holdAndFind();
       return set;
     },

@@ -13,6 +13,7 @@ import { requireSameOrigin } from './same-origin.js';
 import type { AccountResolver } from './session-account.js';
 import type { WorldSources } from './sources/index.js';
 import { registerSsoRoutes, signInMissing, type SsoSeams } from './sso.js';
+import { registerSubmissionRoutes } from './submission-routes.js';
 import type { WorldRegistry } from './world-registry.js';
 import { registerWorldRoutes } from './world-routes.js';
 
@@ -77,6 +78,8 @@ export function createApp(deps: AppDeps): Express {
   registerWorldRoutes(app, { config: deps.config, registry: deps.registry, roles: deps.roles, accounts, audit: deps.audit, sources: deps.sources, now });
   registerMapRoutes(app, { config: deps.config, roles: deps.roles, accounts, registry: deps.registry, audit: deps.audit, now });
   registerFlagRoutes(app, { roles: deps.roles, accounts, registry: deps.registry, audit: deps.audit, now });
+
+  registerSubmissionRoutes(app, { config: deps.config, roles: deps.roles, accounts, registry: deps.registry, audit: deps.audit, now });
 
   registerRoleRoutes(app, { config: deps.config, roles: deps.roles, accounts, audit: deps.audit, now, ...deps.roleLookup });
 

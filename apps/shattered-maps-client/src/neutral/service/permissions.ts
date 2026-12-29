@@ -21,6 +21,7 @@ const VERB: Record<Capability, string> = {
   load: 'fill a world from its source',
   replace: 'replace a world from its source',
   publish: 'publish the map',
+  delete: 'delete what you added',
 };
 
 /** Why `capability` is not available to `who`, or `null` when it is. */
@@ -42,18 +43,21 @@ export function neededFor(action: NeutralAction): Capability | 'never' | null {
       return 'arrange';
     case 'edit-room':
     case 'edit-link':
+    case 'portal-state':
     case 'apply-layout':
     case 'apply-map-layout':
       return 'edit';
     case 'create-entry':
       return 'create';
+    case 'remove-entry':
+      return 'delete';
     case 'accept-room':
     case 'accept-link':
     case 'accept-many':
     case 'reject':
     case 'reopen':
       return 'accept';
-    // the shared map is never replaced or emptied from a file: nothing can be removed from it
+    // the shared map is never replaced or emptied from a file: only single entries this account added are removed
     case 'open-audited':
     case 'reset-audited':
       return 'never';

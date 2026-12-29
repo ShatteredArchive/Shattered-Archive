@@ -12,6 +12,8 @@ import * as sharedModule from '../features/worldmap/useWorldMap';
 import { movementTracker } from '../features/movement/movementTracker';
 import { __resetMapWorldsForTests, registerMapWorld, setActiveMapWorld } from '../features/worldmap/world';
 import { useWindowLayer } from '../hooks/useWindowLayer';
+import { DEFAULT_ROUTE_SETTINGS } from '../features/worldmap/route/routeSettings';
+import { createRouteWindowStore } from '../features/worldmap/route/routeWindow';
 import WorldMapWindow from './WorldMapWindow';
 
 // siteApi.ts reads import.meta.env, which the jest transform does not support; the window only needs sessions and clients that never touch the network.
@@ -1930,5 +1932,152 @@ describe('WorldMapWindow: past the edge, and the room’s description', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close the description' }));
     expect(popup()).toBeNull();
     expect(tile('r2').getAttribute('data-selected')).toBe('true');
+  });
+});
+
+describe('WorldMapWindow: fixtures and my portals', () => {
+  const show = async (location: Location | null) => {
+    const { createPortalStore } = await import('../features/worldmap/mine/portalStore');
+    const { memoryKvStore } = await import('../features/autoleveling/autoleveling-idb');
+    const portals = createPortalStore(memoryKvStore());
+    setRoomData({ room: 'Market Square', exits: [] });
+    const api = makeApi();
+    api.getIndex.mockResolvedValue(ok({ available: true, versionId: 'v1', credits: [], continents: [], areas: [] }));
+    render(<WorldMapWindow isOpen onClose={onClose} session={sessionOf(location)} api={api} settings={store} portals={portals} />);
+    await act(async () => undefined);
+    return portals;
+  };
+  const addButton = () => screen.queryByRole('button', { name: 'Add fixture…' });
+  const popup = () => screen.queryByRole('dialog', { name: 'Room fixtures' });
+  const press = async (name: string) => act(async () => void fireEvent.click(screen.getByRole('button', { name })));
+
+  it('offers a fixture for the room stood in, and Escape closes the popup before the window', async () => {
+    onClose.mockClear();
+    await show(here(town(), ['r1']));
+    await press('Add fixture…');
+    expect(screen.getByText('Fixtures in Market Square')).toBeInTheDocument();
+    await act(async () => void fireEvent.keyDown(document, { key: 'Escape' }));
+    expect(popup()).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('offers it for the clicked room when one is picked', async () => {
+    await show(here(town(), ['r1']));
+    fireEvent.click(tile('r2'));
+    await press('Add fixture…');
+    expect(screen.getByText('Fixtures in Mill Road')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['the map is not sure of the room', here(town(), ['r1', 'r2'])],
+    ['the room is not on the map', { status: 'unmapped' } as Location],
+    ['the placed room is not in the area', here(town(), ['nowhere'])],
+  ])('offers none when %s', async (_name, location) => {
+    await show(location);
+    expect(addButton()).toBeNull();
+  });
+
+  it('goes from the popup to adding a missing room', async () => {
+    await show(here(town(), ['r1']));
+    await press('Add fixture…');
+    await press('Add a room…');
+    expect(popup()).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Add a room' })).toBeInTheDocument();
+  });
+
+  it('lists every portal from the gear, edits one in its room’s popup, and closes the list with Escape', async () => {
+    const portals = await show({ status: 'unmapped' } as Location);
+    await act(async () => void (await portals.add('dsl', { keyword: 'mirror', from: 'r1', fromTitle: 'Market Square', fromAreaId: 'town', to: 'far1', toTitle: 'Mossy Path', toAreaId: 'forest', at: '2026-12-28' })));
+    fireEvent.click(screen.getByRole('button', { name: 'Map settings' }));
+    await press('My portals…');
+    expect(screen.queryByRole('group', { name: 'Map settings' })).toBeNull();
+    await press('Edit enter mirror from Market Square');
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeInTheDocument();
+    await press('Close the fixtures');
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Map' }), { key: 'Escape' });
+    expect(screen.queryByRole('group', { name: 'My portals' })).toBeNull();
+    await act(async () => undefined);
+    fireEvent.click(screen.getByRole('button', { name: 'Map settings' }));
+    await press('My portals…');
+    await press('Close');
+    expect(screen.queryByRole('group', { name: 'My portals' })).toBeNull();
+  });
+});
+
+describe('WorldMapWindow: my routes', () => {
+  const route = {
+    state: { phase: 'idle' as const },
+    setDestination: jest.fn(() => true),
+    clearDestination: jest.fn(),
+    settings: { ...DEFAULT_ROUTE_SETTINGS },
+    setSettings: jest.fn(),
+    resetSettings: jest.fn(),
+  };
+  const show = async () => {
+    const { createNamedRouteStore } = await import('../features/worldmap/route/namedRoutes');
+    const { memoryKvStore } = await import('../features/autoleveling/autoleveling-idb');
+    const namedRoutes = createNamedRouteStore(memoryKvStore(), () => 0.5);
+    await namedRoutes.add('dsl', { name: 'Home run', rooms: ['r1', 'r2'], waypoints: [], areaIds: ['town'] });
+    const api = makeApi();
+    const routeWindow = createRouteWindowStore();
+    onClose.mockClear();
+    render(<WorldMapWindow isOpen onClose={onClose} session={sessionOf(here(town(), ['r1']))} api={api} settings={store} namedRoutes={namedRoutes} route={route} routeWindow={routeWindow} />);
+    await act(async () => undefined);
+    return routeWindow;
+  };
+  const press = async (name: string | RegExp) => act(async () => void fireEvent.click(screen.getByRole('button', { name })));
+  const openRoutes = async () => {
+    await press('Map settings');
+    await press('My routes…');
+  };
+
+  it('opens from the gear, follows a route into the route window, and closes itself', async () => {
+    const routeWindow = await show();
+    await openRoutes();
+    await press('Follow Home run');
+    expect(route.setDestination).toHaveBeenCalledWith(expect.objectContaining({ source: 'named', via: ['r1', 'r2'] }));
+    expect(routeWindow.get()).toBe(true);
+    expect(screen.queryByRole('group', { name: 'My routes' })).toBeNull();
+  });
+
+  it('closes by its button and by Escape before the window does, and keeps the mode chosen', async () => {
+    await show();
+    await openRoutes();
+    fireEvent.click(screen.getByLabelText('Any way through its marked rooms'));
+    expect(route.setSettings).toHaveBeenCalledWith({ namedRouteMode: 'waypoints' });
+    await act(async () => void fireEvent.keyDown(document, { key: 'Escape' }));
+    expect(screen.queryByRole('group', { name: 'My routes' })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    await openRoutes();
+    await press('Close');
+    expect(screen.queryByRole('group', { name: 'My routes' })).toBeNull();
+  });
+});
+
+describe('WorldMapWindow: send for review', () => {
+  it('opens from the gear in place of the other panels, and closes by its button and by Escape before the window does', async () => {
+    const cloud = { signedIn: () => false, send: jest.fn(), list: jest.fn(), withdraw: jest.fn() };
+    onClose.mockClear();
+    render(<WorldMapWindow isOpen onClose={onClose} session={sessionOf(here(town(), ['r1']))} api={makeApi()} settings={store} submissionCloud={cloud} />);
+    await act(async () => undefined);
+    const press = async (name: string | RegExp) => act(async () => void fireEvent.click(screen.getByRole('button', { name })));
+    const openSend = async () => {
+      await press('Map settings');
+      await press('Send for review…');
+    };
+
+    await press('Map settings');
+    await press('My routes…');
+    await openSend();
+    expect(screen.getByRole('group', { name: 'Send for review' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'My routes' })).toBeNull();
+    await press('Close');
+    expect(screen.queryByRole('group', { name: 'Send for review' })).toBeNull();
+
+    await openSend();
+    await act(async () => void fireEvent.keyDown(screen.getByRole('group', { name: 'Send for review' }), { key: 'Escape' }));
+    expect(screen.queryByRole('group', { name: 'Send for review' })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(cloud.send).not.toHaveBeenCalled();
   });
 });

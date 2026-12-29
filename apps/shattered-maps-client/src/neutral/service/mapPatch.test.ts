@@ -18,7 +18,7 @@ describe('the changes between the shared map and the edited one', () => {
     const before = base();
     const patch = patchOf(before, cloneJson(before));
     expect(isEmptyPatch(patch)).toBe(true);
-    expect(patch).toEqual({ continents: [], areas: [], subzones: [], rooms: [], links: [], typedLinks: [] });
+    expect(patch).toEqual({ continents: [], areas: [], subzones: [], rooms: [], links: [], typedLinks: [], removed: [] });
   });
 
   it('lists only the room that moved, whole, under its subzone', () => {
@@ -106,14 +106,33 @@ describe('the changes between the shared map and the edited one', () => {
     expect(patchOf(stamped, cloneJson(stamped))).not.toHaveProperty('generatedAt');
   });
 
-  it('says "not expressible" when something was removed, so a patch never quietly loses it', () => {
+  it('lists what was removed, and putting the patch on removes exactly that', () => {
     const before = base();
-    const gone = cloneJson(before);
-    gone.continents[0].areas[0].subzones[0].rooms.shift();
-    expect(diffMap(before, gone)).toEqual({ ok: false });
-    const noLinks = cloneJson(before);
-    noLinks.links = [];
-    expect(diffMap(before, noLinks)).toEqual({ ok: false });
+    const after = cloneJson(before);
+    const [room] = after.continents[0].areas[0].subzones[0].rooms.splice(0, 1);
+    const links = after.links.map((l) => ({ kind: 'link', id: l.id }));
+    after.links = [];
+    const patch = patchOf(before, after);
+    expect(patch.removed).toEqual([{ kind: 'room', id: room.id }, ...links]);
+    expect(isEmptyPatch(patch)).toBe(false);
+    expect(applyPatch(before, patch)).toEqual(after);
+  });
+
+  it('removes containers, and a typed link leaving no empty list behind', () => {
+    const before = base();
+    before.typedLinks = [{ id: 'tl-1', from: firstRoom(before).id, command: 'enter gate', to: null, state: 'unknown-target', confidence: 0, offPage: false, traversals: 0 }];
+    const after = cloneJson(before);
+    delete after.typedLinks;
+    const harbor = after.continents[0].areas.pop()!;
+    after.continents.push({ id: 'c-spare', name: 'Spare', areas: [] });
+    const patch = patchOf(before, after);
+    expect(patch.removed.map((r) => r.kind)).toEqual(['area', 'subzone', 'room', 'typed-link']);
+    expect(applyPatch(before, patch)).toEqual(after);
+    expect(applyPatch(after, patchOf(after, before))!.continents[0].areas.map((a) => a.id)).toContain(harbor.id);
+    const back = cloneJson(after);
+    back.continents.pop();
+    expect(patchOf(after, back).removed).toEqual([{ kind: 'continent', id: 'c-spare' }]);
+    expect(applyPatch(after, patchOf(after, back))).toEqual(back);
   });
 
   it('says "not expressible" when something moved under another parent', () => {
@@ -196,10 +215,10 @@ describe('putting the changes back on the shared map', () => {
   it('clears the stamp when the patch says "absent"', () => {
     const before = base();
     before.generatedAt = '2026-01-01';
-    const applied = applyPatch(before, { continents: [], areas: [], subzones: [], rooms: [], links: [], typedLinks: [], generatedAt: null });
+    const applied = applyPatch(before, { continents: [], areas: [], subzones: [], rooms: [], links: [], typedLinks: [], removed: [], generatedAt: null });
     expect(applied).not.toHaveProperty('generatedAt');
     // a patch from storage may carry `undefined` as "absent" too
-    expect(applyPatch(before, { continents: [], areas: [], subzones: [], rooms: [], links: [], typedLinks: [], generatedAt: undefined })).not.toHaveProperty('generatedAt');
+    expect(applyPatch(before, { continents: [], areas: [], subzones: [], rooms: [], links: [], typedLinks: [], removed: [], generatedAt: undefined })).not.toHaveProperty('generatedAt');
   });
 
   it('changes a typed link that the map already has, and finds a map that had none', () => {
@@ -208,7 +227,7 @@ describe('putting the changes back on the shared map', () => {
     withLink.typedLinks = [{ id: 'tl-1', from: firstRoom(plain).id, command: 'enter gate', to: null, state: plain.links[0].state, confidence: 0, offPage: false, traversals: 0 }];
     delete plain.typedLinks;
     expect(patchOf(plain, cloneJson(plain)).typedLinks).toEqual([]); // a map without typed links has none to list
-    expect(diffMap(withLink, plain)).toEqual({ ok: false }); // taking one away is a removal
+    expect(patchOf(withLink, plain).removed).toEqual([{ kind: 'typed-link', id: 'tl-1' }]);
     const walked = cloneJson(withLink);
     (walked.typedLinks ?? [])[0].traversals = 4;
     const patch = patchOf(withLink, walked);
@@ -228,7 +247,7 @@ describe('putting the changes back on the shared map', () => {
     ['a room under a subzone the map lacks', (p: MapPatch) => void p.rooms.push({ subzoneId: 's-missing', room: { ...firstRoom(base()), id: 'r-x' } })],
   ])('answers "does not fit" for %s', (_name, add) => {
     const before = base();
-    const patch: MapPatch = { continents: [], areas: [], subzones: [], rooms: [], links: [], typedLinks: [] };
+    const patch: MapPatch = { continents: [], areas: [], subzones: [], rooms: [], links: [], typedLinks: [], removed: [] };
     add(patch);
     expect(applyPatch(before, patch)).toBeNull();
   });

@@ -16,7 +16,7 @@ import type { WorldId } from './serviceClient';
  * can never be put onto the other (SETTINGS-11). The single key of the one-world editor is kept exactly as it was: it is never read
  * as any world's draft, never deleted, and only offered for download (E12).
  *
- * A draft keeps what CHANGED, not the map (version 2, `mapPatch.ts`): the browser's storage holds a few megabytes and the DSL map is tens
+ * A draft keeps what CHANGED, not the map (version 3, `mapPatch.ts`; version 2 had no removals and is still read): the browser's storage holds a few megabytes and the DSL map is tens
  * of megabytes, so a draft of the whole map was refused on the first move ("the browser would not keep a copy"). The patch is made against
  * the copy the server holds and is put back on that same revision. Drafts of version 1, which hold the whole map, are still read.
  */
@@ -44,9 +44,9 @@ export interface WholeDraft extends DraftCommon {
   map: MapFile;
 }
 
-/** Version 2: only what changed against the shared map at `baseRevision`. */
+/** Versions 2 and 3: only what changed against the shared map at `baseRevision`. 3 also says what was removed. */
 export interface PatchDraft extends DraftCommon {
-  version: 2;
+  version: 2 | 3;
   patch: MapPatch;
 }
 
@@ -64,18 +64,19 @@ function readPatch(raw: unknown): MapPatch | null {
   const p = raw as Record<string, unknown>;
   if (!isList(p.continents) || !isList(p.areas) || !isList(p.subzones) || !isList(p.rooms) || !isList(p.links) || !isList(p.typedLinks)) return null;
   if ('generatedAt' in p && p.generatedAt !== null && typeof p.generatedAt !== 'string') return null;
-  return p as unknown as MapPatch;
+  if (p.removed !== undefined && !isList(p.removed)) return null;
+  return { ...p, removed: p.removed ?? [] } as unknown as MapPatch;
 }
 
 /** A stored draft with the world it says it belongs to (`undefined` for the one-world editor's), or `null` when it is not a draft. */
 function readBody(text: string | null): { body: AnyBody; world: unknown } | null {
   if (!text) return null;
   const raw = JSON.parse(text) as Record<string, unknown>;
-  if (typeof raw !== 'object' || raw === null || (raw.version !== 1 && raw.version !== 2) || !Number.isInteger(raw.baseRevision) || (raw.baseRevision as number) < 0 || typeof raw.at !== 'string') return null;
+  if (typeof raw !== 'object' || raw === null || (raw.version !== 1 && raw.version !== 2 && raw.version !== 3) || !Number.isInteger(raw.baseRevision) || (raw.baseRevision as number) < 0 || typeof raw.at !== 'string') return null;
   const common = { baseRevision: raw.baseRevision as number, at: raw.at, log: parseLog(raw.log), arranged: parseArranged(raw.arranged) };
-  if (raw.version === 2) {
+  if (raw.version !== 1) {
     const patch = readPatch(raw.patch);
-    return patch ? { body: { version: 2, ...common, patch }, world: raw.world } : null;
+    return patch ? { body: { version: raw.version as 2 | 3, ...common, patch }, world: raw.world } : null;
   }
   const verdict = validateMapFile(raw.map);
   if (!verdict.ok) return null;

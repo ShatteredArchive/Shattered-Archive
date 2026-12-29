@@ -22,6 +22,7 @@ import {
   type RoomChoice,
 } from '../features/worldmap/mine/draft';
 import type { LayerStore } from '../features/worldmap/mine/layerStore';
+import type { PortalStore } from '../features/worldmap/mine/portalStore';
 
 const NEW = '__new__';
 const NONE = '';
@@ -29,6 +30,8 @@ const NONE = '';
 export interface AddRoomPanelProps {
   api: WorldMapApi;
   store: LayerStore;
+  /** The player's portals: one that starts or ends in a removed room goes with it. */
+  portals?: { removeTouching: PortalStore['removeTouching'] };
   /** The world the layer belongs to (never chosen here). */
   world: { id: string; label: string };
   /** The room the player is standing in; null to type a room in by hand. */
@@ -85,7 +88,7 @@ const PlaceSelect: React.FC<{
   </>
 );
 
-const AddRoomPanel: React.FC<AddRoomPanelProps> = ({ api, store, world, observed, here, onClose }) => {
+const AddRoomPanel: React.FC<AddRoomPanelProps> = ({ api, store, portals, world, observed, here, onClose }) => {
   const [data, setData] = React.useState<DraftData | null>(null);
   const [title, setTitle] = React.useState(observed?.title ?? '');
   const [sector, setSector] = React.useState('');
@@ -301,7 +304,10 @@ const AddRoomPanel: React.FC<AddRoomPanelProps> = ({ api, store, world, observed
                 <span>
                   {r.title} · {r.areaName}
                 </span>
-                <button type="button" aria-label={`Remove ${r.title}`} onClick={() => void store.remove(world.id, r.roomId)}>
+                <button type="button" aria-label={`Remove ${r.title}`} onClick={() => {
+                    void store.remove(world.id, r.roomId);
+                    void portals?.removeTouching(world.id, r.roomId);
+                  }}>
                   Remove
                 </button>
               </li>

@@ -231,3 +231,24 @@ Typed `pq start` is the player's start; nothing is walked or sent before it (RUN
 5. the guide shows the task master as the destination (the room `pq info` named, else the nearest known one); the bot walks there through the bridge and sends `pq complete` and `worth` when it arrives (or when it already stands in that room). When nothing is shown, the walk will not start or ends without arriving, or nobody takes the quest within 20 s, it says why in one line and uses the old way: `turnIn` (recall, the home's `quest_master` path, `pq complete`), once. A fight on the way back also finishes the hand-in the old way.
 
 It stops, with one line, when: no route or no destination exists for a step, the walk cannot start or ends without arriving, a command is not followed by the game going on within 20 s (the command is never sent again), the item is not picked up in 20 s, `Quest cleared.` is read, the player types `pq stop`, the emergency stop is used, a player-kill interrupt, or the connection closes. A fight stops the walk like any fight; after it the bot types `pq info` to hear the step again and goes on. The route walker itself ends on a fight, another typed move and a lost connection.
+
+## Ports walked by the map
+
+A quest route goes from the task master to its area through a port (`justice_bind`, `icewall_port`, `alth_port`, `alth_arena`, `tropica_port`). When
+`features/questing/questPorts.ts` names the room a port comes out in, the bot walks there with the map (published portals included), then goes into the area
+as before. The table is empty until the portals are published and the rooms confirmed, so every port still uses the commands in `questHomes.ts`.
+
+- A route you edited for that port (**Settings**, routes) is always used as written.
+- When the map cannot set out (no such room, no way, no route support), the home path is sent, since nothing has moved yet.
+- When the walk breaks off part way, the bot recalls, goes back to the task master and asks for another quest.
+
+```mermaid
+flowchart TD
+  A["Quest area and room known"] --> B{"Arrival room known and path not edited?"}
+  B -- "no" --> P["Send the home path"]
+  B -- "yes" --> C["Walk by map to the arrival room"]
+  C -- "could not set out" --> P
+  C -- "broke off" --> R["Recall, task master, new quest"]
+  C -- "arrived" --> S["Start to area, then comb"]
+  P --> S
+```
