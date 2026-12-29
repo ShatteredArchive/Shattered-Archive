@@ -1,5 +1,5 @@
 // The page's one store for the player's own map data: IndexedDB when the browser has it, memory otherwise, one instance per page.
-import { __resetSharedMineForTests, sharedLayerStore, sharedMineKv } from './shared';
+import { __resetSharedMineForTests, sharedLayerStore, sharedMineKv, sharedPortalStore } from './shared';
 
 afterEach(() => __resetSharedMineForTests());
 
@@ -16,6 +16,15 @@ describe('shared stores', () => {
     const added = await sharedLayerStore().add('dsl', { title: 'Pier', place: { continent: 'Isles', area: 'Harbour', subzone: 'Docks' }, exits: {}, source: 'manual', at: '2026-11-12' });
     expect(added.ok).toBe(true);
     expect(await sharedMineKv().keys()).toEqual(['layer|dsl']);
+  });
+
+  it('keeps one portal store for the page, over the same store, dropped by a reset', async () => {
+    const portals = sharedPortalStore();
+    expect(sharedPortalStore()).toBe(portals);
+    await portals.add('dsl', { keyword: 'mirror', from: 'r:a', to: 'r:b', fromTitle: 'A', fromAreaId: 'a:x', toTitle: 'B', toAreaId: 'a:y', at: '2026-12-28' });
+    expect(await sharedMineKv().keys()).toEqual(['portals|dsl']);
+    __resetSharedMineForTests();
+    expect(sharedPortalStore()).not.toBe(portals);
   });
 
   it('can be reset, giving a fresh empty store', async () => {

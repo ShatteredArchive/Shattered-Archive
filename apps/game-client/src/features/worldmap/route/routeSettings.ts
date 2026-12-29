@@ -43,7 +43,11 @@ export interface RouteSettings {
   shareMapExits: boolean;
   /** Tell the site, once each, about a room the map does not know (its title, its exits, where it was entered from; never its description). Same rules. */
   shareUnknownRooms: boolean;
+  /** Following a named route: every one of its steps, or any way through its marked rooms. */
+  namedRouteMode: NamedRouteMode;
 }
+
+export type NamedRouteMode = 'exact' | 'waypoints';
 
 export const DEFAULT_ROUTE_SETTINGS: Readonly<RouteSettings> = Object.freeze({
   avoidWater: false,
@@ -64,6 +68,7 @@ export const DEFAULT_ROUTE_SETTINGS: Readonly<RouteSettings> = Object.freeze({
   warmMapMetered: false,
   shareMapExits: false,
   shareUnknownRooms: false,
+  namedRouteMode: 'exact',
 });
 
 /** The terrain words each option stands for (docs/shattered-maps/terrain.md). */
@@ -160,6 +165,7 @@ export function normalizeRouteSettings(raw: unknown): RouteSettings {
   const v = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const settings: RouteSettings = { ...DEFAULT_ROUTE_SETTINGS, avoidKingdoms: kingdomIds(v.avoidKingdoms) };
   for (const key of BOOLEAN_KEYS) if (typeof v[key] === 'boolean') settings[key] = v[key];
+  if (v.namedRouteMode === 'waypoints') settings.namedRouteMode = 'waypoints';
   if (typeof v.stoneContainer === 'string') settings.stoneContainer = v.stoneContainer.slice(0, MAX_CONTAINER);
   return settings;
 }
@@ -171,6 +177,7 @@ export function routeSettingsDifferences(settings: RouteSettings): Partial<Route
   // the default list is empty: a list differs when it names anything
   if (settings.avoidKingdoms.length > 0) out.avoidKingdoms = settings.avoidKingdoms;
   if (settings.stoneContainer !== DEFAULT_ROUTE_SETTINGS.stoneContainer) out.stoneContainer = settings.stoneContainer;
+  if (settings.namedRouteMode !== DEFAULT_ROUTE_SETTINGS.namedRouteMode) out.namedRouteMode = settings.namedRouteMode;
   return out;
 }
 
@@ -208,7 +215,7 @@ export function createRouteSettingsStore(worldId: string, storage?: StorageLike 
     }
   }
   if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
-    const known = new Set<string>([...BOOLEAN_KEYS, 'avoidKingdoms', 'stoneContainer']);
+    const known = new Set<string>([...BOOLEAN_KEYS, 'avoidKingdoms', 'stoneContainer', 'namedRouteMode']);
     extras = Object.fromEntries(Object.entries(parsed).filter(([k]) => !known.has(k)));
   }
   let current = normalizeRouteSettings(parsed);

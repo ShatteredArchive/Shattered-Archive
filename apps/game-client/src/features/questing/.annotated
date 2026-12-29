@@ -74,3 +74,15 @@ Purpose: (gotcha) One splitter for every setting that holds a list as text (avoi
 
 /questEngine.ts (before a walk)
 Purpose: (invariant) the order before any walk is the start alias (runStartAlias, also for a quest resumed from pq info), then the travel spells, then the gate or the map walk; every route.start() follows a route.settled(), which holds the route service and waits for the route to THIS destination (features/questWalk.ts), because the walker refuses to start while the service is still searching ("There is no route to walk"). A narrowed destination needs its own settled() before the next start. Tests: questEngine.shortcut.test.ts, questEngine.mapComb.test.ts, features/questWalk.test.ts.
+
+/questHomes.ts (Verminasia)
+Purpose: (gotcha) start rooms differ: `justice_bind` and the ports are walked from the quest master (they begin `se`, `s`, back to the recall room), `to_resting_room` from the recall room. `justice_bind` goes overland (Arkania, no `enter ark`). Walks pinned in questEngine.verm.test.ts. shatteredarchive-mobile still holds the old Verminasia arrays.
+
+/questEngine.ts (rest at quest master)
+Purpose: (invariant) the next request walks from `leftAt` (set where a run home ends), not from the live setting; only `'rest'` may walk `to_quest_master` as written, `'away'` (the start room) recalls first. Its filter keeps only `stand` and entries starting `c ` of `to_quest_master`, so a new cast there must start with `c `. Test: questEngine.verm.test.ts.
+
+/questEngine.ts (before a recall)
+Purpose: (invariant) no first recall without `approachMaster`, and no resumed quest walked before `checkHeld` (inventory, then the `worth` sentinel; state `checking`). Both do nothing new when the walk bridge has no `goToTaskMaster`, which is why older engine tests are unchanged. `goOnToArea` must keep the recall in front of the table walk (it starts at the recall room). Test: questEngine.approach.test.ts.
+
+/questPorts.ts
+Purpose: The arrival room of each port of a quest route; an entry makes questEngine walk that port by the map instead of the questHomes.ts path. Empty on purpose until the portals are published and each room is confirmed in game. A player's own path for the port (route overrides) still wins, and the home path is used only while nothing has moved: after a walk broke off it would start from the wrong room. Tests: questEngine.ports.test.ts.

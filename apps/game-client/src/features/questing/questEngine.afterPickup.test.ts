@@ -781,4 +781,34 @@ describe('returning to the room the bot was started in (returnToStart)', () => {
     expect(bot.route.walking).toBe(false);
     expect(bot.sent()).toEqual([]);
   });
+  /** The next quest is asked for while the bot is not in its resting room: it must recall first, never walk the hall path. */
+  const expectRecallWalk = (commands: string[]): void => {
+    expect(commands.slice(0, 3)).toEqual(['stand', 'c fly', 'c pass']);
+    expect(commands.indexOf('recall')).toBe(3);
+    expect(commands).not.toContain('enter mirror'); // the way out of the resting room
+    expect(commands.slice(-HOME_PATHS.shadow.quest_master.length - 1, -1)).toEqual(HOME_PATHS.shadow.quest_master);
+    expect(commands.at(-1)).toBe('pq request find elite');
+  };
+
+  it('recalls before the next quest after walking back to the start room', async () => {
+    const bot = await handedInFrom({ returnToStart: true });
+    bot.route.arrive('start1');
+    bot.sendCommand.mockClear();
+    bot.send('You can now quest again.');
+    await bot.flush();
+    expectRecallWalk(bot.sent().filter((c) => !c.startsWith('get bees') && c !== 'cast refresh'));
+    expect(bot.sent()).toContain('get bees shelf');
+  });
+
+  it('gives up a walk back still under way when the next quest is due', async () => {
+    const bot = await handedInFrom({ returnToStart: true });
+    bot.sendCommand.mockClear();
+    bot.send('You can now quest again.');
+    await bot.flush();
+    expect(bot.route.walking).toBe(false);
+    expectRecallWalk(bot.sent().filter((c) => !c.startsWith('get bees') && c !== 'cast refresh'));
+    bot.sendCommand.mockClear();
+    bot.route.arrive('start1');
+    expect(bot.sent()).toEqual([]); // the old walk's arrival does nothing
+  });
 });

@@ -184,6 +184,18 @@ export interface TaskMasterSources {
   graph: (signal: AbortSignal) => Promise<RouteGraph | null>;
 }
 
+/** The room the home's walk leads to from the recall room, or null when the walk, the recall room or the map does not give one. */
+export async function findHomeTaskMaster(
+  sources: Omit<TaskMasterSources, 'givers'>,
+  signal: AbortSignal,
+): Promise<string | null> {
+  const path = sources.path();
+  const recall = sources.recallRoomId();
+  if (path === null || recall === null) return null;
+  const graph = await sources.graph(signal);
+  return graph === null ? null : followDirections(graph, recall, path.directions, signal);
+}
+
 export interface TaskMasterRooms {
   /** Every room a task master is known to be in: where quests were given, then the room the path leads to (when it was followed). No repeats. */
   roomIds: string[];

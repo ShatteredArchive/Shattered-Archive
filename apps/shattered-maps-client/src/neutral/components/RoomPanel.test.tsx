@@ -142,3 +142,15 @@ describe('RoomPanel: the record', () => {
     expect(screen.getByText('This room is not in the map being shown.')).toBeTruthy();
   });
 });
+
+describe('RoomPanel: portals', () => {
+  const portal = (id: string, command: string, to: string | null) => ({ id, from: 'r-gate', command, to, state: to === null ? ('unknown-target' as const) : ('confirmed' as const), confidence: 1, offPage: to === 'elsewhere', traversals: 0 });
+
+  it('lists them by command, saying where each goes as far as this page knows, with no buttons outside the editor', () => {
+    const handlers = show('r-gate', { map: { ...map, typedLinks: [portal('t2', 'enter well', null), portal('t1', 'enter arch', 'elsewhere')] } });
+    const portals = section('Portals');
+    expect(within(portals).getAllByRole('listitem').map((li) => li.textContent?.trim())).toEqual(['enter arch a room on another page', 'enter well target unknown']);
+    expect(within(portals).queryByRole('button')).toBeNull();
+    expect(handlers.onGoTo).not.toHaveBeenCalled();
+  });
+});

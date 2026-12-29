@@ -9,7 +9,7 @@
 //
 // The graph is built for one search and one AbortSignal: a new map version means a new graph.
 
-import type { AreaLink, RouteExpansion, RouteGraph } from '@shatteredarchive/shattered-maps-core';
+import type { AreaLink, RouteExpansion, RouteGraph, RouteNode } from '@shatteredarchive/shattered-maps-core';
 import type { ApiError, WorldMapApi, WorldMapIndex } from '../api';
 import { indexArea, nodeOf, withoutBlocked, type IndexedArea } from './routeNodes';
 import type { RouteSkeleton } from './routeSkeleton';
@@ -32,6 +32,8 @@ export interface RouteGraphOptions {
   blocked?: (roomId: string, dir: string) => boolean;
   /** The areas already held for good; their rooms are searched with no page load, outside the corridor and past the cap. */
   skeleton?: RouteSkeleton;
+  /** Exits the map does not have but the player does (their own portals), laid over each room as it is read. */
+  overlay?: (node: RouteNode) => RouteNode;
 }
 
 export interface RouteGraphStats {
@@ -70,7 +72,7 @@ function addTo(map: Map<string, string[]>, key: string, value: string): void {
  * shortest plus `slack`. Null when the area-level exits do not connect them (the search is then bounded by the load cap alone).
  */
 export function areaCorridor(
-  areaLinks: readonly AreaLink[] | undefined,
+  areaLinks: readonly Pick<AreaLink, 'from' | 'to' | 'count'>[] | undefined,
   starts: readonly string[],
   goals: readonly string[],
   slack: number = CORRIDOR_SLACK,
@@ -163,12 +165,17 @@ export function createRouteGraph(options: RouteGraphOptions): ClientRouteGraph {
     return job;
   }
 
+  const shape = (node: RouteNode): RouteNode => {
+    const open = withoutBlocked(node, options.blocked);
+    return options.overlay ? options.overlay(open) : open;
+  };
+
   async function expand(roomId: string): Promise<RouteExpansion> {
     // a room of an area the skeleton holds needs no page, so neither the corridor nor the cap applies to it
     const held = skeleton?.node(roomId);
     if (held) {
       roomArea.set(roomId, held.areaId);
-      return { ok: true, node: withoutBlocked(held, options.blocked) };
+      return { ok: true, node: shape(held) };
     }
     let areaId = roomArea.get(roomId) ?? skeleton?.areaOf(roomId);
     if (areaId === undefined) {
@@ -189,7 +196,7 @@ export function createRouteGraph(options: RouteGraphOptions): ClientRouteGraph {
     if (loaded === 'outside') return { ok: false, reason: 'unmapped' };
     const node = nodeOf(loaded, roomId);
     if (!node) return { ok: false, reason: 'unmapped' };
-    return { ok: true, node: withoutBlocked(node, options.blocked) };
+    return { ok: true, node: shape(node) };
   }
 
   async function loadTitles(roomIds: readonly string[], titleSignal: AbortSignal = signal): Promise<void> {

@@ -1,6 +1,6 @@
 import { LIMITS, buildIndex, validateMapFile, type MapFile } from '@shatteredarchive/shattered-maps-core';
 import { candidatesMap } from '../testing/neutralFixtures';
-import { createArea, createContinent, createLink, createRoom, createSubzone, readableId } from './create';
+import { createArea, createContinent, createLink, createRoom, createSubzone, createTypedLink, readableId, setTypedLinkState } from './create';
 
 /** Creating entries by hand: every result is a valid map, nothing existing changes, and a refusal says why. */
 
@@ -248,5 +248,67 @@ describe('a whole new place built step by step stays a valid map', () => {
     const link = asOk(createLink(b.map, { from: a.id, dir: 'E', to: b.id }, META));
     valid(link.map);
     expect(buildIndex(link.map).linksFrom.get(a.id)).toHaveLength(1);
+  });
+});
+
+describe('a portal', () => {
+  const two = () => {
+    const continent = asOk(createContinent(base(), 'Northreach', META));
+    const area = asOk(createArea(continent.map, continent.id, 'Mill Hill', META));
+    const other = asOk(createArea(area.map, continent.id, 'Far Shore', META));
+    const here = asOk(createSubzone(other.map, area.id, { name: 'Main' }, META));
+    const there = asOk(createSubzone(here.map, other.id, { name: 'Main' }, META));
+    const a = asOk(createRoom(there.map, here.id, { title: 'The Mill' }, META));
+    const b = asOk(createRoom(a.map, here.id, { title: 'The Wheel' }, META));
+    const far = asOk(createRoom(b.map, there.id, { title: 'The Shore' }, META));
+    return { map: far.map, a: a.id, b: b.id, far: far.id };
+  };
+
+  it('is added as typed, lower-cased, confirmed, and marked off the page only when it leaves the area', () => {
+    const w = two();
+    const near = asOk(createTypedLink(w.map, { from: w.a, command: '  Enter   Mirror ', to: w.b }, META));
+    expect(near.map.typedLinks?.find((t) => t.id === near.id)).toMatchObject({ from: w.a, command: 'enter mirror', to: w.b, state: 'confirmed', offPage: false, traversals: 0 });
+    const away = asOk(createTypedLink(near.map, { from: w.a, command: 'enter tide', to: w.far }, META));
+    expect(away.map.typedLinks?.find((t) => t.id === away.id)?.offPage).toBe(true);
+    valid(away.map);
+  });
+
+  it('refuses a bad command, a missing or same room, and a second portal for one command', () => {
+    const w = two();
+    const why = (from: string, command: string, to: string, map = w.map) => {
+      const result = createTypedLink(map, { from, command, to }, META);
+      return result.ok ? 'made' : result.reason;
+    };
+    expect(why(w.a, '1enter', w.b)).toMatch(/starting with a letter/);
+    expect(why(w.a, 'e'.repeat(LIMITS.command + 1), w.b)).toMatch(/at most/);
+    expect(why('nothing', 'enter mirror', w.b)).toBe('The room the portal is in is not in the map.');
+    expect(why(w.a, 'enter mirror', 'nothing')).toBe('The room the portal leads to is not in the map.');
+    expect(why(w.a, 'enter mirror', w.a)).toMatch(/its own room/);
+    const once = asOk(createTypedLink(w.map, { from: w.a, command: 'enter mirror', to: w.b }, META));
+    expect(why(w.a, 'ENTER mirror', w.far, once.map)).toBe('The Mill already has a portal for “enter mirror”.');
+  });
+
+  it('refuses one more than the map holds', () => {
+    const w = two();
+    const full = { ...w.map, typedLinks: Array.from({ length: LIMITS.maxTypedLinks }, (_, i) => ({ id: `t${i}`, from: w.b, command: `enter ${i}`, to: w.a, state: 'confirmed' as const, confidence: 1, offPage: false, traversals: 0 })) };
+    const result = createTypedLink(full, { from: w.a, command: 'enter mirror', to: w.b }, META);
+    expect(result.ok ? '' : result.reason).toMatch(/the most it holds/);
+  });
+
+  it('is switched off and on again, staying in the map', () => {
+    const w = two();
+    const on = asOk(createTypedLink(w.map, { from: w.a, command: 'enter mirror', to: w.b }, META));
+    const off = asOk(setTypedLinkState(on.map, on.id, false, META));
+    expect(off.map.typedLinks?.[off.map.typedLinks.length - 1]).toMatchObject({ state: 'conflict', confidence: 0 });
+    valid(off.map);
+    const again = asOk(setTypedLinkState(off.map, on.id, true, META));
+    expect(again.map.typedLinks?.[again.map.typedLinks.length - 1]).toMatchObject({ state: 'confirmed', confidence: 0.95 });
+    const why = (map: MapFile, id: string, to: boolean) => {
+      const result = setTypedLinkState(map, id, to, META);
+      return result.ok ? 'changed' : result.reason;
+    };
+    expect(why(on.map, on.id, true)).toBe('That portal is already on.');
+    expect(why(off.map, on.id, false)).toBe('That portal is already off.');
+    expect(why(w.map, 'nothing', false)).toBe('That portal is not in the map.');
   });
 });

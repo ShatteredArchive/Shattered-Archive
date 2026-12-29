@@ -230,3 +230,20 @@ describe('publishToFolders: the staging folder and the release folder (E22)', ()
     expect(publishToFolders(sampleMap(), [out, path.join(out, '..', 'world-map')], { date: DAY })).toMatchObject({ ok: true, files: 2 });
   });
 });
+
+describe('published named routes', () => {
+  const route = (id: string, rooms: string[]) => ({ id, name: id, rooms, waypoints: [], areaIds: ['a-fields'] });
+
+  it('writes the routes whose rooms the map has beside the slices, without the id they replaced', () => {
+    const result = publishToFolder(sampleMap(), out, { date: DAY, routes: [{ ...route('keep', ['r-gate', 'r-barn']), publishedId: 'old' }, route('drop', ['r-gate', 'r-gone'])] });
+
+    expect(result.ok).toBe(true);
+    expect(JSON.parse(bytes(out, 'routes.json').toString('utf8'))).toEqual({ format: 'map-routes/1', routes: [route('keep', ['r-gate', 'r-barn'])] });
+  });
+
+  it('removes the file when there is no route left to publish', () => {
+    publishToFolder(sampleMap(), out, { date: DAY, routes: [route('keep', ['r-gate', 'r-barn'])] });
+    publishToFolder(sampleMap(), out, { date: DAY, routes: [] });
+    expect(fs.existsSync(path.join(out, 'routes.json'))).toBe(false);
+  });
+});

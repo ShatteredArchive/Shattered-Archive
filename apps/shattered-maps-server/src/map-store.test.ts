@@ -180,3 +180,63 @@ describe('sample map', () => {
     expect(() => new MapStore(dir).commit({ map: sampleMap(), log: sampleLog(), arranged: sampleArranged() }, 'a')).not.toThrow();
   });
 });
+
+describe('MapStore authors', () => {
+  const fresh = () => fs.mkdtempSync(path.join(os.tmpdir(), 'authors-'));
+  const stored = { map: sampleMap(), log: sampleLog(), arranged: sampleArranged() };
+  const copyOf = (d: string) => path.join(d, WORKING_COPY_FILE);
+
+  it('stores them, keeps them through a commit that names none, and reads a copy without them as having none', () => {
+    const d = fresh();
+    new MapStore(d).commit({ ...stored, authors: { 'room:r-gate': 'me', 'room:gone': 'me' } }, 'me');
+    const store = new MapStore(d);
+    expect(store.read().authors).toEqual({ 'room:r-gate': 'me' });
+    store.commit(stored, 'other');
+    expect(store.read().authors).toEqual({ 'room:r-gate': 'me' });
+    expect(store.body().text).not.toContain('authors');
+
+    const raw = JSON.parse(fs.readFileSync(copyOf(d), 'utf8'));
+    delete raw.authors;
+    fs.writeFileSync(copyOf(d), JSON.stringify(raw));
+    expect(new MapStore(d).read().authors).toEqual({});
+  });
+
+  it.each([[['a']], [{ 'room:r-gate': 5 }], ['text'], [null]])('refuses a copy whose authors are %j', (authors) => {
+    const d = fresh();
+    new MapStore(d).commit(stored, 'me');
+    const raw = JSON.parse(fs.readFileSync(copyOf(d), 'utf8'));
+    fs.writeFileSync(copyOf(d), JSON.stringify({ ...raw, authors }));
+    expect(() => new MapStore(d).read()).toThrow();
+  });
+});
+
+describe('MapStore named routes', () => {
+  const route = { id: 'rt', name: 'Across', rooms: ['r-gate', 'r-barn'], waypoints: [], areaIds: ['a-fields'] };
+  const stored = { map: sampleMap(), log: sampleLog(), arranged: sampleArranged() };
+  const seededDir = () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'routes-'));
+    new MapStore(d).commit({ ...stored, routes: [route] }, 'me');
+    return d;
+  };
+
+  it('keeps the routes across a save that says nothing of them, and reads a copy from before them as none', () => {
+    const d = seededDir();
+    const store = new MapStore(d);
+    store.commit(stored, 'me');
+    expect(store.read().routes).toEqual([route]);
+    expect(store.body().text).not.toContain('Across');
+
+    const file = path.join(d, WORKING_COPY_FILE);
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    delete raw.routes;
+    fs.writeFileSync(file, JSON.stringify(raw));
+    expect(new MapStore(d).read().routes).toEqual([]);
+  });
+
+  it.each([['text'], [[{ id: 'rt' }]]])('refuses a copy whose routes are %j', (routes) => {
+    const d = seededDir();
+    const file = path.join(d, WORKING_COPY_FILE);
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), routes }));
+    expect(() => new MapStore(d).read()).toThrow(expect.objectContaining({ status: 503 }));
+  });
+});

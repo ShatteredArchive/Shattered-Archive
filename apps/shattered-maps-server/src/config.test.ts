@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 
 import { DEFAULT_MAX_MAP_BYTES, DEFAULT_PORT, DEFAULT_SOURCE_TIMEOUT_MS, SERVICE_NAME, loadConfig } from './config.js';
@@ -129,5 +130,15 @@ describe('loadConfig', () => {
   it('refuses a URL setting that is not an http or https URL', () => {
     expect(() => loadConfig({ AUTH_SERVER_URL: 'not a url' })).toThrow('AUTH_SERVER_URL is not a URL');
     expect(() => loadConfig({ PUBLIC_URL: 'ftp://x.test' })).toThrow('PUBLIC_URL must be an http or https URL');
+  });
+});
+
+describe('the submissions folder', () => {
+  it('is off unless it is named, and only the dev stack names it', () => {
+    expect(loadConfig({}).submissionsDir).toBeUndefined();
+    expect(loadConfig({ MAPS_SUBMISSIONS_DIR: ' ./box ' }).submissionsDir).toBe(path.resolve('./box'));
+    const compose = (name: string) => fs.readFileSync(path.resolve(__dirname, '../../../deploy', name), 'utf8');
+    expect(compose('docker-compose.yml')).not.toMatch(/MAPS_SUBMISSIONS|\/submissions/);
+    expect(compose('docker-compose.shattered-archive-experimental.yml')).toContain('MAPS_SUBMISSIONS_DIR: "/submissions"');
   });
 });

@@ -1,0 +1,16 @@
+{
+  "format": "map-submission/1",
+  "world": "dsl",
+  "rooms": [
+    {
+      "id": "r-mill",
+      "title": "The Mill",
+      "sector": "inside",
+      "description": "A quiet mill.\nThe wheel turns.",
+      "place": { "continent": "Mainland", "areaId": "a-fields", "area": "Fields", "subzone": "Open fields" },
+      "exits": { "N": "r-gate", "S": null }
+    }
+  ],
+  "portals": [{ "from": "r-mill", "command": "enter race", "to": "r-quay" }],
+  "routes": [{ "id": "rt-1", "name": "To the quay", "rooms": ["r-gate", "r-mill", "r-quay"], "waypoints": ["r-mill"], "areaIds": ["a-fields", "a-harbor"] }]
+}

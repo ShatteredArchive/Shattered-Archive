@@ -4,8 +4,8 @@ import type { Decision, PositionSnapshot } from './validators.js';
 
 /**
  * What a save changes, worked out by comparing the stored map with the submitted one by id. This, not the editor's buttons, decides
- * which tier a save needs (edge case GATE-01): an entity that is only changed needs `trusted`, an entity that is new needs `builder`,
- * and an entity that is gone is refused for everyone.
+ * which tier a save needs (edge case GATE-01): an entity that is only changed needs `trusted`, an entity that is new or gone needs
+ * `builder`, and an entity that is gone must also be one the account added (authors.ts).
  *
  * An entity's own fields are compared without its children (a continent without its areas, and so on) and together with its parent's
  * id, so moving an existing room to another subzone counts as changing that room, not as adding or removing anything.
@@ -65,6 +65,9 @@ function entities(map: MapFile): Map<string, { ref: EntityRef; signature: string
   for (const typed of map.typedLinks ?? []) put('typed-link', typed.id, '', typed);
   return out;
 }
+
+/** The `kind:id` of every entity of a map. */
+export const entityKeys = (map: MapFile): ReadonlySet<string> => new Set(entities(map).keys());
 
 export function diffMaps(before: MapFile, after: MapFile): MapChange {
   const was = entities(before);

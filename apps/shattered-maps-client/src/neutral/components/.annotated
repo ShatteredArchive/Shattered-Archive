@@ -20,3 +20,6 @@ Purpose: The confirm for Publish (builder or higher, only where the host switche
 
 /SaveDialog.tsx
 Purpose: The confirm that comes before Save to server: nothing is stored until its button is pressed. Cancel and Escape store nothing, and a click outside it does nothing. Focus goes to the dialog, not the confirm button, so Enter cannot save by accident. It must keep saying that saving does not publish: the two steps are separate on purpose. Shares PublishDialog's styles. The counts come from `saveSummary()` in serviceState, which can say it could not itemise the changes (still all saved).
+
+/EntryButtons.tsx
+Purpose: Delete and the portal switch, kept apart from RoomPanel so that the read-only panel still renders with no server or store around it: each button checks for the service first. Delete asks twice inline and never uses window.confirm. Tests: EntryButtons.test.tsx.

@@ -23,3 +23,6 @@ Purpose: Pure decision logic for cloud Load and Save (mirrors the mobile app's f
 cloudSync.ts: syncMapVisitsCloud and deleteMapVisitsCloud (the map backup, api/user-content/map-visits) take their document type from features/worldmap/sync/backup.ts; they are called only by the map window's Sync now and Erase buttons.
 
 cloudSync.mapVisits.test.ts: tests for the two map-backup calls (cloudSync.ts has no other test file); they mock siteApi and authTokenStore because siteApi uses import.meta, which the jest client project cannot compile.
+
+/cloudSync.ts (map submissions)
+Purpose: sendMapSubmission / loadMapSubmissions / withdrawMapSubmission are the only calls that send a player's own map content to the site (the backup calls send ids only). They run on a press in components/SubmitPanel.tsx, never automatically.

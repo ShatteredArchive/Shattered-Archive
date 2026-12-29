@@ -119,6 +119,10 @@ export type NeutralAction =
   | { type: 'service-revision'; revision: number; notice?: NoticeState | null }
   /** A builder created something by hand (create.ts built `map`); the audited file becomes it, and the view goes to the new thing. */
   | { type: 'create-entry'; map: MapFile; focus?: Focus; selected?: Selection | null; text: string }
+  /** This account deleted what it added (remove.ts built `map`); a selection or place that is gone is left. */
+  | { type: 'remove-entry'; map: MapFile; text: string }
+  /** A portal switched off or on (create.ts built `map`). */
+  | { type: 'portal-state'; map: MapFile; text: string }
   | { type: 'notice'; notice: NoticeState | null };
 
 export function initialState(audited: MapFile = emptyMap(), log: ReviewLog = emptyLog(), arranged: PositionSnapshot = emptySnapshot()): NeutralState {
@@ -274,6 +278,14 @@ function reduce(state: NeutralState, action: NeutralAction): NeutralState {
       return { ...state, serviceRevision: action.revision, notice: action.notice ?? state.notice };
     case 'create-entry':
       return { ...state, audited: action.map, view: 'audited', focus: action.focus ?? state.focus, selected: action.selected ?? null, notice: ok(action.text) };
+    case 'remove-entry': {
+      const index = buildIndex(action.map);
+      const kept = state.selected !== null && (state.selected.kind === 'room' ? index.rooms.has(state.selected.id) : index.links.has(state.selected.id));
+      const focus = state.focus && focusExists(action.map, state.focus) ? state.focus : defaultFocus(action.map);
+      return { ...state, audited: action.map, focus, selected: kept ? state.selected : null, notice: ok(action.text) };
+    }
+    case 'portal-state':
+      return { ...state, audited: action.map, notice: ok(action.text) };
     case 'reset-audited': {
       const showingAudited = state.view === 'audited' || !state.candidates;
       return {

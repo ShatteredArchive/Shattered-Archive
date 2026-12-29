@@ -5,7 +5,7 @@ import type { WorkingCopy } from './map-store.js';
 import { EXAMPLES_SHOWN, planReplace, targetExists } from './replace.js';
 import { clone, edited, link, room, sampleArranged, sampleLog, sampleMap, subzoneOf } from './testing/map-fixture.js';
 
-const copyOf = (map: MapFile, over: Partial<WorkingCopy> = {}): WorkingCopy => ({ revision: 3, savedAt: '2026-12-24T10:00:00.000Z', savedBy: 'acct-1', map, log: sampleLog(), arranged: sampleArranged(), ...over });
+const copyOf = (map: MapFile, over: Partial<WorkingCopy> = {}): WorkingCopy => ({ revision: 3, savedAt: '2026-12-24T10:00:00.000Z', savedBy: 'acct-1', map, log: sampleLog(), arranged: sampleArranged(), authors: {}, routes: [], ...over });
 const flag = (id: string, kind: 'room' | 'link', target: string, status: Flag['status'] = 'open'): Flag => ({
   id,
   target: { kind, id: target },

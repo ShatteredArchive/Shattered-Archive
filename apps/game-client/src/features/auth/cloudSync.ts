@@ -5,6 +5,7 @@
 // A 401 means the stored token is missing/expired/revoked: clear it so the
 // caller can fall back to a "please log in again" outcome rather than a crash.
 
+import type { MapSubmission } from '@shatteredarchive/shattered-maps-core';
 import { siteApiBase } from './siteApi';
 import { getToken, clearToken } from './authTokenStore';
 import type { AnyUserScript } from '../userScripts/types';
@@ -205,4 +206,30 @@ export function syncMapVisitsCloud(doc: MapBackupDocument): Promise<CloudSyncRes
 
 export function deleteMapVisitsCloud(): Promise<CloudSyncResult<void>> {
   return authedRequest('/api/user-content/map-visits', { method: 'DELETE' });
+}
+
+// Player map submissions (MapSubmissionController): what was sent for review, its status, and taking it back while it waits.
+
+export interface SentSubmission {
+  id: string;
+  status: 'pending' | 'in-review' | 'accepted' | 'rejected';
+  reason: string | null;
+  createdAt: string;
+  submission: MapSubmission;
+}
+
+export function sendMapSubmission(submission: MapSubmission): Promise<CloudSyncResult<{ id: string; status: string }>> {
+  return authedRequest('/api/map-submissions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(submission),
+  });
+}
+
+export function loadMapSubmissions(): Promise<CloudSyncResult<{ submissions: SentSubmission[] }>> {
+  return authedRequest('/api/map-submissions');
+}
+
+export function withdrawMapSubmission(id: string): Promise<CloudSyncResult<void>> {
+  return authedRequest(`/api/map-submissions/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }

@@ -164,3 +164,24 @@ applies-when: "world map, room identity, room graph, fixtures, transient content
 - Required behaviour: a lookup or release follows `aliasOf` to the surviving room; data made from the room's text records a hash of that text and is marked stale when it differs, never silently deleted.
 - Verify: a test that attaches data to a room, merges it into another and finds it under the survivor (including a chain of merges); one that edits the description and asserts the stale mark.
 - Origin: 2026-12-27_room-image-pipeline-and-viewer
+
+### MAPID-24 A player's on-device map additions are kept in, or missed by, a route cache keyed only by the published map's version
+- Applies when: data that lives on the player's device is laid over the published map and something keeps the result (a route cache, a memo, a persisted index).
+- Edge case: a removed addition is still routed through because the cache holds it, or a new one is ignored because the cache already holds the published copy, since neither changes the published version.
+- Required behaviour: a shared cache holds published data only and the player's additions are applied when it is read, or the cache entry is dropped whenever the additions for it change.
+- Verify: a test that fills the cache, adds an entry and finds a route using it, then removes it and finds the route gone, with a new cache instance over the same store as well.
+- Origin: 2026-12-28_fixed-portals-and-personal-map-editor
+
+### MAPID-25 A teleport that does not land where the map says is planned and taken again
+- Applies when: a path holds a step whose landing is a claim (a typed exit, a portal, a shortcut) and the route is searched again from wherever the player ends up.
+- Edge case: the step does nothing or lands elsewhere, the new search picks the same step, and a walker repeats it without end.
+- Required behaviour: a step that did not land where the map said is left out for that destination, the player is told which one, and an automatic walk cannot send it again.
+- Verify: tests where the step gets no arrival and where it lands in another room, each asserting it is not in the next route and is sent once.
+- Origin: 2026-12-28_fixed-portals-and-personal-map-editor
+
+### MAPID-26 A server's "no way" or list of areas is trusted while the device holds links the server does not know
+- Applies when: a server narrows or answers a search whose graph differs from the client's (private rooms, private links, locally blocked or added exits).
+- Edge case: the server answers "no route" or names only the long way's areas, so the client never loads or never tries the player's shorter or only way.
+- Required behaviour: with local additions, "no way" counts as "cannot say", the areas loaded include those the local links lead through, and no local data is sent to the server.
+- Verify: a test with a server answer that omits the local way, asserting the route uses it and that the request holds none of the local ids.
+- Origin: 2026-12-28_fixed-portals-and-personal-map-editor

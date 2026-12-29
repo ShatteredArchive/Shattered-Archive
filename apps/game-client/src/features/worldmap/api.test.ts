@@ -1209,3 +1209,23 @@ describe('getApproaches', () => {
     expect(await api.getApproaches!(ask, signal())).toMatchObject({ ok: false, error: { kind: 'http', status: 404 } });
   });
 });
+
+describe('getRoutes', () => {
+  const route = { id: 'rt', name: 'Across', rooms: ['r1', 'r2'], waypoints: [], areaIds: ['town'] };
+  const ask = (reply: Reply) => {
+    const f = fakeFetch([reply]);
+    return { calls: f.calls, run: () => createWorldMapApi({ baseUrl: BASE, fetchFn: f.fn }).getRoutes!(signal()) };
+  };
+
+  it('reads the published routes and leaves out one that does not read', async () => {
+    const { run, calls } = ask({ body: { routes: [route, { id: 'bad' }] } });
+    expect(await run()).toEqual({ ok: true, value: [route] });
+    expect(calls[0].url).toBe(`${BASE}/api/world-map/routes`);
+  });
+
+  it('has none on a site without the route, and says when the answer is wrong or there is none', async () => {
+    expect(await ask({ status: 404, body: {} }).run()).toEqual({ ok: true, value: [] });
+    expect(await ask({ body: { routes: 5 } }).run()).toEqual({ ok: false, error: { kind: 'invalid' } });
+    expect(await ask({ reject: new Error('down') }).run()).toEqual({ ok: false, error: { kind: 'offline' } });
+  });
+});

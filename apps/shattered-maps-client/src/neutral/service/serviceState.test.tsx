@@ -195,11 +195,11 @@ describe('the bridge', () => {
       const movedTo = neutral!.state.audited;
       fireEvent(window, new Event('pagehide'));
       const stored = storage.getItem(DRAFT_KEY) as string;
-      expect(JSON.parse(stored).version).toBe(2);
+      expect(JSON.parse(stored).version).toBe(3);
       expect(stored.length).toBeLessThan(JSON.stringify(goldenShared().map).length);
       cleanup();
       mount(WHO.trusted(), undefined, storage);
-      expect(ctx?.draftOffer).toMatchObject({ stale: false, draft: { version: 2 } });
+      expect(ctx?.draftOffer).toMatchObject({ stale: false, draft: { version: 3 } });
       act(() => ctx!.restoreDraft());
       expect(neutral!.state.audited).toEqual(movedTo);
       expect(ctx?.dirty).toBe(true);
@@ -220,7 +220,7 @@ describe('the bridge', () => {
       const s = goldenShared();
       const room = s.map.continents[0].areas[0].subzones[0].rooms[0];
       const storage = memoryStorage();
-      writeDraft({ version: 2, world: 'dsl', baseRevision: 3, at: '2026-12-26T09:00:00.000Z', patch: { continents: [], areas: [], subzones: [], rooms: [{ subzoneId: 's-missing', room: { ...room, id: 'r-nowhere' } }], links: [], typedLinks: [] }, log: s.log, arranged: s.arranged }, storage);
+      writeDraft({ version: 2, world: 'dsl', baseRevision: 3, at: '2026-12-26T09:00:00.000Z', patch: { continents: [], areas: [], subzones: [], rooms: [{ subzoneId: 's-missing', room: { ...room, id: 'r-nowhere' } }], links: [], typedLinks: [], removed: [] }, log: s.log, arranged: s.arranged }, storage);
       mount(WHO.trusted(), undefined, storage);
       expect(ctx?.draftOffer?.stale).toBe(false);
       act(() => ctx!.restoreDraft());
@@ -477,7 +477,7 @@ describe('the published folder, the release folder and the save summary (E19, E2
 
   it('counts what a save would send: the next revision, the changed entries, and whether the review decisions or the layout changed', async () => {
     mount(WHO.builder());
-    expect(ctx!.saveSummary()).toEqual({ nextRevision: 4, changed: { continents: 0, areas: 0, subzones: 0, rooms: 0, links: 0 }, log: false, layout: false });
+    expect(ctx!.saveSummary()).toEqual({ nextRevision: 4, changed: { continents: 0, areas: 0, subzones: 0, rooms: 0, links: 0 }, removed: 0, log: false, layout: false });
     act(() => neutral!.dispatch({ type: 'edit-room', id: 'r-gate', edits: { title: 'The Big Gate' }, meta: META }));
     await waitFor(() => expect(ctx?.dirty).toBe(true));
     expect(ctx!.saveSummary()).toMatchObject({ nextRevision: 4, changed: { rooms: 1, links: 0 }, log: true }); // an edit is logged as a decision

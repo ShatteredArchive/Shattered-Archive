@@ -33,6 +33,9 @@ import {
 } from '../api';
 import type { KvStore } from '../../autoleveling/autoleveling-idb';
 import type { ObservedRoom, PositionService } from '../position/positionService';
+import type { LayerStore } from '../mine/layerStore';
+import { portalKey, portalOverlay, usablePortals, withoutFailedPortals, withPortalLinks } from '../mine/portalOverlay';
+import type { OwnPortal, PortalStore } from '../mine/portalStore';
 
 /** The most arrivals in a row the route follows while the position is not sure (a longer stretch of look-alike rooms is searched again). */
 const MAX_RECKONED = 24;
@@ -59,7 +62,8 @@ export type UnavailableReason =
   | 'not-published'
   | 'unmapped'
   | 'ambiguous-area'
-  | 'start-unmapped';
+  | 'start-unmapped'
+  | 'broken-route';
 
 export interface RouteSummary {
   start: string;
@@ -127,6 +131,10 @@ export interface RouteServiceDeps {
   search?: typeof findRoute;
   /** The gates, portals and nexuses this character has used; none when absent. */
   gates?: { list: () => Promise<readonly GateRecord[]>; subscribe: (listener: () => void) => () => void };
+  /** The player's own portals, routed through beside the map's; none when absent. */
+  portals?: Pick<PortalStore, 'list' | 'subscribe'>;
+  /** The player's own rooms: the areas holding them are read afresh, never from what the route kept. */
+  layer?: Pick<LayerStore, 'get' | 'subscribe'>;
   /** The character's level, or null while the game has not said. */
   level?: () => number | null;
   /**
@@ -151,6 +159,8 @@ export interface RouteService {
   whenSettled(): Promise<void>;
   /** A cast did not take the character anywhere: this destination is routed without it until it works again. */
   shortcutFailed(command: string): void;
+  /** A typed exit (`enter mirror`) did not take the character where the map said: this destination is routed without it. */
+  portalFailed(from: string, command: string): void;
   /**
    * The game refused `dir` from `roomId` ("Alas, you cannot go that way.") although the map says it leaves it: the route is searched again without
    * that exit, and later searches leave it out too until another
@@ -255,6 +265,28 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
   /** Casts that did not work for this destination: command to when. */
   const failed = new Map<string, number>();
   let failedFor: Destination | null = null;
+  /** Typed exits that did not work for that destination (`portalKey`). */
+  const failedPortals = new Set<string>();
+  /** For a named route: which of its rooms is the next to reach, and the destination that count belongs to. */
+  let viaNext = 0;
+  let viaFor: Destination | null = null;
+  /** Where on the route the player is: a room at or after the one last reached counts that far. */
+  function passVia(destination: Destination, room: string): void {
+    const via = destination.via ?? [];
+    if (viaFor !== destination) {
+      viaFor = destination;
+      viaNext = 0;
+    }
+    const at = via.indexOf(room, Math.max(0, viaNext - 1));
+    // joining a route part way counts only where it is exact; through waypoints a later room must not skip the earlier ones
+    if (at >= 0 && (destination.exact || at <= viaNext)) viaNext = at + 1;
+  }
+  function forDestination(destination: Destination): void {
+    if (failedFor === destination) return;
+    failed.clear();
+    failedPortals.clear();
+    failedFor = destination;
+  }
   /** Exits the map lists that the game contradicted: room id to the directions (lower case) left out of every search. */
   const blockedExits = new Map<string, Set<string>>();
   const isBlocked = (roomId: string, dir: string): boolean => blockedExits.get(roomId)?.has(dir.toLowerCase()) === true;
@@ -413,8 +445,14 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
     const startRoom = reckonedHere && reckonedRoom !== null ? reckonedRoom : location.roomIds[0];
     const sure = location.sure || reckonedHere;
     const here = location.area.continentId;
-    if (isGoal(destination, startRoom, here) && sure) return arrive(destination, true, startRoom);
-    if (!reckonedHere && location.roomIds.some((id) => isGoal(destination, id, here))) return arrive(destination, false);
+    if (destination.via) {
+      // a route may pass its own end before it is done, so arriving is having reached the last of its rooms in turn
+      if (sure) passVia(destination, startRoom);
+      if (viaFor === destination && viaNext >= destination.via.length) return arrive(destination, true, startRoom);
+    } else {
+      if (isGoal(destination, startRoom, here) && sure) return arrive(destination, true, startRoom);
+      if (!reckonedHere && location.roomIds.some((id) => isGoal(destination, id, here))) return arrive(destination, false);
+    }
 
     const own = new AbortController();
     controller = own;
@@ -434,10 +472,17 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
       if (!read.ok) return publish({ phase: 'error', destination, error: read.error });
       const { index, meta } = read.value;
       skeleton.adopt(index.versionId, revsOf(index));
+      if (deps.layer) {
+        const own = await live(deps.layer.get(deps.world));
+        skeleton.exclude(new Set(own.continents.flatMap((c) => c.areas.map((a) => a.id))));
+      }
+      const portals = usablePortals(deps.portals ? await live(deps.portals.list(deps.world)) : [], index);
       await live(skeleton.hydrate());
       await live(loadLearned());
 
-      const goalAreas = await live(goalAreasOf(api, destination, index, signal));
+      const goalAreas = destination.via
+        ? ((known) => (known.length > 0 ? known : null))((destination.areaIds ?? []).filter((id) => index.areas.some((a) => a.id === id)))
+        : await live(goalAreasOf(api, destination, index, signal));
       if (goalAreas === null) {
         clearing = true;
         deps.destination.clear();
@@ -453,7 +498,8 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
       if (meta === null && settings.avoidKingdoms.length > 0) ignored.push('kingdoms');
 
       // the character's own gates, usable from where they stand now
-      if (failedFor !== destination) failed.clear();
+      forDestination(destination);
+      const overlay = withoutFailedPortals(portalOverlay(portals), failedPortals);
       const gates =
         settings.shortcuts && deps.gates
           ? usableShortcuts(await live(deps.gates.list()), {
@@ -534,9 +580,54 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
         return answer.ok ? answer.value : null;
       };
 
+      if (destination.via) {
+        const via = destination.via;
+        const next = viaFor === destination ? viaNext : 0;
+        const links = withPortalLinks(index.areaLinks, portals);
+        const approach = areaCorridor(links, [location.area.id], goalAreas.slice(0, 1));
+        // the route's own areas, and the way to where it starts; with no way known between them there is no limit but the cap
+        const areas = approach === null ? null : new Set([...approach, ...goalAreas, location.area.id]);
+        const graph = createRouteGraph({ api, index, signal, corridor: areas, ...(areas ? { maxAreasLoaded: areas.size } : {}), blocked: isBlocked, skeleton, overlay });
+        const hops: Extract<RouteResult, { ok: true }>['path']['hops'] = [];
+        let from = startRoom;
+        let cost = 0;
+        let expanded = 0;
+        let skips: RouteSkips = NOTHING_SKIPPED;
+        const onRoute = next > 0 && via[next - 1] === startRoom;
+        for (let i = next; i < via.length; i += 1) {
+          const to = via[i];
+          if (to === from) continue;
+          const found = await live(
+            search(graph, [from], [to], { ...optionsFor(settings, meta, kingdoms, goalAreas, NONE_LIFTED), ...(i === next && !onRoute && gates.length > 0 ? { shortcuts: gates } : {}) }, signal),
+          );
+          if (!found.ok && found.reason === 'aborted') return;
+          // exact steps: once on the route, the next room is one way away or the route no longer exists as saved
+          const exactStep = destination.exact === true && (i > next || onRoute);
+          if (!found.ok || (exactStep && found.path.hops.length !== 1)) {
+            await live(graph.loadTitles([from, to], signal));
+            const name = (room: string): string => graph.titleOf(room) ?? room;
+            return publish({
+              phase: 'unavailable',
+              destination,
+              reason: 'broken-route',
+              message: `“${destination.label}” cannot be followed past step ${i + 1}: there is no ${exactStep ? 'single way' : 'way'} from ${name(from)} to ${name(to)}.`,
+            });
+          }
+          hops.push(...found.path.hops);
+          cost += found.cost;
+          expanded += found.expanded;
+          skips = found.skips;
+          from = to;
+        }
+        return await show({ ok: true, path: { start: startRoom, hops, goal: from }, cost, expanded, skips } as Extract<RouteResult, { ok: true }>, graph);
+      }
+
       const named = await ask(NONE_LIFTED);
       if (named?.found) {
-        const areas = new Set([...named.areas, location.area.id, ...goalAreas]);
+        // the site knows nothing of the player's portals: the areas a way through them could need are added to the ones it names
+        const through =
+          portals.length > 0 ? areaCorridor(withPortalLinks(index.areaLinks, portals), [location.area.id], goalAreas) : null;
+        const areas = new Set([...named.areas, location.area.id, ...goalAreas, ...(through ?? [])]);
         const narrow = createRouteGraph({
           api,
           index,
@@ -545,6 +636,7 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
           maxAreasLoaded: areas.size,
           blocked: isBlocked,
           skeleton,
+          overlay,
         });
         // a gate that lands outside the areas named cannot be part of the way
         const result = await live(
@@ -577,9 +669,10 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
         // in the forest has a 45-move way round that loads 182 areas, and a goal with no way round loads all 359 reachable ones; the load cap (60)
         // ends both, and a wider corridor only makes the search load the cap before it says so. The fix for that case is the site naming the areas
         // (`route-areas` taking the refused exits), not a wider guess here.
-        corridor: corridorFor(index, location.area.id, goalAreas, gates),
+        corridor: corridorFor(index, location.area.id, goalAreas, gates, portals),
         blocked: isBlocked,
         skeleton,
+        overlay,
       });
       const run = (lift: ReadonlySet<AvoidOption>): Promise<RouteResult> => searchIn(graph, lift, gates);
 
@@ -660,9 +753,23 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
     if (state.phase === 'route' && location.status === 'located' && location.sure) {
       reckoned = 0;
       const room = location.roomIds[0];
-      if (isGoal(destination, room, location.area.continentId)) return arrive(destination, true, room);
-      const at = state.route.rooms.indexOf(room);
-      if (at >= 0) return publish({ ...state, at });
+      if (!destination.via && isGoal(destination, room, location.area.continentId)) return arrive(destination, true, room);
+      // forward first: a route may pass a room twice
+      const ahead = state.route.rooms.indexOf(room, state.at);
+      const at = ahead >= 0 ? ahead : state.route.rooms.indexOf(room);
+      if (at >= 0) {
+        if (destination.via) {
+          passVia(destination, room);
+          if (at === state.route.rooms.length - 1) return arrive(destination, true, room);
+        }
+        return publish({ ...state, at });
+      }
+      // a typed exit was the next step and a new room came with no compass move: it led somewhere else
+      const step = state.route.steps[state.at];
+      if (observed?.changed && observed.move == null && step !== undefined && step.dir === null && step.shortcut === null) {
+        forDestination(destination);
+        failedPortals.add(portalKey(state.route.rooms[state.at], step.command));
+      }
     }
     // on the route, in a stretch of rooms that look alike (a forest of one title): the locator cannot be sure which, but the move that was sent
     // is the route's next step and the room that came is one of the rooms that fit the view and includes the route's next room, so the route is
@@ -682,7 +789,10 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
       ) {
         reckoned += 1;
         reckonedRoom = next;
-        if (isGoal(destination, next, location.area.continentId)) return arrive(destination, true, next);
+        if (destination.via) {
+          passVia(destination, next);
+          if (state.at + 1 === state.route.rooms.length - 1) return arrive(destination, true, next);
+        } else if (isGoal(destination, next, location.area.continentId)) return arrive(destination, true, next);
         return publish({ ...state, at: state.at + 1 });
       }
     }
@@ -718,6 +828,25 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
       ...(deps.gates
         ? [
             deps.gates.subscribe(() => {
+              const destination = deps.destination.get();
+              if (destination !== null && active()) start(destination);
+            }),
+          ]
+        : []),
+      ...(deps.portals
+        ? [
+            deps.portals.subscribe((changed) => {
+              const destination = deps.destination.get();
+              if (changed === deps.world && destination !== null && active()) start(destination);
+            }),
+          ]
+        : []),
+      ...(deps.layer
+        ? [
+            deps.layer.subscribe((changed) => {
+              if (changed !== deps.world) return;
+              // the index held may lack an area the player's new room is in
+              facts = null;
               const destination = deps.destination.get();
               if (destination !== null && active()) start(destination);
             }),
@@ -776,9 +905,15 @@ export function createRouteService(deps: RouteServiceDeps): RouteService {
     shortcutFailed(command) {
       const destination = deps.destination.get();
       if (destination === null) return;
-      if (failedFor !== destination) failed.clear();
-      failedFor = destination;
+      forDestination(destination);
       failed.set(command, now());
+      if (bound > 0 && active()) start(destination);
+    },
+    portalFailed(from, command) {
+      const destination = deps.destination.get();
+      if (destination === null) return;
+      forDestination(destination);
+      failedPortals.add(portalKey(from, command));
       if (bound > 0 && active()) start(destination);
     },
     blockExit(roomId, dir) {
@@ -831,10 +966,12 @@ function corridorFor(
   from: string,
   goals: readonly string[],
   gates: readonly Shortcut[],
+  portals: readonly OwnPortal[],
 ): Set<string> | null {
-  const walked = areaCorridor(index.areaLinks, [from], goals);
+  const links = withPortalLinks(index.areaLinks, portals);
+  const walked = areaCorridor(links, [from], goals);
   if (walked === null || gates.length === 0) return walked;
-  const landed = areaCorridor(index.areaLinks, [...new Set(gates.map((gate) => gate.areaId))], goals);
+  const landed = areaCorridor(links, [...new Set(gates.map((gate) => gate.areaId))], goals);
   return new Set([...walked, ...(landed ?? [])]);
 }
 

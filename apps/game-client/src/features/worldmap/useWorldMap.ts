@@ -12,7 +12,8 @@ import { sharedCommandLog } from '../autoleveling/autoleveling-queue';
 import { createWorldMapApi, type LoadedArea, type WorldMapApi } from './api';
 import { currentScope } from './fog/identity';
 import { withLayer } from './mine/layeredApi';
-import { sharedLayerStore, sharedMineKv } from './mine/shared';
+import { portalOverlay, usablePortals } from './mine/portalOverlay';
+import { sharedLayerStore, sharedMineKv, sharedPortalStore } from './mine/shared';
 import { createLearnedLinks } from './position/learnedLinks';
 import { createRoomVariants } from './position/roomVariants';
 import {
@@ -31,7 +32,7 @@ import {
 } from './route/questGivers';
 import { currentCharacterKey } from '../character/characterStore';
 import { createRecallStore } from './route/recallStore';
-import { createRecallTracker, type RecallTracker } from './route/questMaster';
+import { createRecallTracker, findHomeTaskMaster, type RecallTracker } from './route/questMaster';
 import { createRouteGraph, type ClientRouteGraph } from './route/routeGraph';
 import { createTaleGuide, type TaleGuide } from './route/taleGuide';
 import { getLevelProgress } from '../charData/levelProgressStore';
@@ -66,6 +67,7 @@ export function sharedWorldMapApi(world: MapWorld = activeMapWorld()): WorldMapA
       createWorldMapApi({ baseUrl: siteApiBase(), mapPrefix: world.mapPrefix }),
       sharedLayerStore(),
       world.id,
+      sharedPortalStore(),
     );
     apis.set(world.id, api);
   }
@@ -125,6 +127,8 @@ export function sharedRouteService(world: MapWorld = activeMapWorld()): RouteSer
         subscribe: (listener) => sharedGateStore().subscribe(listener),
       },
       level: () => getLevelProgress().level,
+      portals: sharedPortalStore(),
+      layer: sharedLayerStore(),
       // the route skeleton is kept between sessions and the rest of the map is loaded behind the player (routeSkeleton.ts)
       skeleton: { ...(hasIndexedDb() ? { store: indexedDbKvStore('shatteredarchive-route', 'skeleton') } : {}), warm: true },
       metered: isMeteredConnection,
@@ -172,6 +176,15 @@ export function bindQuestWalk(): () => void {
         position: sharedPositionService(),
         settled: () => sharedQuestGuide().whenSettled(),
         place: (area, room) => sharedQuestGuide().routeToPlace(area, room),
+        taskMaster: () =>
+          findHomeTaskMaster(
+            {
+              path: questMasterPath,
+              recallRoomId: () => sharedRecallTracker().recallRoomId(),
+              graph: (signal) => openRouteGraph(signal),
+            },
+            new AbortController().signal,
+          ),
       });
       questWalks.set(world.id, walk);
     }
@@ -213,7 +226,9 @@ export async function openRouteGraph(signal: AbortSignal): Promise<ClientRouteGr
   const api = sharedWorldMapApi();
   await api.checkFresh(signal);
   const index = await api.getIndex(signal);
-  return index.ok ? createRouteGraph({ api, index: index.value, signal }) : null;
+  if (!index.ok) return null;
+  const portals = usablePortals(await sharedPortalStore().list(activeMapWorld().id), index.value);
+  return createRouteGraph({ api, index: index.value, signal, overlay: portalOverlay(portals) });
 }
 
 let tales: TaleGuide | undefined;

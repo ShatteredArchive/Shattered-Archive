@@ -388,7 +388,7 @@ describe('stopping and fights during the map comb', () => {
     expect(bot.sent()).toEqual([]);
   });
 
-  it('a fight stops the walk, and the comb resumes from the task master by the map after it', async () => {
+  it('a fight stops the walk, and the comb resumes by the map from where the player stands', async () => {
     const bot = await accepted();
     bot.charData({ is_fighting: true });
     expect(bot.said()).toContain('Combat detected');
@@ -396,8 +396,8 @@ describe('stopping and fights during the map comb', () => {
     bot.sendCommand.mockClear();
     jest.advanceTimersByTime(30_000);
     await bot.flush();
-    expect(bot.sent()[0]).toBe('recall');
-    // the resume refreshes movement first (no answer here: the wait ends), then walks the quest by the map again
+    expect(bot.sent()).not.toContain('recall');
+    // the walk starts once the map has its route (no answers here: the waits end)
     jest.advanceTimersByTime(20_000);
     await bot.flush();
     expect(bot.route.starts).toBe(2);

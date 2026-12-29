@@ -180,6 +180,31 @@ The **Create** panel adds things to the shared map: a continent, an area (in a c
 
 The address `maps.shatteredarchive.dev` is the plain Mapper with no shared map and no sign-in; it works as described in the rest of this guide.
 
+### Portals (trusted and above)
+
+A fixed portal is a way you take by typing something, such as `enter mirror`. The room panel lists the portals that start in the selected room and where each comes out.
+
+- **Add one (builders and above):** select the room, choose **A portal** in **Create**, type what is entered, search for the room it comes out in (anywhere in the map) and press **Create**. A room that is not in the map is created first. A portal only some characters can use does not belong on the shared map: add it to your own map in the game client.
+- **Switch a wrong one off:** **Switch off** keeps it on the map, but routes no longer use it. **Switch on** brings it back.
+
+### Deleting what you added (builders and above)
+
+**Delete** appears on a room, exit or portal that your account added, and under **Create** for an empty continent, area or subzone of yours. It asks once before it deletes. A room cannot be deleted while somebody else's exit or portal still leads from or to it, and a continent, area or subzone only when it is empty. Entries that were there before the server began recording who added them, or that came from a source, cannot be deleted here: switch a wrong portal off instead. The entry leaves the shared map when you press **Save to server**, and the save dialog says how many are deleted.
+
+### Player submissions (builders and above, where switched on)
+
+Players can send rooms, portals and named routes from their own maps. They wait in **Player submissions**, on the right, under the review
+queue. Each one shows everything the player wrote, where it sits, and, for a correction, what is published now beside what was sent. The
+sender is shown only as a code.
+
+1. Read the text. A yellow note says when something may be a members-only way, or may name a player; edit the text or untick the item.
+2. Tick what to take. The ticked items go in together: if one of them cannot (a room it needs is neither published nor ticked), nothing
+   does, and the reason is shown.
+3. **Accept ticked** puts them in the saved map at once, under your name. **Reject all** needs a reason, which the player sees.
+4. Accepting does not make anything public: press **Publish** when you are ready. Named routes are published with the map.
+
+Save or discard your own unsaved changes first; accepting loads the new saved map.
+
 ## Exporting to the Builder
 
 Once places are in the audited map, you can turn an area or a subzone into a file for MUD Builder, the tool that edits the game's world files.
@@ -350,6 +375,21 @@ title bar to move it** and **drag its bottom-right corner to resize it**; it rem
   it belongs to, or give a new one a name. For each exit you can pick the room it leads to, search for one, or leave it as "I don't know". **Save room** keeps it in this browser (for the game
   you are connected to) and puts you on the map at once. It is only yours: it is not added to the published map. **Add a room by hand…** in the gear does the same with nothing filled in, and
   **Rooms I added** at the bottom of the panel lists your rooms with a **Remove** button for each.
+- **Your own portals.** Some rooms have a fixed portal you step into by typing `enter <something>`. When the map is sure you are in the room, or after you click a room, press
+  **Add fixture…** at the bottom. Type the word you `enter`, choose the area and then the exact room you come out in, and press **Add portal**. The lists hold the published rooms and the rooms you
+  added; if the room is in neither, press **Add a room…** first. The same popup edits and removes that room's portals. Routes then go through them, on to other continents too.
+  **My portals…** in the gear lists all of them, marks one that stands in for a published portal and one whose room is no longer on the map, and lets you **Edit** or **Delete** each. They are
+  kept in this browser only. Removing a room you added removes its portals with it. If a portal does not take you where you said, the route stops using it until you choose another destination.
+- **Your own routes.** **My routes…** under the gear saves the route shown on the map, or records a walk, under a name. **Follow** shows it in the route
+  window, leading to where it starts and then along it; nothing moves until you press **Walk**. Choose **Exactly the saved steps** or **Any way through its
+  marked rooms** (mark them under **Edit**). You can rename a route, record it again or delete it. A route whose rooms are no longer on the map says so, and a
+  saved step that is gone stops the route and names it. Recording ends by itself when the map is no longer sure where you are. Routes are kept in this browser only.
+- **Sharing what you mapped.** **Send for review…** in the gear lists your rooms, portals and routes. Tick what you want others to have, check the list of
+  what will be sent, and press **Send**. You need to be signed in to your Shattered Archive account; nothing is sent until you press it. A reviewer checks every submission before anything is
+  published, and may change the text. The same panel shows what you sent and whether it is waiting, being reviewed, accepted or not accepted (with the reason). You can withdraw one that
+  nobody has started on. Once a submission is accepted you can remove your own copies, as the published map now holds them.
+- **Shared routes.** **My routes…** also lists the routes published for everyone. **Follow** uses one as it is. **Copy** makes it one of your own, which you can change and send back as a
+  correction.
 - **Cloud backup** (the gear, last section). Your explored rooms and the rooms you added are kept in this browser. To carry them to another browser or device, sign in to your Shattered
   Archive account and press **Sync now**: the ids of the rooms you explored (for each of your characters) and the ids of the rooms you added are saved on your account, and whatever your
   other devices saved comes back in. Nothing is sent until you press it: there is no automatic sync. Only you can read your backup, and it holds ids only, never room names or descriptions.

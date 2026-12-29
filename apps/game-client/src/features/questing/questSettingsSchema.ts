@@ -192,6 +192,13 @@ export const QUEST_SETTINGS_FIELDS: QuestSettingField[] = [
     help: 'When you press Start, the bot notes the room you stand in, if the map is sure which room it is. After the hand-in (and the gem store or vault, if any) it walks back there by the map, with the shortcuts and portals a normal route uses; your helmet and bees are put away on arrival. It does nothing if the map could not place you at the start or has no way back, and then you rest as usual. Can be switched on at any time.',
   },
   {
+    key: 'restAtQuestMaster',
+    type: 'boolean',
+    label: 'Rest at quest master',
+    description: 'Rest with the quest master instead of walking to your resting room.',
+    help: 'After the hand-in there is no second recall (after a gem store or vault trip the bot recalls and walks back). The next quest is asked for after "stand" and your home\'s casts, with no walking, so stay where you are. Your resting furniture is not there, so "rest cot" is sent as "rest", and the bees container has to be something you carry. "Return to the room I started in" comes first when both are on.',
+  },
+  {
     key: 'afterQuestCommands',
     type: 'string',
     label: 'After the quest is handed in',
@@ -203,8 +210,8 @@ export const QUEST_SETTINGS_FIELDS: QuestSettingField[] = [
     key: 'walkWhenShorter',
     type: 'boolean',
     label: 'Walk when it is shorter',
-    description: 'For an Elite quest with Return by recall on: skip the recall when the map walk from where you stand is shorter.',
-    help: 'The bot compares the moves of the map walk to the task master with the moves of the home path from the recall room. The recall itself costs no moves, so the walk wins only when it takes fewer. If the map has no way, it recalls.',
+    description: 'Skip the recall when the map walk to the task master from where you stand is shorter.',
+    help: 'Used at a start, a resume, and after an Elite quest with Return by recall on. When you already stand with your task master nothing is walked, whatever this says. The bot compares the moves of the map walk to the task master with the moves of the home path from the recall room. The recall itself costs no moves, so the walk wins only when it takes fewer. If the map has no way, it recalls.',
   },
   {
     key: 'requestDelaySeconds',

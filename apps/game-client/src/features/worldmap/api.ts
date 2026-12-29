@@ -10,6 +10,7 @@
 // /api/health says whether the site was restarted since it was last asked (at most every `freshnessMs`), and if so the memory is dropped
 // and each URL is fetched once with cache: 'reload', past the browser's five-minute copy.
 
+import { readNamedRoute, type NamedRoute } from '@shatteredarchive/shattered-maps-core';
 import {
   COMMAND_PATTERN,
   DIRECTIONS,
@@ -238,6 +239,8 @@ export interface WorldMapApi {
   getRouteAreas?(query: RouteAreasQuery, signal: AbortSignal): Promise<ApiResult<RouteAreas>>;
   /** Areas near the destination a way exists from when the options leave none (GET /approaches). An http 404 from a site without it. */
   getApproaches?(query: ApproachesQuery, signal: AbortSignal): Promise<ApiResult<Approaches>>;
+  /** The published named routes (GET /routes). A site without the route has none. */
+  getRoutes?(signal: AbortSignal): Promise<ApiResult<NamedRoute[]>>;
 }
 
 const PAGE = 300;
@@ -643,6 +646,16 @@ export function createWorldMapApi(options: WorldMapApiOptions): WorldMapApi {
       if (!rows) return { ok: false, error: { kind: 'invalid' } };
       areaLinks = rows;
       return { ok: true, value: rows };
+    },
+
+    // not kept: a publish adds and changes them, and the answer is small
+    async getRoutes(signal) {
+      const r = await get(`${prefix}/routes`, signal);
+      if (!r.ok) return r.error.kind === 'http' && r.error.status === 404 ? { ok: true, value: [] } : r;
+      const rows = (r.value as { routes?: unknown } | null)?.routes;
+      if (!Array.isArray(rows)) return { ok: false, error: { kind: 'invalid' } };
+      // one that does not read is left out, not the whole list
+      return { ok: true, value: rows.flatMap((row) => { const read = readNamedRoute(row); return read.ok ? [read.value] : []; }) };
     },
 
     // never kept: the question carries where the player is and the options in force

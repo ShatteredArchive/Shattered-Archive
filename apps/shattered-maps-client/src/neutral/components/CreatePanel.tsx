@@ -1,9 +1,12 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { DIRECTIONS, LIMITS, SUBZONE_KINDS, buildIndex, type Direction, type SubzoneKind } from '@shatteredarchive/shattered-maps-core';
-import { createArea, createContinent, createLink, createRoom, createSubzone, type Created } from '../create';
+import { createArea, createContinent, createLink, createRoom, createSubzone, createTypedLink, type Created } from '../create';
+import { buildFindIndex, search } from '../find';
+import { entryKey, type Removal } from '../remove';
 import { useService } from '../service/serviceState';
 import { useNeutral } from '../state';
 import { breadcrumb } from '../zoom';
+import { DeleteEntry } from './EntryButtons';
 import styles from '../../styles/CreatePanel.module.scss';
 
 /**
@@ -12,10 +15,11 @@ import styles from '../../styles/CreatePanel.module.scss';
  * created is part of the shared map once **Save to server** is pressed.
  */
 
-type Kind = 'room' | 'exit' | 'subzone' | 'area' | 'continent';
+type Kind = 'room' | 'exit' | 'portal' | 'subzone' | 'area' | 'continent';
 const KINDS: readonly [Kind, string][] = [
   ['room', 'A room'],
   ['exit', 'An exit'],
+  ['portal', 'A portal'],
   ['subzone', 'A subzone'],
   ['area', 'An area'],
   ['continent', 'A continent'],
@@ -36,6 +40,8 @@ export default function CreatePanel() {
   const [dir, setDir] = useState<Direction | ''>('');
   const [target, setTarget] = useState('');
   const [vouch, setVouch] = useState<'confirmed' | 'candidate'>('confirmed');
+  const [command, setCommand] = useState('enter ');
+  const [wanted, setWanted] = useState('');
   const [chosen, setChosen] = useState<{ continent?: string; area?: string; subzone?: string }>({});
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -68,7 +74,24 @@ export default function CreatePanel() {
       .sort((a, b) => a.title.localeCompare(b.title));
   }, [index, from]);
 
+  // the whole map is searched for where a portal comes out; indexed only while a portal is being made
+  const finder = useMemo(() => (kind === 'portal' ? buildFindIndex(map) : null), [kind, map]);
+  const found = useMemo(() => {
+    if (!finder) return [];
+    return search(finder, wanted)
+      .groups.flatMap((c) => c.areas.flatMap((a) => a.rooms.map((r) => ({ id: r.id, label: `${c.continentName} › ${a.areaName} › ${r.title}` }))))
+      .filter((r) => r.id !== fromId)
+      .slice(0, MAX_TARGETS);
+  }, [finder, wanted, fromId]);
+  const destination = found.some((r) => r.id === target) ? target : (found[0]?.id ?? '');
+
   if (!service || !service.who.can.create || state.view !== 'audited') return null;
+
+  const emptyOnes: { entry: Removal; label: string }[] = [
+    ...map.continents.filter((c) => c.areas.length === 0).map((c) => ({ entry: { kind: 'continent', id: c.id } as Removal, label: `continent ${c.name}` })),
+    ...map.continents.flatMap((c) => c.areas.filter((a) => a.subzones.length === 0).map((a) => ({ entry: { kind: 'area', id: a.id } as Removal, label: `area ${a.name}` }))),
+    ...map.continents.flatMap((c) => c.areas.flatMap((a) => a.subzones.filter((s) => s.rooms.length === 0).map((s) => ({ entry: { kind: 'subzone', id: s.id } as Removal, label: `subzone ${s.name} of ${a.name}` })))),
+  ].filter((e) => service.mine.has(entryKey(e.entry)));
 
   const meta = { at: today() };
   const finish = (made: Created, label: string, where: (id: string) => { focus?: { level: 'continent' | 'area' | 'subzone'; id: string }; select?: 'room' | 'link' }): void => {
@@ -116,6 +139,22 @@ export default function CreatePanel() {
         meta,
       );
       finish(made, `the room ${name}`, () => ({ focus: { level: 'subzone', id: subzoneId }, select: 'room' }));
+    } else if (kind === 'portal') {
+      if (from === undefined || fromId === null) {
+        setProblem('Select the room the portal is in.');
+        return;
+      }
+      // the box starts with the word to save typing; alone it names nothing
+      if (command.trim().toLowerCase() === 'enter') {
+        setProblem('Type what is entered as well, for example “enter mirror”.');
+        return;
+      }
+      const made = createTypedLink(map, { from: fromId, command, to: destination }, meta);
+      finish(made, `a portal from ${from.room.title}`, () => ({}));
+      if (made.ok) {
+        setCommand('enter ');
+        dispatch({ type: 'select', selected: { kind: 'room', id: fromId } });
+      }
     } else {
       if (from === undefined || fromId === null) {
         setProblem('Select the room the exit starts in.');
@@ -256,8 +295,28 @@ export default function CreatePanel() {
             </>
           ))}
 
+        {kind === 'portal' &&
+          (from === undefined ? (
+            <p className={styles.hint}>Select the room the portal is in.</p>
+          ) : (
+            <>
+              <p className={styles.hint}>From: {from.room.title}</p>
+              <label className={styles.field}>
+                What is typed
+                <input value={command} onChange={(e) => setCommand(e.target.value)} maxLength={LIMITS.command} />
+              </label>
+              <label className={styles.field}>
+                Find the room it comes out in
+                <input value={wanted} onChange={(e) => setWanted(e.target.value)} maxLength={LIMITS.shortText} />
+              </label>
+              {select('Comes out in', destination, found, setTarget)}
+              {wanted.trim().length >= 2 && found.length === 0 && <p className={styles.hint}>No room matches. A room that is not in the map is created first.</p>}
+              <p className={styles.hint}>A portal only some characters can use does not belong here: add it to your own map in the game client.</p>
+            </>
+          ))}
+
         {needsParent && <p className={styles.hint}>{noParentText}</p>}
-        <button type="submit" disabled={needsParent || (kind === 'exit' && (from === undefined || freeDirs.length === 0))}>
+        <button type="submit" disabled={needsParent || (kind === 'exit' && (from === undefined || freeDirs.length === 0)) || (kind === 'portal' && (from === undefined || destination === ''))}>
           Create
         </button>
         {problem !== null && (
@@ -266,6 +325,15 @@ export default function CreatePanel() {
           </p>
         )}
       </form>
+      {service.who.can.delete && emptyOnes.length > 0 && (
+        <ul aria-label="Empty entries you added">
+          {emptyOnes.map((e) => (
+            <li key={entryKey(e.entry)}>
+              <DeleteEntry entry={e.entry} label={e.label} />
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

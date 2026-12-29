@@ -220,6 +220,28 @@ flowchart LR
 - **Filing.** Continent, area and subzone are each an existing one or "New…" with a name (new ids are made from the name). The area the player was last found in is the default.
 - **Sync.** A lean list of ids to the C# service for backup/sync is a later phase (Phase 44); nothing leaves the browser yet.
 
+**Send for review…** (gear) opens `components/SubmitPanel.tsx`. `mine/submit.ts` builds `map-submission/1` from the ticked rooms, portals and routes and holds it to the
+format's limits; the panel shows that document before the press, so what is seen is what is sent. The calls are `sendMapSubmission`, `loadMapSubmissions` and `withdrawMapSubmission` in
+`features/auth/cloudSync.ts`. Published routes come from `GET /api/world-map/routes` and are listed in "My routes"; a copy keeps the published id, so sending it back replaces that route.
+The review side is in `map-editor-server.md` ("Player submissions").
+
+### Your own portals
+
+**Add fixture…** (the bottom line, for the clicked room, else the room stood in when the position is sure) opens `components/MapFixtureModal.tsx`, a popup for that room's fixtures. A portal is the only
+kind. The destination is picked from two lists, area then room, read from the published map with the player's rooms in it; a missing room is added first. The gear's **My portals…**
+(`components/MapPortalsPanel.tsx`) lists every portal and opens the same popup to edit one. Records are kept by `mine/portalStore.ts`; how routes use them is in `route-guide.md` ("Your own
+portals"). Removing an own room also removes the portals that start or end there. Nothing here sends a command.
+
+```mermaid
+flowchart LR
+  A["Add fixture on a known room"] --> F["keyword, area, exact room"]
+  F --> S["stored on this device"]
+  F --> M["room missing"]
+  M --> R["Add a room by hand"]
+  L["Gear menu: My portals"] --> F
+  L --> X["delete"]
+```
+
 ### Fog of war (Phase 37)
 
 A game setting, **off by default**, in the gear's popover ("Fog of war": off, the rooms my account has visited, the rooms this character has visited). While it is on, a small eye sits in the

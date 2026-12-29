@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { buildIndex, fixturesOf, type ContentRecord, type Link, type MapFile } from '@shatteredarchive/shattered-maps-core';
 import { breadcrumb } from '../zoom';
+import { DeleteEntry, PortalSwitch } from './EntryButtons';
 import styles from '../../styles/RoomPanel.module.scss';
 
 /**
@@ -47,6 +48,7 @@ export default function RoomPanel({
   const { room } = found;
   const titleOf = (id: string): string | undefined => index.rooms.get(id)?.room.title;
   const links = (index.linksFrom.get(roomId) ?? []).slice().sort((a, b) => a.dir.localeCompare(b.dir));
+  const portals = (map.typedLinks ?? []).filter((t) => t.from === roomId).sort((a, b) => a.command.localeCompare(b.command));
   const baseline = room.baseline;
   const fixtures = fixturesOf(baseline).filter((c) => c.kind !== 'player');
   const transient = (baseline?.contents ?? []).filter((c) => c.status === 'transient' && c.kind !== 'player');
@@ -110,12 +112,43 @@ export default function RoomPanel({
                   {link.state === 'conflict' && link.conflictTo && link.conflictTo.length > 0 && (
                     <span className={styles.conflict}> also seen to lead to {link.conflictTo.map((id) => titleOf(id) ?? id).join(', ')}</span>
                   )}
+                  <DeleteEntry entry={{ kind: 'link', id: link.id }} label={`exit ${link.dir}`} />
                 </li>
               );
             })}
           </ul>
         )}
       </section>
+
+      {portals.length > 0 && (
+        <section aria-label="Portals">
+          <h4>Portals</h4>
+          <ul className={styles.exits}>
+            {portals.map((portal) => {
+              const target = portal.to === null ? undefined : titleOf(portal.to);
+              const on = portal.state !== 'conflict';
+              return (
+                <li key={portal.id} data-state={portal.state}>
+                  <strong>{portal.command}</strong>{' '}
+                  {portal.to === null ? (
+                    <span className={styles.gap}>target unknown</span>
+                  ) : target !== undefined ? (
+                    <button type="button" className={styles.goto} onClick={() => onGoTo(portal.to as string)}>
+                      {target}
+                    </button>
+                  ) : (
+                    <span className={styles.offpage}>a room on another page</span>
+                  )}
+                  {!on && <span className={styles.conflict}> switched off</span>}{' '}
+                  {portal.to !== null && <PortalSwitch id={portal.id} command={portal.command} on={on} />}
+                  <DeleteEntry entry={{ kind: 'typed-link', id: portal.id }} label={`portal ${portal.command}`} />
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+      <DeleteEntry key={roomId} entry={{ kind: 'room', id: roomId }} label={`room ${room.title}`} />
 
       <section aria-label="What this room usually holds">
         <h4>What this room usually holds</h4>

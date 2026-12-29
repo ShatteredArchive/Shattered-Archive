@@ -3,9 +3,10 @@ import { downloadText } from '../fileio';
 import { useNeutral } from '../state';
 import type { NoticeState } from '../store';
 import { clearDraft, draftFileName, draftFileText, draftMap, hideLegacyDraft, offerDraft, readDraft, readLegacyDraft, writeDraft, type Draft, type DraftOffer } from './draft';
+import type { MapFile } from '@shatteredarchive/shattered-maps-core';
 import { diffMap } from './mapPatch';
 import { reasonFor, type Capability } from './permissions';
-import { anonymous, type Flag, type FlagListOutcome, type FlagTarget, type PreviewOutcome, type PublishOutcome, type ReplaceOutcome, type ServiceClient, type WhoAmI, type WorldId, type WorldInfo, type WorldPublish } from './serviceClient';
+import { anonymous, type DecideBody, type Flag, type FlagListOutcome, type FlagTarget, type PreviewOutcome, type SubmissionsOutcome, type PublishOutcome, type ReplaceOutcome, type ServiceClient, type WhoAmI, type WorldId, type WorldInfo, type WorldPublish } from './serviceClient';
 
 /**
  * Service mode: the Mapper on the editor host, loaded from and saved to shattered-maps-server. The gate (ServiceGate.tsx) probes the
@@ -83,6 +84,10 @@ export interface ServiceCtx {
   raiseFlag: (target: FlagTarget, note: string) => Promise<string | null>;
   /** Closes an open flag (builder or higher); the server's refusal, or `null`. */
   closeFlag: (id: string, status: 'resolved' | 'dismissed', note: string) => Promise<string | null>;
+  /** Player submissions waiting for review. */
+  listSubmissions: () => Promise<SubmissionsOutcome>;
+  /** Accepts or rejects one; after an accept the page holds the new saved map. The server's refusal, or `null`. */
+  decideSubmission: (id: string, body: DecideBody) => Promise<string | null>;
   /** Reads this world's source again and says what replacing the shared copy with it would change. Writes nothing. */
   previewReplace: () => Promise<PreviewOutcome>;
   /** Replaces the shared copy with the source, as the preview at `baseRevision` described it, then loads the new copy into the page. The unsaved work here is kept as a draft first. */
@@ -97,6 +102,8 @@ export interface ServiceCtx {
   publishFolderWarning: string | null;
   /** What Save to server would send, counted from the changes since the shared map was loaded. Computed when called, because it compares whole maps. */
   saveSummary: () => SaveSummary;
+  /** Whether this account may remove an entry (`kind:id`): one the server says it added, or one not saved yet. */
+  mine: Pick<ReadonlySet<string>, 'has'>;
 }
 
 /** The changes a save would store, for the confirm that comes before it. A count of `null` means the changes could not be itemised (they are still all saved). */
@@ -104,6 +111,8 @@ export interface SaveSummary {
   /** The revision the save would make. */
   nextRevision: number;
   changed: { continents: number; areas: number; subzones: number; rooms: number; links: number } | null;
+  /** Entries that would be deleted. */
+  removed: number;
   /** The review decisions or the arranged layout changed too. */
   log: boolean;
   layout: boolean;
@@ -120,6 +129,24 @@ export function useService(): ServiceCtx | null {
 const ok = (text: string): NoticeState => ({ tone: 'ok', text });
 const bad = (text: string): NoticeState => ({ tone: 'error', text });
 const today = (): string => new Date().toISOString().slice(0, 10);
+
+/** Every entry of the saved map by the server's key, so that what is not saved yet can be told apart. */
+function savedKeys(map: MapFile): ReadonlySet<string> {
+  const keys = new Set<string>();
+  for (const c of map.continents) {
+    keys.add(`continent:${c.id}`);
+    for (const a of c.areas) {
+      keys.add(`area:${a.id}`);
+      for (const s of a.subzones) {
+        keys.add(`subzone:${s.id}`);
+        for (const r of s.rooms) keys.add(`room:${r.id}`);
+      }
+    }
+  }
+  for (const l of map.links) keys.add(`link:${l.id}`);
+  for (const l of map.typedLinks ?? []) keys.add(`typed-link:${l.id}`);
+  return keys;
+}
 
 export function ServiceBridge({ service, children }: { service: ServiceProps; children: ReactNode }) {
   const { state, dispatch } = useNeutral();
@@ -151,7 +178,7 @@ export function ServiceBridge({ service, children }: { service: ServiceProps; ch
       const common = { world, baseRevision: s.serviceRevision ?? 0, at: new Date().toISOString(), log: s.log, arranged: s.arranged };
       // only what changed is kept (the browser holds a few megabytes, the map can be tens); a change the patch cannot describe keeps the whole map
       const diff = diffMap(b.audited, s.audited);
-      const draft: Draft = diff.ok ? { version: 2, ...common, patch: diff.patch } : { version: 1, ...common, map: s.audited };
+      const draft: Draft = diff.ok ? { version: 3, ...common, patch: diff.patch } : { version: 1, ...common, map: s.audited };
       const kept = writeDraft(draft, storage);
       if (!kept && reportFailure) dispatch({ type: 'notice', notice: bad('The browser would not keep a copy of your unsaved changes (storage is full or unavailable). Save them to the server, or download the audited file, so they are not lost.') });
       return kept;
@@ -218,10 +245,26 @@ export function ServiceBridge({ service, children }: { service: ServiceProps; ch
     return {
       nextRevision: (s.serviceRevision ?? 0) + 1,
       changed: p ? { continents: p.continents.length, areas: p.areas.length, subzones: p.subzones.length, rooms: p.rooms.length, links: p.links.length + p.typedLinks.length } : null,
+      removed: p ? p.removed.length : 0,
       log: s.log !== b.log,
       layout: s.arranged !== b.arranged,
     };
   }, []);
+
+  // what the server says this account added, asked again whenever the revision or the account changes
+  const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    if (!who.can.delete) return;
+    let live = true;
+    void client.mine(world).then((keys) => {
+      if (live) setAdded(new Set(keys));
+    });
+    return () => {
+      live = false;
+    };
+  }, [client, world, who, revision]);
+  const saved = useMemo(() => savedKeys(server.audited), [server.audited]);
+  const mine = useMemo(() => ({ has: (key: string): boolean => added.has(key) || !saved.has(key) }), [added, saved]);
 
   const reload = useCallback(async (): Promise<void> => {
     if (busy !== 'idle') return;
@@ -353,6 +396,24 @@ export function ServiceBridge({ service, children }: { service: ServiceProps; ch
     [client, dispatch, refreshFlags, signedOut, world],
   );
 
+  const listSubmissions = useCallback(async (): Promise<SubmissionsOutcome> => {
+    const out = await client.submissions(world);
+    if (!out.ok) signedOut(out.kind);
+    return out;
+  }, [client, signedOut, world]);
+
+  const decideSubmission = useCallback(
+    async (id: string, body: DecideBody): Promise<string | null> => {
+      const out = await client.decideSubmission(world, id, body);
+      if (!out.ok) return signedOut(out.kind) ? 'Your sign-in ended.' : out.message;
+      // the server changed the saved map: the page must hold that copy before anything else is decided or saved
+      if (out.added > 0 || out.revision !== body.baseRevision) await reload();
+      dispatch({ type: 'notice', notice: ok(out.status === 'accepted' ? 'Accepted into the saved map. Publish to make it public.' : 'Rejected. The sender will see your reason.') });
+      return null;
+    },
+    [client, dispatch, reload, signedOut, world],
+  );
+
   const previewReplace = useCallback(async (): Promise<PreviewOutcome> => {
     const out = await client.previewReplace(world);
     if (!out.ok) signedOut(out.kind);
@@ -472,6 +533,8 @@ export function ServiceBridge({ service, children }: { service: ServiceProps; ch
       refreshFlags,
       raiseFlag,
       closeFlag,
+      listSubmissions,
+      decideSubmission,
       previewReplace,
       replaceFromSource,
       publishInfo: published,
@@ -479,8 +542,9 @@ export function ServiceBridge({ service, children }: { service: ServiceProps; ch
       publishNow,
       publishFolderWarning,
       saveSummary,
+      mine,
     }),
-    [world, worlds, switchWorld, openHome, who, revision, dirty, busy, blocked, save, reload, signOut, client.signInUrl, offer, restoreDraft, discardDraft, downloadDraft, legacy, downloadLegacyDraft, hideLegacy, flags, refreshFlags, raiseFlag, closeFlag, previewReplace, replaceFromSource, published, publishBlocked, publishNow, publishFolderWarning, saveSummary],
+    [world, worlds, switchWorld, openHome, who, revision, dirty, busy, blocked, save, reload, signOut, client.signInUrl, offer, restoreDraft, discardDraft, downloadDraft, legacy, downloadLegacyDraft, hideLegacy, flags, refreshFlags, raiseFlag, closeFlag, listSubmissions, decideSubmission, previewReplace, replaceFromSource, published, publishBlocked, publishNow, publishFolderWarning, saveSummary, mine],
   );
 
   return <ServiceContext.Provider value={value}>{children}</ServiceContext.Provider>;

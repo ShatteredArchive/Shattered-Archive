@@ -139,3 +139,11 @@ $info: #64b5f6;
   font-size: 0.82rem;
   color: $text-dim;
 }
+
+.entryButtons {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+}

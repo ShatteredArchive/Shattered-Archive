@@ -45,7 +45,7 @@ export interface WalkState {
 export interface RouteWalkerDeps {
   /** Keeps this walker's listeners and its stopper apart from another world's. */
   world: string;
-  route: Pick<RouteService, 'get' | 'subscribe' | 'bind' | 'shortcutFailed'> & Partial<Pick<RouteService, 'blockExit' | 'reportShut'>>;
+  route: Pick<RouteService, 'get' | 'subscribe' | 'bind' | 'shortcutFailed'> & Partial<Pick<RouteService, 'blockExit' | 'reportShut' | 'portalFailed'>>;
   destination: Pick<DestinationStore, 'get' | 'subscribe'>;
   /** Called when the world shown changes; returns the unsubscribe. */
   watchWorld?: (listener: () => void) => () => void;
@@ -121,7 +121,7 @@ export function createRouteWalker(deps: RouteWalkerDeps): RouteWalker {
   let walk: (() => void)[] = [];
   let timer: ReturnType<typeof setTimeout> | null = null;
   /** The step in flight: the room it was sent from, and the lines of ours the game connection has not taken yet. */
-  let pending: { from: string; command: string; unsent: string[]; door: boolean } | null = null;
+  let pending: { from: string; command: string; unsent: string[]; door: boolean; portalTo?: string } | null = null;
   let heading: Destination | null = null;
   /** The room whose way out this walk has already tried to open: a way that stays shut ends the walk instead of looping. */
   let openedFrom: string | null = null;
@@ -184,9 +184,19 @@ export function createRouteWalker(deps: RouteWalkerDeps): RouteWalker {
     if (next === null) return end('there is no route to follow.');
     const { step, from } = next;
     if (step.shortcut !== null) return sendShortcut(step.command, step.shortcut.then, from, step.shortcut.spell);
-    pending = { from, command: step.command, unsent: [step.command], door: step.door !== null };
-    timer = setTimeout(() => end('the move was not confirmed. Type look, then press Walk.'), waitMs(STEP_TIMEOUT_MS));
+    // a typed exit (no direction) is a portal: where it should land is kept, to say when it led elsewhere
+    const portalTo = step.dir === null ? step.to : undefined;
+    pending = { from, command: step.command, unsent: [step.command], door: step.door !== null, portalTo };
+    timer = setTimeout(() => {
+      if (portalTo === undefined) return end('the move was not confirmed. Type look, then press Walk.');
+      portalDidNothing(from, step.command);
+    }, waitMs(STEP_TIMEOUT_MS));
     send(step.command);
+  }
+
+  function portalDidNothing(from: string, command: string): void {
+    end(`"${command}" did not take you anywhere. The route leaves it out for this destination.`);
+    deps.route.portalFailed?.(from, command);
   }
 
   /** The map has an exit the room does not: it is left out and the route searched again, up to MAX_REPLANS times a walk. */
@@ -222,6 +232,7 @@ export function createRouteWalker(deps: RouteWalkerDeps): RouteWalker {
     if (pending !== null && deps.route.blockExit !== undefined && NO_EXIT.test(why) && normalizeExit(pending.command) !== null) {
       return replan(pending.from, pending.command, 'the game refused the move');
     }
+    if (pending?.portalTo !== undefined) deps.route.portalFailed?.(pending.from, pending.command);
     end(`the move failed. ${why}`.trim());
   }
 
@@ -260,6 +271,8 @@ export function createRouteWalker(deps: RouteWalkerDeps): RouteWalker {
         if (pending === null) return; // settling: the next move reads the state when it is sent
         if (state.route.rooms[state.at] === pending.from) return; // not moved yet
         clearTimer();
+        if (pending.portalTo !== undefined && state.route.rooms[state.at] !== pending.portalTo)
+          echo(`"${pending.command}" did not lead where the map says. Going on from here.`);
         pending = null;
         timer = setTimeout(() => sendStep(), SETTLE_MS);
         return;

@@ -82,6 +82,7 @@ export default function SaveDialog({ onClose }: { onClose: () => void }) {
             : parts.length > 0
               ? `Changed since you loaded it: ${parts.join(', ')}.`
               : 'No room, link or area changed.'}
+          {summary.removed > 0 ? ` Deleted: ${plural(summary.removed, 'entry')}.` : ''}
           {also.length > 0 ? ` Also saved: ${also.join(' and ')}.` : ''}
         </p>
         <p className={styles.dim}>Everyone who opens this map sees it once it is saved. Saving does not publish it to the game clients.</p>

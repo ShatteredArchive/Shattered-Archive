@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { emptyMap, type MapFile } from '@shatteredarchive/shattered-maps-core';
+import { SUBMISSION_LIMITS, emptyMap, readNamedRoute, type MapFile, type NamedRoute } from '@shatteredarchive/shattered-maps-core';
 
+import { survivingAuthors, type Authors } from './authors.js';
 import { unavailable } from './errors.js';
 import { emptyLog, emptySnapshot, readArranged, readLog, readMap, type PositionSnapshot, type ReviewLog } from './validators.js';
 
@@ -25,12 +26,33 @@ export interface WorkingCopy {
   map: MapFile;
   log: ReviewLog;
   arranged: PositionSnapshot;
+  /** Who added each entry, by `kind:id` (account ids, never shown to readers). A copy written before this was recorded reads as empty. */
+  authors: Authors;
+  /** The published named routes; they change when a reviewer accepts one. A copy written before there were any reads as none. */
+  routes: NamedRoute[];
 }
 
 export const WORKING_COPY_FILE = 'working-copy.json';
 export const PREVIOUS_COPY_FILE = 'working-copy.prev.json';
 
-export const initialCopy = (): WorkingCopy => ({ revision: 0, savedAt: null, savedBy: null, map: emptyMap(), log: emptyLog(), arranged: emptySnapshot() });
+export const initialCopy = (): WorkingCopy => ({ revision: 0, savedAt: null, savedBy: null, map: emptyMap(), log: emptyLog(), arranged: emptySnapshot(), authors: {}, routes: [] });
+
+function readAuthors(raw: unknown): Authors {
+  if (raw === undefined) return {};
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw) || !Object.values(raw).every((v) => typeof v === 'string')) throw new Error('bad authors');
+  return raw as Authors;
+}
+
+function readRoutes(raw: unknown): NamedRoute[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new Error('bad routes');
+  return raw.map((entry) => {
+    // the same reader as a submitted route, without its cap on rooms: an accepted one was already held to it
+    const read = readNamedRoute(entry);
+    if (!read.ok) throw new Error(`bad routes (${read.reason}, at most ${SUBMISSION_LIMITS.routeRooms} rooms)`);
+    return read.value;
+  });
+}
 
 function readCopy(raw: unknown): WorkingCopy {
   if (typeof raw !== 'object' || raw === null) throw new Error('not an object');
@@ -45,6 +67,8 @@ function readCopy(raw: unknown): WorkingCopy {
     map: readMap(o.map),
     log: readLog(o.log),
     arranged: readArranged(o.arranged, true),
+    authors: readAuthors(o.authors),
+    routes: readRoutes(o.routes),
   };
 }
 
@@ -108,10 +132,13 @@ export class MapStore {
     return run;
   }
 
-  /** Stores the next copy (revision = current + 1). Call inside `withLock`. */
-  commit(next: Pick<WorkingCopy, 'map' | 'log' | 'arranged'>, savedBy: string, now: Date = new Date()): WorkingCopy {
+  /**
+   * Stores the next copy (revision = current + 1). Call inside `withLock`. Without `authors` or `routes` the current ones are kept; either way only entries the
+   * new map has keep an author.
+   */
+  commit(next: Pick<WorkingCopy, 'map' | 'log' | 'arranged'> & { authors?: Authors; routes?: NamedRoute[] }, savedBy: string, now: Date = new Date()): WorkingCopy {
     const current = this.read();
-    const copy: WorkingCopy = { revision: current.revision + 1, savedAt: now.toISOString(), savedBy, map: next.map, log: next.log, arranged: next.arranged };
+    const copy: WorkingCopy = { revision: current.revision + 1, savedAt: now.toISOString(), savedBy, map: next.map, log: next.log, arranged: next.arranged, authors: survivingAuthors(next.authors ?? current.authors, next.map), routes: next.routes ?? current.routes };
     const text = JSON.stringify(copy);
     fs.writeFileSync(this.tmp, text, { mode: 0o600 });
     if (fs.existsSync(this.file)) fs.copyFileSync(this.file, this.prev);

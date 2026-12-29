@@ -453,3 +453,39 @@ describe('a node built for the search', () => {
     ]);
   });
 });
+
+describe('areas holding rooms of the player', () => {
+  it('are neither served, absorbed, warmed nor left in the store, until they are excluded no longer', async () => {
+    const store = memoryKvStore();
+    const skeleton = createRouteSkeleton({ store, world: 'dsl' });
+    skeleton.adopt('v1');
+    skeleton.absorb(indexArea(page('a', WORLD.a)), byName(indexOf()));
+    skeleton.exclude(new Set(['a']));
+    skeleton.absorb(indexArea(page('a', WORLD.a)), byName(indexOf()));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(skeleton.node('a1')).toBeUndefined();
+    expect(skeleton.has('a')).toBe(false);
+    expect(await store.keys()).toEqual([]);
+
+    const { api, asked } = fakeApi();
+    await skeleton.warm({ api, index: indexOf(), from: 'a', signal: new AbortController().signal });
+    expect(asked.map((a) => a.id)).not.toContain('a');
+    expect(skeleton.has('b')).toBe(true);
+
+    skeleton.exclude(new Set());
+    skeleton.absorb(indexArea(page('a', WORLD.a)), byName(indexOf()));
+    expect(skeleton.has('a')).toBe(true);
+  });
+});
+
+describe('excluding an area over a store that fails', () => {
+  it('still stops serving the area', async () => {
+    const store = { ...memoryKvStore(), delete: async () => Promise.reject(new Error('blocked')) };
+    const skeleton = createRouteSkeleton({ store, world: 'dsl' });
+    skeleton.adopt('v1');
+    skeleton.absorb(indexArea(page('a', WORLD.a)), byName(indexOf()));
+    skeleton.exclude(new Set(['a']));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(skeleton.has('a')).toBe(false);
+  });
+});

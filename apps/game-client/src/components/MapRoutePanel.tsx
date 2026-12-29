@@ -87,6 +87,7 @@ const UNAVAILABLE: Record<UnavailableReason, string> = {
   unmapped: 'You are somewhere the map does not show, so there is no way to start from.',
   'ambiguous-area': 'Several areas have a room like this one. Say which room you are in (select it, then I am here).',
   'start-unmapped': 'The room you are in is not on the published map.',
+  'broken-route': 'This saved route cannot be followed as it is.',
 };
 
 /** What the route was searched with, as the short names shown in the chips. */
@@ -195,7 +196,8 @@ const MapRoutePanel: React.FC<MapRoutePanelProps> = ({ state, settings, visible,
       case 'error':
         return 'The map could not be read just now. It tries again when you move.';
       default:
-        return UNAVAILABLE[state.reason];
+        // a broken route names its step, which no fixed line can
+        return state.reason === 'broken-route' ? state.message : UNAVAILABLE[state.reason];
     }
   })();
 

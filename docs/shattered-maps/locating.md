@@ -171,6 +171,7 @@ title, exits and text alone, in the area it asks the site for when the last area
 a room of look-alikes (the same title and the same exit set) is never called sure on that match, so inside a maze the position stays a guess (the route
 shown from it is `tentative` and the walker ends with "the map is not sure which room you are in") until a walk or a text tells the rooms apart. Tests: `session.test.ts`
 ("an arrival by a typed command into look-alike rooms"), `position/burst.test.ts` (the burst in a 350-room look-alike area).
+Because such a landing stays `tentative`, the route service does not count it as a portal that led elsewhere: only a sure arrival does (`route-guide.md` "Your own portals").
 
 ## On the phone
 

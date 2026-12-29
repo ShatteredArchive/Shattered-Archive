@@ -301,3 +301,18 @@ describe('the spells and the glittering stone', () => {
     expect(JSON.parse(storage.data.get(KEY)!)).toEqual({ stoneContainer: 'pit', avoidWater: true, futureKey: 1 });
   });
 });
+
+describe('how a named route is followed', () => {
+  it('is exact unless waypoints were chosen, and only that choice is written', () => {
+    const data = new Map<string, string>();
+    const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+    const store = createRouteSettingsStore('dsl', storage);
+    expect(store.get().namedRouteMode).toBe('exact');
+    store.set({ namedRouteMode: 'waypoints' });
+    expect([...data.values()].join('')).toContain('"namedRouteMode":"waypoints"');
+    expect(createRouteSettingsStore('dsl', storage).get().namedRouteMode).toBe('waypoints');
+    store.set({ namedRouteMode: 'exact' });
+    expect([...data.values()].join('')).not.toContain('namedRouteMode');
+    expect(normalizeRouteSettings({ namedRouteMode: 'odd' }).namedRouteMode).toBe('exact');
+  });
+});

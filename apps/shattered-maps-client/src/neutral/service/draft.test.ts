@@ -209,3 +209,18 @@ describe('a draft of the changes only (the map is too large for the browser to k
     expect(offerDraft(changes(2), 3)).toMatchObject({ stale: true });
   });
 });
+
+describe('a changes draft and removals (versions 2 and 3)', () => {
+  const stored = (version: number, patch: object): string =>
+    JSON.stringify({ version, world: 'dsl', baseRevision: 3, at: '2026-12-28T10:00:00.000Z', patch: { continents: [], areas: [], subzones: [], rooms: [], links: [], typedLinks: [], ...patch }, log: { version: 1, decisions: [] }, arranged: { continents: {}, areas: {}, rooms: {} } });
+  const read = (text: string) => readDraft('dsl', { getItem: () => text });
+
+  it('reads an old draft as removing nothing, and a new one with what it removes', () => {
+    expect(read(stored(2, {}))).toMatchObject({ version: 2, patch: { removed: [] } });
+    expect(read(stored(3, { removed: [{ kind: 'room', id: 'r-gate' }] }))).toMatchObject({ version: 3, patch: { removed: [{ kind: 'room', id: 'r-gate' }] } });
+  });
+
+  it('refuses one whose removals are not a list', () => {
+    expect(read(stored(3, { removed: 'r-gate' }))).toBeNull();
+  });
+});

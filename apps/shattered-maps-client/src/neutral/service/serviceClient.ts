@@ -1,3 +1,4 @@
+import { readNamedRoute, readSubmission, type MapSubmission, type NamedRoute, type SubmissionEdits } from '@shatteredarchive/shattered-maps-core';
 import { validateMapFile, type MapFile } from '@shatteredarchive/shattered-maps-core';
 import type { PositionSnapshot } from '../arrange';
 import { parseArranged, parseLog } from '../persist';
@@ -33,6 +34,8 @@ export interface Capabilities {
   replace: boolean;
   /** Publish the saved copy into the site's published folder (builder or higher); only where the host switched it on, which the world list says. */
   publish: boolean;
+  /** Remove what this account added (builder or higher). */
+  delete: boolean;
 }
 
 /** Where a world's first copy comes from. */
@@ -210,13 +213,62 @@ export interface ServiceClient {
   replaceFromSource(world: WorldId, baseRevision: number): Promise<ReplaceOutcome>;
   /** Publishes the world's SAVED copy (builder or higher, where the host allows it) if it is still at `baseRevision`. */
   publishWorld(world: WorldId, baseRevision: number): Promise<PublishOutcome>;
+  /** The keys (`kind:id`) of the entries this account added; empty when the server does not say. */
+  mine(world: WorldId): Promise<string[]>;
   logout(): Promise<boolean>;
   /** Flags for review: a trusted account sees its own, a builder or higher the queue. */
   flags(world: WorldId, status: FlagStatus | 'all'): Promise<FlagListOutcome>;
   createFlag(world: WorldId, target: FlagTarget, note: string): Promise<FlagOutcome>;
   resolveFlag(world: WorldId, id: string, status: 'resolved' | 'dismissed', note: string): Promise<FlagOutcome>;
+  /** Player submissions waiting for review (builder or higher). A server that takes none answers 404 `no-submissions`. */
+  submissions(world: WorldId): Promise<SubmissionsOutcome>;
+  /** Accepts the named items (all or none) or, with none, rejects the submission. */
+  decideSubmission(world: WorldId, id: string, body: DecideBody): Promise<DecideOutcome>;
   /** Where the browser goes to sign in; the hub sends it back to the page. */
   readonly signInUrl: string;
+}
+
+/** One player submission waiting for review. */
+export interface PendingSubmission {
+  id: string;
+  /** A code for the sender; never an account. */
+  submitter: string;
+  createdAt: string;
+  submission: MapSubmission;
+}
+export interface SubmissionQueueData {
+  revision: number;
+  /** The published named routes, for comparing a correction with what it corrects. */
+  routes: NamedRoute[];
+  submissions: PendingSubmission[];
+  unreadable: string[];
+}
+export type SubmissionsOutcome = ({ ok: true } & SubmissionQueueData) | Failure;
+export interface DecideBody {
+  baseRevision: number;
+  accept: string[];
+  edits: SubmissionEdits;
+  reason: string;
+}
+export type DecideOutcome = { ok: true; status: 'accepted' | 'rejected'; revision: number; added: number } | Failure;
+
+/** The review queue as the server answers it, or `null` when it is not one: a submission that does not read is not half shown. */
+export function readSubmissionQueue(raw: unknown): SubmissionQueueData | null {
+  if (!isObject(raw) || !Number.isInteger(raw.revision) || !Array.isArray(raw.routes) || !Array.isArray(raw.submissions) || !Array.isArray(raw.unreadable)) return null;
+  const routes: NamedRoute[] = [];
+  for (const entry of raw.routes) {
+    const read = readNamedRoute(entry);
+    if (!read.ok) return null;
+    routes.push(read.value);
+  }
+  const submissions: PendingSubmission[] = [];
+  for (const entry of raw.submissions) {
+    if (!isObject(entry) || typeof entry.id !== 'string' || typeof entry.submitter !== 'string' || typeof entry.createdAt !== 'string') return null;
+    const read = readSubmission(entry.submission);
+    if (!read.ok) return null;
+    submissions.push({ id: entry.id, submitter: entry.submitter, createdAt: entry.createdAt, submission: read.value });
+  }
+  return { revision: raw.revision as number, routes, submissions, unreadable: raw.unreadable.filter((n): n is string => typeof n === 'string') };
 }
 
 export const REQUESTED_WITH = { 'X-Requested-With': 'shattered-maps' } as const;
@@ -233,7 +285,8 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 function readCapabilities(raw: unknown): Capabilities | null {
   if (!isObject(raw)) return null;
   const keys = ['arrange', 'edit', 'flag', 'reviewFlags', 'accept', 'create', 'load', 'replace'] as const;
-  const out = { publish: raw.publish === true } as Capabilities; // a server that does not know Publish yet is still this server: it just cannot publish
+  // a server that does not know Publish or Delete yet is still this server: it just cannot do them
+  const out = { publish: raw.publish === true, delete: raw.delete === true } as Capabilities;
   for (const k of keys) {
     if (typeof raw[k] !== 'boolean') return null;
     out[k] = raw[k];
@@ -263,7 +316,7 @@ export const anonymous = (signInAvailable: boolean): WhoAmI => ({
   signedIn: false,
   username: null,
   tier: null,
-  can: { arrange: false, edit: false, flag: false, reviewFlags: false, accept: false, create: false, load: false, replace: false, publish: false },
+  can: { arrange: false, edit: false, flag: false, reviewFlags: false, accept: false, create: false, load: false, replace: false, publish: false, delete: false },
   signInAvailable,
   hubUnavailable: false,
   rolesLocked: false,
@@ -545,6 +598,16 @@ export function createServiceClient(fetchFn: FetchFn | undefined = typeof fetch 
       }
     },
 
+    async mine(world) {
+      try {
+        const { res, json } = await request('GET', worldUrl(world, 'map/mine'));
+        const entries = res.ok && isObject(json) ? json.entries : null;
+        return Array.isArray(entries) ? entries.filter((e): e is string => typeof e === 'string') : [];
+      } catch {
+        return [];
+      }
+    },
+
     async loadFromSource(world) {
       try {
         const { res, json } = await request('POST', worldUrl(world, 'load'), undefined, SOURCE_TIMEOUT_MS);
@@ -605,6 +668,29 @@ export function createServiceClient(fetchFn: FetchFn | undefined = typeof fetch 
 
     async resolveFlag(world, id, status, note) {
       return flagCall('POST', worldUrl(world, `flags/${encodeURIComponent(id)}/resolve`), { status, note });
+    },
+
+    async submissions(world) {
+      try {
+        const { res, json } = await request('GET', worldUrl(world, 'submissions'), undefined, SAVE_TIMEOUT_MS);
+        const queue = res.ok ? readSubmissionQueue(json) : null;
+        return queue ? { ok: true, ...queue } : failureFrom(res, json);
+      } catch {
+        return NETWORK;
+      }
+    },
+
+    async decideSubmission(world, id, body) {
+      try {
+        const { res, json } = await request('POST', worldUrl(world, `submissions/${encodeURIComponent(id)}/decide`), body, SAVE_TIMEOUT_MS);
+        const o = isObject(json) ? json : {};
+        if (res.ok && (o.status === 'accepted' || o.status === 'rejected') && Number.isInteger(o.revision)) {
+          return { ok: true, status: o.status, revision: o.revision as number, added: Number(o.added) || 0 };
+        }
+        return failureFrom(res, json);
+      } catch {
+        return NETWORK;
+      }
     },
 
     async logout() {

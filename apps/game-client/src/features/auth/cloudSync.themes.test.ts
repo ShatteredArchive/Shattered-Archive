@@ -1,6 +1,6 @@
 // The custom-theme calls of cloudSync: the route, the method, the bearer token, the body, the cap that is checked BEFORE any request, and how a 401,
 // the server's refusal text and a network failure come back. The cap constant mirrors the server's (CustomThemeRecords.MaxThemes).
-import { CUSTOM_THEMES_MAX, loadCustomThemes, saveCustomThemes } from './cloudSync';
+import { CUSTOM_THEMES_MAX, loadCustomThemes, loadMapSubmissions, saveCustomThemes, sendMapSubmission, withdrawMapSubmission } from './cloudSync';
 import { CUSTOM_THEME_MAX_COUNT, makeCustomThemeId, type CustomTheme } from '../hudLayout/customThemeTypes';
 import { getPalette } from '../hudLayout/themePalettes';
 
@@ -109,5 +109,24 @@ describe('loadCustomThemes', () => {
     getToken.mockReturnValue({ token: 't' });
     fetchMock.mockResolvedValue(answer(401));
     expect(await loadCustomThemes()).toEqual({ kind: 'unauthenticated' });
+  });
+});
+
+describe('map submissions', () => {
+  const sent = { format: 'map-submission/1' as const, world: 'dsl', rooms: [], portals: [{ from: 'a', command: 'enter x', to: 'b' }], routes: [] };
+
+  it('posts, lists and withdraws with the bearer token', async () => {
+    getToken.mockReturnValue({ token: 'tok-1' });
+    fetchMock.mockResolvedValueOnce(answer(200, { id: 's1', status: 'pending' })).mockResolvedValueOnce(answer(200, { submissions: [] })).mockResolvedValueOnce(answer(204));
+    expect(await sendMapSubmission(sent)).toEqual({ kind: 'ok', data: { id: 's1', status: 'pending' } });
+    expect(await loadMapSubmissions()).toEqual({ kind: 'ok', data: { submissions: [] } });
+    expect(await withdrawMapSubmission('a/b')).toEqual({ kind: 'ok', data: undefined });
+    expect(fetchMock.mock.calls.map(([url, init]) => [url, init.method ?? 'GET'])).toEqual([
+      ['https://site.test/api/map-submissions', 'POST'],
+      ['https://site.test/api/map-submissions', 'GET'],
+      ['https://site.test/api/map-submissions/a%2Fb', 'DELETE'],
+    ]);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(sent);
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer tok-1');
   });
 });

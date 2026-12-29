@@ -7,7 +7,7 @@ import { DispatchEvent } from '../event-emitter/event-dispatcher';
 import { movementTracker } from '../movement/movementTracker';
 import { __resetForTests as resetRoomData, setRoomData } from '../room/roomDataStore';
 import type { Location, Observation, WorldMapSession } from './session';
-import { __resetWorldMapSessionForTests, sharedWorldMapApi, sharedWorldMapSession, useWorldMap } from './useWorldMap';
+import { __resetWorldMapSessionForTests, openRouteGraph, sharedWorldMapApi, sharedWorldMapSession, useWorldMap } from './useWorldMap';
 import { __resetMapWorldsForTests, DSL_WORLD, registerMapWorld, setActiveMapWorld } from './world';
 
 const unmapped: Location = { status: 'unmapped' };
@@ -201,5 +201,46 @@ describe("useWorldMap and the player's own rooms", () => {
     expect(pending[1].observation).toEqual({ title: 'The House of Arms', exits: ['n'], move: null, changed: true });
     expect(result.current).toEqual({ phase: 'loading', title: 'The House of Arms' });
     __resetSharedMineForTests();
+  });
+});
+
+describe("the route graph over the player's own portals", () => {
+  it('gives a room the portal the player added, and is null when the map index cannot be read', async () => {
+    const { __resetSharedMineForTests, sharedPortalStore } = await import('./mine/shared');
+    __resetSharedMineForTests();
+    __resetWorldMapSessionForTests();
+    const signal = new AbortController().signal;
+    const api = sharedWorldMapApi();
+    jest.spyOn(api, 'checkFresh').mockResolvedValue(undefined);
+    const getIndex = jest.spyOn(api, 'getIndex').mockResolvedValue({ ok: false, error: { kind: 'offline' } });
+    expect(await openRouteGraph(signal)).toBeNull();
+
+    getIndex.mockResolvedValue({
+      ok: true,
+      value: { available: true, versionId: 'v1', credits: [], continents: [], areas: [{ id: 'a', name: 'A', continentId: 'c', rooms: 1 }] },
+    });
+    jest.spyOn(api, 'getRoomArea').mockResolvedValue({ ok: true, value: { roomId: 'r1', areaId: 'a', areaName: 'A' } });
+    jest.spyOn(api, 'getArea').mockResolvedValue({
+      ok: true,
+      value: {
+        id: 'a',
+        name: 'A',
+        continentId: 'c',
+        versionId: 'v1',
+        credits: [],
+        map: {
+          version: 1,
+          links: [],
+          continents: [{ id: 'c', name: 'C', areas: [{ id: 'a', name: 'A', placement: null, subzones: [{ id: 's', name: 'S', kind: 'consistent', rooms: [{ id: 'r1', title: 'Hall', exits: {}, sources: [{ kind: 'walked' }] }] }] }] }],
+        },
+      },
+    });
+    await sharedPortalStore().add('dsl', { keyword: 'mirror', from: 'r1', fromAreaId: 'a', fromTitle: 'Hall', to: 'r2', toAreaId: 'a', toTitle: 'Isle', at: '2026-12-28' });
+    const graph = await openRouteGraph(signal);
+    const expanded = await graph!.expand('r1');
+    expect(expanded.ok && expanded.node.edges).toEqual([{ to: 'r2', dir: null, kind: 'typed', command: 'enter mirror', state: 'confirmed' }]);
+    jest.restoreAllMocks();
+    __resetSharedMineForTests();
+    __resetWorldMapSessionForTests();
   });
 });

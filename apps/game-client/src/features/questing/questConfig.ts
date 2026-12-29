@@ -34,6 +34,7 @@ export type QuestConfig = {
   stepRooms: string;
   returnByRecall: boolean;
   returnToStart: boolean;
+  restAtQuestMaster: boolean;
   afterQuestCommands: string;
   /** With Return by recall on, still walk by the map when that way to the task master is shorter than the recall and the home path. */
   walkWhenShorter: boolean;
@@ -81,6 +82,7 @@ export const QUEST_DEFAULTS: Readonly<QuestConfig> = Object.freeze({
   // after a pickup of any difficulty, recall and walk the home's path to the quest master (what the player does) instead of walking the whole way by the map
   returnByRecall: true,
   returnToStart: false,
+  restAtQuestMaster: false,
   afterQuestCommands: '',
   // ... but when the map's way from where the bot stands is shorter than the home path from the recall room, walk it and skip the recall
   walkWhenShorter: true,
